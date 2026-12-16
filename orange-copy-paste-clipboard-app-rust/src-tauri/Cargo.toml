@@ -102,7 +102,7 @@ aes-gcm = "0.10"
 # SHA-256 — blob checksum for the upload contract
 sha2 = "0.11"
 # HKDF-SHA256 — splits the stretched password into the Supabase credential and the KEK
-hkdf = "0.12"
+hkdf = "0.13"
 # X25519 ECDH — multi-device key exchange and group key wrapping
 x25519-dalek = { version = "3", features = ["static_secrets"] }
 # OS credential store (Windows Credential Manager / macOS Keychain / libsecret)
@@ -151,7 +151,7 @@ winreg = "0.55"
 # Finds local app data before the tauri Builder exists, the same way tauri places
 # the WebView2 profile, for the identifier-rename migration in lib.rs. TEMPORARY -
 # goes with that migration. Already in the tree as tauri's own path resolver.
-dirs = "6"
+dirs = "7"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_UI_Input_KeyboardAndMouse",

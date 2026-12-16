@@ -418,7 +418,12 @@ pub fn decrypt(key: &[u8; 32], ciphertext_b64: &str, aad: &str) -> Result<String
 /// wrapped in `Zeroizing` — callers must store it in the OS keychain and
 /// clear the in-memory copy as soon as possible.
 pub fn generate_device_keypair() -> (Zeroizing<[u8; 32]>, [u8; 32]) {
-    let private = StaticSecret::random_from_rng(OsRng);
+    // What `random_from_rng` does internally, fed from the OsRng the rest of
+    // this file uses: x25519-dalek 3 wants a newer rand_core trait than the
+    // one aes-gcm re-exports.
+    let mut raw = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(raw.as_mut());
+    let private = StaticSecret::from(*raw);
     let public = X25519Public::from(&private);
     (Zeroizing::new(private.to_bytes()), public.to_bytes())
 }
