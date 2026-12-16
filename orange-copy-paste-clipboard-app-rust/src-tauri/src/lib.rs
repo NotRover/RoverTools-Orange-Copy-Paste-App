@@ -1097,6 +1097,7 @@ pub fn run() {
             crate::sync::commands::space_set_entry_shares,
             crate::sync::commands::space_set_autocopy,
             crate::sync::commands::space_set_share_history,
+            crate::sync::commands::space_set_appearance,
             crate::sync::commands::space_comment_add,
             crate::sync::commands::space_comments_list,
             crate::sync::commands::space_comment_counts,

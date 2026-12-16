@@ -563,6 +563,11 @@ pub struct SpaceOut {
     pub rekey_requested_at: Option<u64>,
     #[serde(default = "default_true")]
     pub share_history: bool,
+    /// The owner's choice of tile; None means the client picks one.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
     /// The owner's approval policy: may any member let somebody in, or only the
     /// owner? Shown to the owner as the one control on the space.
     #[serde(default)]
@@ -1509,6 +1514,29 @@ impl SyncHttpClient {
             Ok(self
                 .authed(Method::PATCH, &format!("/api/v1/spaces/{space_id}"))?
                 .json(&serde_json::json!({ "share_history": share_history })))
+        })
+        .await
+    }
+
+    /// Change a space's tile (owner only). `None` leaves a field alone and
+    /// `Some("")` goes back to the automatic pick.
+    pub async fn set_space_appearance(
+        &self,
+        space_id: &str,
+        icon: Option<&str>,
+        color: Option<&str>,
+    ) -> Result<SpaceOut, String> {
+        let mut body = serde_json::Map::new();
+        if let Some(icon) = icon {
+            body.insert("icon".into(), icon.into());
+        }
+        if let Some(color) = color {
+            body.insert("color".into(), color.into());
+        }
+        self.get_json("update space", || {
+            Ok(self
+                .authed(Method::PATCH, &format!("/api/v1/spaces/{space_id}"))?
+                .json(&body))
         })
         .await
     }

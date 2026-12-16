@@ -952,23 +952,6 @@
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
-/* Letter avatar */
-
-.sp-space-avatar {
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 11px;
-  font-weight: 800;
-  color: #fff;
-  letter-spacing: 0.3px;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
-}
-
 /* Card text body */
 
 .sp-space-card-body {

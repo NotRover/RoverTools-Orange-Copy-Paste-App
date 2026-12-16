@@ -85,6 +85,12 @@ pub struct Space {
     #[serde(default)]
     pub has_key: bool,
     pub share_history: bool,
+    /// The owner's choice of tile, shown to every member: keys from the UI's
+    /// icon and colour sets. None means the UI's automatic pick.
+    #[serde(default)]
+    pub icon: Option<String>,
+    #[serde(default)]
+    pub color: Option<String>,
     pub member_count: u32,
     pub members: Vec<SpaceMember>,
     /// Present after create / for owners; used to share the space.

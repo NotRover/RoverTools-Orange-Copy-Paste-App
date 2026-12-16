@@ -1386,6 +1386,7 @@ _Devices and addressed invites:_
 | `space_invite_link` | Build the shareable https link for an invite code |
 | `space_remove_entry` | Take a shared entry down from a space (owner, or its author) |
 | `space_set_share_history` | Owner: let members read what was shared before they joined |
+| `space_set_appearance` | Owner: set the space's icon and color keys (empty goes back to the automatic pick); every member sees them |
 | `space_comment_add` | Post a comment on a shared entry |
 | `space_comments_list` | One entry's comment thread, oldest first |
 | `space_comment_counts` | Comment tallies for a whole space's feed |
@@ -1942,6 +1943,7 @@ summarizes the emitted events; the code is authoritative.
 | `sync:invite-received` / `sync:invite-updated` | `sync/ws_listener.rs` | An addressed invite arrived / changed |
 | `sync:invite-answered` | `sync/commands.rs` | An invite was answered on this device |
 | `space:membership-changed` | `sync/ws_listener.rs` | Space membership changed |
+| `space:updated` | `sync/ws_listener.rs` | The owner changed a space's icon or color; the Spaces screen re-reads its list |
 | `space:presence-changed` | `sync/mod.rs` | A space member's presence changed |
 | `space:comment-added` / `space:comment-removed` | `sync/ws_listener.rs` | A comment on a shared entry changed |
 | `space:key-received` / `space:key-rejected` | `sync/mod.rs` | A space keyring arrived / failed its fingerprint check |
@@ -2156,7 +2158,9 @@ The selected space's header opens **Space settings**:
 - **Leave** or **Delete** (armed two-click).
 
 It owns the live subscriptions `space:presence-changed` (re-reads `spaces_cached`, no
-network), `space:membership-changed`, `space:key-received`, and the invite events.
+network), `space:membership-changed`, `space:updated`, `space:key-received`, and the
+invite events. A space's tile comes from `SpaceAvatar.tsx`: the owner's icon and color
+keys where this build knows them, else a pick hashed from the space id.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
 

@@ -5709,6 +5709,8 @@ impl SyncClient {
                 name: s.name,
                 owner_id: s.owner_id,
                 share_history: s.share_history,
+                icon: s.icon,
+                color: s.color,
                 invite_code: s.invite_code,
                 invite_expires_at: s.invite_expires_at,
                 members_can_approve: s.members_can_approve,

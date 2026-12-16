@@ -1108,6 +1108,8 @@ pub async fn space_create(
         owner_id: me,
         is_owner: true,
         share_history,
+        icon: None,
+        color: None,
         member_count: 1,
         members: Vec::new(),
         invite_code: Some(created.invite_code),
@@ -1610,6 +1612,22 @@ pub async fn space_set_share_history(
 ) -> Result<Vec<Space>, String> {
     let (sync, http) = sync_http(&state)?;
     http.set_share_history(&space_id, share_history).await?;
+    Ok(sync.reconcile_spaces().await)
+}
+
+/// Owner action: set the space's icon and colour, which every member sees.
+/// Either may be left out to keep it, or sent empty to go back to the
+/// automatic pick. Returns the refreshed space list.
+#[tauri::command]
+pub async fn space_set_appearance(
+    space_id: String,
+    icon: Option<String>,
+    color: Option<String>,
+    state: State<'_, AppState>,
+) -> Result<Vec<Space>, String> {
+    let (sync, http) = sync_http(&state)?;
+    http.set_space_appearance(&space_id, icon.as_deref(), color.as_deref())
+        .await?;
     Ok(sync.reconcile_spaces().await)
 }
 
