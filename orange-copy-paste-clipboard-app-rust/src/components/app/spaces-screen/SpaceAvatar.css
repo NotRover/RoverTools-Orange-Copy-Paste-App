@@ -1,6 +1,20 @@
 /* ── Space avatar ──
-   A solid tile in the space's colour with its icon; no border, so it sits on
-   the card as a flat shape. Colours come inline from SpaceAvatar.tsx. */
+   A soft tint of the space's colour with the icon in that colour, so a list
+   of spaces reads calm and the active row's highlight stays the loudest
+   thing on it. `--space-hue` comes inline from SpaceAvatar.tsx. In light
+   theme the icon is darkened so pale hues (amber, lime) still read. */
+
+.space-avatar,
+.space-look-icon.is-on {
+  background: color-mix(in srgb, var(--space-hue) 18%, transparent);
+  color: color-mix(in srgb, var(--space-hue) 88%, #fff);
+}
+
+[data-theme="light"] .space-avatar,
+[data-theme="light"] .space-look-icon.is-on {
+  background: color-mix(in srgb, var(--space-hue) 16%, transparent);
+  color: color-mix(in srgb, var(--space-hue) 68%, #000);
+}
 
 .space-avatar {
   flex-shrink: 0;

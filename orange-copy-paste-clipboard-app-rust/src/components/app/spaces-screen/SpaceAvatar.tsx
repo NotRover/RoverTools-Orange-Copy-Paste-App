@@ -3,34 +3,60 @@ import type { IconType } from "react-icons";
 import {
   MdCode,
   MdFavoriteBorder,
+  MdOutlineAnchor,
   MdOutlineAutoAwesome,
+  MdOutlineBeachAccess,
   MdOutlineBolt,
   MdOutlineBookmarkBorder,
+  MdOutlineBrush,
+  MdOutlineCalendarToday,
   MdOutlineCameraAlt,
+  MdOutlineCardGiftcard,
+  MdOutlineChatBubbleOutline,
+  MdOutlineChildCare,
+  MdOutlineCloud,
   MdOutlineCoffee,
+  MdOutlineDarkMode,
   MdOutlineDiamond,
+  MdOutlineDirectionsCar,
   MdOutlineEco,
+  MdOutlineEmojiEvents,
+  MdOutlineExtension,
   MdOutlineFitnessCenter,
+  MdOutlineFlag,
   MdOutlineFlight,
   MdOutlineForest,
   MdOutlineGroups,
+  MdOutlineHealthAndSafety,
   MdOutlineHome,
+  MdOutlineInventory2,
+  MdOutlineKey,
   MdOutlineLightbulb,
   MdOutlineLocalFireDepartment,
+  MdOutlineLock,
+  MdOutlineMail,
+  MdOutlineMenuBook,
+  MdOutlineMovie,
   MdOutlineMusicNote,
   MdOutlinePalette,
   MdOutlinePets,
+  MdOutlinePublic,
   MdOutlineRestaurant,
   MdOutlineRocketLaunch,
+  MdOutlineSavings,
   MdOutlineSchool,
+  MdOutlineScience,
   MdOutlineShoppingBag,
   MdOutlineSportsEsports,
   MdOutlineStarOutline,
+  MdOutlineStorefront,
+  MdOutlineTerminal,
+  MdOutlineWbSunny,
   MdWorkOutline,
 } from "react-icons/md";
 import "./SpaceAvatar.css";
 
-/* A space's tile: a Material icon on a solid colour. The owner can choose
+/* A space's tile: a Material icon on a soft tint of a colour. The owner can choose
  * both, and every member sees the choice; until then both are picked from the
  * space id, so a space looks the same on every screen and device without
  * storing anything. The server keeps the keys below, never the values, so
@@ -64,10 +90,44 @@ export const SPACE_ICONS: { key: string; label: string; Icon: IconType }[] = [
   { key: "pets", label: "Pets", Icon: MdOutlinePets },
   { key: "fire", label: "Fire", Icon: MdOutlineLocalFireDepartment },
   { key: "diamond", label: "Diamond", Icon: MdOutlineDiamond },
+  // Picker only: added after the automatic pick was fixed (AUTO_ICONS).
+  { key: "chat", label: "Chat", Icon: MdOutlineChatBubbleOutline },
+  { key: "mail", label: "Mail", Icon: MdOutlineMail },
+  { key: "calendar", label: "Calendar", Icon: MdOutlineCalendarToday },
+  { key: "book", label: "Book", Icon: MdOutlineMenuBook },
+  { key: "terminal", label: "Terminal", Icon: MdOutlineTerminal },
+  { key: "science", label: "Science", Icon: MdOutlineScience },
+  { key: "brush", label: "Design", Icon: MdOutlineBrush },
+  { key: "puzzle", label: "Puzzle", Icon: MdOutlineExtension },
+  { key: "lock", label: "Lock", Icon: MdOutlineLock },
+  { key: "key", label: "Key", Icon: MdOutlineKey },
+  { key: "cloud", label: "Cloud", Icon: MdOutlineCloud },
+  { key: "globe", label: "Globe", Icon: MdOutlinePublic },
+  { key: "flag", label: "Flag", Icon: MdOutlineFlag },
+  { key: "trophy", label: "Trophy", Icon: MdOutlineEmojiEvents },
+  { key: "gift", label: "Gift", Icon: MdOutlineCardGiftcard },
+  { key: "savings", label: "Savings", Icon: MdOutlineSavings },
+  { key: "store", label: "Store", Icon: MdOutlineStorefront },
+  { key: "box", label: "Box", Icon: MdOutlineInventory2 },
+  { key: "health", label: "Health", Icon: MdOutlineHealthAndSafety },
+  { key: "baby", label: "Family", Icon: MdOutlineChildCare },
+  { key: "car", label: "Car", Icon: MdOutlineDirectionsCar },
+  { key: "beach", label: "Beach", Icon: MdOutlineBeachAccess },
+  { key: "anchor", label: "Anchor", Icon: MdOutlineAnchor },
+  { key: "sun", label: "Sun", Icon: MdOutlineWbSunny },
+  { key: "moon", label: "Moon", Icon: MdOutlineDarkMode },
+  { key: "movie", label: "Movies", Icon: MdOutlineMovie },
 ];
 
-/** Material 300-400 shades: bright and friendly without the neon of the
- *  full-saturation set. `ink` is the icon colour that reads on that fill. */
+/** How many of the first icons and colours the automatic pick draws from.
+ *  Fixed at the original sets: growing a list must not restyle every space
+ *  that has no choice of its own, since the pick is the id's hash modulo this. */
+const AUTO_ICONS = 26;
+const AUTO_COLORS = 16;
+
+/** Material 300-400 shades. A tile is a soft tint of `fill` with the icon in
+ *  `fill` itself (SpaceAvatar.css); only the picker's swatches show it solid.
+ *  `ink` is the colour that reads on the solid fill. */
 export const SPACE_COLORS: { key: string; label: string; fill: string; ink: string }[] = [
   { key: "red", label: "Red", fill: "#ef5350", ink: "#fff" },
   { key: "pink", label: "Pink", fill: "#ec407a", ink: "#fff" },
@@ -85,6 +145,15 @@ export const SPACE_COLORS: { key: string; label: string; fill: string; ink: stri
   { key: "coral", label: "Coral", fill: "#ff7043", ink: "#fff" },
   { key: "brown", label: "Brown", fill: "#8d6e63", ink: "#fff" },
   { key: "slate", label: "Slate", fill: "#78909c", ink: "#fff" },
+  // Picker only (AUTO_COLORS).
+  { key: "rose", label: "Rose", fill: "#f48fb1", ink: "#3b1020" },
+  { key: "lavender", label: "Lavender", fill: "#b39ddb", ink: "#1f1638" },
+  { key: "ocean", label: "Ocean", fill: "#039be5", ink: "#fff" },
+  { key: "mint", label: "Mint", fill: "#80cbc4", ink: "#0d2b28" },
+  { key: "emerald", label: "Emerald", fill: "#43a047", ink: "#fff" },
+  { key: "olive", label: "Olive", fill: "#afb42b", ink: "#23240a" },
+  { key: "yellow", label: "Yellow", fill: "#fdd835", ink: "#3a3200" },
+  { key: "grey", label: "Grey", fill: "#9e9e9e", ink: "#fff" },
 ];
 
 function hash(seed: string, mult: number): number {
@@ -100,10 +169,10 @@ export function spaceLook(id: string, icon?: string | null, color?: string | nul
   // Two different multipliers, so the icon and the hue vary independently.
   const i =
     SPACE_ICONS.find((x) => x.key === icon) ??
-    SPACE_ICONS[hash(id, 31) % SPACE_ICONS.length];
+    SPACE_ICONS[hash(id, 31) % AUTO_ICONS];
   const c =
     SPACE_COLORS.find((x) => x.key === color) ??
-    SPACE_COLORS[hash(id, 131) % SPACE_COLORS.length];
+    SPACE_COLORS[hash(id, 131) % AUTO_COLORS];
   return { icon: i, color: c };
 }
 
@@ -122,7 +191,7 @@ export const SpaceAvatar: React.FC<Props> = ({ id, icon, color, size = "md" }) =
   return (
     <span
       className={`space-avatar space-avatar--${size}`}
-      style={{ background: look.color.fill, color: look.color.ink }}
+      style={{ "--space-hue": look.color.fill } as React.CSSProperties}
       aria-hidden
     >
       <Icon />
@@ -174,7 +243,7 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
               aria-label={label}
               data-tooltip={label}
               className={`space-look-icon${on ? " is-on" : ""}`}
-              style={on ? { background: look.color.fill, color: look.color.ink } : undefined}
+              style={on ? ({ "--space-hue": look.color.fill } as React.CSSProperties) : undefined}
               onClick={() => onPick({ icon: key })}
             >
               <Icon />
@@ -197,3 +266,8 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
 };
 
 export default SpaceAvatar;
+
+/** A colour for a person, from their user id, out of the automatic set. */
+export function personHue(userId: string): string {
+  return SPACE_COLORS[hash(userId, 131) % AUTO_COLORS].fill;
+}

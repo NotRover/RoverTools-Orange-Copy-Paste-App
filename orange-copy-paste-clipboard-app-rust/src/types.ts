@@ -393,6 +393,9 @@ export interface SyncDevice {
    *  is an older registration. A hint for the device list, not proof. */
   same_machine: boolean;
   last_seen_at: number;
+  /** That device's last round trip to the server in ms, timed by the server.
+   *  Null while offline, before its first keepalive, or on older servers. */
+  rtt_ms: number | null;
 }
 
 /// Whether this build has sync endpoints compiled in. False means the
@@ -533,6 +536,15 @@ export function coalesce(fn: () => void, ms = 200): () => void {
       fn();
     }, ms);
   };
+}
+
+export function formatBytes(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  const mb = kb / 1024;
+  if (mb < 1024) return `${mb.toFixed(1)} MB`;
+  return `${(mb / 1024).toFixed(1)} GB`;
 }
 
 export function timeAgo(ts: number): string {
