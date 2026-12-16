@@ -230,7 +230,10 @@ impl EntryKind {
 ///
 /// `content` is either a plain text string (for [`EntryKind::Text`]) or a
 /// `data:image/png;base64,…` data-URL (for [`EntryKind::Image`]).
-#[derive(Debug, Clone, Serialize, Deserialize)]
+///
+/// `Serialize` is written by hand below: serialisation is the IPC shape, and
+/// it withholds a secret's text (`clipboard::secret`).
+#[derive(Debug, Clone, Deserialize)]
 pub struct ClipboardEntry {
     pub id: String,
     /// Serialised as `"type"` so the frontend sees `{ type: "text" | "image" }`.
@@ -263,6 +266,45 @@ pub struct ClipboardEntry {
     /// a file path.  Not persisted — only relevant within a single session.
     #[serde(skip)]
     pub content_hash: Option<u64>,
+}
+
+/// The wire shape of [`ClipboardEntry`], borrowed so serialising does not
+/// copy content. Field order and skips match the derived shape it replaced,
+/// so a plain entry serialises byte for byte as before; a secret goes out
+/// with empty `content` and its hint appended.
+#[derive(Serialize)]
+struct EntryWire<'a> {
+    id: &'a str,
+    #[serde(rename = "type")]
+    kind: &'a EntryKind,
+    content: &'a str,
+    timestamp: u64,
+    pinned: bool,
+    groups: &'a [String],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<&'a str>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    encrypted: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    secret: Option<crate::clipboard::secret::SecretHint>,
+}
+
+impl Serialize for ClipboardEntry {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        let secret = self.is_secret();
+        EntryWire {
+            id: &self.id,
+            kind: &self.kind,
+            content: if secret { "" } else { &self.content },
+            timestamp: self.timestamp,
+            pinned: self.pinned,
+            groups: &self.groups,
+            label: self.label.as_deref(),
+            encrypted: self.encrypted,
+            secret: secret.then(|| crate::clipboard::secret::hint_for(self)),
+        }
+        .serialize(s)
+    }
 }
 
 /// Whether an entry's content is within [`MAX_TEXT_BYTES`], and so small
@@ -348,6 +390,11 @@ impl ClipboardEntry {
     pub fn is_saved(&self) -> bool {
         self.pinned || self.groups.iter().any(|g| g == "Saved")
     }
+
+    /// Whether this entry carries the reserved "Secret" tag.
+    pub fn is_secret(&self) -> bool {
+        crate::clipboard::secret::is_secret_groups(&self.groups)
+    }
 }
 
 // History
@@ -375,6 +422,10 @@ pub struct ClipboardHistory {
     /// Encryption at rest. Set, every row written is sealed under it and every
     /// sealed row is opened with it; unset, rows are written in plain text.
     cipher: Option<Arc<Cipher>>,
+    /// Seals secret rows when encryption at rest is off, so a secret is never
+    /// written in plain text. Its own keychain item, apart from the at-rest
+    /// key, which turning encryption off deletes.
+    secret_cipher: Option<Arc<Cipher>>,
 }
 
 const SELECT_ENTRY: &str = "id, kind, content, ts, pinned, label, groups, enc";
@@ -382,7 +433,11 @@ const SELECT_ENTRY: &str = "id, kind, content, ts, pinned, label, groups, enc";
 /// One `entries` row as the struct, in [`SELECT_ENTRY`] order. `Ok(None)` is a
 /// sealed row this launch cannot open - no key, or not this key - which is
 /// logged and left in the table for a launch that can.
-fn row_to_entry(r: &rusqlite::Row<'_>, cipher: Option<&Cipher>) -> rusqlite::Result<Option<ClipboardEntry>> {
+fn row_to_entry(
+    r: &rusqlite::Row<'_>,
+    cipher: Option<&Cipher>,
+    secret_cipher: Option<&Cipher>,
+) -> rusqlite::Result<Option<ClipboardEntry>> {
     let id: String = r.get(0)?;
     let kind: String = r.get(1)?;
     let mut content: String = r.get(2)?;
@@ -390,13 +445,19 @@ fn row_to_entry(r: &rusqlite::Row<'_>, cipher: Option<&Cipher>) -> rusqlite::Res
     let groups: String = r.get(6)?;
     let encrypted: bool = r.get(7)?;
     if encrypted {
-        let opened = cipher
-            .ok_or_else(|| "no key loaded".to_string())
-            .and_then(|c| {
-                let content = c.open("entries", &id, "content", &content)?;
-                let label = label.as_deref().map(|l| c.open("entries", &id, "label", l)).transpose()?;
-                Ok((content, label))
-            });
+        let open_with = |c: &Cipher| -> Result<(String, Option<String>), String> {
+            let content = c.open("entries", &id, "content", &content)?;
+            let label = label.as_deref().map(|l| c.open("entries", &id, "label", l)).transpose()?;
+            Ok((content, label))
+        };
+        // A secret row is sealed under the secrets key when encryption at
+        // rest was off as it was written, so a row the at-rest key will not
+        // open gets a second try.
+        let opened = match (cipher, secret_cipher) {
+            (None, None) => Err("no key loaded".to_string()),
+            (Some(c), None) | (None, Some(c)) => open_with(c),
+            (Some(c), Some(s)) => open_with(c).or_else(|_| open_with(s)),
+        };
         match opened {
             Ok((c, l)) => {
                 content = c;
@@ -426,6 +487,12 @@ const UPSERT_ENTRY: &str = "INSERT INTO entries (id, kind, content, ts, pinned, 
      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, content = excluded.content,
          ts = excluded.ts, pinned = excluded.pinned, label = excluded.label, groups = excluded.groups,
          enc = excluded.enc";
+
+/// The cipher `e`'s row is sealed with: the at-rest key when set, else the
+/// secrets key for a secret, else none.
+fn row_cipher<'c>(e: &ClipboardEntry, cipher: Option<&'c Cipher>, secret_cipher: Option<&'c Cipher>) -> Option<&'c Cipher> {
+    cipher.or_else(|| if e.is_secret() { secret_cipher } else { None })
+}
 
 /// Write `e` as its row, inserting or replacing, sealed when `cipher` is set.
 fn upsert_entry(tx: &rusqlite::Transaction<'_>, e: &ClipboardEntry, cipher: Option<&Cipher>) -> rusqlite::Result<()> {
@@ -492,6 +559,11 @@ impl ClipboardHistory {
         self.cipher = cipher;
     }
 
+    /// Set the key secret rows are sealed with while encryption at rest is off.
+    pub fn set_secret_cipher(&mut self, cipher: Option<Arc<Cipher>>) {
+        self.secret_cipher = cipher;
+    }
+
     /// Whether rows written now are sealed.
     pub fn cipher_active(&self) -> bool {
         self.cipher.is_some()
@@ -505,13 +577,14 @@ impl ClipboardHistory {
             return false;
         };
         let cipher = self.cipher.clone();
+        let secret_cipher = self.secret_cipher.clone();
         let Some(rows) = db.read("load entries", |c| {
             let mut st = c.prepare(&format!(
                 // rowid breaks a same-millisecond tie the way memory ordered
                 // them: the later insert first.
                 "SELECT {SELECT_ENTRY} FROM entries ORDER BY ts DESC, rowid DESC"
             ))?;
-            let rows = st.query_map([], |r| row_to_entry(r, cipher.as_deref()))?;
+            let rows = st.query_map([], |r| row_to_entry(r, cipher.as_deref(), secret_cipher.as_deref()))?;
             rows.collect::<rusqlite::Result<Vec<_>>>()
         }) else {
             return false;
@@ -541,19 +614,19 @@ impl ClipboardHistory {
             return false;
         };
         let cipher = self.cipher.clone();
+        let secret_cipher = self.secret_cipher.clone();
         let landed = db
             .write("write entries", |tx| {
                 // Oldest first, so a batch's rowids order it the way memory does.
-                for e in self.entries.iter().rev().filter(|e| ids.iter().any(|i| *i == e.id)) {
-                    upsert_entry(tx, e, cipher.as_deref())?;
+                for e in self.entries.iter().rev().filter(|e| ids.contains(&e.id)) {
+                    upsert_entry(tx, e, row_cipher(e, cipher.as_deref(), secret_cipher.as_deref()))?;
                 }
                 Ok(())
             })
             .is_some();
         if landed {
-            let encrypted = cipher.is_some();
-            for e in self.entries.iter_mut().filter(|e| ids.iter().any(|i| *i == e.id)) {
-                e.encrypted = encrypted;
+            for e in self.entries.iter_mut().filter(|e| ids.contains(&e.id)) {
+                e.encrypted = row_cipher(e, cipher.as_deref(), secret_cipher.as_deref()).is_some();
             }
             self.reap_gone_files();
         }
@@ -569,6 +642,13 @@ impl ClipboardHistory {
         let Some(e) = self.find(id) else {
             return false;
         };
+        // Tagging or untagging a secret changes whether its row is sealed,
+        // which the metadata columns alone cannot say.
+        let sealed = row_cipher(e, self.cipher.as_deref(), self.secret_cipher.as_deref()).is_some();
+        if sealed != e.encrypted {
+            let id = id.to_string();
+            return self.write_rows(&[id]);
+        }
         let groups = serde_json::to_string(&e.groups).unwrap_or_else(|_| "[]".into());
         let pinned = e.pinned;
         let landed = db
@@ -677,6 +757,11 @@ impl ClipboardHistory {
             if let Some(pos) = self.entries.iter().position(|e| content_matches(e, &entry)) {
                 let mut existing = self.entries.remove(pos);
                 existing.timestamp = entry.timestamp;
+                // A repeat copy that came in marked private makes the entry a
+                // secret; the reverse is the user's call, never a copy's.
+                if entry.is_secret() && !existing.is_secret() {
+                    existing.groups.push(crate::clipboard::secret::SECRET_GROUP.to_string());
+                }
                 if existing.content_hash.is_none() {
                     existing.content_hash = entry.content_hash;
                 }
@@ -1665,6 +1750,44 @@ mod tests {
             .read("raw", |c| c.query_row("SELECT content, enc FROM entries WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?))))
             .unwrap();
         assert_eq!(raw, ("text a".to_string(), false));
+    }
+
+    /// With encryption at rest off, a secret row is still sealed, under the
+    /// secrets key; tagging seals the row and untagging writes it plain.
+    #[test]
+    fn a_secret_is_sealed_with_encryption_at_rest_off() {
+        let db = Db::open_in_memory();
+        let secrets = Arc::new(Cipher::generate());
+        let mut hist = with_db(&db);
+        hist.set_secret_cipher(Some(Arc::clone(&secrets)));
+        hist.push(text_with_id("a"));
+        assert!(!hist.find("a").unwrap().encrypted);
+        let raw = |db: &Db| -> (String, bool) {
+            db.read("raw", |c| c.query_row("SELECT content, enc FROM entries WHERE id = 'a'", [], |r| Ok((r.get(0)?, r.get(1)?))))
+                .unwrap()
+        };
+
+        assert!(hist.set_groups("a", vec!["Secret".into()]));
+        assert!(hist.find("a").unwrap().encrypted);
+        let sealed = raw(&db);
+        assert!(sealed.1 && sealed.0 != "text a");
+
+        let mut again = with_db(&db);
+        again.set_secret_cipher(Some(Arc::clone(&secrets)));
+        again.load_from_db();
+        assert_eq!(again.find("a").map(|e| e.content.as_str()), Some("text a"));
+
+        // Encryption at rest turned on later: the at-rest key is tried first
+        // and the secrets key still opens the old row.
+        let mut both = with_db(&db);
+        both.set_cipher(Some(Arc::new(Cipher::generate())));
+        both.set_secret_cipher(Some(Arc::clone(&secrets)));
+        both.load_from_db();
+        assert_eq!(both.find("a").map(|e| e.content.as_str()), Some("text a"));
+
+        assert!(hist.set_groups("a", vec![]));
+        assert!(!hist.find("a").unwrap().encrypted);
+        assert_eq!(raw(&db), ("text a".to_string(), false));
     }
 
     #[test]

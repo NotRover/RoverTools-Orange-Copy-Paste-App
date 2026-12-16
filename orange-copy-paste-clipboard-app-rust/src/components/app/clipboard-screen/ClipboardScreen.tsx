@@ -47,6 +47,7 @@ import {
   MultiSelectIcon,
   TrashIcon,
 } from "../../icons";
+import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import "./ClipboardScreen.css";
 import { keysLabel, useHotkeys } from "../../../hooks/useHotkeys";
 
@@ -242,6 +243,27 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const syncBadgesVisible = useSyncBadgesVisible();
   const clickAction = useCardClickAction();
   const spaceShares = useSpaceShares();
+
+  // Sharing a secret by hand asks first: members of the space can show it.
+  // Taking one out of a space, and every other item, goes straight through.
+  const [secretShare, setSecretShare] = useState<{
+    entryId: string;
+    spaceId: string;
+  } | null>(null);
+  const toggleEntrySpace = useCallback(
+    (entryId: string, spaceId: string) => {
+      const entry = entries.find((e) => e.id === entryId);
+      const adding = !spaceShares.shares[`clipboard:${entryId}`]?.includes(
+        spaceId,
+      );
+      if (entry?.secret && adding) setSecretShare({ entryId, spaceId });
+      else spaceShares.toggle("clipboard", entryId, spaceId);
+    },
+    [entries, spaceShares],
+  );
+  const secretShareSpace = secretShare
+    ? spaceShares.spaces.find((sp) => sp.id === secretShare.spaceId)?.name
+    : undefined;
 
   const remoteKeys = useRemoteEntryKeys();
 
@@ -493,7 +515,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
             remoteKeys.has(`clipboard:${viewingEntry.id}`)
               ? undefined
               : (spaceId) =>
-                  spaceShares.toggle("clipboard", viewingEntry.id, spaceId)
+                  toggleEntrySpace(viewingEntry.id, spaceId)
           }
           inCloud={!!entrySyncStates[`clipboard:${viewingEntry.id}`]}
           onToggleCloud={
@@ -520,6 +542,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
 
   return (
     <div className="clipboard-screen-root">
+      <ConfirmDeleteDialog
+        open={secretShare !== null}
+        title="Share a secret?"
+        message={`Members of ${secretShareSpace ?? "this space"} will be able to show it.`}
+        confirmLabel="Share"
+        noOptOut
+        onCancel={() => setSecretShare(null)}
+        onConfirm={() => {
+          if (secretShare)
+            spaceShares.toggle("clipboard", secretShare.entryId, secretShare.spaceId);
+          setSecretShare(null);
+        }}
+      />
       <Topbar
         searchQuery={sf.searchQuery}
         onSearchChange={sf.setSearchQuery}
@@ -769,12 +804,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                             onToggleSpace={
                               remoteKeys.has(`clipboard:${entry.id}`)
                                 ? undefined
-                                : (entryId, spaceId) =>
-                                    spaceShares.toggle(
-                                      "clipboard",
-                                      entryId,
-                                      spaceId,
-                                    )
+                                : toggleEntrySpace
                             }
                             inCloud={!!entrySyncStates[`clipboard:${entry.id}`]}
                             onToggleCloud={

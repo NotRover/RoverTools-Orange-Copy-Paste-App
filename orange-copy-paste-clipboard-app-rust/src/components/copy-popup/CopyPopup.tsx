@@ -10,7 +10,7 @@ import ReactDOM from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ClipboardEntry, AppTheme, Space } from "../../types";
+import type { ClipboardEntry, AppTheme, SecretHint, Space } from "../../types";
 import {
   deriveDisplayKind,
   fileNameFromPath,
@@ -34,7 +34,13 @@ import {
   PlusIcon,
   CheckIcon,
   TagIcon,
+  KeyIcon,
 } from "../icons";
+import {
+  SECRET_GROUP,
+  SecretMask,
+  SecretPill,
+} from "../entry-types/SecretContent";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import {
   shouldConfirmDelete,
@@ -96,6 +102,8 @@ function estimateTextHeight(kind: string, content: string): number {
 const CopyPopup: React.FC = () => {
   const [kind, setKind] = useState<"text" | "image" | "file" | "html">("text");
   const [content, setContent] = useState("");
+  // Set for a secret, whose content then arrives empty.
+  const [secret, setSecret] = useState<SecretHint | undefined>(undefined);
   const [entryId, setEntryId] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
   const [groups, setGroups] = useState<string[]>([]);
@@ -173,6 +181,7 @@ const CopyPopup: React.FC = () => {
       pinned: boolean;
       groups: string[];
       shares: string[];
+      secret?: SecretHint;
     }>(
       "clipboard:copied",
       async (event) => {
@@ -184,6 +193,7 @@ const CopyPopup: React.FC = () => {
         setMediaH(null);
         setKind(event.payload.kind);
         setContent(event.payload.content);
+        setSecret(event.payload.secret);
         setEntryId(id);
         // State comes with the event, so the chips render on the first paint.
         setPinned(event.payload.pinned);
@@ -299,6 +309,9 @@ const CopyPopup: React.FC = () => {
     } else if (mediaPreview) {
       // Media entry still loading (or a video): a reasonable interim height.
       previewH = MAX_PREVIEW_H;
+    } else if (secret) {
+      // The "Saved as a secret" line over one row of dots.
+      previewH = Math.max(52, MIN_PREVIEW_H);
     } else {
       previewH = estimateTextHeight(kind, content);
     }
@@ -339,6 +352,7 @@ const CopyPopup: React.FC = () => {
     showNonce,
     kind,
     content,
+    secret,
     mediaH,
     mediaPreview,
     pinned,
@@ -417,6 +431,23 @@ const CopyPopup: React.FC = () => {
     },
     [groups, allGroups, commitGroups],
   );
+
+  // K: mark the copy as a secret, or take the mark off. Text only.
+  const canBeSecret = kind === "text" || kind === "html";
+  const handleToggleSecret = useCallback(async () => {
+    if (!entryId || !canBeSecret) return;
+    try {
+      const e = await invoke<ClipboardEntry>("entry_set_secret", {
+        id: entryId,
+        secret: !secret,
+      });
+      setSecret(e.secret);
+      setGroups(e.groups);
+      setContent(e.content);
+    } catch (err) {
+      console.error(err);
+    }
+  }, [entryId, canBeSecret, secret]);
 
   const handleQuickSave = useCallback(() => {
     toggleGroup(SAVED);
@@ -505,6 +536,10 @@ const CopyPopup: React.FC = () => {
           e.preventDefault();
           setPicker((p) => (p === "groups" ? null : "groups"));
           break;
+        case "k":
+          e.preventDefault();
+          void handleToggleSecret();
+          break;
         case "delete":
         case "backspace":
           e.preventDefault();
@@ -514,7 +549,7 @@ const CopyPopup: React.FC = () => {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [visible, deleted, confirmDelete, picker, handlePin, handleQuickSave, handleDelete, handleClose]);
+  }, [visible, deleted, confirmDelete, picker, handlePin, handleQuickSave, handleToggleSecret, handleDelete, handleClose]);
 
   const previewText = truncateText(content, 200);
 
@@ -529,7 +564,10 @@ const CopyPopup: React.FC = () => {
 
   // Custom groups (everything except the special Saved group, which gets its
   // own star chip) and the spaces this entry is shared into.
-  const customGroups = useMemo(() => groups.filter((g) => g !== SAVED), [groups]);
+  const customGroups = useMemo(
+    () => groups.filter((g) => g !== SAVED && g !== SECRET_GROUP),
+    [groups],
+  );
   const sharedSpaces = useMemo(
     () =>
       entrySpaceIds.map((id) => {
@@ -541,7 +579,7 @@ const CopyPopup: React.FC = () => {
 
   // Custom groups the picker offers, Saved excluded (it has its own top row).
   const pickerGroups = useMemo(
-    () => [...new Set(allGroups)].filter((g) => g !== SAVED),
+    () => [...new Set(allGroups)].filter((g) => g !== SAVED && g !== SECRET_GROUP),
     [allGroups],
   );
 
@@ -556,7 +594,9 @@ const CopyPopup: React.FC = () => {
   // shared spaces. Only the first few show; the rest collapse into a "+N" whose
   // tooltip names them, so the row stays on one line.
   const chips: { key: string; label: string; node: React.ReactNode }[] = [
-    { key: "type", label: displayKind, node: <EntryTypePill kind={displayKind} /> },
+    secret
+      ? { key: "type", label: "Secret", node: <SecretPill /> }
+      : { key: "type", label: displayKind, node: <EntryTypePill kind={displayKind} /> },
   ];
   if (pinned) {
     chips.push({
@@ -676,7 +716,20 @@ const CopyPopup: React.FC = () => {
               open (rather than a panel stacked below the preview). */}
           {!picker && (
           <div className={`popup-preview${mediaPreview ? " popup-preview--media" : ""}`}>
-            {kind === "image" && content ? (
+            {secret ? (
+              <div className="popup-preview-secret">
+                <p className="popup-preview-secret-line">
+                  <KeyIcon size={12} strokeWidth={2.2} />
+                  <span>Saved as a secret</span>
+                  {secret.token && (
+                    <span className="popup-preview-secret-hint">
+                      Looks like a {secret.token}
+                    </span>
+                  )}
+                </p>
+                <SecretMask hint={secret} />
+              </div>
+            ) : kind === "image" && content ? (
               <img
                 src={resolveImageSrc(content, convertFileSrc)}
                 alt="Copied image"
@@ -776,6 +829,11 @@ const CopyPopup: React.FC = () => {
           {picker === "spaces" && (
             <div className="popup-picker" onMouseDown={cancelBlur}>
               <div className="popup-picker-head">Share to space</div>
+              {secret && (
+                <div className="popup-picker-note">
+                  Members of the space can show this secret.
+                </div>
+              )}
               {shareBlocked ? (
                 <div className="popup-picker-empty">{shareBlocked}</div>
               ) : (
@@ -826,6 +884,18 @@ const CopyPopup: React.FC = () => {
               <span>Groups</span>
               <TagIcon size={13} />
             </button>
+
+            {canBeSecret && (
+              <button
+                className={`popup-menu-item popup-menu-item--secret${secret ? " popup-menu-item--active" : ""}`}
+                onMouseDown={cancelBlur}
+                onClick={() => void handleToggleSecret()}
+                disabled={!entryId}
+              >
+                <span>{secret ? "Not a secret" : "Secret"}</span>
+                <KeyIcon size={13} strokeWidth={2} />
+              </button>
+            )}
 
             <button
               className={`popup-menu-item popup-menu-item--share${picker === "spaces" ? " popup-menu-item--active" : ""}`}

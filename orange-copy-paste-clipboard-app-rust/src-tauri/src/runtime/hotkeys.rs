@@ -464,10 +464,13 @@ fn show_copy_popup(app: &tauri::AppHandle, entry: &ClipboardEntry) {
         let payload = CopyPopupPayload {
             id: entry.id.clone(),
             kind: entry.kind.label().to_string(),
-            content: entry.content.clone(),
+            // A secret's text never goes to a window unasked.
+            content: if entry.is_secret() { String::new() } else { entry.content.clone() },
             pinned: entry.pinned,
             groups: entry.groups.clone(),
             shares,
+            secret: entry.is_secret().then(|| crate::clipboard::secret::hint_for(entry)),
+            label: entry.label.clone(),
         };
         let _ = win.emit("clipboard:copied", &payload);
     }
@@ -548,6 +551,11 @@ fn handle_copy_shortcut(
                 return;
             }
             Capture::Nothing => return,
+        };
+        // A selection copied out of a password manager carries its hint here
+        // too, and the watcher is suppressed for this write.
+        let Some(entry) = crate::clipboard::secret::apply_password_manager_hint(&app, entry) else {
+            return;
         };
 
         let move_repeats = app

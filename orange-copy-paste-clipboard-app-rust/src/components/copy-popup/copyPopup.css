@@ -600,4 +600,52 @@ body {
   color: var(--text-muted);
 }
 
+/* ── Secrets ──
+   A copy kept as a secret shows its mask, never its text; K or the Secret
+   button marks or unmarks it. */
 
+.popup-menu-item--secret:not(:disabled):hover,
+.popup-menu-item--secret.popup-menu-item--active {
+  background: rgba(217, 154, 30, 0.14);
+  color: #d99a1e;
+}
+
+[data-theme="light"] .popup-menu-item--secret:not(:disabled):hover,
+[data-theme="light"] .popup-menu-item--secret.popup-menu-item--active {
+  background: rgba(168, 111, 5, 0.1);
+  color: #a86f05;
+}
+
+.popup-preview-secret {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.popup-preview-secret-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--text);
+}
+
+.popup-preview-secret-line svg {
+  color: #d99a1e;
+  flex-shrink: 0;
+}
+
+.popup-preview-secret-hint {
+  margin-left: auto;
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.popup-picker-note {
+  padding: 0 12px 6px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-muted);
+}

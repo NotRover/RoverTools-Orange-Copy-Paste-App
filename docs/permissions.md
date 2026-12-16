@@ -94,6 +94,7 @@ so the damage was one-sided and invisible from the other end.
 | Replace a key a member already holds | yes | no |
 | Change the share-history policy | yes | no |
 | Choose whether members may approve join requests | yes | no |
+| Choose the space's icon and color | yes | no |
 | Approve or decline a join request | yes | only if the owner turned it on |
 | Remove a member | yes | no |
 | Leave | n/a | yes |

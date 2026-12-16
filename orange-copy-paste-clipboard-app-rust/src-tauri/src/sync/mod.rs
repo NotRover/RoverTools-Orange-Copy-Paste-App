@@ -4855,8 +4855,12 @@ impl SyncClient {
     ) -> Vec<String> {
         let entry_key = format!("{entry_type}:{client_id}");
         let recorded = self.id_map.lock().entry_shares().remove(&entry_key);
+        // Send rules never share a secret; only a share the user made by
+        // hand (recorded above) does.
+        let secret = crate::clipboard::secret::is_secret_groups(group_names);
         let targets = match recorded {
             Some(ids) => ids,
+            None if secret => Vec::new(),
             None => self
                 .send_filters
                 .lock()
@@ -5705,6 +5709,8 @@ impl SyncClient {
                 name: s.name,
                 owner_id: s.owner_id,
                 share_history: s.share_history,
+                icon: s.icon,
+                color: s.color,
                 invite_code: s.invite_code,
                 invite_expires_at: s.invite_expires_at,
                 members_can_approve: s.members_can_approve,
@@ -6320,6 +6326,10 @@ fn resolve_author(
 fn skip_label_for(entry: &ClipboardEntry) -> String {
     if let Some(label) = entry.label.as_ref().filter(|l| !l.trim().is_empty()) {
         return label.clone();
+    }
+    // The skipped list shows on the Account screen: a secret's text never.
+    if entry.is_secret() {
+        return crate::clipboard::secret::hint_for(entry).token.unwrap_or("Secret").to_string();
     }
     match entry.kind {
         // Externalized images keep their file name in `content`; only an

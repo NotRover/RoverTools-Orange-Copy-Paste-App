@@ -22,8 +22,22 @@ export interface ClipboardEntry {
    * Rust from the write that stored it; absent means false.
    */
   encrypted?: boolean;
+  /**
+   * Set when the entry is a secret (the reserved "Secret" group). Rust then
+   * sends `content` empty; the text comes only from `entry_reveal`.
+   */
+  secret?: SecretHint;
   // Sync state is not part of the entry: Rust keeps it in id_map.json and the
   // pending queue. Read it with useEntrySyncStates().
+}
+
+/** Matches the Rust `clipboard::secret::SecretHint`: what a window may know
+ *  about a secret instead of its text. `prefix` and `tail` are set only for a
+ *  long token of a known format. */
+export interface SecretHint {
+  token?: string;
+  prefix?: string;
+  tail?: string;
 }
 
 /** Matches the Rust `Note` struct. */
@@ -84,6 +98,10 @@ export interface Space {
   has_key: boolean;
   /** Whether members who join later can read entries shared before they joined. */
   share_history: boolean;
+  /** The owner's choice of tile, as keys from SpaceAvatar's sets. Null means
+   *  the automatic pick from the id. */
+  icon?: string | null;
+  color?: string | null;
   member_count: number;
   members: SpaceMember[];
   invite_code?: string;

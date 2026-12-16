@@ -117,6 +117,12 @@ import {
   shouldConfirmSpaceRemove,
   disableSpaceRemoveConfirm,
 } from "../../../confirmDelete";
+import SpaceAvatar, { SpaceLookPicker } from "./SpaceAvatar";
+import {
+  SecretContent,
+  SecretPill,
+  secretTitle,
+} from "../../entry-types/SecretContent";
 import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
@@ -195,23 +201,6 @@ const CONTENT_OPTIONS: { value: SendFilter["content"]; label: string }[] = [
   { value: "both", label: "Both" },
 ];
 
-const AVATAR_PALETTE = [
-  "#ff3e1c",
-  "#f59e0b",
-  "#22c55e",
-  "#3b82f6",
-  "#8b5cf6",
-  "#ec4899",
-  "#14b8a6",
-  "#f97316",
-];
-
-function spaceAvatarColor(seed: string): string {
-  let h = 0;
-  for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
-  return AVATAR_PALETTE[h % AVATAR_PALETTE.length];
-}
-
 /** Show an invite code as XXXX-XXXX when it is a plain 8-char code. */
 function formatInviteCode(code: string): string {
   const c = code.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
@@ -277,6 +266,8 @@ function matchesSearch(item: ContentFeedItem, q: string): boolean {
   const lower = q.toLowerCase();
   if (item.kind === "clipboard") {
     const { entry } = item;
+    // A secret is found by its name only.
+    if (entry.secret) return secretTitle(entry).toLowerCase().includes(lower);
     if (entry.type === "text")
       return entry.content.toLowerCase().includes(lower);
     if (entry.type === "html")
@@ -962,8 +953,9 @@ const ClipFeedCard: React.FC<{
 
   // ── List mode ──────────────────────────────────────────────────────
   if (layout === "list") {
-    const text =
-      entry.type === "text"
+    const text = entry.secret
+      ? secretTitle(entry)
+      : entry.type === "text"
         ? entry.content
         : entry.type === "html"
           ? htmlPlainText(entry.content)
@@ -985,7 +977,11 @@ const ClipFeedCard: React.FC<{
             </span>
           )}
           <span className="sp-list-type-wrap">
-            <EntryTypePill kind={dk} count={fileCount(entry)} />
+            {entry.secret ? (
+              <SecretPill />
+            ) : (
+              <EntryTypePill kind={dk} count={fileCount(entry)} />
+            )}
           </span>
           <OwnerBadge owner={owner} incoming={incoming} />
           <span className="sp-list-text">{truncateText(text, 100)}</span>
@@ -1023,7 +1019,14 @@ const ClipFeedCard: React.FC<{
   let mediaSection: React.ReactNode = null;
   let preview: React.ReactNode = null;
 
-  if (entry.type === "text") {
+  if (entry.secret) {
+    preview = (
+      <>
+        <p className="card-text card-text--secret-title">{secretTitle(entry)}</p>
+        <SecretContent entry={entry} />
+      </>
+    );
+  } else if (entry.type === "text") {
     preview = <p className="card-text">{truncateText(entry.content, 180)}</p>;
   } else if (entry.type === "html") {
     preview = (
@@ -1085,7 +1088,11 @@ const ClipFeedCard: React.FC<{
                   <span className="card-type-label">Clipboard</span>
                 </span>
               )}
+              {entry.secret ? (
+              <SecretPill />
+            ) : (
               <EntryTypePill kind={dk} count={fileCount(entry)} />
+            )}
               <OwnerBadge owner={owner} incoming={incoming} />
               <CommentChip
                 mark={comments}
@@ -1522,6 +1529,7 @@ const SpaceSettings: React.FC<{
   onShowRemoved: (enabled: boolean) => void;
   onShareHistory: (enabled: boolean) => void;
   onMembersCanApprove: (allowed: boolean) => void;
+  onAppearance: (change: { icon?: string; color?: string }) => void;
   filter: SendFilter;
   onFilter: (next: SendFilter) => void;
   availableGroups: string[];
@@ -1539,6 +1547,7 @@ const SpaceSettings: React.FC<{
   onShowRemoved,
   onShareHistory,
   onMembersCanApprove,
+  onAppearance,
   filter,
   onFilter,
   availableGroups,
@@ -1549,6 +1558,9 @@ const SpaceSettings: React.FC<{
   error,
 }) => {
   const [email, setEmail] = useState("");
+  const [lookOpen, setLookOpen] = useState(false);
+  // Another space in this column starts with its picker shut.
+  useEffect(() => setLookOpen(false), [space.id]);
   const [inviting, setInviting] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
@@ -1680,12 +1692,31 @@ const SpaceSettings: React.FC<{
       {/* The column used to open on a bare "Incoming" label, so nothing said
           which space you were editing once the list scrolled. */}
       <header className="sp-rules-head">
-        <span
-          className="sp-rules-avatar"
-          style={{ background: spaceAvatarColor(space.id) }}
-        >
-          {space.name.slice(0, 2).toUpperCase()}
-        </span>
+        {space.is_owner ? (
+          <button
+            type="button"
+            className="space-avatar-button"
+            aria-expanded={lookOpen}
+            aria-label="Change icon and color"
+            data-tooltip={lookOpen ? "Done" : "Change icon and color"}
+            data-tooltip-pos="below"
+            onClick={() => setLookOpen((o) => !o)}
+          >
+            <SpaceAvatar
+              id={space.id}
+              icon={space.icon}
+              color={space.color}
+              size="sm"
+            />
+          </button>
+        ) : (
+          <SpaceAvatar
+            id={space.id}
+            icon={space.icon}
+            color={space.color}
+            size="sm"
+          />
+        )}
         <span className="sp-rules-head-text">
           <span className="sp-rules-name">{space.name}</span>
           <span className="sp-rules-sub">
@@ -1694,6 +1725,14 @@ const SpaceSettings: React.FC<{
           </span>
         </span>
       </header>
+      {space.is_owner && lookOpen && (
+        <SpaceLookPicker
+          id={space.id}
+          icon={space.icon}
+          color={space.color}
+          onPick={onAppearance}
+        />
+      )}
 
       <div className="sp-rules-body">
         {error && <span className="sp-settings-error">{error}</span>}
@@ -2851,6 +2890,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       }),
     );
     track(listen("space:membership-changed", reloadSpaces));
+    // The owner restyled a space; the values live on the space.
+    track(listen("space:updated", reloadSpaces));
     // The key landing is the moment a space becomes readable and anything held
     // for it goes out, so it is worth saying rather than leaving the user to
     // notice the notice disappear.
@@ -3628,6 +3669,40 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [reloadSpaces],
   );
 
+  // Owner action. Optimistic like the switches above: a tap on a swatch that
+  // waits on the round trip feels like it missed. "" clears to automatic.
+  const handleSetAppearance = useCallback(
+    async (spaceId: string, change: { icon?: string; color?: string }) => {
+      setSpaceError(null);
+      setSpaces((prev) =>
+        prev.map((sp) =>
+          sp.id === spaceId
+            ? {
+                ...sp,
+                ...(change.icon !== undefined && { icon: change.icon || null }),
+                ...(change.color !== undefined && {
+                  color: change.color || null,
+                }),
+              }
+            : sp,
+        ),
+      );
+      try {
+        setSpaces(
+          await invoke<Space[]>("space_set_appearance", {
+            spaceId,
+            icon: change.icon,
+            color: change.color,
+          }),
+        );
+      } catch (e) {
+        setSpaceError(errMsg(e, "Could not change the icon or color."));
+        reloadSpaces();
+      }
+    },
+    [reloadSpaces],
+  );
+
   // An invite link the user opened. It prefills the join form rather than
   // joining: any page or message can fire an orange:// link, so the request to
   // join goes out only when the user presses Join.
@@ -4147,6 +4222,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             onMembersCanApprove={(allowed) =>
               handleMembersCanApprove(selected.id, allowed)
             }
+            onAppearance={(change) => handleSetAppearance(selected.id, change)}
             filter={selectedFilter}
             onFilter={(next) => handleSetFilter(selected.id, next)}
             availableGroups={availableGroups}
@@ -4255,12 +4331,11 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                         className={`sp-space-card${isActive ? " active" : ""}`}
                         onClick={() => setSelectedId(space.id)}
                       >
-                        <span
-                          className="sp-space-avatar"
-                          style={{ background: spaceAvatarColor(space.id) }}
-                        >
-                          {space.name.slice(0, 2).toUpperCase()}
-                        </span>
+                        <SpaceAvatar
+                          id={space.id}
+                          icon={space.icon}
+                          color={space.color}
+                        />
                         <span className="sp-space-card-body">
                           <span className="sp-space-card-name">
                             {space.name}
@@ -4321,12 +4396,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                       key={p.space_id}
                       className="sp-space-card sp-space-card--waiting"
                     >
-                      <span
-                        className="sp-space-avatar"
-                        style={{ background: spaceAvatarColor(p.space_id) }}
-                      >
-                        {p.space_name.slice(0, 2).toUpperCase()}
-                      </span>
+                      <SpaceAvatar id={p.space_id} />
                       <span className="sp-space-card-body">
                         <span className="sp-space-card-name">
                           {p.space_name}

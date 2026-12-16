@@ -69,7 +69,7 @@ import { isClipboardLayout } from "./topbar/Topbar";
 import { isSortMode } from "./sort-options";
 
 const GROUPS_STORAGE_KEY = "sc-groups";
-const SYSTEM_GROUPS = ["pinned", "saved"];
+const SYSTEM_GROUPS = ["pinned", "saved", "secret"];
 
 function sanitizeGroups(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
@@ -562,6 +562,19 @@ const App: React.FC = () => {
       else unlistenGroups = fn;
     });
 
+    // Became a secret, or stopped being one: the whole entry again, since
+    // what a window may hold of it changed (a secret arrives without text).
+    let unlistenUpdated: (() => void) | undefined;
+    listen<ClipboardEntry>("clipboard:entry-updated", (event) => {
+      if (cancelled) return;
+      setEntries((prev) =>
+        prev.map((e) => (e.id === event.payload.id ? event.payload : e)),
+      );
+    }).then((fn) => {
+      if (cancelled) fn();
+      else unlistenUpdated = fn;
+    });
+
     let unlistenActiveId: (() => void) | undefined;
 
     invoke<string[]>("get_active_clipboard_ids").then((ids) => {
@@ -583,6 +596,7 @@ const App: React.FC = () => {
       unlistenMoved?.();
       unlistenPinned?.();
       unlistenGroups?.();
+      unlistenUpdated?.();
       unlistenActiveId?.();
     };
   }, []);

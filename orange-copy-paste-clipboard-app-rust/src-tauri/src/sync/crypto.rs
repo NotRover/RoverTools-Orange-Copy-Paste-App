@@ -656,6 +656,19 @@ pub fn delete_db_key() {
     delete_secret("db_key", INSTALL_SCOPE);
 }
 
+/// The key secret entries are sealed with while encryption at rest is off.
+/// Kept apart from `db_key`, which turning encryption at rest off deletes.
+pub fn load_secrets_key() -> Result<Option<Zeroizing<[u8; 32]>>, String> {
+    let Some(encoded) = read_secret("secrets_key", INSTALL_SCOPE)? else {
+        return Ok(None);
+    };
+    decode_key(&encoded).map(Some)
+}
+
+pub fn store_secrets_key(key: &[u8; 32]) -> Result<(), String> {
+    write_secret_blocking("secrets_key", INSTALL_SCOPE, &B64.encode(key))
+}
+
 /// A random per-install value standing in for a machine id the OS will not give
 /// us (a container, a blank registry, a hardened host).
 ///

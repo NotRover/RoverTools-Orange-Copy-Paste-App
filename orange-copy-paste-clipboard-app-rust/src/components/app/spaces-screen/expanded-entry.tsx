@@ -43,6 +43,7 @@ import {
 // here as it does there. Importing its stylesheet is what keeps that true
 // rather than approximately true.
 import "../clipboard-screen/entry-viewer/EntryViewer.css";
+import { SecretContent, secretTitle } from "../../entry-types/SecretContent";
 
 /** Zoom stops for a picture: a multiple of the file's own pixels, so this range
  *  goes far past anything you would read text at. The text stops are the shared
@@ -51,6 +52,8 @@ const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
 /** What the toolbar says about the entry, to the right of the type pill. */
 function entryFacts(entry: ClipboardEntry): string[] {
+  // A secret's size is part of what stays hidden.
+  if (entry.secret) return [];
   if (entry.type === "text" || entry.type === "html") {
     const lines = entry.content.split("\n").length;
     const chars = entry.content.length;
@@ -334,10 +337,16 @@ export const EntryBody: React.FC<{
   view: EntryView;
 }> = ({ entry, view }) => (
   <>
-    {entry.type === "text" && (
+    {entry.secret && (
+      <div className="cv-secret">
+        <p className="cv-secret-title">{secretTitle(entry)}</p>
+        <SecretContent entry={entry} variant="full" />
+      </div>
+    )}
+    {entry.type === "text" && !entry.secret && (
       <TextBody content={entry.content} wrap={!view.alt} scale={view.textZoom} />
     )}
-    {entry.type === "html" && (
+    {entry.type === "html" && !entry.secret && (
       <HtmlBody
         content={entry.content}
         source={view.alt}
