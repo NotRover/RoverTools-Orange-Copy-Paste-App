@@ -691,6 +691,16 @@ button.card-type-chip:hover {
   opacity: 0.55;
 }
 
+/* The bars sit midway between the title and the chips: the title's 6px bottom
+   margin is matched below them, unless the hidden-match note fills that space. */
+.card-body > .secret-content {
+  margin-bottom: 6px;
+}
+
+.card-body > .secret-content:has(+ .card-hidden-match) {
+  margin-bottom: 0;
+}
+
 /* Under a secret that matched the search on text the card does not show. */
 .card-hidden-match {
   margin: -2px 0 0;
