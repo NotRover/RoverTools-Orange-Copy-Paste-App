@@ -311,6 +311,10 @@ pub struct DeviceOut {
     /// fingerprints existed. Lets the UI group one machine's registrations.
     #[serde(default)]
     pub fingerprint: Option<String>,
+    /// That device's last keepalive round trip to the server in ms, timed by
+    /// the server. `None` offline, not yet timed, or from an older server.
+    #[serde(default)]
+    pub rtt_ms: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -1879,6 +1883,32 @@ impl SyncHttpClient {
             body.extend_from_slice(&chunk);
         }
         Ok(body)
+    }
+
+    /// The round trip to the server in ms, on the shared connection pool so it
+    /// measures a warm request, not a TLS handshake: two requests to the public
+    /// health route, the faster one counted. `None` when neither got an answer.
+    pub async fn ping_ms(&self) -> Option<u64> {
+        let mut best: Option<u64> = None;
+        for _ in 0..2 {
+            if let Some(ms) = self.health_once_ms().await {
+                best = Some(best.map_or(ms, |b| b.min(ms)));
+            }
+        }
+        best
+    }
+
+    /// One request to the public health route on the shared pool, timed.
+    /// `None` when it got no successful answer.
+    pub async fn health_once_ms(&self) -> Option<u64> {
+        let started = std::time::Instant::now();
+        let ok = self
+            .inner
+            .get(self.url("/internal/healthz"))
+            .send()
+            .await
+            .is_ok_and(|r| r.status().is_success());
+        ok.then(|| started.elapsed().as_millis() as u64)
     }
 
     pub async fn blob_quota(&self) -> Result<QuotaResponse, String> {

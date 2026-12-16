@@ -1,0 +1,88 @@
+/* ── Offline bar ──
+   A slim amber strip under the title bar, only while signed in and the sync
+   server is out of reach. The same amber as the avatar ring's offline state. */
+
+.offline-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  min-height: 30px;
+  padding: 4px 8px 4px 12px;
+  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
+  background: rgba(245, 158, 11, 0.1);
+  font-size: 12px;
+  color: var(--text-secondary);
+  animation: offline-bar-in 0.18s ease;
+}
+
+@keyframes offline-bar-in {
+  from { opacity: 0; transform: translateY(-3px); }
+  to { opacity: 1; transform: none; }
+}
+
+.offline-bar-icon {
+  flex-shrink: 0;
+  color: #f59e0b;
+}
+
+.offline-bar-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.offline-bar-text strong {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.offline-bar-retry {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #f59e0b;
+  background: transparent;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+[data-theme="light"] .offline-bar-retry,
+[data-theme="light"] .offline-bar-icon {
+  color: #b45309;
+}
+
+.offline-bar-retry:hover:not(:disabled) {
+  background: rgba(245, 158, 11, 0.14);
+}
+
+.offline-bar-retry:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.offline-bar-close {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.offline-bar-close:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}

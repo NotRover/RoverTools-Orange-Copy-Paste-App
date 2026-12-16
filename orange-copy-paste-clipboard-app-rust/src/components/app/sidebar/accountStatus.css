@@ -1,0 +1,326 @@
+/* ── Account status ──
+   The avatar at the foot of the sidebar, ringed in the sync state's colour:
+   green connected, blue syncing (pulsing), amber offline. The ring is an
+   outline so it needs no knowledge of the sidebar's ground. */
+
+.sbacct-btn {
+  --sbacct-ring: var(--text-muted);
+}
+
+/* The ring is the button: no square behind it, and not the other tabs' accent
+   bar either. With the Account screen open, a soft halo of the ring's own
+   colour says "you are here". */
+.nav-btn.sbacct-btn:hover,
+.nav-btn.sbacct-btn.active {
+  background: transparent;
+}
+
+.nav-btn.sbacct-btn.active::before {
+  content: none;
+}
+
+.sbacct-btn.active .sbacct-pic {
+  box-shadow: 0 0 0 7px color-mix(in srgb, var(--sbacct-ring) 22%, transparent);
+}
+
+.sbacct-btn--connected { --sbacct-ring: #22c55e; }
+.sbacct-btn--syncing { --sbacct-ring: #3b82f6; }
+.sbacct-btn--offline { --sbacct-ring: #f59e0b; }
+
+.sbacct-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-size: 9.5px;
+  font-weight: 650;
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.sbacct-pic .user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sbacct-btn .sbacct-pic {
+  outline: 2px solid var(--sbacct-ring);
+  outline-offset: 2px;
+}
+
+.sbacct-btn--syncing .sbacct-pic {
+  animation: sbacct-ring-pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes sbacct-ring-pulse {
+  50% { outline-color: color-mix(in srgb, #3b82f6 35%, transparent); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sbacct-btn--syncing .sbacct-pic { animation: none; }
+}
+
+.sbacct-pic--lg {
+  width: 28px;
+  height: 28px;
+  font-size: 12px;
+}
+
+/* ── Popover ── */
+
+.sbacct-pop {
+  position: fixed;
+  z-index: 1000;
+  width: 268px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow);
+  transform-origin: bottom left;
+  animation: sbacct-pop-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes sbacct-pop-in {
+  from { opacity: 0; transform: scale(0.95) translateX(-4px); }
+  to { opacity: 1; transform: none; }
+}
+
+.sbacct-pop-who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sbacct-pop-names {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.sbacct-pop-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbacct-pop-email {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbacct-pop-section {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.sbacct-pop-heading {
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Round trip: three rising bars, lit by how quick it is. */
+.sbacct-ping {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+  --ping: #22c55e;
+}
+
+.sbacct-ping--fair { --ping: #f59e0b; }
+.sbacct-ping--slow { --ping: #ef4444; }
+
+.sbacct-ping-bars {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 1.5px;
+  height: 10px;
+}
+
+.sbacct-ping-bars i {
+  width: 3px;
+  border-radius: 1px;
+  background: var(--ping);
+}
+
+.sbacct-ping-bars i:nth-child(1) { height: 4px; }
+.sbacct-ping-bars i:nth-child(2) { height: 7px; }
+.sbacct-ping-bars i:nth-child(3) { height: 10px; }
+
+.sbacct-ping--fair .sbacct-ping-bars i:nth-child(3),
+.sbacct-ping--slow .sbacct-ping-bars i:nth-child(n + 2) {
+  background: var(--border-light);
+}
+
+/* Other devices: one row each, online first. */
+.sbacct-dev {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.sbacct-dev-dot {
+  width: 6px;
+  height: 6px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: var(--text-muted);
+  opacity: 0.5;
+}
+
+.sbacct-dev-dot--connected,
+.sbacct-dev-dot--syncing,
+.sbacct-dev-dot--offline {
+  opacity: 1;
+}
+
+.sbacct-dev-dot--connected { background: #22c55e; }
+.sbacct-dev-dot--syncing { background: #3b82f6; }
+.sbacct-dev-dot--offline { background: #f59e0b; }
+
+.sbacct-dev-tag {
+  margin-left: 6px;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+
+/* The line under this device: state, last sync, what is waiting. Indented
+   to the name, past the dot. */
+.sbacct-dev-sub {
+  margin: -2px 0 2px 13px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.sbacct-dev-dot.is-online {
+  background: #22c55e;
+  opacity: 1;
+}
+
+.sbacct-dev-name {
+  flex: 1;
+  min-width: 0;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sbacct-dev-seen {
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+/* Usage: a label and figure over a thin bar. */
+.sbacct-usage {
+  display: grid;
+  grid-template-columns: 96px 1fr 30px;
+  align-items: center;
+  gap: 8px;
+}
+
+.sbacct-usage-row {
+  display: contents;
+}
+
+.sbacct-usage-row > span:first-child {
+  grid-column: 1;
+  grid-row: 1;
+}
+
+.sbacct-usage-num {
+  grid-column: 3;
+  grid-row: 1;
+  text-align: right;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+
+.sbacct-usage-track {
+  grid-column: 2;
+  grid-row: 1;
+  height: 4px;
+  border-radius: 2px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+.sbacct-usage-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.sbacct-usage-fill--high { background: #f59e0b; }
+
+.sbacct-pop-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.sbacct-pop-btn {
+  flex: 1;
+  height: 28px;
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.sbacct-pop-btn:hover {
+  border-color: var(--border-light);
+}
+
+.sbacct-pop-btn--primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.sbacct-pop-btn--primary:hover {
+  filter: brightness(1.08);
+}
+
+.sbacct-pop-btn:disabled {
+  opacity: 0.7;
+  cursor: default;
+}
+
+.sbacct-pop-hint {
+  margin-top: -2px;
+  font-size: 11px;
+  color: var(--text-muted);
+}

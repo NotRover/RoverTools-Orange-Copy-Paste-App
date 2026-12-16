@@ -1,0 +1,63 @@
+/* ── Member faces ──
+   The other people in a space, side by side, each a soft tint of their own
+   colour (the space tile's recipe) with a green dot while online. Spaced, not
+   overlapped: the active card's ground is translucent, so no ring colour
+   could cut one face out of the next. */
+
+.mf-pile {
+  display: inline-flex;
+  gap: 3px;
+  align-items: center;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.mf-face {
+  position: relative;
+  display: inline-flex;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.mf-pic {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  overflow: hidden;
+  font-size: 8px;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--space-hue) 22%, transparent);
+  color: color-mix(in srgb, var(--space-hue) 88%, #fff);
+}
+
+[data-theme="light"] .mf-pic {
+  background: color-mix(in srgb, var(--space-hue) 18%, transparent);
+  color: color-mix(in srgb, var(--space-hue) 68%, #000);
+}
+
+.mf-pic .user-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mf-online {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22c55e;
+}
+
+.mf-more {
+  margin-left: 1px;
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--text-muted);
+}

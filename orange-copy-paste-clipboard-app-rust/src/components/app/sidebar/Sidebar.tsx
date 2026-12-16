@@ -4,8 +4,8 @@ import {
   IconCloudExclamation,
   IconCloudOff,
   IconCloudUp,
-  IconUserCircle,
 } from "@tabler/icons-react";
+import AccountStatus from "./AccountStatus";
 import type { AppScreen, AppTheme, SyncIndicator } from "../../../types";
 import {
   ClipboardIcon,
@@ -22,6 +22,7 @@ interface SidebarProps {
   screen: AppScreen;
   theme: AppTheme;
   syncState: SyncIndicator;
+  signedIn: boolean;
   /** Unread rows in the notification centre. */
   unreadNotifications?: number;
   /** Whether the notification popout is open, for the pressed state. */
@@ -36,6 +37,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   screen,
   theme,
   syncState,
+  signedIn,
   unreadNotifications = 0,
   notificationsOpen = false,
   onNavigate,
@@ -156,14 +158,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         )}
       </button>
 
-      <button
-        className={`nav-btn ${screen === "account" ? "active" : ""}`}
-        onClick={() => onNavigate("account")}
-        data-tooltip="Account & Sync"
-        data-tooltip-pos="right"
-      >
-        <IconUserCircle size={22} />
-      </button>
+      <AccountStatus
+        signedIn={signedIn}
+        syncState={syncState}
+        active={screen === "account"}
+        onOpenAccount={() => onNavigate("account")}
+      />
 
       <button
         className={`nav-btn ${screen === "settings" ? "active" : ""}`}

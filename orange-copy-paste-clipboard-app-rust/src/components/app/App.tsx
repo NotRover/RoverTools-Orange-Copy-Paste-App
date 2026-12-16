@@ -21,6 +21,7 @@ import {
   NAVIGATE_EVENT,
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
+import OfflineBar from "./offline-bar/OfflineBar";
 import StatusPill from "./status-pill/StatusPill";
 import SpacesScreen from "./spaces-screen/SpacesScreen";
 import AccountScreen from "./account-screen/AccountScreen";
@@ -1493,6 +1494,7 @@ const App: React.FC = () => {
         screen={screen}
         theme={theme}
         syncState={syncState}
+        signedIn={signedIn}
         unreadNotifications={notifications.filter((n) => !n.read).length}
         notificationsOpen={notifOpen}
         onToggleNotifications={(rect) => {
@@ -1548,8 +1550,17 @@ const App: React.FC = () => {
       <div className="main-frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="titlebar-title">Orange Copy Paste</span>
+          {/* The Spaces screen's heading, centred on the window in place of a
+              header row of its own. */}
+          {screen === "spaces" && (
+            <span className="titlebar-center">
+              <span className="titlebar-heading">Spaces</span>
+            </span>
+          )}
           <WindowControls />
         </div>
+
+        <OfflineBar offline={signedIn && syncConnected === false} />
 
         {health && (
           <div className="app-degraded" role="alert">

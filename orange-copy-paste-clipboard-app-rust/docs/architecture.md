@@ -1309,6 +1309,8 @@ All cryptography runs here. Nothing outside this module touches raw key material
 | `sync_get_user`        | `() -> Option<SyncUser>`                             | Returns cached login info if authenticated                                               |
 | `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at }`                   |
 | `sync_now`             | `() -> ()`                                           | Flush the queue, pull the delta, then sweep if a restore is due                          |
+| `sync_ping`            | `() -> Option<u64>`                                  | Warm round trip to the public health route on the shared pool, faster of two; `None` if no answer |
+| `sync_reconnect`       | `() -> ()`                                           | Restart the live socket now instead of waiting out the backoff; the result arrives as `sync:status-changed` |
 | `sync_restore_from_cloud` | `() -> RestoreOutcome`                            | Flush the queue, then sweep the whole account for rows missing here (Restore from cloud) |
 | `sync_set_enabled`     | `(enabled: bool) -> ()`                              | Toggle sync; persists to `settings.json`                                                 |
 | `sync_set_mode`        | `(mode: String) -> ()`                               | Cloud sync mode for this device, `realtime` or `manual`; persists to `settings.json`     |
@@ -1374,8 +1376,8 @@ _Developer options (`developer.rs`, the tools under the Developer options switch
 | `dev_set_backend` | Save a profile. Refused while signed in (the session, device record and keys belong to the current server); drops the sync client so the next one reads the new settings |
 | `dev_reset_backend` | Remove the overrides so the compiled-in deployment applies again. Same refusal; the button is its own row between Connection and Update feed, so it is visible while the editor is gated, disabled with a "Sign out first" tooltip (or "Already on the default server"), and asks for confirmation |
 | `dev_set_update_override` | Set or clear `update_feed_url` and `update_pubkey` |
-| `dev_connection_status` | Engine snapshot (WebSocket state and history, device id, cursor, queue, in-flight pushes, recorded transfers) plus one live health round trip with its RTT. The health body's `db` and `redis` fields are the strings `ok`/`error` (the backend's `HealthResponse`); a bool is read too |
-| `dev_ping_server` | `count` (1-10) health requests in a row under the same trust as sync, timed one by one; returns the successful round trips and the failure count. The icon button beside Reachable sends 5 and shows the average in place of the one-shot RTT until the next Refresh |
+| `dev_connection_status` | Engine snapshot (WebSocket state and history, device id, cursor, queue, in-flight pushes, recorded transfers) plus one live health round trip with its RTT. Signed in to that server, the RTT is `SyncHttpClient::ping_ms` on sync's open connection, the account card's figure; signed out, the fresh probe's, handshake included. The health body's `db` and `redis` fields are the strings `ok`/`error` (the backend's `HealthResponse`); a bool is read too |
+| `dev_ping_server` | `count` (1-10) health requests in a row under the same trust as sync, timed one by one (on sync's open connection when signed in to that server, else each on a new one); returns the successful round trips and the failure count. The icon button beside Reachable sends 5 and shows the average in place of the one-shot RTT until the next Refresh |
 
 The endpoint values are public, so reading them out is fine; writing them is only ever
 done by these commands. `set_setting` refuses every key `SyncConfig::is_endpoint_key`
@@ -2200,8 +2202,13 @@ The selected space's header opens **Space settings**:
 
 It owns the live subscriptions `space:presence-changed` (re-reads `spaces_cached`, no
 network), `space:membership-changed`, `space:updated`, `space:key-received`, and the
-invite events. A space's tile comes from `SpaceAvatar.tsx`: the owner's icon and color
-keys where this build knows them, else a pick hashed from the space id.
+invite events. A space's tile comes from `SpaceAvatar.tsx`: a soft tint of the owner's
+color with the icon in it, where this build knows the keys, else a pick hashed from the
+space id. The pick draws only from the first `AUTO_ICONS` (26) and `AUTO_COLORS` (16)
+entries, so adding picker options never restyles a space with no choice of its own.
+Each list row shows the other members as faces (`MemberFaces.tsx`: initials or picture
+in a per-person tint, a green dot while online, "+N" past three) and a crown on spaces
+you own.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
 
@@ -2238,7 +2245,8 @@ Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
 
 | Component           | Purpose                                                                                                                                                                                   |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Sidebar`           | Navigation (6 screens: clipboard, notes, spaces, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position.                                             |
+| `Sidebar`           | Navigation (6 screens: clipboard, notes, spaces, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state the Spaces button's cloud icon shows. Hover shows a card from `sync_get_status`, `sync_ping` (this device's round trip), `sync_list_devices` (other devices' `rtt_ms`, timed by the server) and `sync_get_quota` (the last two reused for 60 s, the ping for 15 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
+| `OfflineBar`        | Amber strip under the title bar, only while signed in and `sync:status-changed` says disconnected for more than 4 s. Shows `pending_count`; Retry calls `sync_reconnect` (restarts the socket, skipping the backoff); dismissed until the state changes. |
 | `StatusPill`        | "N text - M img - K files - X total" summary bar.                                                                                                                                         |
 | `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Groups, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). |
 | `ToastNotification` | Timed notification with progress bar + optional action (Undo).                                                                                                                            |

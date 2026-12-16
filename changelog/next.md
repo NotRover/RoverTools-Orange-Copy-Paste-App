@@ -40,11 +40,15 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 - Search highlights what it matched on the clipboard cards, in an opened item, and in the notes list and the open note. When the match is further into a long item, its card shows the part around it.
 - Name a secret so you know which one it is: double-click its name on the card, or right-click it and choose **Rename**.
 - Add your own token formats, or switch off built-in ones, in Settings under History, **Token formats**. A secret that starts with one of the prefixes shows what kind of token it is and its last 4 characters. The list syncs to your other devices.
-- Pick an icon and color for a space you own: click its icon at the top of the space's settings. Everyone in the space sees your choice.
+- Pick an icon and color for a space you own: click its icon at the top of the space's settings. Choose from 52 icons and 24 colors. Everyone in the space sees your choice.
+- The list of spaces shows who else is in each one as small faces, with a green dot on whoever is online, and a crown on the spaces you own.
 
 ### Improved
 
 - The Popups section sits near the top of Settings, under General.
+- On the Spaces screen, the title sits in the middle of the window's title bar, which gives the list of spaces more room.
+- Your picture at the bottom of the sidebar now shows the connection: a green ring when connected, blue while syncing, amber when the server can't be reached. Hover over it to see how fast the server answers each of your devices, when you last synced, which devices are online, and how much cloud space you use.
+- When the sync server can't be reached, a bar under the title bar says so and offers Retry. It stays away while everything works.
 - Each space shows an icon on a color instead of the first two letters of its name.
 - The Shortcuts screen, the startup tips and the empty clipboard screen show your shortcuts as you set them.
 
