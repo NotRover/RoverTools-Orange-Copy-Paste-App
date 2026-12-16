@@ -96,18 +96,15 @@ const parse = (v: string): unknown => {
   }
 };
 
+type StorageSetting = { key: string; valid: (v: string) => boolean; empty?: string };
+
 // The localStorage half of the roaming settings: blob key -> storage key, and
 // what counts as a value worth keeping. Checked on read, collect and apply.
 // `empty` is this PC's explicit "none" for a key the user can empty: it is
 // kept and collected (so Rust sees it was emptied here), never applied.
 // Every user edit to one of these keys is followed by scheduleSettingsSync().
-const ROAMING_STORAGE: Record<
-  string,
-  { key: string; valid: (v: string) => boolean; empty?: string }
-> = {
-  layout: { key: "sc-layout", valid: isClipboardLayout },
-  sort: { key: "sc-sort", valid: isSortMode },
-  paste_slots: { key: "sc-paste-slots", valid: (v) => /^\d+$/.test(v) && +v >= 3 && +v <= 10 },
+// Only the groups roam: they name tags that entries carry to every device.
+const ROAMING_STORAGE: Record<string, StorageSetting> = {
   group_names: {
     key: GROUPS_STORAGE_KEY,
     valid: (v) => sanitizeGroups(parse(v)).length > 0,
@@ -122,9 +119,20 @@ const ROAMING_STORAGE: Record<
     empty: "{}",
   },
 };
+// Per-device keys an older build roamed (`NO_LONGER_ROAMING` in Rust). Never
+// collected or applied now; listed only for the cleanup below.
+const FORMERLY_ROAMING_STORAGE: StorageSetting[] = [
+  { key: "sc-layout", valid: isClipboardLayout },
+  { key: "sc-sort", valid: isSortMode },
+  { key: "sc-paste-slots", valid: (v) => /^\d+$/.test(v) && +v >= 3 && +v <= 10 },
+];
+
 // Values an older build roamed ("" layouts) are removed once, so every
 // reader - the theme readers included - falls back to its own default.
-for (const { key, valid, empty } of Object.values(ROAMING_STORAGE)) {
+for (const { key, valid, empty } of [
+  ...Object.values(ROAMING_STORAGE),
+  ...FORMERLY_ROAMING_STORAGE,
+]) {
   const v = localStorage.getItem(key);
   if (v !== null && v !== empty && !valid(v)) localStorage.removeItem(key);
 }
@@ -863,7 +871,7 @@ const App: React.FC = () => {
             continue;
           }
           localStorage.setItem(key, s);
-          // Groups apply at once; layout and sort on the next mount.
+          // Groups apply at once.
           if (name === "group_names") setAvailableGroups(sanitizeGroups(parse(s)));
         }
         if (Object.keys(refused).length > 0) {

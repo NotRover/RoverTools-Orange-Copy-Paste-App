@@ -63,7 +63,7 @@ The app runs as a single Tauri process with five webview windows: main, splash, 
 | Component                    | Version | Purpose                                                                        |
 | ---------------------------- | ------- | ------------------------------------------------------------------------------ |
 | Tauri                        | 2       | App framework, windowing, IPC                                                  |
-| tauri-plugin-global-shortcut | 2       | Ctrl+Shift+C / Ctrl+Shift+V (Cmd+Shift on macOS)                               |
+| tauri-plugin-global-shortcut | 2       | Copy and paste popup shortcuts, user-set; default Ctrl+Shift+C / Ctrl+Shift+V (Cmd+Shift on macOS) |
 | tauri-plugin-autostart       | 2       | Launch on OS startup                                                           |
 | arboard                      | 3       | Cross-platform clipboard (text, images, file lists, HTML); bypassed on Windows for everything but text |
 | windows-sys                  | 0.59    | Win32 APIs (clipboard formats, key simulation, monitors) - Windows only        |
@@ -150,7 +150,7 @@ src-tauri/
 │   ├── runtime/
 │   │   ├── mod.rs              # Module re-exports
 │   │   ├── clipboard_watcher.rs # Background polling thread (220ms)
-│   │   ├── hotkeys.rs          # Global shortcut handlers (Ctrl+Shift+C/V; Cmd+Shift on macOS)
+│   │   ├── hotkeys.rs          # Popup shortcuts: registration, on/off switches, handlers
 │   │   ├── notifications.rs    # Copy/paste notification toast logic
 │   │   ├── os_notify.rs        # OS desktop toast, distinct from the in-app popup
 │   │   ├── popup_windows.rs    # Window creation, show/hide, focus handlers
@@ -234,7 +234,7 @@ src/
      pre-SQLite files once (section 7.2), then loads history, notes and notifications
      from their tables
    - Creates popup windows (hidden, off-screen)
-   - Registers global shortcuts (Ctrl+Shift+C, Ctrl+Shift+V)
+   - Registers the popup shortcuts from `settings.json` (`hotkeys.rs`; defaults Ctrl+Shift+C, Ctrl+Shift+V)
    - Starts clipboard watcher thread
    - Starts the liveness probe thread: every 2s it takes and releases every store lock, then `health::beat()` (section 4.8)
    - Sets up main-window focus handler (auto-hides popups)
@@ -337,7 +337,7 @@ AppState
 
 **`AppState`** is managed by Tauri and injected into every command handler via `State<'_, AppState>`. The same `Arc` references are also held by the clipboard watcher thread and the hotkey handler closures.
 
-**Suppress flag**: When `copy_entry`, `paste_entry`, or Ctrl+Shift+C write to the OS clipboard, they set `suppress_next_capture = true`. The next watcher poll sees this, clears it, and skips capture - preventing duplicate entries.
+**Suppress flag**: When `copy_entry`, `paste_entry`, or the copy shortcut write to the OS clipboard, they set `suppress_next_capture = true`. The next watcher poll sees this, clears it, and skips capture - preventing duplicate entries.
 
 **Entry size** is capped; entry count is not. `MAX_TEXT_BYTES` (4 MiB) bounds one
 text, rich-text or file-list entry. Image content is a path to a file on disk and is
@@ -1517,19 +1517,26 @@ socket-applied entry. Anything skipped live is guaranteed to arrive on the next 
 The account holds one settings blob, encrypted under the UMK. Each device merges it with
 its own values key by key; no device's copy replaces the blob whole.
 
-**Roams (user preferences):**
-- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `layout`, `sort`, `paste_slots`, `group_names`, `group_colors`
-- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `close_to_tray`, `start_minimized`, `notification`, `notif_copy`, `notif_paste`, `space_send_filters`
+The rule: what describes the account's data roams; how a device behaves or looks stays
+on that device.
 
-Send filters ride in the blob so they roam between a user's devices; the server never sees
-the plaintext group names they reference.
+**Roams:**
+- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `group_names`, `group_colors`.
+  Entries and notes carry their group tags to every device, so the list and its colors
+  have to match.
+- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `space_send_filters`.
+  A send rule is about the space, not the device, so it applies to new copies on every
+  signed-in device; the Spaces screen marks it with a cloud. The server never sees the
+  plaintext group names it references.
 
 **Per device (never applied from the blob):**
-- `keep_history`, `autosave` and `theme` (`NO_LONGER_ROAMING`). Older builds roamed them,
-  so the blob keeps the account's values for those builds to read, but this build never
-  applies or changes them. `theme` (`sc-theme` in `localStorage`) left the roaming set
-  because a look belongs to the screen it was chosen on, and roaming it had each launch
-  pull the account's choice over the one made here.
+- `NO_LONGER_ROAMING`: `keep_history`, `autosave`, `theme`, and since 2026-12-16
+  `close_to_tray`, `start_minimized`, `notification`, `notif_copy`, `notif_paste`,
+  `layout`, `sort`, `paste_slots`. Older builds roamed them, so the blob keeps the
+  account's values for those builds to read, but this build never applies or changes
+  them. A look or a window behavior belongs to the machine it was chosen on: roaming
+  them had one device's choice land on every other. `FORMERLY_ROAMING_STORAGE` in
+  `App.tsx` keeps the localStorage ones in the startup cleanup of bad roamed values.
 - `sync_enabled`, `sync_server_url`, `sync_mode`, `os_notifications`, `space_autocopy:{space_id}` - each device decides independently
 - Window geometry, autostart, and every other `settings.json` key not listed above
 
@@ -1658,7 +1665,35 @@ real client would refuse.
 
 #### `hotkeys.rs` - Global Shortcut Handlers
 
-**Ctrl+Shift+C** (`handle_copy_shortcut`):
+Both popup shortcuts are the user's to set, per device, in Settings under Popups. The
+state lives in `HotkeyState` (managed by `register_global_shortcuts` at startup):
+
+| `settings.json` key | Meaning | Default |
+| --- | --- | --- |
+| `copy_shortcut` | Copy shortcut, a `global_hotkey` accelerator string | absent = primary+Shift+C |
+| `paste_shortcut` | Paste shortcut | absent = primary+Shift+V |
+| `copy_popup` | Show the copy popup after a capture. Off: the shortcut still captures, silently | `true` |
+| `paste_popup` | Paste popup on. Off: its shortcut is unregistered and `--trigger paste` does nothing | `true` |
+
+None of them roam. Primary is Cmd on macOS, Ctrl elsewhere. A saved shortcut that fails
+to parse, validate or register at startup falls back to the default for that launch.
+
+| Command | Purpose |
+| --- | --- |
+| `hotkeys_get` | Current `HotkeysConfig` (per popup: `enabled`, display `keys`, `isDefault`) |
+| `hotkeys_set_shortcut` | Set a popup's shortcut, or reset it with `null`. Refuses a combo with no Ctrl/Alt/Cmd(Win), primary+C/V/X, or the other popup's combo; keeps the old one if registration fails |
+| `hotkeys_set_popup_enabled` | Turn a popup on or off; for paste, (un)registers the shortcut |
+| `hotkeys_pause` | Release both shortcuts while the Settings recorder listens, since the OS takes a registered combo before the webview sees it |
+
+Each change emits `hotkeys:changed`. The on/off flags are atomics outside the bindings
+lock: registering waits on the main thread, where the shortcut handlers run, so a
+handler must never take that lock.
+
+On Windows, `simulate_copy`/`simulate_paste` also release Alt and the Windows keys when
+they are physically down, so a custom combo that holds them does not turn the sent
+Ctrl+C into Ctrl+Alt+C.
+
+**Copy shortcut** (`handle_copy_shortcut`):
 
 1. Toggle-hide copy popup if already visible.
 2. Set suppress flag (prevents watcher race).
@@ -1666,9 +1701,9 @@ real client would refuse.
 4. Read the clipboard.
 5. Take it into history through `capture`, as the watcher does.
 6. Update `active_clipboard_ids`, emit `clipboard:active-ids`.
-7. Only if step 5 added or moved an entry: emit `clipboard:new-entry` or `clipboard:entry-moved` and show the copy popup with the entry preview.
+7. Only if step 5 added or moved an entry: emit `clipboard:new-entry` or `clipboard:entry-moved`, and show the copy popup with the entry preview unless `copy_popup` is off.
 
-**Ctrl+Shift+V** (`handle_paste_shortcut`):
+**Paste shortcut** (`handle_paste_shortcut`):
 
 1. Toggle-hide paste popup if already visible.
 2. Lock history, grab top 200 recent (`PASTE_HISTORY_CAP`) + all pinned (bounded by `MAX_PINNED`).
@@ -1709,7 +1744,7 @@ The frontend `Notification.tsx` component renders a dynamic label and icon (clip
 | `work_area_for_point(x, y)`    | `MonitorFromPoint` + `GetMonitorInfoW`                           | `NSScreen.visibleFrame` of the screen under the point (menu bar and Dock excluded), flipped to top-left; `CGDisplayBounds` of the main display as the fallback | `Monitor::work_area()` of the monitor whose bounds contain the point (GDK `workarea`: geometry minus panels and docks), else the primary monitor; 1920x1080 before setup |
 | `scale_factor_for_point(x, y)` | `GetDpiForMonitor` -> DPI scaling factor                          | Returns `1.0` (positions are already logical)                | `Monitor::scale_factor()` of that monitor (`GDK_SCALE`); `1.0` before setup |
 
-**Note on simulate_paste (Windows)**: Before sending Ctrl+V, the function releases Shift and Ctrl. **Why:** if the user still held Shift from the shortcut, the OS would otherwise see Ctrl+Shift+V instead of Ctrl+V. The macOS event carries its own modifier flags, so no release is needed there.
+**Note on simulate_paste (Windows)**: Before sending Ctrl+V, the function releases Shift and Ctrl, plus Alt and the Windows keys if they are down. **Why:** if the user still held Shift from the shortcut, the OS would otherwise see Ctrl+Shift+V instead of Ctrl+V. The macOS event carries its own modifier flags, so no release is needed there.
 
 **Note on Linux, memory**: `main.rs` sets `WEBKIT_USE_SINGLE_WEB_PROCESS=1` before tauri starts, so WebKitGTK runs the four long-lived webviews (main, copy popup, paste popup, notification) in one web process instead of one each. Measure with proportional set size (`smem`, or GNOME System Monitor's own figure): a plain sum of resident sizes over the app, the web process and the network process double-counts the shared libraries. On Windows the WebView2 processes are the same cost listed under their own name.
 
@@ -1721,7 +1756,7 @@ The frontend `Notification.tsx` component renders a dynamic label and icon (clip
 - **Screens are cached.** `NSScreen` is main-thread-only and the callers are not (the watcher thread, a paste command's thread). `prime_screens()` fills a table from the main thread at setup and whenever a caller happens to be on it (the hotkey handlers); off-thread callers read the table. A display change is picked up on the next main-thread call.
 - **Focus goes back through `NSApp hide:`.** macOS leaves an app active after its last window hides, so a Cmd+V posted after the paste popup closes would land in this app. `hide_popup` calls `macos::deactivate` (tauri's `AppHandle::hide`) once no interactive window of ours is visible, which returns focus to the previous app. A hidden app's windows do not appear, so `show_toast` calls `macos::unhide_quietly` (`NSApplication::unhideWithoutActivation`) first; with the main window open nothing is hidden and focus stays there, as on Windows.
 - **Accessory activation policy.** `lib.rs` sets `ActivationPolicy::Accessory` in `setup`: no Dock icon, no Cmd+Tab entry, the window is reached from the menu-bar icon. This is the tray-app behavior Windows has. `skip_taskbar` is a no-op on macOS.
-- **Global hotkeys are Cmd+Shift+C / Cmd+Shift+V** (`Modifiers::SUPER` in `hotkeys.rs`). The labels follow in `src/platform.ts`.
+- **Default global hotkeys are Cmd+Shift+C / Cmd+Shift+V** (`primary_modifier()` in `hotkeys.rs`). Rust builds the key labels (`Cmd`, `Option`), and the screens read them through `useHotkeys`.
 - **Machine id** for the device fingerprint is the `IOPlatformUUID` from `ioreg`; **Open folder** uses `open`, **reveal** uses `open -R`.
 
 #### `tray.rs` - System Tray
@@ -1836,7 +1871,8 @@ summarizes the emitted events; the code is authoritative.
 | `clipboard:entry-pinned` | `clipboard/commands.rs` | An entry's pinned flag changed |
 | `clipboard:entry-groups-changed` | `clipboard/commands.rs` | An entry's group tags changed |
 | `clipboard:active-ids` | `clipboard/commands.rs` | The entries now in the OS clipboard changed (payload: list of IDs) |
-| `clipboard:copied` | `runtime/hotkeys.rs` | Ctrl+Shift+C captured an entry (copy popup) |
+| `clipboard:copied` | `runtime/hotkeys.rs` | The copy shortcut captured an entry (copy popup) |
+| `hotkeys:changed` | `runtime/hotkeys.rs` | A popup switch or shortcut changed (payload: `HotkeysConfig`) |
 | `paste-popup:entries` | `runtime/hotkeys.rs` | Entries for the paste popup |
 | `notification:show` | `runtime/notifications.rs` | Show the copy/paste toast |
 | `notifications:changed` | `notifications/commands.rs` | The notification feed changed |
@@ -1924,6 +1960,7 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useRelativeTime` | Relative timestamps driven by one shared ticker (not a timer per card) |
 | `useLayoutTransition` | Animate the switch between the tiles and list layouts |
 | `useFileMeta` | Batched + cached file preview / missing-file lookups (dedupes IPC across cards and popups) |
+| `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
 
 #### Showing a command error
 
@@ -1978,7 +2015,7 @@ The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6"
 - **Filters** (`search-filter/SearchFilter.tsx`): persisted to `localStorage` (`sc-f-*`). The `Cloud` section and the `Mine` and `From others` chips are hidden while no account is signed in, which includes a session that is still restoring (`sync_get_user` returns nothing until it lands). Their saved choices then leave the list, the funnel badge and the filter strip alone, so they cannot narrow the history out of sight. They are kept, and apply again after sign-in.
 - **Day groups**: Collapsible with animated transitions.
 - **Toolbar**: Sort dropdown + layout toggle + clear-all button.
-- **Empty state**: Placeholder with Ctrl+Shift+C hint.
+- **Empty state**: Placeholder naming the copy shortcut as the user set it (`useHotkeys`).
 - **Progressive rendering**: renders `RENDER_INITIAL_COUNT = 200` cards up front and grows by `RENDER_PAGE_SIZE = 50` as the user scrolls (IntersectionObserver, 600px `rootMargin`). Histories of 1,000+ entries stay responsive. A "You're all caught up" footer appears at the true end.
 - **Memoized cards**: `EntryCard` (and `NoteCard`) are wrapped in `React.memo`, so typing in search or toggling selection does not re-render the whole list.
 
@@ -2019,7 +2056,8 @@ section, picking one scrolls to it, and a scroll-spy lights the entry for the se
 under the top of the view. A row whose setting is not at
 its default carries a yellow asterisk (`ChangedMark.tsx`, with `data-changed` on the row),
 and the list marks every entry whose section holds one; the defaults are written on the
-rows themselves, nowhere else. The content column is centered at
+rows themselves, nowhere else. Nothing on this screen roams (Settings Sync, section 4.6).
+The content column is centered at
 up to 620px, as on the Account screen, with the 180px list in the right gutter; below a
 760px window the list becomes a row of chips above the content; groups always stack in one column. The chosen page is kept in `localStorage.sc-settings-page`. A query shows every section at once and marks each
 `.set-row` whose text does not contain it with `data-hidden`; the stylesheet hides marked
@@ -2029,13 +2067,14 @@ listed only while `developer_mode` is on.
 
 Among its settings (the screen is the full list):
 
-- **`Number-key paste slots`**: how many entries the paste popup numbers (3-10, default 3). Persisted to `localStorage.sc-paste-slots`.
+- **`Number-key paste slots`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
 - **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or space entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
 - **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
 - **`In-app popup`**: master toggle (`notification`) plus checkboxes for the copy and paste notifications (`notif_copy`, `notif_paste`).
+- **`Copy popup`** / **`Quick paste popup`** and their shortcut rows: the popup switches and the press-to-record shortcuts (`ShortcutRecorder.tsx`), all written through the `hotkeys_*` commands (section 4.7, `hotkeys.rs`).
 - **`Show sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
 - **`Encrypt history and notes on this PC`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
 
@@ -2080,13 +2119,13 @@ toggle, server URL, devices, storage and the cloud sync mode.
 
 #### Shortcuts Screen (`ShortcutsScreen.tsx`)
 
-Read-only reference page showing all keyboard shortcuts, organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Groups, System Groups, Search & Filter.
+Read-only reference page showing all keyboard shortcuts (the two popup shortcuts as the user set them, via `useHotkeys`), organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Groups, System Groups, Search & Filter.
 
 ### 5.6 Popups
 
 #### Copy Popup (`CopyPopup.tsx`)
 
-Shown after Ctrl+Shift+C near the cursor. Displays:
+Shown after the copy shortcut (default Ctrl+Shift+C) near the cursor, unless the copy popup is off in Settings. Displays:
 
 - Type badge (Image / Text / N Files).
 - Content preview (text truncated to 200 chars, image thumbnail, file names).
@@ -2097,7 +2136,7 @@ Listens to `clipboard:copied` event from Rust.
 
 #### Paste Popup (`PastePopup.tsx`)
 
-Shown on Ctrl+Shift+V near the cursor. Displays:
+Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the paste popup is off in Settings. Displays:
 
 - **Tabs**: Recent / Pinned.
 - **Numbered slots** (1-9, 0): Press number key to instantly paste that entry.

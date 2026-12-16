@@ -1502,6 +1502,16 @@
   color: var(--text);
 }
 
+/* The rule roams to the user's other devices. Muted: a fact about the rule,
+   not something to act on. */
+.sp-synced {
+  display: inline-flex;
+  vertical-align: middle;
+  margin-left: 4px;
+  color: var(--text-muted);
+  line-height: 1;
+}
+
 .sp-toggle-desc {
   font-size: 10.5px;
   line-height: 1.4;

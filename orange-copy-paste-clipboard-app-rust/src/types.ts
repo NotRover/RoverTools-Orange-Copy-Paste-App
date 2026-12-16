@@ -793,3 +793,17 @@ export function readSlots(): number {
   const v = parseInt(localStorage.getItem("sc-paste-slots") ?? "3", 10);
   return Number.isNaN(v) ? 3 : Math.max(3, Math.min(10, v));
 }
+
+/** One popup's switch and shortcut. Mirrors `PopupHotkey` in `runtime/hotkeys.rs`. */
+export interface PopupHotkey {
+  enabled: boolean;
+  /** Key labels in display order, for example `["Ctrl", "Shift", "C"]`. */
+  keys: string[];
+  isDefault: boolean;
+}
+
+/** Mirrors `HotkeysConfig` in `runtime/hotkeys.rs`. */
+export interface HotkeysConfig {
+  copy: PopupHotkey;
+  paste: PopupHotkey;
+}

@@ -86,6 +86,7 @@ import {
   IconChevronDown,
   IconCircleFilled,
   IconClipboard,
+  IconCloud,
   IconCopy,
   IconFile,
   IconFilter,
@@ -1736,12 +1737,24 @@ const SpaceSettings: React.FC<{
           </label>
           <label className="sp-toggle-row">
             <span className="sp-toggle-text">
-              <span className="sp-toggle-title">Share new items out</span>
+              <span className="sp-toggle-title">
+                Share new items out
+                {/* The rule roams with the account, unlike "Copy new items
+                    in": it is about the space, not about this device. */}
+                <span
+                  className="sp-synced"
+                  data-tooltip="Applies on all your signed-in devices"
+                  data-tooltip-pos="top"
+                  aria-label="Applies on all your signed-in devices"
+                >
+                  <IconCloud size={11} stroke={2} />
+                </span>
+              </span>
               <span className="sp-toggle-desc">
                 {filter.enabled
                   ? space.has_key
-                    ? "New items that match the rules below are shared here. Older items are untouched."
-                    : "New items that match the rules below are held until this space's key arrives, then sent."
+                    ? "New items from any of your devices that match the rules below are shared here. Older items are untouched."
+                    : "New items from any of your devices that match the rules below are held until this space's key arrives, then sent."
                   : "Off. Only items you share by hand go into this space."}
               </span>
             </span>
@@ -2087,8 +2100,9 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
           Copy new items to your clipboard as they arrive, on this device only.
         </p>
         <p className="sp-rules-ghost-row">
-          Share new items out automatically, narrowed by clipboard type and
-          group. Off by default, so only what you share by hand goes out.
+          Share new items out automatically from all your devices, narrowed by
+          clipboard type and group. Off by default, so only what you share by
+          hand goes out.
         </p>
       </div>
       <div className="sp-settings-block">

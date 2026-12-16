@@ -5,7 +5,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import "./splash.css";
 import { installWebviewGuards } from "../../webview-guards";
-import { MOD } from "../../platform";
+import { keysLabel, useHotkeys } from "../../hooks/useHotkeys";
 
 // ── Timing ──────────────────────────────────────────────────────────────────
 // The splash checks the update feed on launch. The app's own automatic check
@@ -51,10 +51,11 @@ const LOGO_DARK_MODE  = encodeURI("/Smart Clipboard Logo Dark.svg");
 
 // Rotating startup tips. Keep these to things a user can act on right away; the
 // highlighted token is the key or control, the line is what it does. Shortcuts
-// mirror the reference on the Shortcuts screen.
-const TIPS: { token: string; text: string }[] = [
-  { token: `${MOD}+Shift+V`, text: "opens quick paste" },
-  { token: `${MOD}+Shift+C`, text: "saves a copy to history" },
+// mirror the reference on the Shortcuts screen. A tip with `popup` shows that
+// popup's shortcut as the user set it, in place of `token`.
+const TIPS: { token: string; text: string; popup?: "copy" | "paste" }[] = [
+  { token: "", text: "opens quick paste", popup: "paste" },
+  { token: "", text: "saves a copy to history", popup: "copy" },
   { token: "Pin",          text: "keeps a clip in the popup" },
   { token: "Save",         text: "keeps a clip past restarts" },
   { token: "1-9",          text: "pastes that slot in the popup" },
@@ -73,7 +74,13 @@ const SplashScreen: React.FC = () => {
   const [update, setUpdate]   = useState<UpdateInfo | null>(null);
   const [percent, setPercent] = useState<number | null>(null);
   const [theme]               = useState<Theme>(getTheme);
-  const [tip]                 = useState(pickTip);
+  const [picked]              = useState(pickTip);
+  const hotkeys               = useHotkeys();
+  // A paste tip would name a shortcut that does nothing while that popup is off.
+  const tip = picked.popup === "paste" && !hotkeys.paste.enabled
+    ? TIPS.find((t) => t.popup === "copy") ?? picked
+    : picked;
+  const tipToken = tip.popup ? keysLabel(hotkeys[tip.popup].keys) : tip.token;
 
   useEffect(() => {
     const timers: Array<ReturnType<typeof setTimeout>> = [];
@@ -240,7 +247,7 @@ const SplashScreen: React.FC = () => {
     return (
       <>
         <span className="splash-tip-eyebrow">Tip</span>
-        <span className="splash-tip-text"><b>{tip.token}</b> {tip.text}</span>
+        <span className="splash-tip-text"><b>{tipToken}</b> {tip.text}</span>
       </>
     );
   };

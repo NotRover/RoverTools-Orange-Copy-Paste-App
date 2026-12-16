@@ -24,10 +24,25 @@
   set fails a real release on purpose.
 -->
 
+You can now choose the copy and paste shortcuts, and turn either popup off.
+
 ### New
 
+- Change the copy and quick paste shortcuts in Settings, under Popups. Click the keys, press the new combo, and it takes effect at once. If another app already uses that combo, the old shortcut stays and Settings tells you.
+- Turn the copy popup off to save with the copy shortcut without a popup. Turn the quick paste popup off to free its shortcut for other apps.
+- On the Spaces screen, **Share new items out** carries a small cloud: a space's send rule applies to new copies on all your signed-in devices.
+
 ### Improved
+
+- The Popups section sits near the top of Settings, under General.
+- The Shortcuts screen, the startup tips and the empty clipboard screen show your shortcuts as you set them.
+
+- Window, notification and view settings now stay on the device where you set them. Close to system tray, Start minimized, the in-app popup and its copy and paste checkboxes, the clipboard layout and sort, and the number of paste slots no longer change on your other devices. Each device keeps the values it has today. Your groups, their colors and each space's send rule still sync.
 
 ### Fixed
 
 ### Internal
+
+- Popup shortcuts are registered from settings.json at startup and re-registered at runtime through new hotkeys_* commands; they stay per device.
+- On Windows, the simulated copy and paste also release a held Alt or Windows key.
+- Settings sync narrowed to group_names, group_colors and space_send_filters; the rest joined NO_LONGER_ROAMING (blob keeps them for older builds, never applied).

@@ -639,6 +639,67 @@
   box-shadow: 0 0 0 3px var(--accent-dim);
 }
 
+/* Shortcut recorder: the keys as chips; click to record a new combo. */
+.set-shortcut-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.set-shortcut {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 96px;
+  min-height: 30px;
+  justify-content: center;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  padding: 4px 8px;
+  cursor: pointer;
+  outline: none;
+  transition: border-color 0.12s ease;
+}
+
+.set-shortcut:hover:not(:disabled) {
+  border-color: var(--border-light);
+}
+
+.set-shortcut:focus-visible,
+.set-shortcut.recording {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-dim);
+}
+
+.set-shortcut:disabled,
+.set-shortcut-wrap .settings-action-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.set-shortcut-key {
+  padding: 1px 6px;
+  background: var(--bg);
+  border: 1px solid var(--border-light);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-family: inherit;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.set-shortcut-prompt {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
 .settings-action-btn svg {
   color: var(--text-muted);
 }

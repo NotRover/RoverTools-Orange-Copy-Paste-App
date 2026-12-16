@@ -10,6 +10,8 @@ import {
   SearchIcon,
 } from "../../icons";
 import { ALT, MOD } from "../../../platform";
+import { useHotkeys } from "../../../hooks/useHotkeys";
+import type { HotkeysConfig } from "../../../types";
 // Reuses the shared scr-* page header and set-section-* heading styles.
 import "../settings-screen/SettingsScreen.css";
 import "./ShortcutsScreen.css";
@@ -27,23 +29,32 @@ interface ShortcutSection {
   entries: ShortcutEntry[];
 }
 
+/** The two popup shortcuts are the user's to change, so they are read live. */
+const globalSection = (hotkeys: HotkeysConfig): ShortcutSection => ({
+  title: "Global shortcuts",
+  icon: <KeyboardIcon size={13} />,
+  entries: [
+    {
+      keys: [MOD, "C"],
+      description:
+        "Capture (copy) selection to clipboard history without popup",
+    },
+    {
+      keys: hotkeys.copy.keys,
+      description: hotkeys.copy.enabled
+        ? "Capture (copy) selection to clipboard history"
+        : "Capture (copy) selection to clipboard history. The copy popup is off in Settings, under Popups.",
+    },
+    {
+      keys: hotkeys.paste.keys,
+      description: hotkeys.paste.enabled
+        ? "Open quick-paste popup"
+        : "Open quick-paste popup. It is off in Settings, under Popups.",
+    },
+  ],
+});
+
 const SECTIONS: ShortcutSection[] = [
-  {
-    title: "Global shortcuts",
-    icon: <KeyboardIcon size={13} />,
-    entries: [
-      {
-        keys: [MOD, "C"],
-        description:
-          "Capture (copy) selection to clipboard history without popup",
-      },
-      {
-        keys: [MOD, "Shift", "C"],
-        description: "Capture (copy) selection to clipboard history",
-      },
-      { keys: [MOD, "Shift", "V"], description: "Open quick-paste popup" },
-    ],
-  },
   {
     title: "Paste Popup",
     icon: <ClipboardPasteIcon />,
@@ -174,19 +185,23 @@ const SECTIONS: ShortcutSection[] = [
 
 // Component
 
-const ShortcutsScreen: React.FC = () => (
+const ShortcutsScreen: React.FC = () => {
+  const hotkeys = useHotkeys();
+  const sections = [globalSection(hotkeys), ...SECTIONS];
+  return (
   <div className="shortcuts-screen">
     <div className="shortcuts-inner">
       <header className="scr-head">
         <span className="scr-eyebrow">Reference</span>
         <h2 className="scr-title">Shortcuts</h2>
         <p className="scr-subtitle">
-          Every keyboard shortcut and interaction, at a glance.
+          Every keyboard shortcut and interaction, at a glance. Change the
+          popup shortcuts in Settings, under Popups.
         </p>
       </header>
 
       <div className="shortcuts-sections">
-        {SECTIONS.map((section) => (
+        {sections.map((section) => (
           <section key={section.title} className="shortcuts-section">
             <div className="set-section-head">
               <span className="set-section-icon">{section.icon}</span>
@@ -214,6 +229,7 @@ const ShortcutsScreen: React.FC = () => (
       </div>
     </div>
   </div>
-);
+  );
+};
 
 export default ShortcutsScreen;

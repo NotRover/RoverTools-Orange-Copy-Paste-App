@@ -11,7 +11,10 @@ use windows_sys::Win32::{
     Graphics::Gdi::{GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST},
     UI::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
-        Input::KeyboardAndMouse::{keybd_event, KEYEVENTF_KEYUP, VK_CONTROL, VK_SHIFT},
+        Input::KeyboardAndMouse::{
+            keybd_event, GetAsyncKeyState, KEYEVENTF_KEYUP, VK_CONTROL, VK_LWIN, VK_MENU,
+            VK_RWIN, VK_SHIFT,
+        },
         WindowsAndMessaging::{
             GetCursorPos, SetWindowPos, ShowWindow, HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOSIZE,
             SWP_SHOWWINDOW, SW_HIDE,
@@ -26,15 +29,28 @@ unsafe fn key_event(vk: u16, flags: u32) {
     keybd_event(vk as u8, 0, flags, 0);
 }
 
+/// Release Alt and the Windows keys if the user is still holding them. The
+/// copy and paste shortcuts can be set to combos that use them, and a held
+/// Alt would turn the Ctrl+C sent below into Ctrl+Alt+C. Only a key that is
+/// down is released: a stray Alt key-up can open a window's menu bar.
+unsafe fn release_held_alt_and_win() {
+    for vk in [VK_MENU, VK_LWIN, VK_RWIN] {
+        if GetAsyncKeyState(vk as i32) as u16 & 0x8000 != 0 {
+            key_event(vk, KEYEVENTF_KEYUP);
+        }
+    }
+}
+
 /// Simulate **Ctrl + C** in the currently focused application.
 ///
-/// First releases Shift and Ctrl (the user may still be holding them from the
-/// Ctrl+Shift+C global shortcut), then sends a clean Ctrl+C down/up sequence.
+/// First releases the modifiers the user may still be holding from the copy
+/// shortcut, then sends a clean Ctrl+C down/up sequence.
 pub fn simulate_copy() {
     unsafe {
         // Release Shift / Ctrl in case the user is still holding them.
         key_event(VK_SHIFT, KEYEVENTF_KEYUP);
         key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+        release_held_alt_and_win();
         // Ctrl ↓  C ↓  C ↑  Ctrl ↑
         key_event(VK_CONTROL, 0);
         key_event(0x43, 0); // 'C'
@@ -45,13 +61,14 @@ pub fn simulate_copy() {
 
 /// Simulate **Ctrl + V** in the currently focused application.
 ///
-/// Releases Shift and Ctrl first (same guard as `simulate_copy`) so that
+/// Releases held modifiers first (same guard as `simulate_copy`) so that
 /// lingering modifier state from the global shortcut or a concurrent
 /// keystroke does not corrupt the paste.
 pub fn simulate_paste() {
     unsafe {
         key_event(VK_SHIFT, KEYEVENTF_KEYUP);
         key_event(VK_CONTROL, KEYEVENTF_KEYUP);
+        release_held_alt_and_win();
         key_event(VK_CONTROL, 0);
         key_event(0x56, 0); // 'V'
         key_event(0x56, KEYEVENTF_KEYUP);

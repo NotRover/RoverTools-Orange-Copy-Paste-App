@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useClickOutside } from "../../../hooks/useClickOutside";
 import { invoke } from "@tauri-apps/api/core";
-import { readSlots, scheduleSettingsSync } from "../../../types";
+import { readSlots } from "../../../types";
 import {
   IconAdjustmentsHorizontal,
   IconCheck,
@@ -11,6 +11,7 @@ import {
   IconDownload,
   IconFolderOpen,
   IconHistory,
+  IconKeyboard,
   IconPlayerPlayFilled,
   IconRefresh,
   IconShieldCheck,
@@ -35,6 +36,9 @@ import DeveloperSection from "./DeveloperSection";
 import { ChangedMark } from "./ChangedMark";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
+import ShortcutRecorder from "./ShortcutRecorder";
+import { useHotkeys } from "../../../hooks/useHotkeys";
+import type { HotkeysConfig } from "../../../types";
 import "./SettingsScreen.css";
 
 const SLOT_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
@@ -122,6 +126,40 @@ const ToggleRow: React.FC<{
   </div>
 );
 
+/** A shortcut setting: click the keys to record a new combo. */
+const ShortcutRow: React.FC<{
+  label: string;
+  desc: string;
+  hotkey: { keys: string[]; isDefault: boolean };
+  disabled?: boolean;
+  onRecord: (accelerator: string) => Promise<void>;
+  onReset: () => void;
+}> = ({ label, desc, hotkey, disabled, onRecord, onReset }) => (
+  <div className="set-row">
+    <div className="set-row-info">
+      <span className="set-row-label">
+        {label}
+        <ChangedMark show={!hotkey.isDefault} />
+      </span>
+      <span className="set-row-desc">{desc}</span>
+    </div>
+    <div className="set-shortcut-wrap">
+      {!hotkey.isDefault && (
+        <button
+          type="button"
+          className="settings-action-btn"
+          onClick={onReset}
+          disabled={disabled}
+          data-tooltip="Back to the default shortcut"
+        >
+          Reset
+        </button>
+      )}
+      <ShortcutRecorder keys={hotkey.keys} disabled={disabled} onRecord={onRecord} />
+    </div>
+  </div>
+);
+
 // ── Sections ──────────────────────────────────────────────────────────
 //
 // Every section is on the screen at once, in this order, each under its own
@@ -131,6 +169,7 @@ const ToggleRow: React.FC<{
 
 const SECTIONS: SettingsSection[] = [
   { id: "set-general", label: "General", Icon: IconAdjustmentsHorizontal },
+  { id: "set-popups", label: "Popups", Icon: IconKeyboard },
   { id: "set-confirmations", label: "Confirmations", Icon: IconShieldCheck },
   { id: "set-notifications", label: "Notifications", Icon: BellIcon },
   { id: "set-sounds", label: "Sounds", Icon: IconVolume },
@@ -159,6 +198,8 @@ const DEFAULTS = {
   sound: true,
   soundCopy: false,
   soundPaste: false,
+  copyPopup: true,
+  pastePopup: true,
   pasteSlots: 3,
   keepHistory: true,
   clickToView: false,
@@ -269,7 +310,6 @@ const SettingsScreen: React.FC = () => {
   const handleSlotsChange = (val: number) => {
     setPasteSlots(val);
     localStorage.setItem("sc-paste-slots", String(val));
-    scheduleSettingsSync();
   };
 
   const toggleBoolSetting = (
@@ -408,6 +448,30 @@ const SettingsScreen: React.FC = () => {
 
   const updateBusy = updater.stage === "checking" || updater.stage === "downloading" || updater.stage === "installing";
 
+  // ── Popups and their shortcuts ──────────────────────────────────
+  // Rust owns these: it registers the shortcuts, so a write can be refused
+  // (a taken combo) and the screen shows what Rust kept, not what was asked.
+  const hotkeys = useHotkeys();
+  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const setPopupEnabled = async (popup: "copy" | "paste", enabled: boolean) => {
+    setHotkeyError(null);
+    try {
+      await invoke<HotkeysConfig>("hotkeys_set_popup_enabled", { popup, enabled });
+    } catch (e) {
+      setHotkeyError(String(e));
+    }
+  };
+  const setShortcut = async (popup: "copy" | "paste", shortcut: string | null) => {
+    setHotkeyError(null);
+    try {
+      await invoke<HotkeysConfig>("hotkeys_set_shortcut", { popup, shortcut });
+    } catch (e) {
+      setHotkeyError(String(e));
+    }
+  };
+  const copyPopup = hotkeys.copy.enabled;
+  const pastePopup = hotkeys.paste.enabled;
+
   // ── Contents list and search ────────────────────────────────────
   const [query, setQuery] = useState("");
   const searching = query.trim().length > 0;
@@ -417,7 +481,7 @@ const SettingsScreen: React.FC = () => {
     closeToTray, runOnStartup, startMinimized, showSplash, showSyncBadges,
     confirmSyncDelete, confirmSpaceRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
-    sound, soundCopy, soundPaste, pasteSlots,
+    sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
     keepHistory, clickToView, autosave, moveRepeats, pasteKeepOpenAfterCopy,
     encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
   };
@@ -433,6 +497,8 @@ const SettingsScreen: React.FC = () => {
     differs("confirmSyncDelete", "confirmSpaceRemove", "confirmCloudRemove") && "set-confirmations",
     differs("osNotifications", "notificationEnabled", "notifCopy", "notifPaste") && "set-notifications",
     differs("sound", "soundCopy", "soundPaste") && "set-sounds",
+    (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
+      && "set-popups",
     differs("pasteSlots") && "set-quick-paste",
     differs("keepHistory", "clickToView", "autosave", "moveRepeats", "pasteKeepOpenAfterCopy") && "set-history",
     differs("encryptAtRest") && "set-data",
@@ -569,6 +635,47 @@ const SettingsScreen: React.FC = () => {
                 );
               }}
             />
+          </div>
+        </section>
+
+        <section className="set-section" id="set-popups">
+          <div className="set-section-head">
+            <span className="set-section-icon"><IconKeyboard size={15} /></span>
+            <h3 className="set-section-title">Popups</h3>
+          </div>
+          <div className="set-group">
+            <ToggleRow
+              label="Copy popup"
+              desc="Show what the copy shortcut saved, with options to pin or group it. When off, the shortcut still saves to history."
+              active={copyPopup}
+              defaultActive={DEFAULTS.copyPopup}
+              onToggle={() => void setPopupEnabled("copy", !copyPopup)}
+            />
+            <ShortcutRow
+              label="Copy shortcut"
+              desc="Saves the selected text, image or file to history."
+              hotkey={hotkeys.copy}
+              onRecord={(acc) => setShortcut("copy", acc)}
+              onReset={() => void setShortcut("copy", null)}
+            />
+            <ToggleRow
+              label="Quick paste popup"
+              desc="Open your recent and pinned entries with the paste shortcut. When off, the shortcut is free for other apps."
+              active={pastePopup}
+              defaultActive={DEFAULTS.pastePopup}
+              onToggle={() => void setPopupEnabled("paste", !pastePopup)}
+            />
+            <ShortcutRow
+              label="Quick paste shortcut"
+              desc={pastePopup ? "Opens the quick paste popup." : "Turn on the quick paste popup to use this shortcut."}
+              hotkey={hotkeys.paste}
+              disabled={!pastePopup}
+              onRecord={(acc) => setShortcut("paste", acc)}
+              onReset={() => void setShortcut("paste", null)}
+            />
+            {hotkeyError && (
+              <span className="set-row-desc set-row-desc--warn">{hotkeyError}</span>
+            )}
           </div>
         </section>
 

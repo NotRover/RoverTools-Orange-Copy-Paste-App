@@ -708,11 +708,7 @@ fn setup_runtime(
     }
 
     crate::runtime::popup_windows::setup_popup_windows(app)?;
-    crate::runtime::hotkeys::register_global_shortcuts(
-        app,
-        Arc::clone(history),
-        Arc::clone(suppress),
-    )?;
+    crate::runtime::hotkeys::register_global_shortcuts(app)?;
     crate::runtime::clipboard_watcher::start_clipboard_watcher(
         &app.handle().clone(),
         Arc::clone(history),
@@ -982,6 +978,10 @@ pub fn run() {
             crate::clipboard::commands::bulk_add_group,
             crate::clipboard::commands::bulk_remove_group,
             crate::clipboard::commands::get_active_clipboard_ids,
+            crate::runtime::hotkeys::hotkeys_get,
+            crate::runtime::hotkeys::hotkeys_set_shortcut,
+            crate::runtime::hotkeys::hotkeys_set_popup_enabled,
+            crate::runtime::hotkeys::hotkeys_pause,
             crate::runtime::commands::close_copy_popup,
             crate::runtime::commands::present_copy_popup,
             crate::runtime::commands::close_paste_popup,

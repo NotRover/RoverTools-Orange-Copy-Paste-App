@@ -8,7 +8,6 @@ import React, {
   useState,
 } from "react";
 import type { ClipboardEntry } from "../../../types";
-import { scheduleSettingsSync } from "../../../types";
 import { EntryCard } from "./entry-card/EntryCard";
 import {
   useSearchFilter,
@@ -49,7 +48,7 @@ import {
   TrashIcon,
 } from "../../icons";
 import "./ClipboardScreen.css";
-import { MOD } from "../../../platform";
+import { keysLabel, useHotkeys } from "../../../hooks/useHotkeys";
 
 // Layout & sort types
 
@@ -191,10 +190,10 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   onBulkRemoveGroup,
   activeClipboardIds = NO_IDS,
 }) => {
+  const hotkeys = useHotkeys();
   const { layout, fading, selectLayout } = useLayoutTransition<ClipboardLayout>(
     "sc-layout",
     CLIPBOARD_LAYOUTS,
-    scheduleSettingsSync,
   );
   const [sort, setSort] = useState<SortMode>(() => {
     const v = localStorage.getItem("sc-sort");
@@ -513,7 +512,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         <ClipboardIcon size={48} strokeWidth={1.2} className="empty-icon" />
         <p className="empty-title">No clipboard history yet</p>
         <p className="empty-subtitle">
-          Press <strong>{MOD}+Shift+C</strong> to capture anything here.
+          Press <strong>{keysLabel(hotkeys.copy.keys)}</strong> to capture anything here.
         </p>
       </div>
     );
@@ -532,7 +531,6 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               onSortChange={(s) => {
                 setSort(s);
                 localStorage.setItem("sc-sort", s);
-                scheduleSettingsSync();
               }}
             />
             <FilterDropdown sf={sf} availableGroups={availableGroups} />
