@@ -169,6 +169,31 @@ textarea {
   pointer-events: none;
 }
 
+/* A screen's heading, centred on the window rather than the space left
+   between the title and the controls. Clicks fall through to the drag
+   region, so the bar still moves the window from here. */
+.titlebar {
+  position: relative;
+}
+
+.titlebar-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+  user-select: none;
+}
+
+.titlebar-heading {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+}
+
 /*  Topbar window controls */
 
 .win-controls {

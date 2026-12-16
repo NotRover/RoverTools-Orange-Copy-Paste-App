@@ -958,6 +958,17 @@ pub fn sync_bulk_progress(keys: Vec<String>, state: State<'_, AppState>) -> Bulk
     }
 }
 
+/// Reconnect the live connection now instead of waiting out the backoff.
+/// The result arrives as `sync:status-changed`, like any other connect.
+#[tauri::command]
+pub fn sync_reconnect(state: State<'_, AppState>) -> Result<(), String> {
+    if sync_client(&state)?.reconnect_now() {
+        Ok(())
+    } else {
+        Err("You're signed out.".into())
+    }
+}
+
 #[tauri::command]
 pub async fn sync_now(state: State<'_, AppState>) -> Result<(), String> {
     let sync = sync_client(&state)?;
@@ -1453,6 +1464,14 @@ pub fn sync_get_mode(state: State<'_, AppState>) -> String {
 
 // ── Blobs & devices ─────────────────────────────────────────────────────
 
+/// Round trip to the server in ms, for the sidebar status card. `None` when
+/// the server did not answer.
+#[tauri::command]
+pub async fn sync_ping(state: State<'_, AppState>) -> Result<Option<u64>, String> {
+    let (_, http) = sync_http(&state)?;
+    Ok(http.ping_ms().await)
+}
+
 #[tauri::command]
 pub async fn sync_get_quota(state: State<'_, AppState>) -> Result<SyncQuota, String> {
     let (sync, http) = sync_http(&state)?;
@@ -1493,6 +1512,7 @@ pub async fn sync_list_devices(state: State<'_, AppState>) -> Result<Vec<SyncDev
             app_version: d.app_version,
             last_seen_at: d.last_seen_at,
             online: d.online,
+            rtt_ms: d.rtt_ms,
         })
         .collect())
 }

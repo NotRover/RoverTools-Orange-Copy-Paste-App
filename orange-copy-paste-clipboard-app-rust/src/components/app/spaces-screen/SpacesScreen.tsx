@@ -98,6 +98,7 @@ import {
   IconPlus,
   IconSearch,
   IconShare,
+  IconCrown,
   IconUsers,
   IconX,
   IconNote as NoteIcon,
@@ -118,6 +119,7 @@ import {
   disableSpaceRemoveConfirm,
 } from "../../../confirmDelete";
 import SpaceAvatar, { SpaceLookPicker } from "./SpaceAvatar";
+import MemberFaces from "./MemberFaces";
 import {
   SecretContent,
   SecretPill,
@@ -1980,7 +1982,14 @@ const SpaceSettings: React.FC<{
                       : m.display_name || "Member"}
                   </span>
                   {m.role === "owner" && (
-                    <span className="sp-badge sp-badge--owner">owner</span>
+                    <span
+                      className="sp-owner-crown"
+                      data-tooltip="Owner"
+                      data-tooltip-pos="above"
+                      aria-label="Owner"
+                    >
+                      <IconCrown size={12} />
+                    </span>
                   )}
                   {!m.has_space_key && (
                     <span
@@ -4253,32 +4262,6 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           data-tooltip="Drag to resize"
           data-tooltip-pos="right"
         />
-        <div className="sp-panel-header">
-          <span className="sp-panel-title">Spaces</span>
-          <span
-            className={`sp-conn-chip sp-conn-chip--${
-              !signedIn
-                ? "idle"
-                : syncConnected === true
-                  ? "on"
-                  : syncConnected === false
-                    ? "off"
-                    : "idle"
-            }`}
-          >
-            <span className="sp-conn-dot" />
-            {/* Account first: a socket state left over from an earlier session
-                said "Live" on a signed-out device. */}
-            {!signedIn
-              ? "Signed out"
-              : syncConnected === true
-                ? "Live"
-                : syncConnected === false
-                  ? "Offline"
-                  : "Inactive"}
-          </span>
-        </div>
-
         <div className="sp-panel-scroll">
           {listError && (
             <span className="sp-settings-error">{listError}</span>
@@ -4323,7 +4306,6 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                   )}
                   {group.spaces.map((space) => {
                     const isActive = space.id === selectedId;
-                    const online = space.members.filter((m) => m.online).length;
                     const rules = filterRuleCount(sendFilters[space.id]);
                     return (
                       <button
@@ -4340,23 +4322,31 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                           <span className="sp-space-card-name">
                             {space.name}
                           </span>
-                          {/* Two numbers that change, rather than one that does
-                          not: who is around, and how much is in here. */}
+                          {/* How much is in here; who is here is the faces on
+                          the right. Until members load, their count stands in. */}
                           <span className="sp-space-card-meta">
-                            {space.members.length > 0
-                              ? `${online}/${space.member_count} online`
-                              : `${space.member_count} member${space.member_count === 1 ? "" : "s"}`}
-                            {" - "}
+                            {space.members.length === 0 &&
+                              `${space.member_count} member${space.member_count === 1 ? "" : "s"} - `}
                             {itemCounts[space.id] ?? 0} item
                             {(itemCounts[space.id] ?? 0) === 1 ? "" : "s"}
                           </span>
                         </span>
                         <span className="sp-space-card-flags">
                           {space.is_owner && (
-                            <span className="sp-badge sp-badge--owner">
-                              owner
+                            <span
+                              className="sp-owner-crown"
+                              data-tooltip="You own this space"
+                              data-tooltip-pos="left"
+                              aria-label="You own this space"
+                            >
+                              <IconCrown size={13} />
                             </span>
                           )}
+                          <MemberFaces
+                            members={space.members}
+                            selfUserId={selfUserId}
+                            memberCount={space.member_count}
+                          />
                           {autocopy[space.id] && (
                             <span
                               className="sp-flag-dot"

@@ -207,6 +207,9 @@ pub struct SyncDevice {
     /// server's opaque fingerprints, so it is a hint for the device list only -
     /// never a claim of identity, which only the device keypair can make.
     pub same_machine: bool,
+    /// That device's last round trip to the server in ms, as the server timed
+    /// it. `None` while offline, before its first keepalive, or on older servers.
+    pub rtt_ms: Option<u64>,
 }
 
 // ── Sync status info ────────────────────────────────────────────────

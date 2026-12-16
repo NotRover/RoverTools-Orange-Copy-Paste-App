@@ -22,7 +22,7 @@ import type {
   SyncServerBreakdown,
   RestoreOutcome,
 } from "../../../types";
-import { deriveDisplayKind } from "../../../types";
+import { deriveDisplayKind, formatBytes } from "../../../types";
 import { userError } from "../../../userError";
 import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
@@ -102,15 +102,6 @@ let cloudCountCache: SyncServerBreakdown | null = null;
 
 function forgetCloudCount() {
   cloudCountCache = null;
-}
-
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) return `${Math.round(kb)} KB`;
-  const mb = kb / 1024;
-  if (mb < 1024) return `${mb.toFixed(1)} MB`;
-  return `${(mb / 1024).toFixed(1)} GB`;
 }
 
 /** The result line after Restore from cloud. Downloads land after the command

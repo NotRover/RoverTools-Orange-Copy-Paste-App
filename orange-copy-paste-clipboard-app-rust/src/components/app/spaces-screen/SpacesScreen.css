@@ -733,72 +733,6 @@
   overflow: hidden;
 }
 
-/* Panel header */
-
-.sp-panel-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
-}
-
-.sp-panel-title {
-  font-size: 13.5px;
-  font-weight: 600;
-  letter-spacing: -0.1px;
-  color: var(--text);
-}
-
-/* Connection pill */
-
-.sp-conn-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
-  border-radius: var(--radius-xs);
-  border: 1px solid var(--border);
-  font-size: 9px;
-  font-weight: 600;
-  color: var(--text-muted);
-  letter-spacing: 0.2px;
-  flex-shrink: 0;
-}
-
-.sp-conn-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  flex-shrink: 0;
-}
-
-.sp-conn-chip--on {
-  border-color: rgba(34, 197, 94, 0.3);
-  color: #22c55e;
-}
-.sp-conn-chip--on .sp-conn-dot {
-  background: #22c55e;
-  box-shadow: 0 0 5px rgba(34, 197, 94, 0.55);
-}
-.sp-conn-chip--off {
-  border-color: rgba(245, 158, 11, 0.3);
-  color: #f59e0b;
-}
-.sp-conn-chip--off .sp-conn-dot {
-  background: #f59e0b;
-}
-.sp-conn-chip--idle {
-  border-color: var(--border);
-  color: var(--text-muted);
-}
-.sp-conn-chip--idle .sp-conn-dot {
-  background: var(--text-muted);
-}
-
 /* Scroll area */
 
 .sp-panel-scroll {
@@ -1630,12 +1564,16 @@
   flex-shrink: 0;
 }
 
-/* A role you rarely act on, so it labels rather than announces: no accent
-   outline, just a neutral wash a shade above the card it sits on. */
-.sp-badge--owner {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-  color: var(--text-muted);
+/* Ownership as a mark, not a label: a small gold crown. */
+.sp-owner-crown {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: #e0a526;
+}
+
+[data-theme="light"] .sp-owner-crown {
+  color: #a87806;
 }
 
 .sp-badge--warn {

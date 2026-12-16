@@ -1,7 +1,8 @@
 .tooltip-bubble {
   background: var(--surface-hover);
-  border: 1px solid var(--border);
-  color: var(--text-muted);
+  border: 1px solid var(--border-light);
+  /* Between muted and secondary: readable at 10.5px without shouting. */
+  color: color-mix(in srgb, var(--text-secondary) 65%, var(--text-muted));
   font-size: 10.5px;
   font-weight: 400;
   font-family:

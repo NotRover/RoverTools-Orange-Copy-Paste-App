@@ -2258,6 +2258,18 @@ impl SyncClient {
         self.schedule_settings_sync();
     }
 
+    /// Drop the live connection and open a new one now, skipping whatever is
+    /// left of the reconnect backoff (up to a minute). For the offline bar's
+    /// Retry. `false` when signed out: there is nothing to connect to.
+    pub fn reconnect_now(&self) -> bool {
+        if self.http.lock().is_none() {
+            return false;
+        }
+        self.stop_ws_listener();
+        self.start_ws_listener();
+        true
+    }
+
     fn stop_ws_listener(&self) {
         let listener = self.ws_listener.lock().take();
         if let Some(listener) = listener {

@@ -624,6 +624,16 @@ pub async fn dev_set_update_override(
     Ok(dev_config(&app, signed_in))
 }
 
+/// Sync's HTTP client, when signed in to `server_url` (not some other backend
+/// the developer section is pointed at).
+fn shared_http(
+    sync: &Option<std::sync::Arc<crate::sync::SyncClient>>,
+    server_url: &str,
+) -> Option<std::sync::Arc<crate::sync::client::SyncHttpClient>> {
+    let http = sync.as_ref()?.http()?;
+    (http.base_url.trim_end_matches('/') == server_url.trim_end_matches('/')).then_some(http)
+}
+
 /// A snapshot of the engine plus one live round trip to the server.
 #[tauri::command]
 pub async fn dev_connection_status(
@@ -652,6 +662,14 @@ pub async fn dev_connection_status(
         .unwrap_or(config.server_cert_sha256);
 
     let (result, rtt, _) = probe_get(&config.server_url, "/internal/healthz", pin).await;
+    // The fresh probe reads the server's health; the figure shown is timed on
+    // sync's own open connection when there is one, the same measurement as
+    // the account card, so the two agree.
+    let warm = match shared_http(&sync, &config.server_url) {
+        Some(http) => http.ping_ms().await,
+        None => None,
+    };
+    let rtt = warm.unwrap_or(rtt);
     let probe = match result {
         Ok(resp) => {
             let api_version = header(&resp, "x-api-version");
@@ -726,6 +744,18 @@ pub async fn dev_ping_server(
         .unwrap_or(config.server_cert_sha256);
     let count = count.clamp(1, 10);
     let mut report = PingReport { samples_ms: Vec::with_capacity(count as usize), failed: 0 };
+    // Signed in to this server: time sync's own open connection, as the
+    // account card does. Signed out there is none, so each sample connects.
+    let sync = state.sync_client.lock().clone();
+    if let Some(http) = shared_http(&sync, &config.server_url) {
+        for _ in 0..count {
+            match http.health_once_ms().await {
+                Some(ms) => report.samples_ms.push(ms),
+                None => report.failed += 1,
+            }
+        }
+        return Ok(report);
+    }
     for _ in 0..count {
         let (result, rtt, _) = probe_get(&config.server_url, "/internal/healthz", pin).await;
         match result {
