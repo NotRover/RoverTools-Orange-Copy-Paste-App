@@ -752,7 +752,7 @@ const RowSecret: React.FC<{ entry: ClipboardEntry; peek: boolean }> = ({
           {reveal.text.replace(/[\r\n]+/g, " ")}
         </span>
       ) : (
-        <SecretMask hint={entry.secret} dots={5} />
+        <SecretMask hint={entry.secret} compact />
       )}
     </span>
   );

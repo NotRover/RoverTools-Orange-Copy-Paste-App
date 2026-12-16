@@ -467,6 +467,9 @@ ClipboardEntry {
 | `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; emits `clipboard:entry-updated` too when the Secret tag came or went |
 | `entry_set_secret`         | `(id, secret) -> Result<ClipboardEntry, String>` | Add or remove the Secret tag (text and HTML only); returns the entry as a window may see it |
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
+| `entry_set_label`          | `(id, label) -> Result<ClipboardEntry, String>` | Name an entry, or clear its name with an empty string (80 characters at most); a secret shows it as its title. Rewrites the row, emits `clipboard:entry-updated`, pushes the update |
+| `secret_formats_get`       | `() -> SecretFormatsView`      | Every built-in token format with whether it is on, and the user's own |
+| `secret_formats_set`       | `(custom, disabled) -> Result<SecretFormatsView, String>` | Validate and store the user's formats and the built-ins switched off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
 | `purge_group_from_entries` | `(group) -> bool`              | Remove a group tag from all entries                                                                  |
 | `rename_group_in_entries`  | `(old_name, new_name) -> bool` | Rename a group tag across all entries                                                                |
 | `bulk_delete_entries`      | `(ids) -> u32`                 | Delete multiple entries, returns count removed                                                       |
@@ -560,11 +563,20 @@ entry's encrypted metadata and the server never learns which entries are secrets
   `EntryWire` borrow in `history.rs`) because serialisation is the IPC shape: a secret
   goes out with `content` empty and a `secret` hint (`SecretHint { token, prefix, tail }`).
   `prefix` and `tail` (last four) are set only for a single-line token of 20+ characters
-  whose prefix names a known format (`FORMATS`: GitHub, GitLab, Anthropic, OpenAI,
-  Stripe, AWS, Slack, Google, npm, JWT); a private key block gets a name and no
-  characters; anything else, a password included, gets nothing, not even its length.
+  whose prefix names a known format; a private key (a PEM, OpenSSH or PGP block, or a
+  PuTTY key file) gets a name and no characters; anything else, a password included, gets nothing, not even its length.
   `CopyPopupPayload` and the sync skip label follow the same rule. A plain entry
   serialises exactly as before.
+- **Token formats.** `BUILTIN_FORMATS` (prefixes the issuer fixes and documents: code
+  hosts, AI providers, cloud and hosting, payments, messaging, work tools, JWT) plus the
+  user's own, from the roaming `secret_formats`
+  setting (`FormatSettings { custom, disabled }`): a custom format adds a prefix or
+  renames a built-in, `disabled` switches built-ins off. The list in force lives in a
+  process-wide cache (`ACTIVE`), longest prefix first so the most specific wins, filled
+  at startup and replaced by `secret_formats_set` or a settings sync. Either emits
+  `clipboard:secret-formats-changed`, and the main window re-reads history so every
+  hint is recomputed. A stored value that does not parse or validate counts as the
+  defaults.
 - **Used without being shown.** Copy and paste go by id, so they read the text here.
   `write_entry_to_clipboard` and a bulk copy that includes a secret write plain text
   marked private (`write_private_text`: arboard's `exclude_from_monitoring` on Windows,
@@ -585,9 +597,22 @@ entry's encrypted metadata and the server never learns which entries are secrets
   share the user made by hand still goes out, after the UI's confirmation.
 - **Sealed on disk** whatever encryption at rest says (section 7.1).
 
+- **Named by the user.** `entry_set_label` sets `label`, which a secret shows as its
+  title in place of the token kind. It is part of the row, so it is sealed with the
+  text, and it syncs in the entry's encrypted metadata.
+
 Only text and HTML can be marked; any kind that arrives tagged is hidden. The UI side
-is `components/entry-types/SecretContent.tsx`: the mask, `useSecretReveal` (a Show
-button that toggles, or peeks while held; the text goes on Hide or unmount) and the helpers every surface uses.
+is `components/entry-types/SecretContent.tsx`:
+
+- `SecretMask`: redaction bars whose widths come from the entry id, never the text, with
+  a known token's `prefix...tail` at the start of the first; `compact` is one bar for
+  the paste popup row.
+- `useSecretReveal` and the Show button: a click toggles, a press held past `HOLD_MS`
+  (450 ms) peeks until release; the bars take the same pointer handlers. The text goes
+  on Hide or unmount. `entry_reveal` is async and reads the history off the main
+  thread.
+- `SecretTitle`: the title, renamed in place by a double-click or the card menu's
+  **Rename**.
 
 ### 4.4 Notes Module
 
@@ -1566,10 +1591,11 @@ on that device.
 - From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `group_names`, `group_colors`.
   Entries and notes carry their group tags to every device, so the list and its colors
   have to match.
-- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `space_send_filters`.
-  A send rule is about the space, not the device, so it applies to new copies on every
-  signed-in device; the Spaces screen marks it with a cloud. The server never sees the
-  plaintext group names it references.
+- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `space_send_filters`,
+  `secret_formats`. A send rule is about the space, not the device, so it applies to new
+  copies on every signed-in device; the Spaces screen marks it with a cloud. The server
+  never sees the plaintext group names it references. The token formats roam so a
+  secret is labelled the same on every device.
 
 **Per device (never applied from the blob):**
 - `NO_LONGER_ROAMING`: `keep_history`, `autosave`, `theme`, and since 2026-12-16
@@ -1661,6 +1687,7 @@ Sync adds these keys to the existing `settings.json` store:
 | `sync_mode`         | string | `"realtime"`                        | `realtime` or `manual` - how personal cloud-sync entries move on this device; an old `passive` value reads as `realtime` |
 | `space_autocopy:{space_id}` | bool | false                       | Write entries arriving from that space to the clipboard, on this device only |
 | `space_send_filters` | object | `{}`                              | Per-space `SendFilter`; synced, unlike the two keys above                   |
+| `secret_formats`     | object | absent (built-ins only)           | `{ custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
 
 The four `DEFAULT_*` values are compiled in from `src-tauri/src/sync/config.rs`, the single
 source for which deployment a build ships against. A key present and non-empty in
@@ -1913,6 +1940,7 @@ summarizes the emitted events; the code is authoritative.
 | `clipboard:entry-pinned` | `clipboard/commands.rs` | An entry's pinned flag changed |
 | `clipboard:entry-groups-changed` | `clipboard/commands.rs` | An entry's group tags changed |
 | `clipboard:entry-updated` | `clipboard/commands.rs` | An entry became a secret or stopped being one (payload: the whole entry, as a window may see it) |
+| `clipboard:secret-formats-changed` | `clipboard/commands.rs`, `sync/commands.rs` | The token formats changed, here or by sync; windows re-read entries so secret hints match |
 | `clipboard:active-ids` | `clipboard/commands.rs` | The entries now in the OS clipboard changed (payload: list of IDs) |
 | `clipboard:copied` | `runtime/hotkeys.rs` | The copy shortcut captured an entry (copy popup) |
 | `hotkeys:changed` | `runtime/hotkeys.rs` | A popup switch or shortcut changed (payload: `HotkeysConfig`) |

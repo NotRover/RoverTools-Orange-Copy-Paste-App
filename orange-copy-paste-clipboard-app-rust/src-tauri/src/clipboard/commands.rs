@@ -443,12 +443,118 @@ pub fn entry_set_secret(
     find_entry_by_id(&state, &id).ok_or_else(|| "That item is no longer in your history.".into())
 }
 
+/// Longest name an entry may have, in characters.
+const MAX_LABEL_CHARS: usize = 80;
+
+/// Name an entry, or clear its name with an empty one. A secret shows its
+/// name as its title, in place of the text it hides. The name rides in the
+/// entry's encrypted metadata, so it syncs with the entry. Returns the entry
+/// as the windows may see it.
+#[tauri::command]
+pub fn entry_set_label(
+    id: String,
+    label: String,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<ClipboardEntry, String> {
+    let label = label.trim();
+    if label.chars().count() > MAX_LABEL_CHARS {
+        return Err(format!("Use a name of {MAX_LABEL_CHARS} characters or fewer."));
+    }
+    if label.chars().any(char::is_control) {
+        return Err("A name can't contain line breaks or tabs.".into());
+    }
+    let value = (!label.is_empty()).then(|| label.to_string());
+    let found = state.history.lock().set_label(&id, value);
+    let entry = found
+        .then(|| find_entry_by_id(&state, &id))
+        .flatten()
+        .ok_or("That item is no longer in your history.")?;
+    let _ = app.emit("clipboard:entry-updated", &entry);
+    let sync = state.sync_client.lock().clone();
+    if let Some(s) = sync {
+        s.on_update_clipboard_entry(entry.clone());
+    }
+    Ok(entry)
+}
+
 /// A secret's text, for the one window that asked to show it. The only path
 /// by which a secret's text reaches a webview.
+///
+/// Off the main thread: a sync command runs there, and waiting on the history
+/// lock while a capture or a sync merge holds it left Show feeling dead.
 #[tauri::command]
-pub fn entry_reveal(id: String, state: State<'_, AppState>) -> Result<String, String> {
-    let entry = find_entry_by_id(&state, &id).ok_or("That item is no longer in your history.")?;
+pub async fn entry_reveal(id: String, state: State<'_, AppState>) -> Result<String, String> {
+    let history = Arc::clone(&state.history);
+    let entry = tauri::async_runtime::spawn_blocking(move || history.lock().find(&id).cloned())
+        .await
+        .map_err(|e| format!("reveal task: {e}"))?
+        .ok_or("That item is no longer in your history.")?;
     Ok(crate::clipboard::secret::secret_text(&entry))
+}
+
+/// One built-in token format as the Settings list shows it.
+#[derive(serde::Serialize)]
+pub struct BuiltinFormatView {
+    prefix: &'static str,
+    name: &'static str,
+    enabled: bool,
+}
+
+/// The token formats a secret is labelled by: every built-in with whether it
+/// is on, and the user's own.
+#[derive(serde::Serialize)]
+pub struct SecretFormatsView {
+    builtin: Vec<BuiltinFormatView>,
+    custom: Vec<crate::clipboard::secret::CustomFormat>,
+}
+
+fn secret_formats_view(s: &crate::clipboard::secret::FormatSettings) -> SecretFormatsView {
+    SecretFormatsView {
+        builtin: crate::clipboard::secret::BUILTIN_FORMATS
+            .iter()
+            .map(|(prefix, name)| BuiltinFormatView {
+                prefix,
+                name,
+                enabled: !s.disabled.iter().any(|d| d == prefix),
+            })
+            .collect(),
+        custom: s.custom.clone(),
+    }
+}
+
+#[tauri::command]
+pub fn secret_formats_get(app: tauri::AppHandle) -> SecretFormatsView {
+    let stored = get_settings_file_path(&app)
+        .and_then(|p| read_settings(&p))
+        .and_then(|m| m.get(crate::clipboard::secret::FORMATS_SETTING).cloned());
+    secret_formats_view(&crate::clipboard::secret::FormatSettings::from_value(stored.as_ref()))
+}
+
+/// Replace the user's token formats and the built-ins switched off. Takes
+/// effect at once, and the windows re-read their entries so every secret is
+/// labelled by the new list. Roams with the account.
+#[tauri::command]
+pub fn secret_formats_set(
+    custom: Vec<crate::clipboard::secret::CustomFormat>,
+    disabled: Vec<String>,
+    app: tauri::AppHandle,
+    state: State<'_, AppState>,
+) -> Result<SecretFormatsView, String> {
+    let settings = crate::clipboard::secret::FormatSettings { custom, disabled }.validated()?;
+    let value = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
+    if !crate::sync::commands::update_settings(&app, |m| {
+        m.insert(crate::clipboard::secret::FORMATS_SETTING.to_string(), value);
+    }) {
+        return Err("Your formats could not be saved. Try again.".into());
+    }
+    crate::clipboard::secret::apply_formats(&settings);
+    let _ = app.emit("clipboard:secret-formats-changed", ());
+    let sync = state.sync_client.lock().clone();
+    if let Some(s) = sync {
+        s.schedule_settings_sync();
+    }
+    Ok(secret_formats_view(&settings))
 }
 
 /// Remove a group tag from every entry that has it.

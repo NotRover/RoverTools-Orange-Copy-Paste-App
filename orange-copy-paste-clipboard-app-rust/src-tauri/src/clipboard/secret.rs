@@ -12,7 +12,10 @@
 //! encrypted metadata, so it reaches the user's other devices with the entry
 //! and the server never learns which entries are secrets.
 
-use serde::Serialize;
+use std::sync::LazyLock;
+
+use parking_lot::RwLock;
+use serde::{Deserialize, Serialize};
 
 use super::history::{ClipboardEntry, EntryKind};
 
@@ -40,37 +43,209 @@ pub fn is_secret_groups(groups: &[String]) -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct SecretHint {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub token: Option<&'static str>,
+    pub token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub prefix: Option<&'static str>,
+    pub prefix: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tail: Option<String>,
 }
 
-/// Known token formats, most specific prefix first. Only formats whose
-/// prefix is fixed and documented by the issuer; nothing is guessed from
-/// the look of a string.
-const FORMATS: &[(&str, &str)] = &[
+/// Built-in token formats. Only formats whose prefix is fixed and documented
+/// by the issuer; nothing is guessed from the look of a string. The user can
+/// switch any of these off and add their own (see [`FormatSettings`]); order
+/// here does not matter, matching takes the longest prefix.
+pub const BUILTIN_FORMATS: &[(&str, &str)] = &[
+    // Code hosts and package registries
     ("github_pat_", "GitHub token"),
     ("ghp_", "GitHub token"),
-    ("gho_", "GitHub token"),
-    ("ghu_", "GitHub token"),
-    ("ghs_", "GitHub token"),
-    ("ghr_", "GitHub token"),
+    ("gho_", "GitHub OAuth token"),
+    ("ghu_", "GitHub app token"),
+    ("ghs_", "GitHub app token"),
+    ("ghr_", "GitHub refresh token"),
     ("glpat-", "GitLab token"),
+    ("gldt-", "GitLab deploy token"),
+    ("glrt-", "GitLab runner token"),
+    ("glptt-", "GitLab trigger token"),
+    ("gloas-", "GitLab app secret"),
+    ("ATBB", "Bitbucket app password"),
+    ("npm_", "npm token"),
+    ("pypi-", "PyPI token"),
+    ("dckr_pat_", "Docker Hub token"),
+    ("hf_", "Hugging Face token"),
+    // AI
     ("sk-ant-", "Anthropic key"),
     ("sk-proj-", "OpenAI key"),
-    ("sk_live_", "Stripe key"),
-    ("sk_test_", "Stripe test key"),
-    ("rk_live_", "Stripe key"),
+    ("sk-svcacct-", "OpenAI key"),
+    ("sk-admin-", "OpenAI admin key"),
+    ("sk-or-v1-", "OpenRouter key"),
+    ("gsk_", "Groq key"),
+    ("xai-", "xAI key"),
+    ("pplx-", "Perplexity key"),
+    ("r8_", "Replicate token"),
+    ("pcsk_", "Pinecone key"),
+    ("lsv2_pt_", "LangSmith key"),
+    ("lsv2_sk_", "LangSmith key"),
+    // Cloud and hosting
     ("AKIA", "AWS key"),
     ("ASIA", "AWS key"),
-    ("xoxb-", "Slack token"),
-    ("xoxp-", "Slack token"),
     ("AIza", "Google API key"),
-    ("npm_", "npm token"),
+    ("ya29.", "Google OAuth token"),
+    ("GOCSPX-", "Google client secret"),
+    ("dop_v1_", "DigitalOcean token"),
+    ("doo_v1_", "DigitalOcean token"),
+    ("dor_v1_", "DigitalOcean token"),
+    ("HRKU-", "Heroku key"),
+    ("nfp_", "Netlify token"),
+    ("rnd_", "Render key"),
+    ("sbp_", "Supabase token"),
+    ("sb_secret_", "Supabase secret key"),
+    ("pscale_tkn_", "PlanetScale token"),
+    ("pscale_pw_", "PlanetScale password"),
+    ("tskey-", "Tailscale key"),
+    ("dp.pt.", "Doppler token"),
+    ("dp.st.", "Doppler token"),
+    ("dapi", "Databricks token"),
+    ("pul-", "Pulumi token"),
+    ("ops_", "1Password token"),
+    // Payments and commerce
+    ("sk_live_", "Stripe key"),
+    ("rk_live_", "Stripe key"),
+    ("sk_test_", "Stripe test key"),
+    ("rk_test_", "Stripe test key"),
+    ("whsec_", "Stripe webhook secret"),
+    ("sq0atp-", "Square token"),
+    ("sq0csp-", "Square secret"),
+    ("shpat_", "Shopify token"),
+    ("shpca_", "Shopify token"),
+    ("shppa_", "Shopify token"),
+    ("shpss_", "Shopify secret"),
+    // Messaging and email
+    ("xoxb-", "Slack bot token"),
+    ("xoxp-", "Slack user token"),
+    ("xoxa-", "Slack token"),
+    ("xoxe-", "Slack token"),
+    ("xapp-", "Slack app token"),
+    ("https://hooks.slack.com/", "Slack webhook"),
+    ("https://discord.com/api/webhooks/", "Discord webhook"),
+    ("SG.", "SendGrid key"),
+    // Work tools and monitoring
+    ("lin_api_", "Linear key"),
+    ("ntn_", "Notion token"),
+    ("ATATT", "Atlassian token"),
+    ("figd_", "Figma token"),
+    ("PMAK-", "Postman key"),
+    ("sntrys_", "Sentry token"),
+    ("sntryu_", "Sentry token"),
+    ("glc_", "Grafana token"),
+    ("glsa_", "Grafana token"),
+    ("NRAK-", "New Relic key"),
+    ("sk.eyJ", "Mapbox token"),
+    ("AGE-SECRET-KEY-1", "age key"),
     ("eyJ", "JWT"),
 ];
+
+/// Settings key for the user's own formats and the built-ins they switched
+/// off. Roams with the account (in the encrypted settings blob), so a secret is
+/// labelled the same on every device.
+pub const FORMATS_SETTING: &str = "secret_formats";
+
+/// Most formats a user may add, and the bounds on each field.
+const MAX_CUSTOM: usize = 50;
+const PREFIX_LEN: std::ops::RangeInclusive<usize> = 2..=32;
+const NAME_LEN: std::ops::RangeInclusive<usize> = 1..=40;
+
+/// A format the user added: a prefix and what to call a token that has it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct CustomFormat {
+    pub prefix: String,
+    pub name: String,
+}
+
+/// The stored setting: the user's formats, and the prefixes of built-ins they
+/// switched off. A custom format with a built-in's prefix renames it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FormatSettings {
+    #[serde(default)]
+    pub custom: Vec<CustomFormat>,
+    #[serde(default)]
+    pub disabled: Vec<String>,
+}
+
+impl FormatSettings {
+    /// Check and tidy what the user asked for: trimmed fields, bounded
+    /// lengths, no duplicate prefixes, and only real built-ins switched off.
+    /// The error is shown to the user as it is.
+    pub fn validated(self) -> Result<Self, String> {
+        if self.custom.len() > MAX_CUSTOM {
+            return Err(format!("You can add up to {MAX_CUSTOM} formats."));
+        }
+        let mut custom: Vec<CustomFormat> = Vec::with_capacity(self.custom.len());
+        for f in self.custom {
+            let prefix = f.prefix.trim().to_string();
+            let name = f.name.trim().to_string();
+            if !PREFIX_LEN.contains(&prefix.chars().count())
+                || !prefix.chars().all(|c| c.is_ascii_graphic())
+            {
+                return Err(format!(
+                    "\"{prefix}\" can't be a prefix. Use 2 to 32 letters, digits or symbols, with no spaces."
+                ));
+            }
+            if !NAME_LEN.contains(&name.chars().count()) || name.chars().any(char::is_control) {
+                return Err(format!("Give \"{prefix}\" a name of 1 to 40 characters."));
+            }
+            if custom.iter().any(|c| c.prefix == prefix) {
+                return Err(format!("\"{prefix}\" is in your list twice."));
+            }
+            custom.push(CustomFormat { prefix, name });
+        }
+        let mut disabled: Vec<String> = self
+            .disabled
+            .into_iter()
+            .filter(|d| BUILTIN_FORMATS.iter().any(|(p, _)| p == d))
+            .collect();
+        disabled.sort();
+        disabled.dedup();
+        Ok(Self { custom, disabled })
+    }
+
+    /// Read the stored setting. Anything unreadable counts as the defaults:
+    /// a bad value must not stop secrets from being shown at all.
+    pub fn from_value(v: Option<&serde_json::Value>) -> Self {
+        v.and_then(|v| serde_json::from_value::<Self>(v.clone()).ok())
+            .and_then(|s| s.validated().ok())
+            .unwrap_or_default()
+    }
+
+    /// The formats in force, longest prefix first, so the most specific one
+    /// wins: a user's "sk-" for older OpenAI keys still leaves "sk-ant-" to
+    /// Anthropic.
+    fn active(&self) -> Vec<(String, String)> {
+        let mut out: Vec<(String, String)> = self
+            .custom
+            .iter()
+            .map(|c| (c.prefix.clone(), c.name.clone()))
+            .collect();
+        for (p, n) in BUILTIN_FORMATS {
+            let off = self.disabled.iter().any(|d| d == p);
+            let renamed = out.iter().any(|(q, _)| q == p);
+            if !off && !renamed {
+                out.push(((*p).to_string(), (*n).to_string()));
+            }
+        }
+        out.sort_by_key(|(p, _)| std::cmp::Reverse(p.len()));
+        out
+    }
+}
+
+/// The formats in force on this device, read by every serialisation of a
+/// secret. Replaced whole when the setting changes here or arrives by sync.
+static ACTIVE: LazyLock<RwLock<Vec<(String, String)>>> =
+    LazyLock::new(|| RwLock::new(FormatSettings::default().active()));
+
+/// Put `settings` in force.
+pub fn apply_formats(settings: &FormatSettings) {
+    *ACTIVE.write() = settings.active();
+}
 
 /// Shortest string that may show a prefix and tail.
 const MIN_PREVIEW_LEN: usize = 20;
@@ -86,14 +261,22 @@ fn plain_text(entry: &ClipboardEntry) -> &str {
 }
 
 pub fn hint_for(entry: &ClipboardEntry) -> SecretHint {
+    hint_with(entry, &ACTIVE.read())
+}
+
+/// [`hint_for`] against a given list of formats, longest prefix first.
+fn hint_with(entry: &ClipboardEntry, formats: &[(String, String)]) -> SecretHint {
     if !matches!(entry.kind, EntryKind::Text | EntryKind::Html) {
         return SecretHint::default();
     }
     let text = plain_text(entry).trim();
-    if text.starts_with("-----BEGIN ") && text.contains("PRIVATE KEY-----") {
-        return SecretHint { token: Some("Private key"), ..Default::default() };
+    // PEM, OpenSSH and PuTTY keys, and PGP's "PRIVATE KEY BLOCK".
+    if (text.starts_with("-----BEGIN ") && text.contains("PRIVATE KEY"))
+        || text.starts_with("PuTTY-User-Key-File-")
+    {
+        return SecretHint { token: Some("Private key".into()), ..Default::default() };
     }
-    let Some(&(prefix, name)) = FORMATS.iter().find(|(p, _)| text.starts_with(p)) else {
+    let Some((prefix, name)) = formats.iter().find(|(p, _)| text.starts_with(p.as_str())) else {
         return SecretHint::default();
     };
     let single_token = !text.chars().any(char::is_whitespace);
@@ -103,8 +286,8 @@ pub fn hint_for(entry: &ClipboardEntry) -> SecretHint {
         return SecretHint::default();
     }
     SecretHint {
-        token: Some(name),
-        prefix: Some(prefix),
+        token: Some(name.clone()),
+        prefix: Some(prefix.clone()),
         tail: Some(text[text.len() - TAIL_LEN..].to_string()),
     }
 }
@@ -267,15 +450,15 @@ mod tests {
     #[test]
     fn a_known_long_token_shows_its_prefix_and_last_four() {
         let h = hint_for(&text("ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a"));
-        assert_eq!(h.token, Some("GitHub token"));
-        assert_eq!(h.prefix, Some("ghp_"));
+        assert_eq!(h.token.as_deref(), Some("GitHub token"));
+        assert_eq!(h.prefix.as_deref(), Some("ghp_"));
         assert_eq!(h.tail.as_deref(), Some("3f9a"));
     }
 
     #[test]
     fn the_most_specific_prefix_wins() {
         let h = hint_for(&text("github_pat_11ABCDEFG0123456789abcdef"));
-        assert_eq!(h.prefix, Some("github_pat_"));
+        assert_eq!(h.prefix.as_deref(), Some("github_pat_"));
     }
 
     #[test]
@@ -285,10 +468,75 @@ mod tests {
         assert_eq!(hint_for(&text("ghp_ this has spaces in it okay")), SecretHint::default());
     }
 
+    fn formats(json: serde_json::Value) -> Vec<(String, String)> {
+        FormatSettings::from_value(Some(&json)).active()
+    }
+
+    #[test]
+    fn a_user_format_is_matched_and_the_longer_prefix_still_wins() {
+        let f = formats(serde_json::json!({"custom": [{"prefix": "sk-", "name": "OpenAI key"}]}));
+        let old = hint_with(&text("sk-abcdefghijklmnopqrstuvwx1234"), &f);
+        assert_eq!(old.token.as_deref(), Some("OpenAI key"));
+        let ant = hint_with(&text("sk-ant-abcdefghijklmnopqrstu9876"), &f);
+        assert_eq!(ant.token.as_deref(), Some("Anthropic key"));
+    }
+
+    #[test]
+    fn a_switched_off_builtin_is_not_matched() {
+        let f = formats(serde_json::json!({"disabled": ["eyJ"]}));
+        let h = hint_with(&text("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"), &f);
+        assert_eq!(h, SecretHint::default());
+    }
+
+    #[test]
+    fn a_user_format_with_a_builtin_prefix_renames_it() {
+        let f = formats(serde_json::json!({"custom": [{"prefix": "ghp_", "name": "Work GitHub"}]}));
+        let h = hint_with(&text("ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a"), &f);
+        assert_eq!(h.token.as_deref(), Some("Work GitHub"));
+    }
+
+    #[test]
+    fn bad_formats_are_refused_with_a_reason() {
+        let bad = |custom: serde_json::Value| {
+            serde_json::from_value::<FormatSettings>(serde_json::json!({"custom": custom}))
+                .unwrap()
+                .validated()
+        };
+        assert!(bad(serde_json::json!([{"prefix": "a", "name": "Short"}])).is_err());
+        assert!(bad(serde_json::json!([{"prefix": "has space", "name": "X"}])).is_err());
+        assert!(bad(serde_json::json!([{"prefix": "tok_", "name": "  "}])).is_err());
+        assert!(bad(serde_json::json!([
+            {"prefix": "tok_", "name": "A"}, {"prefix": " tok_ ", "name": "B"}
+        ]))
+        .is_err());
+        let ok = bad(serde_json::json!([{"prefix": " tok_ ", "name": " Mine "}])).unwrap();
+        assert_eq!(ok.custom[0], CustomFormat { prefix: "tok_".into(), name: "Mine".into() });
+    }
+
+    #[test]
+    fn an_unreadable_setting_falls_back_to_the_builtins() {
+        let f = formats(serde_json::json!("not an object"));
+        assert_eq!(f.len(), BUILTIN_FORMATS.len());
+    }
+
+    #[test]
+    fn every_builtin_prefix_is_listed_once() {
+        let mut seen = std::collections::HashSet::new();
+        for (p, _) in BUILTIN_FORMATS {
+            assert!(seen.insert(*p), "{p} is listed twice");
+        }
+    }
+
+    #[test]
+    fn a_pgp_private_key_is_named() {
+        let h = hint_for(&text("-----BEGIN PGP PRIVATE KEY BLOCK-----\nabc\n-----END PGP PRIVATE KEY BLOCK-----"));
+        assert_eq!(h.token.as_deref(), Some("Private key"));
+    }
+
     #[test]
     fn a_private_key_is_named_but_shows_no_characters() {
         let h = hint_for(&text("-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----"));
-        assert_eq!(h.token, Some("Private key"));
+        assert_eq!(h.token.as_deref(), Some("Private key"));
         assert_eq!(h.tail, None);
     }
 

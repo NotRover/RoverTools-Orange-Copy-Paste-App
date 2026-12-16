@@ -976,6 +976,16 @@ impl ClipboardHistory {
         found
     }
 
+    /// Name an entry, or clear its name with `None`. The label is part of the
+    /// row (sealed with a secret's text), so the whole row is rewritten.
+    pub fn set_label(&mut self, id: &str, label: Option<String>) -> bool {
+        let found = self.find_mut(id).map(|e| e.label = label).is_some();
+        if found {
+            self.write_rows(&[id.to_string()]);
+        }
+        found
+    }
+
     /// Add a single group to an entry (no duplicates). Returns `true` if found.
     pub fn add_group(&mut self, id: &str, group: &str) -> bool {
         let Some(e) = self.find_mut(id) else {

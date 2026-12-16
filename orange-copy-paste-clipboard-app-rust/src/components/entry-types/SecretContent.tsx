@@ -12,10 +12,25 @@ import "./secretContent.css";
 /** The reserved group that marks an entry as a secret. */
 export const SECRET_GROUP = "Secret";
 
-/** Hold the button this long and it peeks instead of toggling. */
-const HOLD_MS = 220;
+/** Hold the button this long and it peeks instead of toggling. Long enough
+ *  that an unhurried click (often 200-300 ms) still counts as a click: a
+ *  click read as a peek hid the text again on release. */
+const HOLD_MS = 450;
 
-const MASK_DOTS = 8;
+/** Bar widths, in percent of the row. Picked by entry id, never by the
+ *  text, so two secrets look different without either saying its length. */
+const BAR_SETS: readonly (readonly number[])[] = [
+  [92, 58],
+  [78, 66],
+  [86, 44],
+  [70, 82],
+];
+
+function barsFor(seed?: string): readonly number[] {
+  let h = 0;
+  for (const c of seed ?? "") h = (h * 31 + c.charCodeAt(0)) | 0;
+  return BAR_SETS[Math.abs(h) % BAR_SETS.length];
+}
 
 export const isSecret = (e: { secret?: SecretHint }): boolean => !!e.secret;
 
@@ -25,20 +40,106 @@ export function secretTitle(e: ClipboardEntry): string {
   return e.label?.trim() || e.secret?.token || "Secret";
 }
 
-/** A fixed row of dots, so the mask says nothing about the length, with the
- *  public prefix and last four of a known token on either side. */
-export const SecretMask: React.FC<{ hint?: SecretHint; dots?: number }> = ({
+/** Where a secret's text would be: redaction bars that say nothing about
+ *  its length, the first opened by a known token's public prefix and last
+ *  four ("sk_test_...7Qr4"). `compact` is one bar, for a single-line row. */
+export const SecretMask: React.FC<{ hint?: SecretHint; compact?: boolean; seed?: string }> = ({
   hint,
-  dots = MASK_DOTS,
-}) => (
-  <span className="secret-mask" aria-label="Hidden">
-    {hint?.prefix && <span className="secret-mask-part">{hint.prefix}</span>}
-    {Array.from({ length: dots }, (_, i) => (
-      <span key={i} className="secret-dot" />
-    ))}
-    {hint?.tail && <span className="secret-mask-part">{hint.tail}</span>}
-  </span>
-);
+  compact = false,
+  seed,
+}) => {
+  const label = hint?.tail ? `Hidden, ends in ${hint.tail}` : "Hidden";
+  const ends = hint?.tail ? `${hint.prefix ?? ""}...${hint.tail}` : null;
+  if (compact) {
+    return (
+      <span className="secret-mask secret-mask--compact" role="img" aria-label={label}>
+        {ends && <span className="secret-ends">{ends}</span>}
+        <span className="secret-bar" />
+      </span>
+    );
+  }
+  return (
+    <span className="secret-mask" role="img" aria-label={label}>
+      {barsFor(seed).map((w, i) => (
+        <span key={i} className="secret-line">
+          {i === 0 && ends && <span className="secret-ends">{ends}</span>}
+          <span className="secret-bar" style={{ flexBasis: `${w}%` }} />
+        </span>
+      ))}
+    </span>
+  );
+};
+
+/**
+ * A secret's title, renamed in place: double-click it, or open it from a
+ * menu with `editing`. The field opens on the title as shown, selected, so
+ * typing replaces it. Enter or leaving the field saves, Escape cancels, and
+ * an empty name goes back to the token's kind (or "Secret").
+ */
+export const SecretTitle: React.FC<{
+  entry: ClipboardEntry;
+  className: string;
+  editing: boolean;
+  onEditingChange: (editing: boolean) => void;
+}> = ({ entry, className, editing, onEditingChange }) => {
+  // Enter saves and then the field blurs: save once.
+  const done = useRef(false);
+  useEffect(() => {
+    if (editing) done.current = false;
+  }, [editing]);
+
+  const finish = (value: string | null) => {
+    if (done.current) return;
+    done.current = true;
+    onEditingChange(false);
+    // The field opens holding the title as shown, so saving it untouched (a
+    // kind like "Stripe test key" included) changes nothing.
+    if (value === null || value.trim() === secretTitle(entry)) return;
+    invoke("entry_set_label", { id: entry.id, label: value }).catch((e) =>
+      console.error("[secret] rename failed", e),
+    );
+  };
+
+  const stop = (e: React.SyntheticEvent) => e.stopPropagation();
+
+  if (!editing) {
+    return (
+      <p
+        className={className}
+        data-tooltip="Double-click to rename"
+        data-tooltip-pos="top"
+        onDoubleClick={(e) => {
+          e.stopPropagation();
+          onEditingChange(true);
+        }}
+      >
+        {secretTitle(entry)}
+      </p>
+    );
+  }
+  return (
+    <input
+      className={`${className} secret-title-input`}
+      defaultValue={secretTitle(entry)}
+      placeholder={entry.secret?.token ?? "Secret"}
+      aria-label="Name"
+      maxLength={80}
+      autoFocus
+      spellCheck={false}
+      autoComplete="off"
+      onFocus={(e) => e.currentTarget.select()}
+      onClick={stop}
+      onDoubleClick={stop}
+      onPointerDown={stop}
+      onKeyDown={(e) => {
+        e.stopPropagation();
+        if (e.key === "Enter") finish(e.currentTarget.value);
+        else if (e.key === "Escape") finish(null);
+      }}
+      onBlur={(e) => finish(e.currentTarget.value)}
+    />
+  );
+};
 
 export const SecretPill: React.FC = () => (
   <span className="type-pill type-pill--secret">
@@ -90,8 +191,9 @@ interface SecretContentProps {
 
 /**
  * A secret's body: the mask, and a Show button that shows or hides the
- * text on a click and peeks while held. Clicks on it never reach the card
- * under it, so they do not copy.
+ * text on a click and peeks while held. The mask does the same while the
+ * text is hidden. Clicks on either never reach the card under it, so they
+ * do not copy.
  */
 export const SecretContent: React.FC<SecretContentProps> = ({
   entry,
@@ -155,15 +257,27 @@ export const SecretContent: React.FC<SecretContentProps> = ({
   }, [peekHeld, peek, hide]);
 
   const shown = text !== null;
+  // Hidden, the bars answer a click or a hold like the Show button does.
+  // Keyboard users have the button; this is the larger pointer target.
+  const pointer = {
+    onPointerDown,
+    onPointerUp,
+    onPointerLeave,
+    onClick: (e: React.MouseEvent) => e.stopPropagation(),
+    onDoubleClick: (e: React.MouseEvent) => e.stopPropagation(),
+  };
   return (
     <div
       className={`secret-content secret-content--${variant}${shown ? " secret-content--shown" : ""}${className ? ` ${className}` : ""}`}
     >
-      <div className="secret-body">
+      <div
+        className={`secret-body${shown ? "" : " secret-body--hidden"}`}
+        {...(shown ? {} : pointer)}
+      >
         {shown ? (
           <span className="secret-text">{text}</span>
         ) : (
-          <SecretMask hint={entry.secret} />
+          <SecretMask hint={entry.secret} seed={entry.id} />
         )}
       </div>
       <button
@@ -171,11 +285,7 @@ export const SecretContent: React.FC<SecretContentProps> = ({
         className="secret-toggle"
         data-tooltip={shown ? undefined : "Hold to peek"}
         data-tooltip-pos="above"
-        onPointerDown={onPointerDown}
-        onPointerUp={onPointerUp}
-        onPointerLeave={onPointerLeave}
-        onClick={(e) => e.stopPropagation()}
-        onDoubleClick={(e) => e.stopPropagation()}
+        {...pointer}
         onKeyDown={onKeyDown}
       >
         {shown ? "Hide" : "Show"}

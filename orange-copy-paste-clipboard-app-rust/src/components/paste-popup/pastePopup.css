@@ -1042,14 +1042,9 @@ body {
   overflow: hidden;
 }
 
-.paste-row-secret .secret-mask {
-  flex-wrap: nowrap;
-  font-size: 11px;
-}
-
-.paste-row-secret .secret-dot {
-  width: 5px;
-  height: 5px;
+.paste-row-secret .secret-mask--compact .secret-bar {
+  width: 48px;
+  height: 6px;
 }
 
 .paste-row-secret-text {

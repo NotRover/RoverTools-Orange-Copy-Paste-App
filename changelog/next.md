@@ -31,11 +31,13 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 - Change the copy and quick paste shortcuts in Settings, under Popups. Click the keys, press the new combo, and it takes effect at once. If another app already uses that combo, the old shortcut stays and Settings tells you.
 - Turn the copy popup off to save with the copy shortcut without a popup. Turn the quick paste popup off to free its shortcut for other apps.
 - On the Spaces screen, **Share new items out** carries a small cloud: a space's send rule applies to new copies on all your signed-in devices.
-- Mark any text item as a secret from its menu, or press K in the copy popup. A secret shows as dots on every screen. Click Show to see the text and Hide to cover it again, or hold Show to peek. You can still copy and paste it without showing it.
+- Mark any text item as a secret from its menu, or press K in the copy popup. A secret shows as grey bars on every screen. Click the bars or Show to see the text and Hide to cover it again, or hold either one to peek. You can still copy and paste it without showing it.
 - Copies from a password manager are kept as secrets. To keep them out of your history instead, turn off **Keep password manager copies** in Settings, under History.
-- Long tokens of a known kind, such as GitHub or Stripe keys, show their prefix and last four characters, so you can tell them apart without showing them.
+- Long tokens of a known kind show their prefix and last four characters, so you can tell them apart without showing them. The app knows over 80 formats, from GitHub, OpenAI, AWS, Stripe, Slack and many more.
 - In quick paste, hold Alt to see the secret on the selected row.
 - A **Secrets** filter on the clipboard screen lists only your secrets.
+- Name a secret so you know which one it is: double-click its name on the card, or right-click it and choose **Rename**.
+- Add your own token formats, or switch off built-in ones, in Settings under History, **Token formats**. A secret that starts with one of the prefixes shows what kind of token it is and its last 4 characters. The list syncs to your other devices.
 - Pick an icon and color for a space you own: click its icon at the top of the space's settings. Everyone in the space sees your choice.
 
 ### Improved
@@ -49,6 +51,9 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 ### Fixed
 
 ### Internal
+
+- Secret names: new entry_set_label command sets the existing label field (sealed with the row, synced in the entry metadata). entry_reveal is now async and reads history off the main thread; the hold-to-peek threshold went from 220 to 450 ms so a slow click no longer reads as a peek.
+- Token formats: the secret_formats setting (custom prefixes plus switched-off built-ins) roams in the settings blob; Rust keeps the list in force in a cache, longest prefix first, and windows re-read history on clipboard:secret-formats-changed.
 
 - Secret entries: the reserved "Secret" group, hidden in IPC by a hand-written ClipboardEntry serializer, text only through entry_reveal. Copy, paste and bulk copy write secrets marked private on the OS clipboard. Send rules skip secrets, and their rows are always sealed (a secrets_key in the keychain when encryption at rest is off).
 - Password-manager hints (Windows exclusion formats, macOS ConcealedType and TransientType, KDE's passwordManagerHint) are read on each capture; the setting keep_password_manager_copies is per device.

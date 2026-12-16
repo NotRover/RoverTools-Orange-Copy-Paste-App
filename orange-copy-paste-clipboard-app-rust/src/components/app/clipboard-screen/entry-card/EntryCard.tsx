@@ -18,7 +18,7 @@ import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
 import { CheckIcon } from "../../../icons";
 import ChipBar from "./ChipBar";
-import { SecretContent, secretTitle } from "../../../entry-types/SecretContent";
+import { SecretContent, SecretTitle } from "../../../entry-types/SecretContent";
 import { sanitizeHtml } from "../sanitize-html";
 import type { CardClickAction } from "../../../../hooks/useCardClickAction";
 import VideoPlayer from "./VideoPlayer";
@@ -104,6 +104,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   onToggleCloud,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [justPinned, setJustPinned] = useState(false);
   const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
   const copyTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -375,9 +376,12 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         )}
         {entry.secret && (
           <>
-            <p className="card-text card-text--secret-title">
-              {secretTitle(entry)}
-            </p>
+            <SecretTitle
+              entry={entry}
+              className="card-text card-text--secret-title"
+              editing={renaming}
+              onEditingChange={setRenaming}
+            />
             <SecretContent entry={entry} />
           </>
         )}
@@ -497,6 +501,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
               }
             : undefined
         }
+        onRename={entry.secret ? () => setRenaming(true) : undefined}
         copied={copied}
         onCopy={handleCopy}
         onDelete={() => onDelete(entry.id)}

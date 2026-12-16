@@ -65,7 +65,7 @@ import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import {
   SecretContent,
   SecretPill,
-  secretTitle,
+  SecretTitle,
 } from "../../../entry-types/SecretContent";
 import "../entry-card/EntryCard.css";
 import "./EntryViewer.css";
@@ -276,6 +276,7 @@ const EntryViewer: React.FC<{
   onToggleCloud,
 }) => {
   const [copied, setCopied] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   // Rich text gets a source view, plain text a wrap switch, images an
   // actual-size switch. One slot in the toolbar, whichever applies.
   const [alt, setAlt] = useState(false);
@@ -654,7 +655,12 @@ const EntryViewer: React.FC<{
       <div className={`cv-scroll${isMedia ? " cv-scroll--media" : ""}`}>
         {entry.secret && (
           <div className="cv-secret">
-            <p className="cv-secret-title">{secretTitle(entry)}</p>
+            <SecretTitle
+              entry={entry}
+              className="cv-secret-title"
+              editing={renaming}
+              onEditingChange={setRenaming}
+            />
             <SecretContent entry={entry} variant="full" />
           </div>
         )}
@@ -695,6 +701,7 @@ const EntryViewer: React.FC<{
               }
             : undefined
         }
+        onRename={entry.secret ? () => setRenaming(true) : undefined}
         copied={copied}
         onCopy={handleCopy}
         onDelete={() => onDelete(entry.id)}

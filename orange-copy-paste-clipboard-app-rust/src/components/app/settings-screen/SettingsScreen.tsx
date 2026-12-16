@@ -34,6 +34,7 @@ import { configureSounds, playCue } from "../../../sounds";
 import { parseNotes, hasParsedNotes } from "../update-banner/parseNotes";
 import DeveloperSection from "./DeveloperSection";
 import { ChangedMark } from "./ChangedMark";
+import { SecretFormatsRow } from "./SecretFormats";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
 import ShortcutRecorder from "./ShortcutRecorder";
@@ -235,6 +236,7 @@ const SettingsScreen: React.FC = () => {
   const [autosave, setAutosave] = useState(true);
   const [moveRepeats, setMoveRepeats] = useState(true);
   const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useState(true);
+  const [formatsChanged, setFormatsChanged] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
   const [showSyncBadges, setShowSyncBadges] = useState(true);
   const [developerMode, setDeveloperMode] = useState(false);
@@ -503,7 +505,8 @@ const SettingsScreen: React.FC = () => {
     (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
       && "set-popups",
     differs("pasteSlots") && "set-quick-paste",
-    differs("keepHistory", "clickToView", "autosave", "moveRepeats", "keepPasswordManagerCopies", "pasteKeepOpenAfterCopy") && "set-history",
+    (differs("keepHistory", "clickToView", "autosave", "moveRepeats", "keepPasswordManagerCopies", "pasteKeepOpenAfterCopy")
+      || formatsChanged) && "set-history",
     differs("encryptAtRest") && "set-data",
     differs("autoCheckUpdates", "autoInstallUpdates", "betaChannel") && "set-updates",
     (differs("developerMode") || devChanged) && "set-developer",
@@ -970,7 +973,7 @@ const SettingsScreen: React.FC = () => {
             />
             <ToggleRow
               label="Keep password manager copies"
-              desc="When a password manager marks a copy as private, keep it as a secret: shown as dots until you choose to see it. Turn off to leave these copies out of your history. Applies to this PC only."
+              desc="When a password manager marks a copy as private, keep it as a secret, hidden until you choose to see it. Turn off to leave these copies out of your history. Applies to this PC only."
               active={keepPasswordManagerCopies}
               defaultActive={DEFAULTS.keepPasswordManagerCopies}
               onToggle={() =>
@@ -981,6 +984,7 @@ const SettingsScreen: React.FC = () => {
                 )
               }
             />
+            <SecretFormatsRow onChanged={setFormatsChanged} />
             <ToggleRow
               label="Keep paste popup open after copying"
               desc="Copying an entry from the paste popup leaves it open. Pasting still closes it."

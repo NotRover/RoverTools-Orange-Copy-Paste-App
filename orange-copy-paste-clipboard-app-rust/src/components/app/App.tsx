@@ -642,6 +642,16 @@ const App: React.FC = () => {
         }),
       ),
     );
+    // The token formats changed: every secret's label may have.
+    track(
+      win.listen("clipboard:secret-formats-changed", () => {
+        invoke<ClipboardEntry[]>("get_history")
+          .then((h) => {
+            if (!cancelled) setEntries(h);
+          })
+          .catch(() => {});
+      }),
+    );
     // Encryption at rest turned on or off: every entry's badge changed.
     track(
       win.listen("storage:encryption-changed", () => {

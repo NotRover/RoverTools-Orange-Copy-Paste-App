@@ -1787,9 +1787,13 @@ pub async fn sync_revoke_invite(
 /// Only what describes the account's data roams; how a device behaves or looks
 /// is that device's choice. `space_send_filters` rides here so a space's
 /// send rule follows the user across devices without the server seeing the
-/// plaintext group names it references. The auto-copy toggles, `sync_mode`,
+/// plaintext group names it references. `secret_formats` roams so a secret is
+/// labelled the same on every device. The auto-copy toggles, `sync_mode`,
 /// `os_notifications` and the popup shortcuts are per-device.
-pub(crate) const ROAMING_JSON_KEYS: &[&str] = &[crate::sync::SEND_FILTERS_KEY];
+pub(crate) const ROAMING_JSON_KEYS: &[&str] = &[
+    crate::sync::SEND_FILTERS_KEY,
+    crate::clipboard::secret::FORMATS_SETTING,
+];
 
 /// Keys an older build roamed that are now per-device. The blob carries them
 /// as the account has them, so an older build still reads its own value, and
@@ -1899,6 +1903,12 @@ fn apply_pulled_settings(
         }
         if file.contains_key(crate::sync::SEND_FILTERS_KEY) {
             sync.reload_local_sync_prefs();
+        }
+        if let Some(v) = file.get(crate::clipboard::secret::FORMATS_SETTING) {
+            crate::clipboard::secret::apply_formats(
+                &crate::clipboard::secret::FormatSettings::from_value(Some(v)),
+            );
+            let _ = app.emit("clipboard:secret-formats-changed", ());
         }
     }
     if !rest.is_empty() {

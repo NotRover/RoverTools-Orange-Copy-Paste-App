@@ -101,9 +101,12 @@
 }
 
 /* A secret card: its name (label or token format) above the mask. */
-.card-text--secret-title {
+/* A secret's name reads as a name, in the UI face like the viewer's, not
+   the code face `.card-text` sets further down (hence the doubled class). */
+.card-text.card-text--secret-title {
   font-family: inherit;
-  font-weight: 500;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--text);
   margin-bottom: 6px;
   white-space: nowrap;

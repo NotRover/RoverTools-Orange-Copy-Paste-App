@@ -6449,7 +6449,7 @@ fn skip_label_for(entry: &ClipboardEntry) -> String {
     }
     // The skipped list shows on the Account screen: a secret's text never.
     if entry.is_secret() {
-        return crate::clipboard::secret::hint_for(entry).token.unwrap_or("Secret").to_string();
+        return crate::clipboard::secret::hint_for(entry).token.unwrap_or_else(|| "Secret".into());
     }
     match entry.kind {
         // Externalized images keep their file name in `content`; only an

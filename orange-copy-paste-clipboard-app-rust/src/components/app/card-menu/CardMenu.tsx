@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { groupColor } from "../../../types";
 import type { Space } from "../../../types";
-import { IconCheck, IconCloudOff, IconCloudUp, IconShare } from "@tabler/icons-react";
+import { IconCheck, IconCloudOff, IconCloudUp, IconPencil, IconShare } from "@tabler/icons-react";
 import {
   CheckIcon,
   CopyIcon,
@@ -35,6 +35,9 @@ interface CardMenuProps {
   /** Mark this item as a secret, or not. Absent leaves the row off the menu
    *  (only text can be a secret). */
   onToggleSecret?: () => void;
+  /** Name this item, or rename it. Absent leaves the row off the menu (only
+   *  secrets have a title to name). */
+  onRename?: () => void;
   /** Available user-defined groups. */
   availableGroups: string[];
   /** Groups currently assigned to this entry. */
@@ -85,6 +88,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
   onToggleSave,
   isSecret = false,
   onToggleSecret,
+  onRename,
   availableGroups,
   entryGroups,
   onToggleGroup,
@@ -248,6 +252,13 @@ const CardMenu: React.FC<CardMenuProps> = ({
         >
           <KeyIcon size={13} strokeWidth={2} />
           <span>{isSecret ? "Not a secret" : "Mark as secret"}</span>
+        </button>
+      )}
+
+      {onRename && (
+        <button className="card-menu-item" onClick={closeAfter(onRename)}>
+          <IconPencil size={13} stroke={2} />
+          <span>Rename</span>
         </button>
       )}
 

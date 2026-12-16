@@ -591,6 +591,9 @@ fn setup_runtime(
     ));
     history.lock().set_cipher(startup_cipher.cipher.clone());
     history.lock().set_secret_cipher(crate::storage::cipher::secrets_at_startup());
+    crate::clipboard::secret::apply_formats(&crate::clipboard::secret::FormatSettings::from_value(
+        settings.as_ref().and_then(|m| m.get(crate::clipboard::secret::FORMATS_SETTING)),
+    ));
     app.state::<AppState>().notes.lock().set_cipher(startup_cipher.cipher.clone());
     // Whether any file of an older build was imported this launch. The retired
     // copies are removed on the next launch, not this one.
@@ -974,6 +977,9 @@ pub fn run() {
             crate::clipboard::commands::set_entry_groups,
             crate::clipboard::commands::entry_set_secret,
             crate::clipboard::commands::entry_reveal,
+            crate::clipboard::commands::entry_set_label,
+            crate::clipboard::commands::secret_formats_get,
+            crate::clipboard::commands::secret_formats_set,
             crate::clipboard::commands::purge_group_from_entries,
             crate::clipboard::commands::rename_group_in_entries,
             crate::clipboard::commands::bulk_delete_entries,
