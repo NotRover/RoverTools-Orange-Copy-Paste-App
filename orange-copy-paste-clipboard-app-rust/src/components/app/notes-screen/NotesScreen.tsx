@@ -41,6 +41,7 @@ import {
 } from "../../../hooks/useEntrySyncStates";
 import { useEntryOwners } from "../../../hooks/useEntryOwners";
 import { setCloudCopy } from "../../../hooks/cloudActions";
+import { useSearchHighlight } from "../../../hooks/useSearchHighlight";
 import NoteEditor from "./note-editor/NoteEditor";
 import NoteCard from "./note-card/NoteCard";
 import NotesFilterDropdown, {
@@ -197,6 +198,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
     });
   }, [captureScrollAnchor]);
   const mainRef = useRef<HTMLDivElement>(null);
+  const [highlightRoot, setHighlightRoot] = useState<HTMLDivElement | null>(null);
 
   // Close filter dropdown on outside click
   useClickOutside(nf.filterRef, nf.filtersOpen, () => nf.setFiltersOpen(false));
@@ -395,6 +397,9 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   // The editor filling the window is the one case where the notes list is not
   // on screen at all.
   const listHidden = !!editingNote && editorFullscreen;
+  // Search matches are painted over the list and the open note. Not while the
+  // full-screen editor hides the search box: nothing on screen says why.
+  useSearchHighlight(highlightRoot, listHidden ? "" : search);
 
   return (
     <div
@@ -536,7 +541,10 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
       )}
 
       <div
-        ref={mainRef}
+        ref={(el) => {
+          mainRef.current = el;
+          setHighlightRoot(el);
+        }}
         className={`ns-main${editingNote ? " ns-main--editing" : ""}${isResizingSplit ? " ns-main--resizing" : ""}${editingNote && editorFullscreen ? " ns-main--fullscreen" : ""}`}
       >
         {/* ── Masonry grid ── */}

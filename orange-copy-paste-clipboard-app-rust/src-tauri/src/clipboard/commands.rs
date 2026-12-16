@@ -493,6 +493,25 @@ pub async fn entry_reveal(id: String, state: State<'_, AppState>) -> Result<Stri
     Ok(crate::clipboard::secret::secret_text(&entry))
 }
 
+/// The ids of secrets whose hidden text contains `query`, ignoring case. The
+/// text itself never crosses IPC: search learns which secrets match, and the
+/// card says the match is hidden rather than showing it.
+#[tauri::command]
+pub async fn secret_search(query: String, state: State<'_, AppState>) -> Result<Vec<String>, String> {
+    let history = Arc::clone(&state.history);
+    tauri::async_runtime::spawn_blocking(move || {
+        history
+            .lock()
+            .all()
+            .iter()
+            .filter(|e| e.is_secret() && crate::clipboard::secret::text_matches(e, &query))
+            .map(|e| e.id.clone())
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("search task: {e}"))
+}
+
 /// One built-in token format as the Settings list shows it.
 #[derive(serde::Serialize)]
 pub struct BuiltinFormatView {

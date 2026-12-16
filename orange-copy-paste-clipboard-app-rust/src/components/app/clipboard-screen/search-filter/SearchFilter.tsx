@@ -48,9 +48,11 @@ const ALL_DISPLAY_KINDS: DisplayKind[] = [
 /** The group that backs the Saved quick filter. Shown alongside Pinned rather
  *  than in the group list, because it is a system tag, not one you made. */
 const SAVED_GROUP = "Saved";
+const NO_HITS: ReadonlySet<string> = new Set();
 
 function entryText(entry: ClipboardEntry): string {
-  // A secret is found by its name, never its text (which is not here).
+  // A secret's text is not here: its name is matched here, its hidden text by
+  // Rust (`CloudFilterContext.secretHits`).
   if (entry.secret) return secretTitle(entry);
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "image") return imageDisplayName(entry);
@@ -76,10 +78,12 @@ function queryMatcher(q: string): RegExp {
 }
 
 /** Matches content and group names, so a word that is a filter in one place
- *  is not invisible in the other. */
-function matchesQuery(entry: ClipboardEntry, q: string): boolean {
+ *  is not invisible in the other. A secret also matches on its hidden text,
+ *  which only Rust can check. */
+function matchesQuery(entry: ClipboardEntry, q: string, secretHits: ReadonlySet<string>): boolean {
   const re = queryMatcher(q);
   if (re.test(entryText(entry))) return true;
+  if (entry.secret && secretHits.has(entry.id)) return true;
   return (entry.groups ?? []).some((g) => re.test(g));
 }
 
@@ -101,6 +105,9 @@ interface CloudFilterContext {
    *  and the names, and apply again on sign-in. A session still restoring
    *  reads as signed out, so the list can briefly show more, never less. */
   signedIn: boolean;
+  /** Secrets whose hidden text matches the current search, from
+   *  `useSecretMatches`. Ids only: the text never reaches the UI. */
+  secretHits: ReadonlySet<string>;
 }
 
 /** Selections per section. The card's badge is their sum, so a section and the
@@ -396,7 +403,7 @@ export function useSearchFilter(
           if (mine !== (ownerFilter === "mine")) return false;
         }
       }
-      if (searchQuery.trim() && !matchesQuery(e, searchQuery.trim()))
+      if (searchQuery.trim() && !matchesQuery(e, searchQuery.trim(), cloud?.secretHits ?? NO_HITS))
         return false;
       return true;
     },

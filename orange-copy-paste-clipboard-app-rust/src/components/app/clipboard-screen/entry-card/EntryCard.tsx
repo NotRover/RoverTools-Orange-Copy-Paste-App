@@ -35,8 +35,26 @@ const TEXT_PREVIEW_LENGTH = 160;
  *  and a deliberate double click fires the first action on its own. */
 const DOUBLE_CLICK_GRACE_MS = 220;
 
+/** The card's text preview. Normally the start of the text; when the search
+ *  matches past the cut, a window around the first match instead, so the
+ *  highlighted words are on the card rather than hidden past it. */
+function previewFor(text: string, query: string | undefined): string {
+  const q = query?.trim().toLowerCase();
+  const at = q ? text.toLowerCase().indexOf(q) : -1;
+  if (at === -1 || at + q!.length <= TEXT_PREVIEW_LENGTH - 10) {
+    return truncateText(text, TEXT_PREVIEW_LENGTH);
+  }
+  const start = Math.max(0, at - 40);
+  const end = start + TEXT_PREVIEW_LENGTH;
+  return `${start > 0 ? "..." : ""}${text.slice(start, end)}${end < text.length ? "..." : ""}`;
+}
+
 interface EntryCardProps {
   entry: ClipboardEntry;
+  /** The active search, for the text preview and the hidden-match note. */
+  searchQuery?: string;
+  /** A secret that matched the search on its hidden text. */
+  hiddenMatch?: boolean;
   onCopy: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
@@ -80,6 +98,8 @@ interface EntryCardProps {
 
 const EntryCardImpl: React.FC<EntryCardProps> = ({
   entry,
+  searchQuery,
+  hiddenMatch = false,
   onCopy,
   onDelete,
   onPin,
@@ -383,11 +403,16 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
               onEditingChange={setRenaming}
             />
             <SecretContent entry={entry} />
+            {hiddenMatch && (
+              <p className="card-hidden-match" data-no-highlight>
+                Matches the hidden text
+              </p>
+            )}
           </>
         )}
         {entry.type === "text" && !entry.secret && (
           <p className="card-text">
-            {truncateText(entry.content, TEXT_PREVIEW_LENGTH)}
+            {previewFor(entry.content, searchQuery)}
           </p>
         )}
         {entry.type === "html" && !entry.secret && (

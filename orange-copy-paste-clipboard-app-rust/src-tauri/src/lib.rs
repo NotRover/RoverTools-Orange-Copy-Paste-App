@@ -977,6 +977,7 @@ pub fn run() {
             crate::clipboard::commands::set_entry_groups,
             crate::clipboard::commands::entry_set_secret,
             crate::clipboard::commands::entry_reveal,
+            crate::clipboard::commands::secret_search,
             crate::clipboard::commands::entry_set_label,
             crate::clipboard::commands::secret_formats_get,
             crate::clipboard::commands::secret_formats_set,

@@ -20,6 +20,8 @@ import {
   useSyncBadgesVisible,
 } from "../../../hooks/useEntrySyncStates";
 import { useEntryOwners } from "../../../hooks/useEntryOwners";
+import { useSecretMatches } from "../../../hooks/useSecretMatches";
+import { useSearchHighlight } from "../../../hooks/useSearchHighlight";
 import { setCloudCopy } from "../../../hooks/cloudActions";
 import { useStickySet } from "../../../hooks/useSticky";
 import {
@@ -271,8 +273,12 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     void setCloudCopy([entryId], "clipboard", upload);
   }, []);
 
+  // Secrets matched on their hidden text, by Rust. Fed back into the filter
+  // context once the search hook has the query (it owns that state).
+  const [secretHits, setSecretHits] = useState<ReadonlySet<string>>(() => new Set());
   const cloudFilterContext = useMemo(
     () => ({
+      secretHits,
       syncStates: entrySyncStates,
       shares: spaceShares.shares,
       remoteKeys,
@@ -280,6 +286,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       signedIn: spaceShares.signedIn,
     }),
     [
+      secretHits,
       entrySyncStates,
       spaceShares.shares,
       remoteKeys,
@@ -289,6 +296,8 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   );
 
   const sf = useSearchFilter(entries, cloudFilterContext);
+  const liveSecretHits = useSecretMatches(sf.searchQuery, entries);
+  useEffect(() => setSecretHits(liveSecretHits), [liveSecretHits]);
 
   // Day groups: entries sorted within each day, and the day buckets themselves
   // ordered by date — oldest-first only for the "oldest" sort, newest-first for
@@ -481,13 +490,17 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // Close filter dropdown on outside click
   useClickOutside(sf.filterRef, sf.filtersOpen, () => sf.setFiltersOpen(false));
 
+  // Matches are painted over the list, or the open entry, wherever they fall.
+  const [highlightRoot, setHighlightRoot] = useState<HTMLDivElement | null>(null);
+  useSearchHighlight(highlightRoot, sf.searchQuery);
+
   // The viewer takes the whole screen: the toolbar above it is search and
   // sorting for a list that is not on screen. Falls back to the list on its own
   // if the entry goes away underneath it (deleted here, or a tombstone synced
   // in from another device).
   if (viewingEntry) {
     return (
-      <div className="clipboard-screen-root">
+      <div className="clipboard-screen-root" ref={setHighlightRoot}>
         <EntryViewer
           entry={viewingEntry}
           onClose={() => setViewingId(null)}
@@ -541,7 +554,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   }
 
   return (
-    <div className="clipboard-screen-root">
+    <div className="clipboard-screen-root" ref={setHighlightRoot}>
       <ConfirmDeleteDialog
         open={secretShare !== null}
         title="Share a secret?"
@@ -770,6 +783,8 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                           <EntryCard
                             key={entry.id}
                             entry={entry}
+                            searchQuery={sf.searchQuery}
+                            hiddenMatch={secretHits.has(entry.id)}
                             onCopy={onCopy}
                             onDelete={onDelete}
                             onPin={onPin}
