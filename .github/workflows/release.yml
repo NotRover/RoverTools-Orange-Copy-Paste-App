@@ -289,9 +289,10 @@ jobs:
       - name: Install cargo-edit
         # `cargo set-version` keeps Cargo.toml and Cargo.lock consistent, which
         # hand-editing the version does not.
-        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2
         with:
           tool: cargo-edit
+          fallback: cargo-install
 
       - name: Resolve next version
         id: version
@@ -551,11 +552,13 @@ jobs:
           key: ${{ matrix.artifact }}
 
       - name: Install cargo-edit
-        # Pinned: newer install-action drops its cargo-edit build and falls back to
-        # cargo-binstall, which needs unzip, absent on the Windows runner (v0.6.0).
-        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2
+        # install-action has no prebuilt cargo-edit. Its default fallback,
+        # cargo-binstall, needs unzip, which the Windows runner lacks, so build it
+        # with cargo instead. rust-cache keeps the binary for later runs.
+        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2
         with:
           tool: cargo-edit
+          fallback: cargo-install
 
       - name: Apply release version
         # Re-applied here rather than checked out from the release commit, so a
