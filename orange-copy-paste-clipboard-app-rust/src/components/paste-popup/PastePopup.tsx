@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { useSecretMatches } from "../../hooks/useSecretMatches";
 import ReactDOM from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -88,7 +89,8 @@ interface PastePayload {
 
 /** Plain, searchable text for an entry (what the user sees / can match on). */
 function entryText(entry: ClipboardEntry): string {
-  // A secret is found, and listed, by its name only.
+  // A secret is listed by its name; its hidden text is matched by Rust
+  // (`useSecretMatches`), never brought here.
   if (entry.secret) return secretTitle(entry);
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "file")
@@ -154,11 +156,14 @@ const PastePopup: React.FC = () => {
 
   const source = tab === "pinned" ? pinnedAll : recentAll;
 
+  const secretHits = useSecretMatches(query, source);
   const entries = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return source;
-    return source.filter((e) => entryText(e).toLowerCase().includes(q));
-  }, [source, query]);
+    return source.filter(
+      (e) => entryText(e).toLowerCase().includes(q) || (e.secret != null && secretHits.has(e.id)),
+    );
+  }, [source, query, secretHits]);
 
   // Number-key range: honour the user's paste-slots setting (3-10), capped at
   // the ten digit keys. Rows past this are reachable by arrow / scroll / search.

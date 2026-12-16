@@ -467,6 +467,7 @@ ClipboardEntry {
 | `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; emits `clipboard:entry-updated` too when the Secret tag came or went |
 | `entry_set_secret`         | `(id, secret) -> Result<ClipboardEntry, String>` | Add or remove the Secret tag (text and HTML only); returns the entry as a window may see it |
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
+| `secret_search`            | `(query) -> Result<Vec<String>, String>` | Ids of secrets whose hidden text contains `query`, ignoring case; an empty query matches none. Ids only, never text: `useSecretMatches` feeds them to the clipboard filter and the paste popup |
 | `entry_set_label`          | `(id, label) -> Result<ClipboardEntry, String>` | Name an entry, or clear its name with an empty string (80 characters at most); a secret shows it as its title. Rewrites the row, emits `clipboard:entry-updated`, pushes the update |
 | `secret_formats_get`       | `() -> SecretFormatsView`      | Every built-in token format with whether it is on, and the user's own |
 | `secret_formats_set`       | `(custom, disabled) -> Result<SecretFormatsView, String>` | Validate and store the user's formats and the built-ins switched off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
@@ -613,6 +614,18 @@ is `components/entry-types/SecretContent.tsx`:
   thread.
 - `SecretTitle`: the title, renamed in place by a double-click or the card menu's
   **Rename**.
+- Search: a secret matches on its title in the UI and on its hidden text through
+  `secret_search`; a card matched only on the hidden text says so ("Matches the hidden
+  text") and stays masked.
+
+**Search highlighting** (`hooks/useSearchHighlight.ts`) paints each match of the query
+inside a root element with the CSS Custom Highlight API (`::highlight(search-hit)`,
+styled in `App.css`). Nothing in the DOM changes, so it covers card text, sanitised HTML
+previews and the notes editor alike, rescanning on mutation at most once a frame. Roots:
+the clipboard screen (list or viewer) and the notes main area, the latter not while the
+full-screen editor hides the search box. Skipped: `[data-no-highlight]`, inputs,
+textareas; a match split across text nodes is not found. Text cards show a window
+around the first match when it falls past the 160-character preview.
 
 ### 4.4 Notes Module
 

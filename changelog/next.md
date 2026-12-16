@@ -36,6 +36,8 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 - Long tokens of a known kind show their prefix and last four characters, so you can tell them apart without showing them. The app knows over 80 formats, from GitHub, OpenAI, AWS, Stripe, Slack and many more.
 - In quick paste, hold Alt to see the secret on the selected row.
 - A **Secrets** filter on the clipboard screen lists only your secrets.
+- Search finds a secret by what it hides, not only by its name. The text stays hidden: the card says **Matches the hidden text** instead. This works in quick paste too.
+- Search highlights what it matched on the clipboard cards, in an opened item, and in the notes list and the open note. When the match is further into a long item, its card shows the part around it.
 - Name a secret so you know which one it is: double-click its name on the card, or right-click it and choose **Rename**.
 - Add your own token formats, or switch off built-in ones, in Settings under History, **Token formats**. A secret that starts with one of the prefixes shows what kind of token it is and its last 4 characters. The list syncs to your other devices.
 - Pick an icon and color for a space you own: click its icon at the top of the space's settings. Choose from 52 icons and 24 colors. Everyone in the space sees your choice.
@@ -57,6 +59,7 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 ### Internal
 
 - Secret names: new entry_set_label command sets the existing label field (sealed with the row, synced in the entry metadata). entry_reveal is now async and reads history off the main thread; the hold-to-peek threshold went from 220 to 450 ms so a slow click no longer reads as a peek.
+- Secret search: new secret_search command returns only the ids of secrets whose hidden text contains the query; the text never crosses IPC. Highlighting uses the CSS Custom Highlight API (useSearchHighlight), so it paints over plain text, sanitised HTML previews and the notes editor without touching their DOM.
 - Token formats: the secret_formats setting (custom prefixes plus switched-off built-ins) roams in the settings blob; Rust keeps the list in force in a cache, longest prefix first, and windows re-read history on clipboard:secret-formats-changed.
 
 - Secret entries: the reserved "Secret" group, hidden in IPC by a hand-written ClipboardEntry serializer, text only through entry_reveal. Copy, paste and bulk copy write secrets marked private on the OS clipboard. Send rules skip secrets, and their rows are always sealed (a secrets_key in the keychain when encryption at rest is off).

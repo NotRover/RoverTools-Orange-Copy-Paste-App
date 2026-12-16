@@ -260,6 +260,14 @@ fn plain_text(entry: &ClipboardEntry) -> &str {
     }
 }
 
+/// True when a secret's hidden text contains `query`, ignoring case. What
+/// search asks of a secret it cannot see: the answer is yes or no, never the
+/// text. An empty query matches nothing, so it cannot list every secret.
+pub fn text_matches(entry: &ClipboardEntry, query: &str) -> bool {
+    let q = query.trim().to_lowercase();
+    !q.is_empty() && plain_text(entry).to_lowercase().contains(&q)
+}
+
 pub fn hint_for(entry: &ClipboardEntry) -> SecretHint {
     hint_with(entry, &ACTIVE.read())
 }
@@ -453,6 +461,15 @@ mod tests {
         assert_eq!(h.token.as_deref(), Some("GitHub token"));
         assert_eq!(h.prefix.as_deref(), Some("ghp_"));
         assert_eq!(h.tail.as_deref(), Some("3f9a"));
+    }
+
+    #[test]
+    fn hidden_text_is_matched_without_case_and_never_by_an_empty_query() {
+        let e = text("db password: Corr3ct-Horse-Battery");
+        assert!(text_matches(&e, "horse"));
+        assert!(text_matches(&e, "  CORR3CT "));
+        assert!(!text_matches(&e, "donkey"));
+        assert!(!text_matches(&e, "   "));
     }
 
     #[test]
