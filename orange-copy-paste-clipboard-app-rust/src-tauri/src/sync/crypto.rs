@@ -418,7 +418,12 @@ pub fn decrypt(key: &[u8; 32], ciphertext_b64: &str, aad: &str) -> Result<String
 /// wrapped in `Zeroizing` — callers must store it in the OS keychain and
 /// clear the in-memory copy as soon as possible.
 pub fn generate_device_keypair() -> (Zeroizing<[u8; 32]>, [u8; 32]) {
-    let private = StaticSecret::random_from_rng(OsRng);
+    // What `random_from_rng` does internally, fed from the OsRng the rest of
+    // this file uses: x25519-dalek 3 wants a newer rand_core trait than the
+    // one aes-gcm re-exports.
+    let mut raw = Zeroizing::new([0u8; 32]);
+    OsRng.fill_bytes(raw.as_mut());
+    let private = StaticSecret::from(*raw);
     let public = X25519Public::from(&private);
     (Zeroizing::new(private.to_bytes()), public.to_bytes())
 }
@@ -765,6 +770,44 @@ pub fn clear_reset_verifier() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn hex(bytes: &[u8]) -> String {
+        bytes.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Every derivation that opens existing data, pinned to the bytes it gave
+    /// before a dependency bump. A change here means accounts made earlier
+    /// can no longer sign in or decrypt, so it must never be "fixed" by
+    /// updating the expected values.
+    #[test]
+    fn derivations_match_known_answers() {
+        let master = derive_master("correct horse battery staple", " Someone@Example.com ");
+        let seed = [7u8; 32];
+        let peer = [9u8; 32];
+        let got = [
+            hex(master.as_ref()),
+            derive_auth_key(&master).to_string(),
+            hex(derive_kek(&master, b"server-issued-salt").as_ref()),
+            umk_proof(&seed).to_string(),
+            sha256_hex(b"orange"),
+            space_key_fingerprint(&seed),
+            hex(&device_public_key(&seed)),
+            hex(&derive_identity_keypair(&seed).1),
+            hex(x25519_shared_secret(&seed, &device_public_key(&peer)).unwrap().as_ref()),
+        ];
+        let want: [&str; 9] = [
+            "c0ab4fb030f3f21adffc25fd673ee602f7e59860e1308aca1b226c4b84cfb38d",
+            "sxkf3tPC+ubWLNr8dqxaQJmvvsmuQDo8crxPzFDtDAQ=",
+            "9e0d1cff37cd6d01e6cba08c332ffa05887b207e3b2725a5cdbfdd0d2170b62a",
+            "S2JykhvKesWuweYhgZf4BwYWgBgdYxCvibR+IhHNKNg=",
+            "1b4c9133da73a711322404314402765ab0d23fd362a167d6f0c65bb215113d94",
+            "8d7f3ddb540660017ae0efc4c5a59bc3",
+            "13be4feaeaf204c7fd3358fc9c00721881d174278128227ec674f37f7fe97b6d",
+            "35337610b3ab9b4e5d55959530b3902cbeefa20f55488874e757b856b8f4db47",
+            "2ffe325b2a26611bf1911325d4a62b33749b8f350d0e88ba91e316acaae66554",
+        ];
+        assert_eq!(got, want.map(String::from));
+    }
 
     /// Owner → member: the Group Key survives a wrap/unwrap round trip through an
     /// X25519 shared secret derived from opposite halves of the two keypairs.
