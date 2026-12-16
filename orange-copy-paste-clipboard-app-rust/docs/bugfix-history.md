@@ -1649,3 +1649,42 @@ two after the rest.
 
 **Invariant to keep**: **a constant mirrored across the bridge changes on both sides in
 one commit.** `PastePopup.tsx` and `popup_state.rs` each name the other; update both.
+
+## #39 - Taking out someone else's item read as your own withdrawal after a restart
+
+**Symptom.** Found 2026-12-16. Taking another member's item out of a space left the right
+placeholder ("You took this item out of the space", with the author's name). After the
+app restarted, the same row read "You stopped sharing this item here", with a "You"
+badge and a newer time, as if the item had been the user's own.
+
+**Cause.** A removal is delivered twice: live over the socket, then again by the next
+pull, whose cursor has not passed it yet. The first delivery of someone else's item
+drops this device's copy with `IdMap::remove_entry`, which also clears the record that it
+was received and who wrote it. `drop_space_entry` decides whose item it is from exactly
+those two records, so the second delivery found an entry that was neither remote nor
+authored by anyone else, took it for one of ours, and overwrote the placeholder with an
+own-item marker: no owner, `content_gone: false`, `deleted_at` reset to now.
+
+**Fix.** `drop_space_entry` returns early when the entry is not remote, has no local
+copy, and has no `id_map` row. There is nothing left on this device to change, and the
+placeholder from the first delivery is kept.
+
+Placeholders already overwritten are repaired once per install, after the first sync
+that succeeds (`SyncClient::repair_placeholders_once`, flag `placeholders_repaired`).
+A broken one has a shape no correct marker has: it claims the item is ours and still
+here, but there is no local copy, no `id_map` row and no item date. The repair walks the
+pull pages reading only `removals`, and rewrites each match from the server's record:
+the author, who removed it, and the removal time. It does not rewind the cursor, because
+that would redeliver every removal and reset the date on placeholders for the user's
+own items.
+
+**How a regression is caught.** No test: both paths need a running app. By hand, with
+two accounts in a space: as the owner, take out the other member's item, check the
+placeholder, restart, and check it reads the same.
+
+**Not fixed.** A repaired placeholder sits at the time of the removal, not where the
+item sat: the item's own date went with the local copy, and the server's removal record
+does not carry it. One the server no longer has a record for stays as it is.
+
+**Invariant to keep**: **applying a removal is idempotent.** Anything a first delivery
+deletes must not change what a second delivery concludes.

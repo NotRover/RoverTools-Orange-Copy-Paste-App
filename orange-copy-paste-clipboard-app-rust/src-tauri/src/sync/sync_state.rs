@@ -55,6 +55,13 @@ pub struct SyncState {
     /// rebuilt from a full pull exactly once, then this stays true.
     #[serde(default)]
     pub authorship_repaired: bool,
+    /// Whether this install has repaired the placeholders bug #39 overwrote.
+    ///
+    /// A removal delivered a second time used to rewrite the placeholder for
+    /// someone else's item as the user's own withdrawal. They are put right
+    /// once from the server's removal records, then this stays true.
+    #[serde(default)]
+    pub placeholders_repaired: bool,
     /// SHA-256 (hex) of each normalized address this install has signed into
     /// with the split credential, or whose envelope it has opened in the split
     /// format. Once an address is here the raw password is never offered to
@@ -163,6 +170,15 @@ impl SyncStateStore {
         self.data.last_server_ts = None;
         self.data.authorship_repaired = true;
         self.save();
+    }
+
+    /// The one-shot placeholder repair has run. Set whether or not it found
+    /// anything, so a record the server no longer has is not walked for again.
+    pub fn set_placeholders_repaired(&mut self) {
+        if !self.data.placeholders_repaired {
+            self.data.placeholders_repaired = true;
+            self.save();
+        }
     }
 
     /// Advance the announcement watermark, keeping the highest seen.
@@ -326,6 +342,7 @@ mod tests {
         assert_eq!(state.user_id, "u");
         assert!(state.history_backfilled.is_empty());
         assert!(!state.authorship_repaired);
+        assert!(!state.placeholders_repaired);
         assert!(!state.restore_owed);
         assert_eq!(state.restore_mark, (0, 0));
         assert_eq!(state.settings_base, None);

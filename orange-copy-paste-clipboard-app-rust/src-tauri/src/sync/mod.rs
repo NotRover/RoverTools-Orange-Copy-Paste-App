@@ -3747,6 +3747,110 @@ impl SyncClient {
         self.sweep_locked(&http).await
     }
 
+    /// One-shot repair for bug #39: placeholders a second delivery of a removal
+    /// rewrote as the user's own withdrawal, put back from the server's record.
+    ///
+    /// The broken ones have a shape no correct marker has: they claim the item
+    /// is ours and still here (`content_gone` false, no owner), yet there is no
+    /// local copy, no `id_map` row and no item date - a placeholder for our own
+    /// item is written while we hold it, so it always has the last two. The
+    /// server keeps one removal record per (space, entry) with its author, which
+    /// is everything the original placeholder said except where it sat: the
+    /// item's own date went with the copy, so the repaired row sits at the time
+    /// of the removal.
+    ///
+    /// Reads removals only. A cursor rewind would also work, but it redelivers
+    /// every removal and would reset the date on every placeholder for our own
+    /// items. Runs once per install, found or not. The caller holds
+    /// `flush_lock`.
+    async fn repair_placeholders_once(&self, http: &SyncHttpClient) {
+        if self.sync_state.lock().data.placeholders_repaired {
+            return;
+        }
+        let Some(me) = self.self_user_id() else {
+            return;
+        };
+        let local = self.local_keys();
+        let broken: HashMap<String, crate::sync::id_map::DeletedMarker> = {
+            let id_map = self.id_map.lock();
+            id_map
+                .deleted_markers()
+                .into_iter()
+                .filter(|(key, m)| {
+                    !m.local_only
+                        && !m.content_gone
+                        && m.owner_id.is_none()
+                        && m.entry_ts.is_none()
+                        && !local.contains(key)
+                        && id_map.get_server_id(key).is_none()
+                })
+                .collect()
+        };
+        if broken.is_empty() {
+            self.sync_state.lock().set_placeholders_repaired();
+            return;
+        }
+
+        let mut found: HashMap<String, crate::sync::client::RemovedEntry> = HashMap::new();
+        let mut cursor: Option<u64> = None;
+        // Same bound as the restore sweep: a cursor that stops advancing ends it.
+        for _ in 0..200 {
+            let page = match http.pull_entries(cursor, 500).await {
+                Ok(page) => page,
+                // Not marked done, so the next sync tries again.
+                Err(e) => {
+                    log::warn!(target: "sync", "placeholder repair failed: {e}");
+                    return;
+                }
+            };
+            for r in page.removals {
+                let key = format!("{}:{}", r.entry_type, r.client_id);
+                if broken.get(&key).is_some_and(|m| m.space_ids.contains(&r.space_id)) {
+                    found.insert(key, r);
+                }
+            }
+            if found.len() == broken.len() {
+                break;
+            }
+            match page.next_cursor {
+                Some(c) if Some(c) != cursor => cursor = Some(c),
+                _ => break,
+            }
+        }
+
+        let mut fixed = 0;
+        {
+            let mut id_map = self.id_map.lock();
+            for (key, r) in &found {
+                // Our own item: the marker was right all along.
+                if r.author_id == me {
+                    continue;
+                }
+                let Some(old) = broken.get(key) else { continue };
+                id_map.mark_deleted(
+                    key,
+                    crate::sync::id_map::DeletedMarker {
+                        space_ids: old.space_ids.clone(),
+                        owner_id: Some(r.author_id.clone()),
+                        deleted_at: r.server_ts,
+                        by_author: r.author_id == r.removed_by,
+                        content_gone: true,
+                        local_only: false,
+                        entry_ts: None,
+                        removed_by: Some(r.removed_by.clone()),
+                    },
+                );
+                fixed += 1;
+            }
+        }
+        self.sync_state.lock().set_placeholders_repaired();
+        if fixed > 0 {
+            log::info!(target: "sync", "repaired {fixed} space placeholders");
+            let _ = self.app.emit("sync:history-merged", serde_json::Value::Null);
+            let _ = self.app.emit("sync:notes-merged", serde_json::Value::Null);
+        }
+    }
+
     /// Sweep only when something says rows went missing here: a sweep is owed,
     /// or either count has risen past the mark the last sweep left.
     pub(crate) async fn restore_if_owed(&self) {
@@ -3754,6 +3858,7 @@ impl SyncClient {
         let Some(http) = self.http().filter(|h| h.is_authenticated()) else {
             return;
         };
+        self.repair_placeholders_once(&http).await;
         let (owed, mark) = {
             let state = self.sync_state.lock();
             (state.data.restore_owed, state.data.restore_mark)
@@ -4408,6 +4513,21 @@ impl SyncClient {
         let is_remote = self.id_map.lock().is_remote(&key);
         // Read before either branch, because the remote one drops the copy.
         let entry_ts = self.local_entry_ts(entry_type, client_id);
+
+        // A removal can arrive twice: live over the socket, then again from the
+        // next pull, whose cursor has not passed it yet. The first delivery of
+        // someone else's item drops our copy together with the record of who
+        // wrote it, so the second finds an entry that is neither remote nor
+        // authored by anyone else - and the branch below would take it for one
+        // of ours and rewrite the placeholder as "You stopped sharing this item
+        // here". With no copy here and nothing on record there is nothing left
+        // to change, and the placeholder already written is the right one.
+        if !is_remote
+            && entry_ts.is_none()
+            && self.id_map.lock().get_server_id(&key).is_none()
+        {
+            return;
+        }
 
         // Who wrote the copy this device holds: recorded for one we received,
         // and ourselves for one we wrote. That against `removed_by` is what
