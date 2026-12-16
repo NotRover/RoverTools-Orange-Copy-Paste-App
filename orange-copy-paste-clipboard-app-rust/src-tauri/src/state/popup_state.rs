@@ -73,6 +73,12 @@ pub(crate) struct CopyPopupPayload {
     pub groups: Vec<String>,
     /// Space ids this entry is already shared into (empty for a fresh capture).
     pub shares: Vec<String>,
+    /// Set for a secret, whose `content` is then sent empty (see
+    /// `clipboard::secret`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub secret: Option<crate::clipboard::secret::SecretHint>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 /// Payload emitted with the `"paste-popup:entries"` event.

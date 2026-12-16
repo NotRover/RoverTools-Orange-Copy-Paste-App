@@ -90,6 +90,27 @@
   color: #3b82f6;
 }
 
+.card-type-chip--secret {
+  background: rgba(217, 154, 30, 0.14);
+  color: #d99a1e;
+}
+
+[data-theme="light"] .card-type-chip--secret {
+  background: rgba(168, 111, 5, 0.1);
+  color: #a86f05;
+}
+
+/* A secret card: its name (label or token format) above the mask. */
+.card-text--secret-title {
+  font-family: inherit;
+  font-weight: 500;
+  color: var(--text);
+  margin-bottom: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .card-type-chip--file {
   background: rgba(139, 92, 246, 0.12);
   color: #8b5cf6;

@@ -115,6 +115,30 @@ pub fn at_startup(enabled: bool) -> Startup {
     }
 }
 
+/// The key secret entries are sealed with when encryption at rest is off:
+/// loaded, or made and stored on first run. `None` when the keychain cannot
+/// be used, and then a secret row is written as any other row is, which is
+/// logged since it breaks the promise that secrets are always sealed.
+pub fn secrets_at_startup() -> Option<Arc<Cipher>> {
+    match crypto::load_secrets_key() {
+        Ok(Some(key)) => Some(Arc::new(Cipher::new(key))),
+        Ok(None) => {
+            let cipher = Cipher::generate();
+            match crypto::store_secrets_key(cipher.key()) {
+                Ok(()) => Some(Arc::new(cipher)),
+                Err(e) => {
+                    log::error!(target: "storage", "secrets key not stored ({e}): secrets are not sealed this launch");
+                    None
+                }
+            }
+        }
+        Err(e) => {
+            log::error!(target: "storage", "secrets key not read ({e}): sealed secrets are skipped this launch");
+            None
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

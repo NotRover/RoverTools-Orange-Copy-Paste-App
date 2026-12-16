@@ -10,7 +10,8 @@ import {
   TYPE_LABELS,
   PinIcon as PinIconElement,
 } from "../../../entry-types/EntryTypePill";
-import { FilterIcon, SearchXIcon, SaveStarIcon } from "../../../icons";
+import { FilterIcon, SearchXIcon, SaveStarIcon, KeyIcon } from "../../../icons";
+import { SECRET_GROUP, secretTitle } from "../../../entry-types/SecretContent";
 import {
   CardDivider,
   ChipRow,
@@ -49,6 +50,8 @@ const ALL_DISPLAY_KINDS: DisplayKind[] = [
 const SAVED_GROUP = "Saved";
 
 function entryText(entry: ClipboardEntry): string {
+  // A secret is found by its name, never its text (which is not here).
+  if (entry.secret) return secretTitle(entry);
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "image") return imageDisplayName(entry);
   return entry.content;
@@ -118,6 +121,7 @@ interface OptionCounts {
   spaces: CountMap;
   pinned: number;
   saved: number;
+  secret: number;
   mine: number;
   others: number;
   inCloud: number;
@@ -130,6 +134,7 @@ interface OptionCounts {
 type Dimension =
   | "pinned"
   | "saved"
+  | "secret"
   | "kinds"
   | "cloud"
   | "share"
@@ -289,11 +294,13 @@ export function useSearchFilter(
   }, []);
 
   const savedOnly = selectedFilterGroups.has(SAVED_GROUP);
+  const secretOnly = selectedFilterGroups.has(SECRET_GROUP);
 
   /** Groups you made, without the system tag the Saved switch owns. */
   const userGroups = useMemo(() => {
     const next = new Set(selectedFilterGroups);
     next.delete(SAVED_GROUP);
+    next.delete(SECRET_GROUP);
     return next;
   }, [selectedFilterGroups]);
 
@@ -302,6 +309,7 @@ export function useSearchFilter(
       quick:
         (pinnedOnly ? 1 : 0) +
         (savedOnly ? 1 : 0) +
+        (secretOnly ? 1 : 0) +
         (cloud?.signedIn && ownerFilter !== "any" ? 1 : 0),
       kinds: selectedKinds.size,
       cloud: cloud?.signedIn
@@ -315,6 +323,7 @@ export function useSearchFilter(
     [
       pinnedOnly,
       savedOnly,
+      secretOnly,
       ownerFilter,
       selectedKinds,
       cloud?.signedIn,
@@ -351,6 +360,8 @@ export function useSearchFilter(
     (e: ClipboardEntry, skip: Dimension | null): boolean => {
       if (skip !== "pinned" && pinnedOnly && !e.pinned) return false;
       if (skip !== "saved" && savedOnly && !e.groups?.includes(SAVED_GROUP))
+        return false;
+      if (skip !== "secret" && secretOnly && !e.groups?.includes(SECRET_GROUP))
         return false;
       if (skip !== "kinds" && selectedKinds.size > 0) {
         if (!selectedKinds.has(deriveDisplayKind(e))) return false;
@@ -392,6 +403,7 @@ export function useSearchFilter(
     [
       pinnedOnly,
       savedOnly,
+      secretOnly,
       selectedKinds,
       userGroups,
       datePreset,
@@ -433,7 +445,7 @@ export function useSearchFilter(
     const spaceIds = (cloud?.spaces ?? []).map((s) => s.id);
     const groupNames = Array.from(
       new Set(entries.flatMap((e) => e.groups ?? [])),
-    ).filter((g) => g !== SAVED_GROUP);
+    ).filter((g) => g !== SAVED_GROUP && g !== SECRET_GROUP);
 
     const cloudPool = cloud ? pool("cloud") : [];
     const sharePool = cloud ? pool("share") : [];
@@ -446,6 +458,8 @@ export function useSearchFilter(
       ),
       pinned: pool("pinned").filter((e) => e.pinned).length,
       saved: pool("saved").filter((e) => e.groups?.includes(SAVED_GROUP))
+        .length,
+      secret: pool("secret").filter((e) => e.groups?.includes(SECRET_GROUP))
         .length,
       mine: cloud
         ? pool("owner").filter((e) => !cloud.remoteKeys.has(key(e))).length
@@ -468,6 +482,7 @@ export function useSearchFilter(
     const out: string[] = [];
     if (pinnedOnly) out.push("Pinned");
     if (savedOnly) out.push("Saved");
+    if (secretOnly) out.push("Secrets");
     if (cloud?.signedIn) {
       if (ownerFilter === "mine") out.push("Mine");
       else if (ownerFilter === "others") out.push("From others");
@@ -494,6 +509,7 @@ export function useSearchFilter(
   }, [
     pinnedOnly,
     savedOnly,
+    secretOnly,
     ownerFilter,
     selectedKinds,
     cloud,
@@ -556,7 +572,9 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
   sf,
   availableGroups,
 }) => {
-  const groups = availableGroups.filter((g) => g !== SAVED_GROUP);
+  const groups = availableGroups.filter(
+    (g) => g !== SAVED_GROUP && g !== SECRET_GROUP,
+  );
 
   const dateSection = (
     <DateSection
@@ -665,6 +683,14 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                 count={sf.optionCounts.saved}
                 color={{ bg: "rgba(34, 197, 94, 0.16)", fg: "#22c55e" }}
                 icon={<SaveStarIcon size={9} filled />}
+              />
+              <FilterChip
+                label="Secrets"
+                on={sf.selectedFilterGroups.has(SECRET_GROUP)}
+                onToggle={() => sf.toggleFilterGroup(SECRET_GROUP)}
+                count={sf.optionCounts.secret}
+                color={{ bg: "rgba(217, 154, 30, 0.16)", fg: "#d99a1e" }}
+                icon={<KeyIcon size={9} strokeWidth={2.4} />}
               />
               {sf.cloud?.signedIn && (
                 <OwnerChips

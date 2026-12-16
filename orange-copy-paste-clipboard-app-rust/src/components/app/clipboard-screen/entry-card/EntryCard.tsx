@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, Space } from "../../../../types";
 import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
@@ -18,6 +18,7 @@ import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
 import { CheckIcon } from "../../../icons";
 import ChipBar from "./ChipBar";
+import { SecretContent, secretTitle } from "../../../entry-types/SecretContent";
 import { sanitizeHtml } from "../sanitize-html";
 import type { CardClickAction } from "../../../../hooks/useCardClickAction";
 import VideoPlayer from "./VideoPlayer";
@@ -136,7 +137,9 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   const imageFiles = files.filter(isImageFile);
   const isMulti = files.length > 1;
   const entryGroups = entry.groups ?? [];
-  const displayGroups = entryGroups.filter((g) => g !== "Saved");
+  const displayGroups = entryGroups.filter(
+    (g) => g !== "Saved" && g !== "Secret",
+  );
 
   // Image previews + missing-file checks go through shared, batched, cached
   // loaders so many cards mounting at once don't each fire their own IPC.
@@ -370,12 +373,20 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
             {imageDisplayName(entry)}
           </p>
         )}
-        {entry.type === "text" && (
+        {entry.secret && (
+          <>
+            <p className="card-text card-text--secret-title">
+              {secretTitle(entry)}
+            </p>
+            <SecretContent entry={entry} />
+          </>
+        )}
+        {entry.type === "text" && !entry.secret && (
           <p className="card-text">
             {truncateText(entry.content, TEXT_PREVIEW_LENGTH)}
           </p>
         )}
-        {entry.type === "html" && (
+        {entry.type === "html" && !entry.secret && (
           <div
             ref={htmlPreviewRef}
             className="card-html-preview card-html-preview--faded"
@@ -475,6 +486,17 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         onClose={() => setMenuPos(null)}
         isPinned={entry.pinned}
         isSaved={entryGroups.includes("Saved")}
+        isSecret={!!entry.secret}
+        onToggleSecret={
+          entry.type === "text" || entry.type === "html"
+            ? () => {
+                invoke("entry_set_secret", {
+                  id: entry.id,
+                  secret: !entry.secret,
+                }).catch(console.error);
+              }
+            : undefined
+        }
         copied={copied}
         onCopy={handleCopy}
         onDelete={() => onDelete(entry.id)}

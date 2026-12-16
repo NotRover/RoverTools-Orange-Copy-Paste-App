@@ -202,6 +202,17 @@
   flex-shrink: 0;
 }
 
+.gm-group-icon--secret {
+  display: inline-flex;
+  align-items: center;
+  color: #d99a1e;
+  flex-shrink: 0;
+}
+
+[data-theme="light"] .gm-group-icon--secret {
+  color: #a86f05;
+}
+
 .gm-group-icon--saved {
   display: inline-flex;
   align-items: center;

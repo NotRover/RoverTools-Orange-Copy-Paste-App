@@ -205,6 +205,7 @@ const DEFAULTS = {
   clickToView: false,
   autosave: true,
   moveRepeats: true,
+  keepPasswordManagerCopies: true,
   pasteKeepOpenAfterCopy: true,
   encryptAtRest: false,
   autoCheckUpdates: true,
@@ -233,6 +234,7 @@ const SettingsScreen: React.FC = () => {
   const [notifPaste, setNotifPaste] = useState(true);
   const [autosave, setAutosave] = useState(true);
   const [moveRepeats, setMoveRepeats] = useState(true);
+  const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useState(true);
   const [showSplash, setShowSplash] = useState(true);
   const [showSyncBadges, setShowSyncBadges] = useState(true);
   const [developerMode, setDeveloperMode] = useState(false);
@@ -283,6 +285,7 @@ const SettingsScreen: React.FC = () => {
     loadBool("notif_paste", setNotifPaste, true);
     loadBool("autosave", setAutosave, true);
     loadBool("move_repeats", setMoveRepeats, true);
+    loadBool("keep_password_manager_copies", setKeepPasswordManagerCopies, true);
     loadBool("paste_keep_open_after_copy", setPasteKeepOpenAfterCopy, true);
     loadBool("show_splash", setShowSplash, true);
     loadBool("show_sync_badges", setShowSyncBadges, true);
@@ -482,8 +485,8 @@ const SettingsScreen: React.FC = () => {
     confirmSyncDelete, confirmSpaceRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
     sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
-    keepHistory, clickToView, autosave, moveRepeats, pasteKeepOpenAfterCopy,
-    encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
+    keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
+    pasteKeepOpenAfterCopy, encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
   };
   // Settings Linux does not show cannot mark a section as changed there: a
   // value roamed in from another device would light a dot nothing explains.
@@ -500,7 +503,7 @@ const SettingsScreen: React.FC = () => {
     (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
       && "set-popups",
     differs("pasteSlots") && "set-quick-paste",
-    differs("keepHistory", "clickToView", "autosave", "moveRepeats", "pasteKeepOpenAfterCopy") && "set-history",
+    differs("keepHistory", "clickToView", "autosave", "moveRepeats", "keepPasswordManagerCopies", "pasteKeepOpenAfterCopy") && "set-history",
     differs("encryptAtRest") && "set-data",
     differs("autoCheckUpdates", "autoInstallUpdates", "betaChannel") && "set-updates",
     (differs("developerMode") || devChanged) && "set-developer",
@@ -964,6 +967,19 @@ const SettingsScreen: React.FC = () => {
               active={moveRepeats}
               defaultActive={DEFAULTS.moveRepeats}
               onToggle={() => toggleBoolSetting(moveRepeats, setMoveRepeats, "move_repeats")}
+            />
+            <ToggleRow
+              label="Keep password manager copies"
+              desc="When a password manager marks a copy as private, keep it as a secret: shown as dots until you choose to see it. Turn off to leave these copies out of your history. Applies to this PC only."
+              active={keepPasswordManagerCopies}
+              defaultActive={DEFAULTS.keepPasswordManagerCopies}
+              onToggle={() =>
+                toggleBoolSetting(
+                  keepPasswordManagerCopies,
+                  setKeepPasswordManagerCopies,
+                  "keep_password_manager_copies",
+                )
+              }
             />
             <ToggleRow
               label="Keep paste popup open after copying"

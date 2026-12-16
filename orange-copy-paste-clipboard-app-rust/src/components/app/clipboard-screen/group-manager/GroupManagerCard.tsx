@@ -8,13 +8,14 @@ import {
   groupColorIndex,
   setGroupColorIndex,
 } from "../../../../types";
-import { TagIcon, SaveStarIcon, CloseIcon } from "../../../icons";
+import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
 import "./GroupManagerCard.css";
 
 const TagIconEl = <TagIcon />;
 const SaveIconEl = <SaveStarIcon size={11} filled />;
+const KeyIconEl = <KeyIcon size={11} strokeWidth={2.4} />;
 
-const SYSTEM_GROUPS = ["pinned", "saved"];
+const SYSTEM_GROUPS = ["pinned", "saved", "secret"];
 const MIN_GROUP_LENGTH = 4;
 const MAX_GROUP_LENGTH = 14;
 
@@ -201,6 +202,18 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
           <span className="gm-group-badge">System</span>
           <span className="gm-row-count">
             {entries.filter((e) => e.groups.includes("Saved")).length}
+          </span>
+        </div>
+
+        {/* System group: Secret */}
+        <div className="gm-group-row gm-group-row--system">
+          <span className="gm-group-icon gm-group-icon--secret">
+            {KeyIconEl}
+          </span>
+          <span className="gm-row-name">Secret</span>
+          <span className="gm-group-badge">System</span>
+          <span className="gm-row-count">
+            {entries.filter((e) => e.groups.includes("Secret")).length}
           </span>
         </div>
 

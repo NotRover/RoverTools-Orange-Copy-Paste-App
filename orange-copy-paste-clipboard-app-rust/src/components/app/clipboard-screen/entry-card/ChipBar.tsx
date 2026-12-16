@@ -18,7 +18,7 @@ import {
   TYPE_ICONS,
   TYPE_LABELS,
 } from "../../../entry-types/EntryTypePill";
-import { ExpandIcon, CheckIcon, ClipboardIcon } from "../../../icons";
+import { ExpandIcon, CheckIcon, ClipboardIcon, KeyIcon } from "../../../icons";
 import { IconCloudCheck, IconCloudUp, IconShare, IconShieldCheck } from "@tabler/icons-react";
 
 const CHIP_GAP_PX = 4;
@@ -242,6 +242,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
     const dk = deriveDisplayKind(entry);
     const isFileGroup = entry.type === "file" && isMulti;
     const allImages = imageFiles.length === files.length;
+    const secret = !!entry.secret;
 
     return (
       <button
@@ -250,7 +251,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             ? (typeMeasureRef as React.Ref<HTMLButtonElement>)
             : undefined
         }
-        className={`card-type-chip card-type-chip--${isFileGroup ? "file" : dk} card-type-chip--clickable`}
+        className={`card-type-chip card-type-chip--${secret ? "secret" : isFileGroup ? "file" : dk} card-type-chip--clickable`}
         onClick={
           withMeasureRef
             ? undefined
@@ -267,9 +268,21 @@ const ChipBar: React.FC<ChipBarProps> = ({
               : "View"
         }
       >
-        {isFileGroup ? (allImages ? ImageIcon : FileIcon) : TYPE_ICONS[dk]}
+        {secret ? (
+          <KeyIcon size={9} strokeWidth={2.4} />
+        ) : isFileGroup ? (
+          allImages ? ImageIcon : FileIcon
+        ) : (
+          TYPE_ICONS[dk]
+        )}
         <span className="card-type-label">
-          {isFileGroup ? (allImages ? "Images" : "Files") : TYPE_LABELS[dk]}
+          {secret
+            ? "Secret"
+            : isFileGroup
+              ? allImages
+                ? "Images"
+                : "Files"
+              : TYPE_LABELS[dk]}
         </span>
         <ExpandIcon size={9} className="card-type-view-icon" />
       </button>

@@ -14,6 +14,7 @@ import {
   ExpandIcon,
   CollapseIcon,
   MultiSelectIcon,
+  KeyIcon,
 } from "../../icons";
 import "./CardMenu.css";
 
@@ -29,6 +30,11 @@ interface CardMenuProps {
   onDelete: () => void;
   onPin: (shouldPin: boolean) => void;
   onToggleSave: () => void;
+  /** Whether this item is a secret. */
+  isSecret?: boolean;
+  /** Mark this item as a secret, or not. Absent leaves the row off the menu
+   *  (only text can be a secret). */
+  onToggleSecret?: () => void;
   /** Available user-defined groups. */
   availableGroups: string[];
   /** Groups currently assigned to this entry. */
@@ -77,6 +83,8 @@ const CardMenu: React.FC<CardMenuProps> = ({
   onDelete,
   onPin,
   onToggleSave,
+  isSecret = false,
+  onToggleSecret,
   availableGroups,
   entryGroups,
   onToggleGroup,
@@ -230,6 +238,16 @@ const CardMenu: React.FC<CardMenuProps> = ({
         >
           <SaveStarIcon size={13} filled={isSaved} />
           <span>{isSaved ? "Unsave" : "Save"}</span>
+        </button>
+      )}
+
+      {onToggleSecret && (
+        <button
+          className="card-menu-item"
+          onClick={closeAfter(onToggleSecret)}
+        >
+          <KeyIcon size={13} strokeWidth={2} />
+          <span>{isSecret ? "Not a secret" : "Mark as secret"}</span>
         </button>
       )}
 

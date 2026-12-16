@@ -15,7 +15,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { convertFileSrc } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, Space } from "../../../../types";
 import {
   deriveDisplayKind,
@@ -62,6 +62,11 @@ import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 // The chips below deliberately wear the card's classes, so this screen and the
 // cards cannot drift apart. Importing the card stylesheet is what makes that
 // true rather than approximately true.
+import {
+  SecretContent,
+  SecretPill,
+  secretTitle,
+} from "../../../entry-types/SecretContent";
 import "../entry-card/EntryCard.css";
 import "./EntryViewer.css";
 
@@ -82,6 +87,8 @@ function stepZoom(steps: number[], from: number, dir: 1 | -1): number {
 
 /** What the toolbar says about the entry, to the right of the type pill. */
 function entryFacts(entry: ClipboardEntry): string[] {
+  // A secret's size is part of what stays hidden.
+  if (entry.secret) return [];
   if (entry.type === "text" || entry.type === "html") {
     const lines = entry.content.split("\n").length;
     const chars = entry.content.length;
@@ -289,7 +296,9 @@ const EntryViewer: React.FC<{
   // "Saved" is a group in the data and a star in the UI, so it is shown as the
   // star and kept out of the chips - the same split the card makes.
   const isSaved = entry.groups.includes("Saved");
-  const displayGroups = entry.groups.filter((g) => g !== "Saved");
+  const displayGroups = entry.groups.filter(
+    (g) => g !== "Saved" && g !== "Secret",
+  );
   // The overflow menu is the card's own CardMenu, anchored under the button
   // rather than at a cursor position - it is opened by a click on a control,
   // not by a right click on a card.
@@ -580,7 +589,11 @@ const EntryViewer: React.FC<{
           chips, same colours - the card hides what does not fit, and here
           nothing is hidden. */}
       <div className="cv-meta">
-        <EntryTypePill kind={deriveDisplayKind(entry)} count={paths.length} />
+        {entry.secret ? (
+          <SecretPill />
+        ) : (
+          <EntryTypePill kind={deriveDisplayKind(entry)} count={paths.length} />
+        )}
         {entry.pinned && (
           <span className="card-type-chip card-type-chip--pinned">
             {PinIcon}
@@ -639,10 +652,16 @@ const EntryViewer: React.FC<{
       </div>
 
       <div className={`cv-scroll${isMedia ? " cv-scroll--media" : ""}`}>
-        {entry.type === "text" && (
+        {entry.secret && (
+          <div className="cv-secret">
+            <p className="cv-secret-title">{secretTitle(entry)}</p>
+            <SecretContent entry={entry} variant="full" />
+          </div>
+        )}
+        {entry.type === "text" && !entry.secret && (
           <TextBody content={entry.content} wrap={!alt} scale={textZoom} />
         )}
-        {entry.type === "html" && (
+        {entry.type === "html" && !entry.secret && (
           <HtmlBody content={entry.content} source={alt} scale={textZoom} />
         )}
         {entry.type === "image" && (
@@ -665,6 +684,17 @@ const EntryViewer: React.FC<{
         onClose={closeMenu}
         isPinned={entry.pinned}
         isSaved={isSaved}
+        isSecret={!!entry.secret}
+        onToggleSecret={
+          entry.type === "text" || entry.type === "html"
+            ? () => {
+                invoke("entry_set_secret", {
+                  id: entry.id,
+                  secret: !entry.secret,
+                }).catch(console.error);
+              }
+            : undefined
+        }
         copied={copied}
         onCopy={handleCopy}
         onDelete={() => onDelete(entry.id)}

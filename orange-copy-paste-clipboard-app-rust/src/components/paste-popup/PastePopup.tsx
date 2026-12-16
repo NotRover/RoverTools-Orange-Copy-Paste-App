@@ -26,6 +26,13 @@ import {
   resolveImageSrc,
 } from "../../types";
 import { EntryTypePill, SaveIcon } from "../entry-types/EntryTypePill";
+import {
+  SecretContent,
+  SecretMask,
+  SecretPill,
+  secretTitle,
+  useSecretReveal,
+} from "../entry-types/SecretContent";
 import { DegradedPill } from "../DegradedPill";
 import { IconGripVertical, IconHelp } from "@tabler/icons-react";
 import {
@@ -81,6 +88,8 @@ interface PastePayload {
 
 /** Plain, searchable text for an entry (what the user sees / can match on). */
 function entryText(entry: ClipboardEntry): string {
+  // A secret is found, and listed, by its name only.
+  if (entry.secret) return secretTitle(entry);
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "file")
     return getFilePaths(entry.content).map(fileNameFromPath).join(" ");
@@ -107,6 +116,24 @@ const PastePopup: React.FC = () => {
   const [previewOpen, setPreviewOpen] = useState(true);
   // Set by the toggle when it opens the panel, so only that open slides in.
   const [previewEnter, setPreviewEnter] = useState(false);
+  // Alt held: the selected secret shows its text until the key comes up.
+  const [altHeld, setAltHeld] = useState(false);
+  useEffect(() => {
+    if (!visible) {
+      setAltHeld(false);
+      return;
+    }
+    const up = (e: KeyboardEvent) => {
+      if (e.key === "Alt") setAltHeld(false);
+    };
+    const release = () => setAltHeld(false);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+    return () => {
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+    };
+  }, [visible]);
   // When true (default), copying an entry from the popup leaves it open so you
   // can copy or act on another; a plain paste still closes it.
   const [keepOpenAfterCopy, setKeepOpenAfterCopy] = useState(true);
@@ -360,6 +387,13 @@ const PastePopup: React.FC = () => {
       if (confirmEntry) return;
       const empty = query.length === 0;
 
+      if (e.key === "Alt") {
+        // Alone, Alt would move focus to the window menu on Windows.
+        e.preventDefault();
+        if (!e.repeat) setAltHeld(true);
+        return;
+      }
+
       if (empty && /^[0-9]$/.test(e.key)) {
         const num = e.key === "0" ? 10 : parseInt(e.key, 10);
         if (num <= numbered && num <= entries.length) {
@@ -472,6 +506,9 @@ const PastePopup: React.FC = () => {
                 <b>Space</b> shows or hides the preview
               </li>
               <li>
+                <b>Hold Alt</b> to see a secret on the selected row
+              </li>
+              <li>
                 <b>Esc</b> closes this window
               </li>
             </ul>
@@ -582,6 +619,8 @@ const PastePopup: React.FC = () => {
                     alt=""
                     draggable={false}
                   />
+                ) : entry.secret ? (
+                  <SecretPill />
                 ) : (
                   <EntryTypePill
                     kind={deriveDisplayKind(entry)}
@@ -590,6 +629,12 @@ const PastePopup: React.FC = () => {
                 )}
 
                 <span className="paste-row-preview">{rowPreview(entry)}</span>
+                {entry.secret && (
+                  <RowSecret
+                    entry={entry}
+                    peek={altHeld && index === selectedIdx}
+                  />
+                )}
 
                 <span className="paste-item-meta">
                   {entry.pinned && <PinIcon className="paste-pin-icon" size={9} filled />}
@@ -637,7 +682,7 @@ const PastePopup: React.FC = () => {
           </div>
         )}
 
-        {previewOpen && selected && <PreviewPanel entry={selected} enter={previewEnter} onPaste={handlePaste} onPin={handlePin} onCopy={handleCopyOnly} onDelete={handleDelete} stop={stop} />}
+        {previewOpen && selected && <PreviewPanel entry={selected} enter={previewEnter} peek={altHeld} onPaste={handlePaste} onPin={handlePin} onCopy={handleCopyOnly} onDelete={handleDelete} stop={stop} />}
       </div>
 
       {/* Hints */}
@@ -689,9 +734,35 @@ const PreviewPanelIcon: React.FC<{ open: boolean }> = ({ open }) => (
   </svg>
 );
 
+/** A secret row's mask, which shows the text while Alt is held on it. */
+const RowSecret: React.FC<{ entry: ClipboardEntry; peek: boolean }> = ({
+  entry,
+  peek,
+}) => {
+  const reveal = useSecretReveal(entry.id);
+  const { peek: show, hide } = reveal;
+  useEffect(() => {
+    if (peek) show();
+    else hide();
+  }, [peek, show, hide]);
+  return (
+    <span className="paste-row-secret">
+      {reveal.text !== null ? (
+        <span className="paste-row-secret-text">
+          {reveal.text.replace(/[\r\n]+/g, " ")}
+        </span>
+      ) : (
+        <SecretMask hint={entry.secret} dots={5} />
+      )}
+    </span>
+  );
+};
+
 interface PreviewProps {
   entry: ClipboardEntry;
   enter: boolean;
+  /** Alt held: a secret shows its text. */
+  peek: boolean;
   onPaste: (id: string) => void;
   onPin: (entry: ClipboardEntry) => void;
   onCopy: (id: string) => void;
@@ -699,7 +770,7 @@ interface PreviewProps {
   stop: (e: React.MouseEvent) => void;
 }
 
-const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, onPaste, onPin, onCopy, onDelete, stop }) => {
+const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onPin, onCopy, onDelete, stop }) => {
   const files = entry.type === "file" ? getFilePaths(entry.content) : [];
   const firstFile = files[0] ?? "";
   const isImg = entry.type === "image";
@@ -732,7 +803,9 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, onPaste, onPin, on
   // row, so the row is only pills (type + Saved + groups).
   let measure: string | null = null;
   const isLink = entry.type === "text" && isUrl(entry.content.trim());
-  if (entry.type === "text" || entry.type === "html") {
+  if (entry.secret) {
+    // A secret's length stays hidden.
+  } else if (entry.type === "text" || entry.type === "html") {
     const plain = entry.type === "html" ? htmlPlainText(entry.content) : entry.content;
     measure = `${plain.length} chars`;
   } else if (entry.type === "file") {
@@ -745,7 +818,9 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, onPaste, onPin, on
   // Only the first few are shown; the rest collapse into a "+N" whose tooltip
   // names them, so the row never wraps.
   const chips: { key: string; label: string; node: React.ReactNode }[] = [
-    { key: "type", label: kindLabel, node: <EntryTypePill kind={kindLabel} /> },
+    entry.secret
+      ? { key: "type", label: "Secret", node: <SecretPill /> }
+      : { key: "type", label: kindLabel, node: <EntryTypePill kind={kindLabel} /> },
   ];
   if (isLink) {
     chips.push({ key: "link", label: "link", node: <span className="paste-preview-metabit">link</span> });
@@ -762,7 +837,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, onPaste, onPin, on
       ),
     });
   }
-  for (const g of entry.groups.filter((g) => g !== "Saved")) {
+  for (const g of entry.groups.filter((g) => g !== "Saved" && g !== "Secret")) {
     const gc = groupColor(g);
     chips.push({
       key: `g:${g}`,
@@ -794,6 +869,11 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, onPaste, onPin, on
                 {fileNameFromPath(f)}
               </div>
             ))}
+          </div>
+        ) : entry.secret ? (
+          <div className="paste-preview-secret">
+            <div className="paste-preview-secret-title">{secretTitle(entry)}</div>
+            <SecretContent entry={entry} variant="full" peek={peek} />
           </div>
         ) : (
           <div className="paste-preview-text">

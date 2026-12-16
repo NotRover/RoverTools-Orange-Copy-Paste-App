@@ -73,6 +73,10 @@ fn capture_clipboard_change(
         return true;
     }
 
+    let Some(entry) = crate::clipboard::secret::apply_password_manager_hint(app, entry) else {
+        return true;
+    };
+
     // The image just read was decoded and re-encoded on the way in; give the
     // freed heap back before it sits in the process for the rest of the day.
     #[cfg(target_os = "linux")]

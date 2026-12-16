@@ -464,7 +464,9 @@ ClipboardEntry {
 | `copy_entries`            | `(ids) -> bool`               | Copy a multi-entry selection as one clipboard payload (text block or one file drop) |
 | `paste_entry`              | `(id) -> bool`                 | Write to clipboard, hide popup, simulate Ctrl+V, update active clipboard ID, show paste notification |
 | `get_active_clipboard_ids` | `() -> Vec<String>`            | Return IDs of the entries currently in the OS clipboard (one, or a bulk copy's whole batch)          |
-| `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save                                                               |
+| `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; emits `clipboard:entry-updated` too when the Secret tag came or went |
+| `entry_set_secret`         | `(id, secret) -> Result<ClipboardEntry, String>` | Add or remove the Secret tag (text and HTML only); returns the entry as a window may see it |
+| `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
 | `purge_group_from_entries` | `(group) -> bool`              | Remove a group tag from all entries                                                                  |
 | `rename_group_in_entries`  | `(old_name, new_name) -> bool` | Rename a group tag across all entries                                                                |
 | `bulk_delete_entries`      | `(ids) -> u32`                 | Delete multiple entries, returns count removed                                                       |
@@ -547,6 +549,45 @@ Uses the Win32 API directly and bypasses arboard:
 **Why:** arboard's internal proxy thread races the clipboard watcher on Windows and fails with OS error 1418.
 
 **Writing (macOS/Linux)** - a file-backed image is handed over as a file (see `write_entry_to_clipboard`); a data URL uses `data_url_to_rgba()` to decode the image, then writes via arboard's `set_image()`, which does not have that race off Windows.
+
+#### `secret.rs` - Secret Entries
+
+A secret is an entry tagged with the reserved group `Secret` (`SECRET_GROUP`), reserved
+in the UI like `Saved`. The tag rides in `groups`, so sync carries it inside the
+entry's encrypted metadata and the server never learns which entries are secrets.
+
+- **Hidden from every window.** `ClipboardEntry`'s `Serialize` is hand-written (an
+  `EntryWire` borrow in `history.rs`) because serialisation is the IPC shape: a secret
+  goes out with `content` empty and a `secret` hint (`SecretHint { token, prefix, tail }`).
+  `prefix` and `tail` (last four) are set only for a single-line token of 20+ characters
+  whose prefix names a known format (`FORMATS`: GitHub, GitLab, Anthropic, OpenAI,
+  Stripe, AWS, Slack, Google, npm, JWT); a private key block gets a name and no
+  characters; anything else, a password included, gets nothing, not even its length.
+  `CopyPopupPayload` and the sync skip label follow the same rule. A plain entry
+  serialises exactly as before.
+- **Used without being shown.** Copy and paste go by id, so they read the text here.
+  `write_entry_to_clipboard` and a bulk copy that includes a secret write plain text
+  marked private (`write_private_text`: arboard's `exclude_from_monitoring` on Windows,
+  `org.nspasteboard.ConcealedType` on macOS, `x-kde-passwordManagerHint` on Linux), so
+  OS clipboard history and other clipboard tools leave it out.
+- **Password-manager copies.** `apply_password_manager_hint` runs on every fresh
+  capture, in the watcher after the top-of-history dedupe and in the copy shortcut.
+  `clipboard_marked_private` checks the conventions: Windows
+  `ExcludeClipboardContentFromMonitorProcessing`, `Clipboard Viewer Ignore`, or
+  `CanIncludeInClipboardHistory` = 0; macOS `org.nspasteboard.ConcealedType` or
+  `TransientType`; Linux `x-kde-passwordManagerHint` from `wl-paste --list-types` or
+  `xclip -t TARGETS` (GTK's clipboard belongs to the main thread). Marked text is
+  tagged Secret, or with the setting off nothing is kept; a marked image or file list
+  is never kept. A refused copy is remembered by hash (`LAST_REFUSED`), so Wayland's
+  read-every-cycle does not re-check it every 220 ms. A repeat copy that comes in
+  marked makes the moved entry a secret (`capture`); nothing unmarks one but the user.
+- **Never shared by a rule.** `share_targets` gives a secret no send-filter targets; a
+  share the user made by hand still goes out, after the UI's confirmation.
+- **Sealed on disk** whatever encryption at rest says (section 7.1).
+
+Only text and HTML can be marked; any kind that arrives tagged is hidden. The UI side
+is `components/entry-types/SecretContent.tsx`: the mask, `useSecretReveal` (a Show
+button that toggles, or peeks while held; the text goes on Hide or unmount) and the helpers every surface uses.
 
 ### 4.4 Notes Module
 
@@ -1870,6 +1911,7 @@ summarizes the emitted events; the code is authoritative.
 | `clipboard:entry-deleted` | `clipboard/commands.rs` | An entry (or bulk selection) was removed |
 | `clipboard:entry-pinned` | `clipboard/commands.rs` | An entry's pinned flag changed |
 | `clipboard:entry-groups-changed` | `clipboard/commands.rs` | An entry's group tags changed |
+| `clipboard:entry-updated` | `clipboard/commands.rs` | An entry became a secret or stopped being one (payload: the whole entry, as a window may see it) |
 | `clipboard:active-ids` | `clipboard/commands.rs` | The entries now in the OS clipboard changed (payload: list of IDs) |
 | `clipboard:copied` | `runtime/hotkeys.rs` | The copy shortcut captured an entry (copy popup) |
 | `hotkeys:changed` | `runtime/hotkeys.rs` | A popup switch or shortcut changed (payload: `HotkeysConfig`) |
@@ -2071,6 +2113,7 @@ Among its settings (the screen is the full list):
 - **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or space entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
+- **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
 - **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
 - **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
 - **`In-app popup`**: master toggle (`notification`) plus checkboxes for the copy and paste notifications (`notif_copy`, `notif_paste`).
@@ -2330,6 +2373,15 @@ that will not answer, run without it this launch (sealed rows skipped, new rows 
 `storage_encryption_active` false and the Settings screen says so); setting off and a
 key still stored, a turn-off that did not finish, completed after the loads
 (`commands::finish_turning_off`).
+
+**Secrets are always sealed.** With encryption at rest off, a secret's row is still
+sealed, under a second key (`secrets_key:_install`, made at the first startup by
+`cipher::secrets_at_startup`), kept apart from `db_key` because turning encryption
+off deletes that one. `row_cipher` picks the key per row: the at-rest key when set,
+else the secrets key for a secret, else none; a row the at-rest key will not open is
+tried with the secrets key. Tagging or untagging a secret rewrites its row
+(`write_meta` falls through to `write_rows` when the sealed state must change). A
+keychain that cannot store the key leaves secrets unsealed for that launch, logged.
 
 **Images and files.** Image entries store an absolute file path, never bytes: on
 `push()` a data-URL image is written to `images/{id}_{label}.{ext}` at once, and the

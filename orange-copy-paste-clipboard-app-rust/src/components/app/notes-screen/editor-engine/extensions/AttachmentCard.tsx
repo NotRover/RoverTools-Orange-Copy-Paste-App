@@ -39,6 +39,7 @@ import {
 } from "../../../../../types";
 import { timeAgoFor } from "../../../../../hooks/useRelativeTime";
 import { stripHtml } from "../../notes-utils";
+import { SecretContent, secretTitle } from "../../../../entry-types/SecretContent";
 
 export type Kind = DisplayKind | "group" | "missing";
 
@@ -82,6 +83,7 @@ const MISSING_TITLE = "Removed from clipboard";
 /** One-line title for an entry. `max` is the character budget. */
 export function entryTitle(entry: ClipboardEntry | undefined, max = 60): string {
   if (!entry) return MISSING_TITLE;
+  if (entry.secret) return truncateText(secretTitle(entry), max);
   if (entry.type === "image") return entry.label ?? "Image";
   if (entry.type === "file") {
     const paths = filePaths(entry.content);
@@ -277,6 +279,7 @@ export const EntryBody: React.FC<{ entry: ClipboardEntry }> = ({ entry }) => {
     );
   }
 
+  if (entry.secret) return <SecretContent entry={entry} />;
   const text = entryText(entry);
   const long = text.length > TEXT_PREVIEW_CHARS;
   return (

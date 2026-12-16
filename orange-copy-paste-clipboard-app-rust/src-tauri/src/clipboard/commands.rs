@@ -395,6 +395,7 @@ pub fn set_entry_groups(
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> bool {
+    let was_secret = state.history.lock().find(&id).is_some_and(|e| e.is_secret());
     let success = state.history.lock().set_groups(&id, groups.clone());
     if success {
         let _ = app.emit(
@@ -402,12 +403,52 @@ pub fn set_entry_groups(
             serde_json::json!({ "id": id, "groups": groups }),
         );
         let entry = state.history.lock().find(&id).cloned();
+        // Becoming a secret, or no longer one, changes what the windows may
+        // hold of it, so they get the whole entry again.
+        if let Some(e) = entry.as_ref().filter(|e| e.is_secret() != was_secret) {
+            let _ = app.emit("clipboard:entry-updated", e);
+        }
         let sync = state.sync_client.lock().clone();
         if let (Some(entry), Some(s)) = (entry, sync) {
             s.on_update_clipboard_entry(entry);
         }
     }
     success
+}
+
+/// Mark an entry as a secret, or not. Text and HTML only: a secret has to
+/// have text to hide. Returns the entry as the windows may see it.
+#[tauri::command]
+pub fn entry_set_secret(
+    id: String,
+    secret: bool,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
+) -> Result<ClipboardEntry, String> {
+    use crate::clipboard::history::EntryKind;
+    use crate::clipboard::secret::SECRET_GROUP;
+    let Some(entry) = find_entry_by_id(&state, &id) else {
+        return Err("That item is no longer in your history.".into());
+    };
+    if secret && !matches!(entry.kind, EntryKind::Text | EntryKind::Html) {
+        return Err("Only text can be marked as a secret.".into());
+    }
+    let mut groups: Vec<String> = entry.groups.into_iter().filter(|g| g != SECRET_GROUP).collect();
+    if secret {
+        groups.push(SECRET_GROUP.to_string());
+    }
+    if !set_entry_groups(id.clone(), groups, state.clone(), app) {
+        return Err("That item is no longer in your history.".into());
+    }
+    find_entry_by_id(&state, &id).ok_or_else(|| "That item is no longer in your history.".into())
+}
+
+/// A secret's text, for the one window that asked to show it. The only path
+/// by which a secret's text reaches a webview.
+#[tauri::command]
+pub fn entry_reveal(id: String, state: State<'_, AppState>) -> Result<String, String> {
+    let entry = find_entry_by_id(&state, &id).ok_or("That item is no longer in your history.")?;
+    Ok(crate::clipboard::secret::secret_text(&entry))
 }
 
 /// Remove a group tag from every entry that has it.
@@ -516,7 +557,11 @@ pub fn copy_entries(ids: Vec<String>, state: State<'_, AppState>, app: tauri::Ap
             })
             .collect::<Vec<_>>()
             .join("\n");
-        open_clipboard_with_retry().and_then(|mut cb| cb.set_text(joined).map_err(|e| e.to_string()))
+        if selected.iter().any(|e| e.is_secret()) {
+            crate::clipboard::secret::write_private_text(&joined)
+        } else {
+            open_clipboard_with_retry().and_then(|mut cb| cb.set_text(joined).map_err(|e| e.to_string()))
+        }
     } else {
         // Every file-backed path in the selection becomes one drop. A legacy
         // inline data-URL image carries no path and cannot join a multi-file
@@ -781,7 +826,7 @@ pub fn stat_files(paths: Vec<String>) -> Vec<FileStat> {
 
 /// Open an arboard clipboard handle, retrying a few times if the clipboard
 /// is temporarily locked by another thread or application.
-fn open_clipboard_with_retry() -> Result<Clipboard, String> {
+pub(crate) fn open_clipboard_with_retry() -> Result<Clipboard, String> {
     let mut last_err = String::new();
     for attempt in 0..CLIPBOARD_OPEN_RETRIES {
         match Clipboard::new() {
@@ -820,6 +865,12 @@ pub fn get_active_clipboard_ids(state: State<'_, AppState>) -> Vec<String> {
 
 pub(crate) fn write_entry_to_clipboard(entry: &ClipboardEntry) -> Result<(), String> {
     use crate::clipboard::history::EntryKind;
+
+    // A secret goes down as plain text marked private, so OS clipboard
+    // history and other clipboard tools leave it out.
+    if entry.is_secret() && matches!(entry.kind, EntryKind::Text | EntryKind::Html) {
+        return crate::clipboard::secret::write_private_text(&crate::clipboard::secret::secret_text(entry));
+    }
 
     match entry.kind {
         EntryKind::Text => {

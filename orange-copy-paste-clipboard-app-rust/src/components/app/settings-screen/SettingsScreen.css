@@ -222,6 +222,20 @@
   display: none;
 }
 
+/* A row's divider separates it from the row above. With that row hidden by
+   the search, the first row left showing would draw it along the card's top
+   edge, so only a row with a shown row before it keeps one. */
+.settings-layout--search .set-group > .set-row:not([data-hidden="true"]) {
+  border-top: none;
+}
+
+.settings-layout--search
+  .set-group
+  > .set-row:not([data-hidden="true"])
+  ~ .set-row:not([data-hidden="true"]) {
+  border-top: 1px solid var(--border);
+}
+
 .settings-layout--search .set-group:not(:has(.set-row:not([data-hidden="true"]))),
 .settings-layout--search .set-section:not(:has(.set-row:not([data-hidden="true"]))) {
   display: none;

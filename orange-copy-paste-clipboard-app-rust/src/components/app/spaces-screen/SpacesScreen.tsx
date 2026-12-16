@@ -118,6 +118,11 @@ import {
   disableSpaceRemoveConfirm,
 } from "../../../confirmDelete";
 import {
+  SecretContent,
+  SecretPill,
+  secretTitle,
+} from "../../entry-types/SecretContent";
+import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
 } from "../../../hooks/useWindowRefocus";
@@ -277,6 +282,8 @@ function matchesSearch(item: ContentFeedItem, q: string): boolean {
   const lower = q.toLowerCase();
   if (item.kind === "clipboard") {
     const { entry } = item;
+    // A secret is found by its name only.
+    if (entry.secret) return secretTitle(entry).toLowerCase().includes(lower);
     if (entry.type === "text")
       return entry.content.toLowerCase().includes(lower);
     if (entry.type === "html")
@@ -962,8 +969,9 @@ const ClipFeedCard: React.FC<{
 
   // ── List mode ──────────────────────────────────────────────────────
   if (layout === "list") {
-    const text =
-      entry.type === "text"
+    const text = entry.secret
+      ? secretTitle(entry)
+      : entry.type === "text"
         ? entry.content
         : entry.type === "html"
           ? htmlPlainText(entry.content)
@@ -985,7 +993,11 @@ const ClipFeedCard: React.FC<{
             </span>
           )}
           <span className="sp-list-type-wrap">
-            <EntryTypePill kind={dk} count={fileCount(entry)} />
+            {entry.secret ? (
+              <SecretPill />
+            ) : (
+              <EntryTypePill kind={dk} count={fileCount(entry)} />
+            )}
           </span>
           <OwnerBadge owner={owner} incoming={incoming} />
           <span className="sp-list-text">{truncateText(text, 100)}</span>
@@ -1023,7 +1035,14 @@ const ClipFeedCard: React.FC<{
   let mediaSection: React.ReactNode = null;
   let preview: React.ReactNode = null;
 
-  if (entry.type === "text") {
+  if (entry.secret) {
+    preview = (
+      <>
+        <p className="card-text card-text--secret-title">{secretTitle(entry)}</p>
+        <SecretContent entry={entry} />
+      </>
+    );
+  } else if (entry.type === "text") {
     preview = <p className="card-text">{truncateText(entry.content, 180)}</p>;
   } else if (entry.type === "html") {
     preview = (
@@ -1085,7 +1104,11 @@ const ClipFeedCard: React.FC<{
                   <span className="card-type-label">Clipboard</span>
                 </span>
               )}
+              {entry.secret ? (
+              <SecretPill />
+            ) : (
               <EntryTypePill kind={dk} count={fileCount(entry)} />
+            )}
               <OwnerBadge owner={owner} incoming={incoming} />
               <CommentChip
                 mark={comments}
