@@ -51,21 +51,25 @@ You can now choose the copy and paste shortcuts, turn either popup off, and keep
 - When the sync server can't be reached, a bar under the title bar says so and offers Retry. It stays away while everything works.
 - Each space shows an icon on a color instead of the first two letters of its name.
 - The Shortcuts screen, the startup tips and the empty clipboard screen show your shortcuts as you set them.
-
 - Window, notification and view settings now stay on the device where you set them. Close to system tray, Start minimized, the in-app popup and its copy and paste checkboxes, the clipboard layout and sort, and the number of paste slots no longer change on your other devices. Each device keeps the values it has today. Your groups, their colors and each space's send rule still sync.
+- Tooltips are easier to read, with brighter text and a clearer edge.
+- Developer options times the server the same way as the sidebar card, so the two latency figures agree.
 
 ### Fixed
+
+- Taking another member's item out of a space no longer turns into "You stopped sharing this item here" after a restart. The placeholder keeps saying you took it out, and placeholders already rewritten this way are repaired once.
 
 ### Internal
 
 - Secret names: new entry_set_label command sets the existing label field (sealed with the row, synced in the entry metadata). entry_reveal is now async and reads history off the main thread; the hold-to-peek threshold went from 220 to 450 ms so a slow click no longer reads as a peek.
 - Secret search: new secret_search command returns only the ids of secrets whose hidden text contains the query; the text never crosses IPC. Highlighting uses the CSS Custom Highlight API (useSearchHighlight), so it paints over plain text, sanitised HTML previews and the notes editor without touching their DOM.
 - Token formats: the secret_formats setting (custom prefixes plus switched-off built-ins) roams in the settings blob; Rust keeps the list in force in a cache, longest prefix first, and windows re-read history on clipboard:secret-formats-changed.
-
 - Secret entries: the reserved "Secret" group, hidden in IPC by a hand-written ClipboardEntry serializer, text only through entry_reveal. Copy, paste and bulk copy write secrets marked private on the OS clipboard. Send rules skip secrets, and their rows are always sealed (a secrets_key in the keychain when encryption at rest is off).
 - Password-manager hints (Windows exclusion formats, macOS ConcealedType and TransientType, KDE's passwordManagerHint) are read on each capture; the setting keep_password_manager_copies is per device.
-
 - Space icon and color: two nullable keys on spaces (migration 0021), set by the owner through PATCH /spaces/{id}, announced with space:updated. Needs the backend deploy and the migration applied before the picker works; an older backend ignores the fields.
 - Popup shortcuts are registered from settings.json at startup and re-registered at runtime through new hotkeys_* commands; they stay per device.
 - On Windows, the simulated copy and paste also release a held Alt or Windows key.
 - Settings sync narrowed to group_names, group_colors and space_send_filters; the rest joined NO_LONGER_ROAMING (blob keeps them for older builds, never applied).
+- Connection status: new sync_reconnect and sync_ping commands; ping is the faster of two /internal/healthz calls on sync's warm connection pool. Per-device ping reads rtt_ms from GET /auth/devices, which the backend times from the socket ping and pong (backend #57).
+- Dependencies: sha2 0.11 with hkdf 0.13, x25519-dalek 3, parking_lot 0.13, dirs 7, zip 9 and cookie 0.18.4 (clears the zip and cookie security alerts), tiptap 3.33, react 19.3, vite 8.3.8. A known-answer test pins every key derivation to its pre-bump bytes, and a new test covers zip-slip on extract.
+- Bug #39: drop_space_entry skips an entry with no local copy and no id_map row; a one-shot repair rebuilds overwritten placeholders from the server's removal records.
