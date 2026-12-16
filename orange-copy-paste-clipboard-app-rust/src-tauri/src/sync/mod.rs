@@ -7448,6 +7448,27 @@ mod ownership_tests {
 mod tests {
     use super::*;
 
+    /// An entry named to climb out of the destination is refused, and nothing
+    /// lands outside it (zip-slip).
+    #[test]
+    fn an_archive_cannot_write_outside_its_folder() {
+        use std::io::Write;
+        let root = std::env::temp_dir().join(format!("rovertools-zipslip-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        let mut buf = Vec::new();
+        {
+            let mut w = zip::ZipWriter::new(std::io::Cursor::new(&mut buf));
+            w.start_file("../escaped.txt", zip_opts()).unwrap();
+            w.write_all(b"x").unwrap();
+            w.finish().unwrap();
+        }
+        let dest = root.join("out");
+        let _ = extract_zip_to_dir(&buf, &dest);
+        assert!(!root.join("escaped.txt").exists());
+        assert!(!std::env::temp_dir().join("escaped.txt").exists());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
     /// [`MAX_INLINE_SYNC_BYTES`] is arithmetic about base64 and the GCM
     /// envelope, and arithmetic about someone else's format is exactly the kind
     /// of thing that is quietly off by a few bytes. Check it against the real
