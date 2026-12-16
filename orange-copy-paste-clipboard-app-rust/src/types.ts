@@ -98,6 +98,10 @@ export interface Space {
   has_key: boolean;
   /** Whether members who join later can read entries shared before they joined. */
   share_history: boolean;
+  /** The owner's choice of tile, as keys from SpaceAvatar's sets. Null means
+   *  the automatic pick from the id. */
+  icon?: string | null;
+  color?: string | null;
   member_count: number;
   members: SpaceMember[];
   invite_code?: string;

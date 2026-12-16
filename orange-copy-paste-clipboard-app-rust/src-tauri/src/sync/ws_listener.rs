@@ -442,6 +442,11 @@ impl WsListener {
                     });
                 }
             }
+            // The owner changed the space's icon or colour. The values live on
+            // the space, so the UI re-reads its list.
+            "space:updated" => {
+                let _ = self.app.emit("space:updated", &msg.payload);
+            }
             // Somebody redeemed this space's code and is waiting to be let in.
             // Published only to people who may approve, so anything arriving
             // here is ours to act on.
