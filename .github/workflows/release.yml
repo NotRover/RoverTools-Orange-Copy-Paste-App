@@ -289,7 +289,7 @@ jobs:
       - name: Install cargo-edit
         # `cargo set-version` keeps Cargo.toml and Cargo.lock consistent, which
         # hand-editing the version does not.
-        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2
         with:
           tool: cargo-edit
 
@@ -551,7 +551,9 @@ jobs:
           key: ${{ matrix.artifact }}
 
       - name: Install cargo-edit
-        uses: taiki-e/install-action@1919c4a95903d2c33e4a221102edca87309fc14b # v2
+        # Pinned: newer install-action drops its cargo-edit build and falls back to
+        # cargo-binstall, which needs unzip, absent on the Windows runner (v0.6.0).
+        uses: taiki-e/install-action@4cef1412cce204788f482e778a0b9187f9626a29 # v2
         with:
           tool: cargo-edit
 
