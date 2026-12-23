@@ -16,6 +16,7 @@ use crate::clipboard::files::{
     content_to_files, files_to_content, read_files_from_clipboard, write_files_to_clipboard,
 };
 use crate::clipboard::history::{ClipboardEntry, MAX_TEXT_BYTES};
+use crate::clipboard::thumbs;
 use crate::runtime::platform::simulate_paste;
 use crate::runtime::popup_windows::hide_popup;
 use crate::state::AppState;
@@ -778,6 +779,10 @@ fn get_file_preview(
     if bytes.is_empty() || bytes.len() > max_bytes {
         return None;
     }
+    // Every caller shows it small. The viewers load the file itself.
+    if let Some((small, mime)) = thumbs::shrink(&bytes, thumbs::Fit::Whole) {
+        return Some(format!("data:{mime};base64,{}", B64.encode(small)));
+    }
     Some(format!("data:{mime};base64,{}", B64.encode(bytes)))
 }
 
@@ -869,7 +874,9 @@ fn file_stamp(path: &Path) -> Option<(u64, u64)> {
     Some((mtime, md.len()))
 }
 
-#[tauri::command]
+/// A small copy of an image file as a data URL. Async, because decoding a large
+/// photo on the main thread would freeze every window.
+#[tauri::command(async)]
 pub fn get_image_file_preview(path: String) -> Option<String> {
     let stamp = file_stamp(Path::new(&path));
     if let Some((mtime, len)) = stamp {

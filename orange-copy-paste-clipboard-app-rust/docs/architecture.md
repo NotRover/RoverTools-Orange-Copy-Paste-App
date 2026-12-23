@@ -121,7 +121,8 @@ src-tauri/
 │   │   ├── history.rs          # ClipboardEntry, ClipboardHistory, write-through to the entries table, image files
 │   │   ├── files.rs            # CF_HDROP read/write (Windows file clipboard)
 │   │   ├── html.rs             # CF_HTML read/write (rich text clipboard)
-│   │   └── image.rs            # Multi-format image clipboard read/write
+│   │   ├── image.rs            # Multi-format image clipboard read/write
+│   │   └── thumbs.rs           # Card-sized image copies, served over thumb://
 │   ├── notes/
 │   │   ├── mod.rs              # Module re-exports
 │   │   ├── commands.rs         # Tauri command handlers (get_notes, create/update/delete, groups)
@@ -156,6 +157,7 @@ src-tauri/
 │   │   ├── popup_windows.rs    # Window creation, show/hide, focus handlers
 │   │   ├── commands.rs         # Window control commands (close/resize popups)
 │   │   ├── tray.rs             # System tray icon and menu
+│   │   ├── webview_memory.rs   # Lowers the main webview's memory target while hidden
 │   │   ├── platform/
 │   │   │   ├── mod.rs           # cfg-gated module selection + cross-platform popup_position(), position_at()
 │   │   │   ├── windows.rs      # Win32: key simulation, cursor, monitors, DPI
@@ -179,7 +181,7 @@ src/
 │   │   ├── App.tsx             # Root component, state management, event listeners
 │   │   ├── App.css
 │   │   ├── sidebar/            # Navigation sidebar
-│   │   ├── clipboard-screen/   # Main history view (tiles/list, day groups; progressive render)
+│   │   ├── clipboard-screen/   # Main history view (tiles/list, day groups; only nearby cards mounted)
 │   │   │   ├── bulk-actions/   # Multi-select actions bar
 │   │   │   ├── group-manager/  # Group CRUD card
 │   │   │   ├── search-filter/  # Search + filters panel
@@ -197,7 +199,7 @@ src/
 │   │   ├── update-banner/      # In-app update prompt (check/download/install)
 │   │   ├── toast/              # In-app toasts (undo clear, sync notices); the close timer is armed once per mount
 │   │   └── tooltip/            # Tooltip portal
-│   ├── common/                 # Shared components (ConfirmDeleteDialog)
+│   ├── common/                 # Shared components (ConfirmDeleteDialog, VirtualColumns, SteadyScroll, scrollTracker, scrollPill)
 │   ├── entry-types/            # EntryTypePill (shared type badge)
 │   ├── splash/                 # SplashScreen (startup)
 │   ├── copy-popup/
@@ -479,7 +481,8 @@ ClipboardEntry {
 | `bulk_remove_group`        | `(ids, group) -> u32`          | Remove a group from multiple entries                                                                 |
 | `get_setting`              | `(key) -> Option<Value>`       | Read a setting from `settings.json`                                                                  |
 | `set_setting`              | `(key, value) -> bool`         | Write a setting; syncs in-memory caches for known keys (`sync_enabled`, `sync_server_url` included); a roaming key schedules a settings round |
-| `get_image_file_preview`   | `(path) -> Option<String>`     | Read image file -> data-URL (max 12 MB)                                                               |
+| `get_image_file_preview`   | `(path) -> Option<String>`     | Small copy of an image file -> data-URL (source max 12 MB)                                            |
+| `image_sizes`              | `(ids) -> Map<id, [w, h, blur]>` | Pixel size of each image entry, and its blur (see `thumbs.rs` below)                                |
 | `check_missing_files`      | `(paths) -> Vec<String>`       | Returns paths that do not exist (used by paste popup before paste)                                   |
 | `stat_files`             | `(paths) -> Vec<FileStat>`     | Per-path facts for a multi-file card: is-dir, size, item count, missing (batched)                    |
 
@@ -530,6 +533,28 @@ Reads and writes HTML. On Windows through the `CF_HTML` registered format; on ma
 - **macOS / Linux**: `Clipboard::get().html()` and `Clipboard::set().html(html, Some(plain))`.
 - On every platform the same `is_rich_content` test decides whether the HTML is worth a separate entry (tables, or images with real text); plain styled text falls through to the text capture.
 - HTML entries store both the HTML fragment and a plain-text fallback separated by `\n---PLAINTEXT---\n`.
+
+#### `thumbs.rs` - Card-Sized Images
+
+Cards load `thumb://localhost/{entry id}` (`thumbSrc()` in `src/types.ts`) instead of the
+original image. The webview decodes whatever file it is given at full size, so a list of
+originals costs far more memory than the cards show.
+
+- A request names an entry, never a path, so the protocol can only serve images that are
+  in history.
+- A thumbnail is at most 960 px wide. A very tall image is cropped to its middle, which is
+  what the card shows of it.
+- It is kept in `{app_data}/thumbs/{image file name}.thumb`. `warm()` makes the missing ones
+  on one thread, starting 8 seconds after launch. A card that asks sooner gets its own made
+  at once.
+- Next to it is a `.blur` file: the image at 16 px, about 300 bytes. `image_sizes` sends it
+  with the list, and a card shows it until the thumbnail has loaded. It is empty for a
+  see-through image. `clipboard:image-blurs-ready` tells the lists that `warm()` made new ones.
+- `reap_gone_files` deletes both files with their image.
+- A small or animated image, or one in a format Rust does not decode, is served as the
+  original.
+
+The viewers and the paste popup's preview still load the original.
 
 #### `image.rs` - Multi-Format Image Clipboard
 
@@ -2046,7 +2071,9 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useSelectionSummary` | Derived counts/metadata for the current selection |
 | `useRelativeTime` | Relative timestamps driven by one shared ticker (not a timer per card) |
 | `useLayoutTransition` | Animate the switch between the tiles and list layouts |
-| `useFileMeta` | Batched + cached file preview / missing-file lookups (dedupes IPC across cards and popups) |
+| `useFileMeta` | Batched + cached file preview / missing-file lookups (dedupes IPC across cards and popups). Keeps the latest 120 previews |
+| `useImageSizes` | Pixel sizes and blurs of image entries, so a card has its height and a preview before its image loads |
+| `useMediaQuery` | Whether a CSS media query matches, kept current |
 | `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
 
 #### Showing a command error
@@ -2103,8 +2130,39 @@ The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6"
 - **Day groups**: Collapsible with animated transitions.
 - **Toolbar**: Sort dropdown + layout toggle + clear-all button.
 - **Empty state**: Placeholder naming the copy shortcut as the user set it (`useHotkeys`).
-- **Progressive rendering**: renders `RENDER_INITIAL_COUNT = 200` cards up front and grows by `RENDER_PAGE_SIZE = 50` as the user scrolls (IntersectionObserver, 600px `rootMargin`). Histories of 1,000+ entries stay responsive. A "You're all caught up" footer appears at the true end.
+- **Only nearby cards are mounted**: see "Windowed card lists" below. A "You're all caught up" footer closes the list.
 - **Memoized cards**: `EntryCard` (and `NoteCard`) are wrapped in `React.memo`, so typing in search or toggling selection does not re-render the whole list.
+
+#### Windowed card lists (`common/VirtualColumns.tsx`)
+
+The clipboard history and the Spaces feed mount only the cards within 800 px of the visible
+area. Blank space stands in for the rest, so memory does not grow with the scroll. The Notes
+list still mounts every card.
+
+- **Order**: cards fill each column top to bottom, as CSS `columns` does. `fillColumns()`
+  settles every card's column for a whole day at once, and it changes only when the day's
+  items, the column count or the width change. Mounting a card never moves another sideways.
+- **Heights**: a drawn card is measured. A card that was never drawn is estimated
+  (`cardHeight.ts` mirrors `EntryCard.css`, so change both together).
+- **`ColumnStore`** keeps heights and columns while the list is off the screen, so closing
+  the viewer returns to the same card.
+- **Ordinary scrolling** is the webview's own, on its own thread. `scrollTracker.ts` only
+  mounts cards, and never writes the scroll position until the list has stopped: a write cuts
+  a trackpad's momentum short.
+- **Pinning** (`SteadyScroll.tsx`): under a held scrollbar, or in a flick faster than about
+  25 px per ms, the webview would paint a position before React has mounted the cards there.
+  The visible area then becomes a sticky element and `scrollTracker.ts` moves the content
+  inside it. Every day keeps its height meanwhile. Corrected heights land once the list has
+  stopped, and it scrolls by the difference. A list inside it cannot use `position: fixed`.
+- **Stand-ins** (`MovingCard.tsx`): from about 15 px per ms, new cards come in as a light copy
+  of `EntryCard` without its chips and buttons. The real ones replace them when the list
+  slows down. Cards have no entrance animation, which would replay at every mount.
+- **Scrollbar** (`scrollPill.ts`): one pixel of it can be hundreds of pixels of list, so the
+  cards glide to a dragged scrollbar. The visible thumb is drawn by the app and eases into
+  place. The webview's own is transparent on these lists and still takes the clicks.
+
+`reuseEntries()` keeps the entry objects already held when a re-read of the history finds
+them unchanged, so a window refocus does not redraw the list.
 
 #### Entry Card (`EntryCard.tsx`)
 
@@ -2113,7 +2171,7 @@ Renders a single `ClipboardEntry` with type-specific previews:
 | Type                | Preview                                                                               |
 | ------------------- | ------------------------------------------------------------------------------------- |
 | Text                | Truncated content (160 chars)                                                         |
-| Image               | `<img>` via `resolveImageSrc()` (asset protocol for file-backed, data-URL for inline) |
+| Image               | `<img>` via `thumbSrc()` (a thumbnail for file-backed, data-URL for inline)           |
 | File (single image) | Image preview loaded async via `get_image_file_preview`                               |
 | File (single video) | `<video>` with controls                                                               |
 | File (single other) | Filename only                                                                         |
@@ -2489,6 +2547,7 @@ is left alone. After that, `{app_data}` holds exactly:
 | --- | --- |
 | `app.db`, `app.db-wal`, `app.db-shm` | The database and SQLite's write-ahead log and shared memory (section 7.1) |
 | `images/` | Clipboard image files |
+| `thumbs/` | Card-sized copies of those images. Safe to delete; made again on demand |
 | `received-files/` | Files extracted from synced file entries |
 | `note-attachments/` | Images and files attached to notes |
 | `logs/` | `app.log` and up to two rotated copies (section 4.8) |
@@ -2548,6 +2607,19 @@ old files would be orphaned, not gone.
 ### 8.1 Windows
 
 Only `main` and `splash` are declared in `tauri.conf.json`. The three popups (copy-popup, paste-popup, notification) are created programmatically at startup in `runtime/popup_windows.rs`.
+
+Every window has the same `additionalBrowserArgs`, because WebView2 will not start two
+webviews of one app with different arguments. The popups read theirs from
+`tauri.conf.json`. The arguments are Tauri's defaults plus these, which keep Chromium from
+holding on to images that were scrolled past:
+
+| Argument | Why |
+| --- | --- |
+| `--disable-gpu-rasterization` | Drawn on the GPU, images stay in a graphics cache of about 900 MB |
+| `--enable-low-end-device-mode` | Caps the decoded image cache at 64 MB instead of 512 MB |
+| `--disable-rgba-4444-textures` | Keeps full color, which the mode above would reduce to 16 bits |
+| `--force-gpu-mem-available-mb=64` | Bounds the graphics memory for drawn parts of the page |
+| `--enable-zero-copy` | Skips a second copy of each drawn part |
 
 On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so the splash is never created, and `popup_windows.rs` skips the notification window. Both are transparent always-on-top windows placed in a corner, which native Wayland cannot do and some X11 window managers do badly; each would also cost a webview. Settings hides **Show splash screen on startup**, **In-app popup** and **Install updates automatically** there (the startup install runs inside the splash). The background update check and its banner do not depend on the splash.
 

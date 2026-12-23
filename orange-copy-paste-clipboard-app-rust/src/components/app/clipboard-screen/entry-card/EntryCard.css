@@ -7,12 +7,15 @@
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
-  /* The hover lift is a relative offset, not a transform. The cards sit in a
-     CSS multi-column layout, and a transform that transitions promotes the
-     card to its own compositing layer, which Chromium paints against the
-     wrong column fragment: the top of an image card showed up clipped in the
-     neighbouring column while the pointer was over it. `top` moves the box
-     without a layer. */
+  /* No entrance animation: the list mounts a card each time it is scrolled to,
+     so a fade would replay and a fast scroll would show only dark cards.
+
+     The hover lift is a relative offset, not a transform. The note cards that
+     match this sit in a CSS multi-column layout, and a transform that
+     transitions promotes the card to its own compositing layer, which Chromium
+     paints against the wrong column fragment: the top of an image card showed
+     up clipped in the neighbouring column while the pointer was over it. `top`
+     moves the box without a layer. */
   position: relative;
   top: 0;
   cursor: pointer;
@@ -21,7 +24,24 @@
     box-shadow 0.15s ease,
     border-color 0.15s ease,
     background 0.15s ease;
-  animation: cardFadeIn 0.18s ease-out;
+}
+
+/* MovingCard.tsx: as tall as the card it stands in for, less the gap. */
+.entry-card--moving {
+  height: calc(100% - 10px);
+  display: flex;
+  flex-direction: column;
+}
+
+.entry-card--moving .card-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.entry-card--moving .card-text {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .entry-card:hover {
@@ -35,17 +55,6 @@
    shorthand cannot reset it. Several cards carry it after a bulk copy. */
 .entry-card.entry-card--in-clipboard {
   background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
-}
-
-/* Opacity only, for the same reason as the hover lift above. */
-@keyframes cardFadeIn {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 /*  Card media (image/video at top)  */
@@ -62,6 +71,10 @@
   width: 100%;
   max-height: 240px;
   object-fit: cover;
+}
+
+.card-media-pending {
+  height: 160px;
 }
 
 /*  Card type chip (icon + label)  */

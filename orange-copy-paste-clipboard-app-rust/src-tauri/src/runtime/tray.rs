@@ -11,6 +11,7 @@ use tauri::{
 /// exactly like the tray does.
 pub(crate) fn show_main_window(app_handle: &tauri::AppHandle) {
     if let Some(win) = app_handle.get_webview_window("main") {
+        crate::runtime::webview_memory::set_low(app_handle, false);
         let _ = win.show();
         let _ = win.unminimize();
         crate::runtime::window_state::apply_deferred_zoom(app_handle);

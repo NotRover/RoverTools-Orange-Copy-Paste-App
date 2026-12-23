@@ -956,6 +956,16 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_deep_link::init())
+        .register_asynchronous_uri_scheme_protocol(
+            crate::clipboard::thumbs::SCHEME,
+            |ctx, request, responder| {
+                let app = ctx.app_handle().clone();
+                let id = request.uri().path().trim_start_matches('/').to_string();
+                tauri::async_runtime::spawn(async move {
+                    responder.respond(crate::clipboard::thumbs::respond(app, id).await);
+                });
+            },
+        )
         .invoke_handler(tauri::generate_handler![
             crate::health::health_degraded_reason,
             crate::health::health_trouble,
@@ -969,6 +979,7 @@ pub fn run() {
             crate::clipboard::commands::copy_entries,
             crate::clipboard::commands::paste_entry,
             crate::clipboard::commands::get_image_file_preview,
+            crate::clipboard::thumbs::image_sizes,
             crate::clipboard::commands::open_external_url,
             crate::clipboard::commands::check_missing_files,
             crate::clipboard::commands::stat_files,
@@ -1138,7 +1149,11 @@ pub fn run() {
                     if close_to_tray {
                         api.prevent_close();
                         let _ = window.hide();
+                        crate::runtime::webview_memory::set_low(window.app_handle(), true);
                     }
+                }
+                tauri::WindowEvent::Focused(true) => {
+                    crate::runtime::webview_memory::set_low(window.app_handle(), false);
                 }
                 tauri::WindowEvent::Destroyed => {
                     window.app_handle().exit(0);
@@ -1199,6 +1214,7 @@ pub fn run() {
                 crate::runtime::platform::linux::init(app.handle());
             }
             setup_runtime(app, &history, &suppress)?;
+            crate::clipboard::thumbs::warm(app.handle().clone());
             {
                 use tauri_plugin_deep_link::DeepLinkExt;
                 // Installed builds get the scheme from the installer; a dev or

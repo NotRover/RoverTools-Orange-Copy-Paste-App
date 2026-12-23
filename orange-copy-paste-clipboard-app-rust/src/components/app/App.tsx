@@ -27,6 +27,7 @@ import SpacesScreen from "./spaces-screen/SpacesScreen";
 import AccountScreen from "./account-screen/AccountScreen";
 import SettingsScreen from "./settings-screen/SettingsScreen";
 import ShortcutsScreen from "./shortcuts-screen/ShortcutsScreen";
+import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
@@ -636,7 +637,7 @@ const App: React.FC = () => {
             .then((h) => {
               if (cancelled) return;
               historyLoadRef.current = "loaded";
-              setEntries(h);
+              setEntries((held) => reuseEntries(held, h));
               dismissToast("history-load");
             })
             .catch((e) => console.error("[history] re-read after merge failed", e));
@@ -648,7 +649,7 @@ const App: React.FC = () => {
       win.listen("clipboard:secret-formats-changed", () => {
         invoke<ClipboardEntry[]>("get_history")
           .then((h) => {
-            if (!cancelled) setEntries(h);
+            if (!cancelled) setEntries((held) => reuseEntries(held, h));
           })
           .catch(() => {});
       }),
@@ -658,7 +659,7 @@ const App: React.FC = () => {
       win.listen("storage:encryption-changed", () => {
         invoke<ClipboardEntry[]>("get_history")
           .then((h) => {
-            if (!cancelled) setEntries(h);
+            if (!cancelled) setEntries((held) => reuseEntries(held, h));
           })
           .catch((e) => console.error("[history] re-read after encryption change failed", e));
       }),
@@ -694,7 +695,7 @@ const App: React.FC = () => {
     invoke<ClipboardEntry[]>("get_history")
       .then((h) => {
         historyLoadRef.current = "loaded";
-        setEntries(h);
+        setEntries((held) => reuseEntries(held, h));
         dismissToast("history-load");
       })
       .catch((e) => {
@@ -1111,7 +1112,8 @@ const App: React.FC = () => {
           // remove it.
           await invoke("purge_group_from_entries", { group: name });
           await invoke("purge_group_from_notes", { group: name });
-          setEntries(await invoke<ClipboardEntry[]>("get_history"));
+          const history = await invoke<ClipboardEntry[]>("get_history");
+          setEntries((held) => reuseEntries(held, history));
           setNotes(await invoke<Note[]>("get_notes"));
         },
         {
@@ -1146,7 +1148,7 @@ const App: React.FC = () => {
       await invoke("rename_group_in_entries", { oldName, newName });
       await invoke("rename_group_in_notes", { oldName, newName });
       const history = await invoke<ClipboardEntry[]>("get_history");
-      setEntries(history);
+      setEntries((held) => reuseEntries(held, history));
       const updatedNotes = await invoke<Note[]>("get_notes");
       setNotes(updatedNotes);
     },
@@ -1224,7 +1226,7 @@ const App: React.FC = () => {
     if (changed < ids.length) {
       // Some were rejected (pin limit) — re-sync and show toast
       const history = await invoke<ClipboardEntry[]>("get_history");
-      setEntries(history);
+      setEntries((held) => reuseEntries(held, history));
       showPinLimit();
     } else {
       // All succeeded — update UI

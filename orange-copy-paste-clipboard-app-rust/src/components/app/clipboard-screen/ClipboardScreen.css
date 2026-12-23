@@ -92,13 +92,6 @@
   display: none;
 }
 
-/* Invisible load-more sentinel — grows the render window when scrolled near */
-.timeline-sentinel {
-  height: 1px;
-  width: 100%;
-  pointer-events: none;
-}
-
 /* End-of-timeline message */
 .timeline-end {
   display: flex;
@@ -210,6 +203,9 @@
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
+  /* Not a scroll container, so the browser can hold the view steady against a
+     card inside it. */
+  overflow: clip;
 }
 
 .timeline-group-body--collapsed {
@@ -222,6 +218,7 @@
 .timeline-group-body__inner {
   min-height: 0;
   overflow: hidden;
+  overflow: clip;
   opacity: 1;
   transform: translateY(0);
   /* Fade + slide in after height is mostly open */
@@ -267,30 +264,16 @@
   max-width: 960px;
 }
 
-/*  Entry grid (tiles layout)  */
+/*  Entry grid (tiles layout). Columns come from VirtualColumns.  */
 
 .entry-grid {
-  flex: 1;
-  overflow: hidden auto;
   padding: 14px;
-  columns: 2;
-  column-gap: 10px;
-}
-
-@media (min-width: 700px) {
-  .entry-grid {
-    columns: 3;
-  }
 }
 
 /*  Single-column layout — full-width tile cards, one per row  */
 
 .entry-single {
-  flex: 1;
-  overflow: hidden auto;
   padding: 14px;
-  display: flex;
-  flex-direction: column;
 }
 
 /*  Empty state  */
@@ -328,11 +311,7 @@
     but locked to two columns so cards keep variable heights within a row).  */
 
 .entry-list {
-  flex: 1;
-  overflow: hidden auto;
   padding: 14px;
-  columns: 2;
-  column-gap: 10px;
 }
 
 

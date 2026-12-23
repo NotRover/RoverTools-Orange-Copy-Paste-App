@@ -53,7 +53,8 @@ serde_json = "1"
 arboard = "3"
 
 # Image encoding/decoding for clipboard image → PNG data-URL conversion
-image = { version = "0.25", default-features = false, features = ["png"] }
+# and the thumbnails cards show (clipboard/thumbs.rs)
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "bmp"] }
 
 # Base64 encoding for clipboard image data URLs
 base64 = "0.23"
@@ -152,6 +153,10 @@ winreg = "0.55"
 # the WebView2 profile, for the identifier-rename migration in lib.rs. TEMPORARY -
 # goes with that migration. Already in the tree as tauri's own path resolver.
 dirs = "7"
+# The main webview's memory level while hidden (runtime/webview_memory.rs). The
+# same versions wry links, so these name crates already in the tree.
+webview2-com = "0.39"
+windows-core = "0.62"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
     "Win32_UI_Input_KeyboardAndMouse",
@@ -175,3 +180,29 @@ strip = true      # strip debug symbols
 # turns a panic on any background thread — sync worker, clipboard watcher — into
 # a dead app. Unwinding keeps the panic local to that thread, and the panic hook
 # still records it to crash.log either way.
+
+# Thumbnails decode whole images, which is very slow unoptimized or at "z".
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.png]
+opt-level = 3
+[profile.release.package.fdeflate]
+opt-level = 3
+[profile.release.package.miniz_oxide]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.image-webp]
+opt-level = 3
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.image-webp]
+opt-level = 3

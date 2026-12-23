@@ -93,9 +93,13 @@ const ChipBar: React.FC<ChipBarProps> = ({
   const hiddenGroups = displayGroups.slice(visibleGroupCount);
   const totalHiddenCount = hiddenBases.length + hiddenGroups.length;
 
+  // Most cards have only the type chip, which always shows. Measuring forces a
+  // layout for each card as it mounts, which is what a fast scroll waits on.
+  const hasOptional = optionalBases.length + displayGroups.length > 0;
+
   const measureChipOverflow = useCallback(() => {
     const chipContainer = footerChipsRef.current;
-    if (!chipContainer) return;
+    if (!chipContainer || !hasOptional) return;
 
     const ownerNode = ownerMeasureRef.current;
     const ownerWidth = ownerNode
@@ -189,7 +193,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
     setVisibleBaseCount(baseFit);
     setVisibleGroupCount(Math.max(0, Math.min(groupFit, displayGroups.length)));
-  }, [displayGroups, entry.pinned, entryGroups, isInClipboard, owner]);
+  }, [displayGroups, entry.pinned, entryGroups, isInClipboard, owner, hasOptional]);
 
   useEffect(() => {
     setShowHiddenChips(false);
@@ -201,7 +205,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
   useEffect(() => {
     const target = footerChipsRef.current;
-    if (!target || typeof ResizeObserver === "undefined") {
+    if (!target || !hasOptional || typeof ResizeObserver === "undefined") {
       return;
     }
     const ro = new ResizeObserver(() => {
@@ -209,7 +213,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
     });
     ro.observe(target);
     return () => ro.disconnect();
-  }, [measureChipOverflow]);
+  }, [measureChipOverflow, hasOptional]);
 
   useEffect(() => {
     if (!showHiddenChips) return;
@@ -381,22 +385,24 @@ const ChipBar: React.FC<ChipBarProps> = ({
           )}
 
           {/* Hidden measurer for dynamic chip fitting */}
-          <div className="card-chip-measure" aria-hidden>
-            {renderTypeChip(true)}
-            {renderSavedChip(true)}
-            {renderPinnedChip(true)}
-            {renderClipboardChip(true)}
-            {displayGroups.map((g, idx) =>
-              renderGroupChip(g, `measure-${g}-${idx}`, idx),
-            )}
-            <button
-              ref={overflowMeasureRef}
-              type="button"
-              className="card-type-chip card-type-chip--group-overflow card-type-chip--group-overflow-btn"
-            >
-              +99
-            </button>
-          </div>
+          {hasOptional && (
+            <div className="card-chip-measure" aria-hidden>
+              {renderTypeChip(true)}
+              {renderSavedChip(true)}
+              {renderPinnedChip(true)}
+              {renderClipboardChip(true)}
+              {displayGroups.map((g, idx) =>
+                renderGroupChip(g, `measure-${g}-${idx}`, idx),
+              )}
+              <button
+                ref={overflowMeasureRef}
+                type="button"
+                className="card-type-chip card-type-chip--group-overflow card-type-chip--group-overflow-btn"
+              >
+                +99
+              </button>
+            </div>
+          )}
         </div>
         {sharedSpaceNames.length > 0 && (
           <span

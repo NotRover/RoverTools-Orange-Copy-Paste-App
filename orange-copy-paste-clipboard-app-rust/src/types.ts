@@ -811,6 +811,17 @@ export function resolveImageSrc(
   return content.startsWith("data:") ? content : convertFileSrc(content);
 }
 
+/** `<img>` src for a clipboard image on a card: a small copy Rust makes and
+ *  keeps (`clipboard/thumbs.rs`). The viewer shows the original instead. */
+export function thumbSrc(
+  entry: ClipboardEntry,
+  convertFileSrc: (path: string, protocol?: string) => string,
+): string {
+  return entry.content.startsWith("data:")
+    ? entry.content
+    : convertFileSrc(entry.id, "thumb");
+}
+
 export function fileNameFromPath(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
 }

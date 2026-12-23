@@ -705,6 +705,7 @@ impl ClipboardHistory {
             let _ = if file.is_dir() {
                 fs::remove_dir_all(&file)
             } else {
+                crate::clipboard::thumbs::remove_for(&file);
                 fs::remove_file(&file)
             };
         }

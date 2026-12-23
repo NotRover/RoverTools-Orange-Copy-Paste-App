@@ -1,0 +1,68 @@
+/* Columns of cards with only the visible ones mounted (VirtualColumns.tsx). */
+
+.vcols {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.vcols-col {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* Contains the card's own bottom margin, so a slot's height includes the gap
+   to the next card. */
+.vcols-slot {
+  display: flow-root;
+}
+
+/* The browser holds the view steady against a card, never against a blank. */
+.vcols-space {
+  overflow-anchor: none;
+}
+
+/* A list that can be pinned (SteadyScroll.tsx). While it is, `steady` is as tall
+   as the content and gives the scrollbar its range. The sizes and the content's
+   offset are set by scrollTracker.ts. */
+.steady {
+  flex-shrink: 0;
+}
+
+.steady--pinned {
+  overflow-anchor: none;
+}
+
+.steady--pinned .steady-view {
+  position: sticky;
+  top: 0;
+  overflow: clip;
+}
+
+/* A layer in both states, so pinning does not redraw it. */
+.steady-content {
+  will-change: transform;
+}
+
+/* The scrollbar's thumb as scrollPill.ts draws it, in place of the webview's
+   own. Same look as the shared bars in App.css. */
+.steady-pill {
+  position: fixed;
+  width: calc(var(--sb-size, 12px) - 2 * var(--sb-inset, 2px));
+  margin-left: calc(var(--sb-inset, 2px) - var(--sb-size, 12px) / 2);
+  border-radius: 999px;
+  background-color: var(--border-light);
+  transition: background-color 0.15s ease;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.steady-pill--near {
+  background-color: var(--text-muted, var(--text-secondary));
+}
+
+[data-pill]::-webkit-scrollbar-thumb,
+[data-pill]::-webkit-scrollbar-thumb:hover {
+  min-height: 40px;
+  background-color: transparent;
+}

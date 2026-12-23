@@ -50,6 +50,13 @@ import {
   TrashIcon,
 } from "../../icons";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
+import { SteadyScroll } from "../../common/SteadyScroll";
+import { VirtualColumns } from "../../common/VirtualColumns";
+import { ColumnStore } from "../../common/columnFill";
+import { estimateCardHeight } from "./entry-card/cardHeight";
+import { MovingCard } from "./entry-card/MovingCard";
+import { useImageSizes } from "../../../hooks/useImageSizes";
+import { useMediaQuery } from "../../../hooks/useMediaQuery";
 import "./ClipboardScreen.css";
 import { keysLabel, useHotkeys } from "../../../hooks/useHotkeys";
 
@@ -137,11 +144,7 @@ function groupByDay(entries: ClipboardEntry[]): DayGroup[] {
   }));
 }
 
-// Progressive rendering keeps the DOM light with large histories instead of
-// mounting every entry up front. Render a solid first screenful, then grow in
-// small steps as the user scrolls (smaller steps feel smoother than big jumps).
-const RENDER_INITIAL_COUNT = 200;
-const RENDER_PAGE_SIZE = 50;
+const entryId = (e: ClipboardEntry) => e.id;
 
 // Clipboard Screen
 
@@ -205,10 +208,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // Which day sections are rolled up, kept across screen switches.
   const [collapsed, setCollapsed] = useStickySet("sc-collapsed-days");
 
-  // Progressive rendering window (see RENDER_INITIAL_COUNT / RENDER_PAGE_SIZE).
-  const [visibleCount, setVisibleCount] = useState(RENDER_INITIAL_COUNT);
   const viewportRef = useRef<HTMLDivElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   // The entry being read in full, if any. Held as an id rather than the entry
   // so a live update (a group change, a sync badge) reaches the open panel.
@@ -219,9 +219,11 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const listShown = viewingEntry === null;
 
   // The viewer replaces the list, so its scroller comes back at the top. Keep
-  // the offset it had and put it back before the list paints. The render
-  // window lives in this component and survives, so every card that was above
-  // the fold is rendered again and the offset lands on the same one.
+  // the offset it had and put it back before the list paints. `columnStore`
+  // lives in this component and survives, so the list comes back at the same
+  // length and the offset lands on the same card.
+  const [columnStore] = useState(() => new ColumnStore());
+  const imageSizes = useImageSizes(entries);
   const listScrollTop = useRef(0);
   const openViewer = useCallback((id: string) => {
     listScrollTop.current = viewportRef.current?.scrollTop ?? 0;
@@ -252,8 +254,12 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     entryId: string;
     spaceId: string;
   } | null>(null);
+  // Read through a ref so the callback, a prop of every card, stays the same.
+  const shareStateRef = useRef({ entries, spaceShares });
+  shareStateRef.current = { entries, spaceShares };
   const toggleEntrySpace = useCallback(
     (entryId: string, spaceId: string) => {
+      const { entries, spaceShares } = shareStateRef.current;
       const entry = entries.find((e) => e.id === entryId);
       const adding = !spaceShares.shares[`clipboard:${entryId}`]?.includes(
         spaceId,
@@ -261,7 +267,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       if (entry?.secret && adding) setSecretShare({ entryId, spaceId });
       else spaceShares.toggle("clipboard", entryId, spaceId);
     },
-    [entries, spaceShares],
+    [],
   );
   const secretShareSpace = secretShare
     ? spaceShares.spaces.find((sp) => sp.id === secretShare.spaceId)?.name
@@ -314,7 +320,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   }, [sf.filteredEntries, sort]);
 
   // Flat list of all filtered entry IDs (respecting sort order) for range /
-  // select-all. Covers the whole filtered set, not just the rendered window.
+  // select-all. Covers the whole filtered set, not just the mounted cards.
   // What a clear would actually take out: pinned and Saved entries survive it,
   // so counting the whole list would promise more than the button delivers.
   const clearableCount = useMemo(
@@ -328,28 +334,23 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     [dayGroups],
   );
 
-  // Apply the render window across day groups in order. Groups beyond the
-  // budget are dropped entirely; the group straddling the boundary is sliced.
-  const { windowedGroups, hasMore } = useMemo(() => {
-    let budget = visibleCount;
-    const out: DayGroup[] = [];
-    for (const g of dayGroups) {
-      if (budget <= 0) break;
-      if (g.entries.length <= budget) {
-        out.push(g);
-        budget -= g.entries.length;
-      } else {
-        out.push({ ...g, entries: g.entries.slice(0, budget) });
-        budget = 0;
-      }
-    }
-    const shown = out.reduce((n, g) => n + g.entries.length, 0);
-    return { windowedGroups: out, hasMore: shown < allVisibleIds.length };
-  }, [dayGroups, visibleCount, allVisibleIds.length]);
+  const wide = useMediaQuery("(min-width: 700px)");
+  const columns = layout === "single" ? 1 : layout === "tiles" && wide ? 3 : 2;
+  const estimateHeight = useCallback(
+    (e: ClipboardEntry, width: number) =>
+      estimateCardHeight(e, width, imageSizes.get(e.id)),
+    [imageSizes],
+  );
+  // An image whose size is not in yet is marked, so its day is laid out again
+  // when it is.
+  const cardSignature = useCallback(
+    (e: ClipboardEntry) =>
+      e.type === "image" && !imageSizes.has(e.id) ? `${e.id}?` : e.id,
+    [imageSizes],
+  );
 
-  // Reset the window (and scroll to top) when the view changes — a new search,
-  // filter, or sort. Data-only updates (new copies, pin toggles) don't reset it,
-  // so the user's scrolled position and loaded window are preserved.
+  // Scroll to the top when the view changes — a new search, filter, or sort.
+  // Data-only updates (new copies, pin toggles) keep the scrolled position.
   const viewKey = useMemo(
     () =>
       JSON.stringify([
@@ -372,30 +373,8 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     ],
   );
   useEffect(() => {
-    setVisibleCount(RENDER_INITIAL_COUNT);
     viewportRef.current?.scrollTo({ top: 0 });
   }, [viewKey]);
-
-  // Grow the window when the sentinel scrolls near the viewport bottom. The
-  // windowedGroups dependency re-arms the observer after each growth, so a
-  // viewport that isn't full yet keeps loading until it is (or all are shown).
-  // listShown re-arms it on the new sentinel after the viewer closes; the old
-  // one went with the list.
-  useEffect(() => {
-    if (!hasMore) return;
-    const el = sentinelRef.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      (obs) => {
-        if (obs.some((o) => o.isIntersecting)) {
-          setVisibleCount((c) => c + RENDER_PAGE_SIZE);
-        }
-      },
-      { root: viewportRef.current, rootMargin: "600px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [hasMore, windowedGroups, listShown]);
 
   // Stable range-select handler: reads the latest id list from a ref so the
   // callback identity never changes (keeps EntryCard's memoisation intact).
@@ -728,15 +707,15 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         {sf.isFiltering && sf.filteredEntries.length === 0 ? (
           <NoResults sf={sf} />
         ) : (
-          <div className="timeline-wrap">
+          <SteadyScroll className="timeline-wrap">
             <div className="timeline-groups">
-              {windowedGroups.map((group, idx) => (
+              {dayGroups.map((group, idx) => (
                 <div
                   key={group.key}
                   className={`timeline-group${
-                    windowedGroups.length === 1
+                    dayGroups.length === 1
                       ? " timeline-group--only"
-                      : idx === windowedGroups.length - 1
+                      : idx === dayGroups.length - 1
                         ? " timeline-group--last"
                         : ""
                   }`}
@@ -770,7 +749,8 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                     className={`timeline-group-body${collapsed.has(group.key) ? " timeline-group-body--collapsed" : ""}`}
                   >
                     <div className="timeline-group-body__inner">
-                      <div
+                      <VirtualColumns
+                        blockKey={group.key}
                         className={
                           layout === "tiles"
                             ? "entry-grid"
@@ -778,11 +758,24 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                               ? "entry-single"
                               : "entry-list"
                         }
-                      >
-                        {group.entries.map((entry) => (
-                          <EntryCard
-                            key={entry.id}
+                        items={group.entries}
+                        idOf={entryId}
+                        signatureOf={cardSignature}
+                        estimate={estimateHeight}
+                        columns={columns}
+                        store={columnStore}
+                        scroller=".layout-viewport"
+                        collapsed={collapsed.has(group.key)}
+                        renderMoving={(entry) => (
+                          <MovingCard
                             entry={entry}
+                            imageSize={imageSizes.get(entry.id)}
+                          />
+                        )}
+                        render={(entry) => (
+                          <EntryCard
+                            entry={entry}
+                            imageSize={imageSizes.get(entry.id)}
                             searchQuery={sf.searchQuery}
                             hiddenMatch={secretHits.has(entry.id)}
                             onCopy={onCopy}
@@ -828,28 +821,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                                 : toggleEntryCloud
                             }
                           />
-                        ))}
-                      </div>
+                        )}
+                      />
                     </div>
                   </div>
                 </div>
               ))}
-              {/* Load-more sentinel while more entries remain, else the end marker */}
-              {hasMore ? (
-                <div
-                  ref={sentinelRef}
-                  className="timeline-sentinel"
-                  aria-hidden
-                />
-              ) : (
-                <div className="timeline-end">
-                  <span className="timeline-end-text">
-                    You're all caught up
-                  </span>
-                </div>
-              )}
+              <div className="timeline-end">
+                <span className="timeline-end-text">
+                  You're all caught up
+                </span>
+              </div>
             </div>
-          </div>
+          </SteadyScroll>
         )}
       </div>
     </div>

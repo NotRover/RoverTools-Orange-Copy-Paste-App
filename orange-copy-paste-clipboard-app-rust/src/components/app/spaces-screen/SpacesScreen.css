@@ -306,17 +306,13 @@
 
 /* ── Card layout containers ── */
 
-/* Masonry tiles — matches clipboard screen's .entry-grid columns layout */
+/* Masonry tiles. Columns come from VirtualColumns, as on the clipboard screen. */
 .sp-feed-card-grid {
-  columns: 2;
-  column-gap: 10px;
   padding-top: 4px;
 }
 
-.sp-feed-card-list {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.sp-feed-card-list .vcols-slot {
+  padding-bottom: 6px;
 }
 
 /* Clipboard entry cards: masonry break + flex column so footer pins to bottom */
@@ -631,7 +627,6 @@
 .sp-feed-scroll {
   flex: 1;
   overflow: hidden auto;
-  padding: 10px 0 14px;
   /* Reserve a gutter on both edges and inset the scroll area from the window,
      so the bar sits off the edge like the clipboard and notes viewports. */
   scrollbar-gutter: stable both-edges;
@@ -1151,6 +1146,7 @@
 
 .sp-timeline-wrap {
   min-height: 100%;
+  padding: 10px 0 14px;
 }
 
 .sp-timeline-groups {
@@ -1285,6 +1281,7 @@
   grid-template-rows: 1fr;
   transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   overflow: hidden;
+  overflow: clip;
 }
 
 .sp-timeline-group-body--collapsed {
@@ -1294,6 +1291,7 @@
 .sp-timeline-group-body__inner {
   min-height: 0;
   overflow: hidden;
+  overflow: clip;
   opacity: 1;
   transform: translateY(0);
   transition:

@@ -25,6 +25,7 @@ import {
   readSlots,
   readTheme,
   resolveImageSrc,
+  thumbSrc,
 } from "../../types";
 import { EntryTypePill, SaveIcon } from "../entry-types/EntryTypePill";
 import {
@@ -620,7 +621,7 @@ const PastePopup: React.FC = () => {
                 {entry.type === "image" ? (
                   <img
                     className="paste-thumb"
-                    src={resolveImageSrc(entry.content, convertFileSrc)}
+                    src={thumbSrc(entry, convertFileSrc)}
                     alt=""
                     draggable={false}
                   />

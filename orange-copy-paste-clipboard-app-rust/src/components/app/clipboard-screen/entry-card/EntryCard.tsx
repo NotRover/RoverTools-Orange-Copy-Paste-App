@@ -3,6 +3,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, Space } from "../../../../types";
 import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
+import { imageStyle, type ImageSize } from "../../../../hooks/useImageSizes";
 import {
   fileNameFromPath,
   filePaths,
@@ -12,7 +13,7 @@ import {
   deriveDisplayKind,
   htmlFragment,
   imageDisplayName,
-  resolveImageSrc,
+  thumbSrc,
 } from "../../../../types";
 import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
@@ -51,6 +52,8 @@ function previewFor(text: string, query: string | undefined): string {
 
 interface EntryCardProps {
   entry: ClipboardEntry;
+  /** An image entry's own size, so the card has its height before it loads. */
+  imageSize?: ImageSize | null;
   /** The active search, for the text preview and the hidden-match note. */
   searchQuery?: string;
   /** A secret that matched the search on its hidden text. */
@@ -98,6 +101,7 @@ interface EntryCardProps {
 
 const EntryCardImpl: React.FC<EntryCardProps> = ({
   entry,
+  imageSize,
   searchQuery,
   hiddenMatch = false,
   onCopy,
@@ -323,9 +327,11 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
       {entry.type === "image" && (
         <div className="card-media">
           <img
-            src={resolveImageSrc(entry.content, convertFileSrc)}
+            src={thumbSrc(entry, convertFileSrc)}
             alt="Copied image"
             className="card-media-img"
+            decoding="async"
+            style={imageStyle(imageSize)}
           />
         </div>
       )}
@@ -369,11 +375,17 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         isImageFile(firstFile) &&
         !missingFiles.has(firstFile) && (
           <div className="card-media">
-            <img
-              src={imagePreviews[firstFile] ?? firstFileUrl}
-              alt="Copied image file"
-              className="card-media-img"
-            />
+            {/* Undefined while the small copy is being made: loading the
+                original in the meantime would undo the point of it. */}
+            {imagePreviews[firstFile] === undefined ? (
+              <div className="card-media-pending" />
+            ) : (
+              <img
+                src={imagePreviews[firstFile] ?? firstFileUrl}
+                alt="Copied image file"
+                className="card-media-img"
+              />
+            )}
           </div>
         )}
       {/* Single video file */}

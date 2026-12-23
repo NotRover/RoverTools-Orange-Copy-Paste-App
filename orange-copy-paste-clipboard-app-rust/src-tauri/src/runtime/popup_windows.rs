@@ -23,7 +23,19 @@ fn build_popup_window(
     // GDK window is `None` until first shown, so calling that method now panics
     // inside tao. Click-through (only the notification needs it) is applied in
     // `notifications.rs` *after* `show()`, once the window is realized.
+    // Every webview in the app has to be started with the same browser
+    // arguments, or WebView2 refuses to create it. `tauri.conf.json` holds them:
+    // Tauri's own defaults, plus the ones that keep Chromium's image and
+    // graphics caches small (docs/architecture.md, section 8).
+    let browser_args = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find_map(|w| w.additional_browser_args.clone())
+        .unwrap_or_default();
     let _win = tauri::WebviewWindowBuilder::new(app, spec.label, tauri::WebviewUrl::App(spec.url.into()))
+        .additional_browser_args(&browser_args)
         .title("")
         .inner_size(spec.width, spec.height)
         .position(OFFSCREEN_POS, OFFSCREEN_POS)

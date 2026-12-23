@@ -55,7 +55,6 @@ import {
 } from "@tabler/icons-react";
 import VideoPlayer from "../entry-card/VideoPlayer";
 import {
-  useImagePreviews,
   useMissingFiles,
 } from "../../../../hooks/useFileMeta";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
@@ -194,9 +193,6 @@ const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
   paths,
   zoom,
 }) => {
-  // Cap the thumbnail fetch: a paste of several hundred images should not fire
-  // several hundred previews for rows most of which are below the fold.
-  const previews = useImagePreviews(paths.filter(isImageFile).slice(0, 40));
   const missing = useMissingFiles(paths);
   const single = paths.length === 1 ? paths[0] : null;
 
@@ -209,7 +205,7 @@ const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
     if (isImageFile(single)) {
       return (
         <ImageBody
-          src={previews[single] ?? convertFileSrc(single)}
+          src={convertFileSrc(single)}
           alt={fileNameFromPath(single)}
           caption={fileNameFromPath(single)}
           zoom={zoom}

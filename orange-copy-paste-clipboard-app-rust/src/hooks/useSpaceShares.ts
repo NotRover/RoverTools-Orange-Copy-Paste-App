@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { showToast, toastError } from "../components/app/toast/toastBus";
 import { listen } from "@tauri-apps/api/event";
 import { coalesce, type Space } from "../types";
 
 type ShareKind = "clipboard" | "note";
+
+const NO_NAMES: string[] = [];
 
 interface SpaceShares {
   /** Spaces this account belongs to (cached list, no network). */
@@ -238,33 +240,38 @@ export function useSpaceShares(): SpaceShares {
     [shares, apply, spaceName],
   );
 
-  const namesFor = useCallback(
-    (kind: ShareKind, id: string) => {
-      const ids = shares[`${kind}:${id}`] ?? [];
-      return ids.map(
-        (sid) => spaces.find((s) => s.id === sid)?.name ?? "a space",
-      );
-    },
-    [shares, spaces],
-  );
-
-  const waitingNamesFor = useCallback(
-    (kind: ShareKind, id: string) => {
-      const ids = shares[`${kind}:${id}`] ?? [];
-      return ids
-        .map((sid) => spaces.find((s) => s.id === sid))
-        .filter((s) => s && !s.has_key)
-        .map((s) => s!.name);
-    },
-    [shares, spaces],
-  );
+  // The same array for the same item until sharing changes. These go to memoised
+  // cards as props, and a new array each time would redraw every card.
+  const names = useMemo(() => {
+    const cached = (pick: (ids: string[]) => string[]) => {
+      const cache = new Map<string, string[]>();
+      return (kind: ShareKind, id: string) => {
+        const key = `${kind}:${id}`;
+        const ids = shares[key];
+        if (!ids?.length) return NO_NAMES;
+        let found = cache.get(key);
+        if (!found) cache.set(key, (found = pick(ids)));
+        return found;
+      };
+    };
+    return {
+      namesFor: cached((ids) =>
+        ids.map((sid) => spaces.find((s) => s.id === sid)?.name ?? "a space"),
+      ),
+      waitingNamesFor: cached((ids) =>
+        ids
+          .map((sid) => spaces.find((s) => s.id === sid))
+          .filter((s) => s && !s.has_key)
+          .map((s) => s!.name),
+      ),
+    };
+  }, [shares, spaces]);
 
   return {
     spaces,
     signedIn,
     shares,
-    namesFor,
-    waitingNamesFor,
+    ...names,
     toggle,
     bulkToggle,
   };

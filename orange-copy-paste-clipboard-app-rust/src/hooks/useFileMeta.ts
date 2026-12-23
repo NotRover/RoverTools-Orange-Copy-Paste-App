@@ -79,14 +79,17 @@ export function useMissingFiles(paths: string[]): Set<string> {
   return missing;
 }
 
-// ── Image previews (deduped per path, cached for the session) ──────────────
+// ── Image previews (deduped per path, the latest ones cached) ──────────────
+
+/** Each is a small data URL held by this window; the oldest go past this. */
+const PREVIEW_CACHE_MAX = 120;
 
 const previewCache = new Map<string, string | null>();
 const previewInflight = new Map<string, Promise<string | null>>();
 
 /**
  * Load (or return cached) base64 preview for one image path. Deduped per path
- * and cached for the session — safe to call from many components. Resolves to
+ * and cached — safe to call from many components. Resolves to
  * null when no preview is available (or on error).
  */
 export function loadImagePreview(path: string): Promise<string | null> {
@@ -97,6 +100,9 @@ export function loadImagePreview(path: string): Promise<string | null> {
     .catch(() => null)
     .then((res) => {
       previewCache.set(path, res);
+      if (previewCache.size > PREVIEW_CACHE_MAX) {
+        previewCache.delete(previewCache.keys().next().value!);
+      }
       previewInflight.delete(path);
       return res;
     });

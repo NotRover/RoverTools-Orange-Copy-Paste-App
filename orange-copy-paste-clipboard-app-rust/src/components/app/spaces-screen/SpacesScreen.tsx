@@ -27,7 +27,7 @@ import {
   truncateText,
   htmlPlainText,
   htmlFragment,
-  resolveImageSrc,
+  thumbSrc,
   filePaths,
   fileNameFromPath,
   deriveDisplayKind,
@@ -154,6 +154,12 @@ import {
 } from "./expanded-entry";
 import "../notes-screen/note-editor/note-editor.css";
 import InvitesPopover from "./invites/InvitesPopover";
+import { SteadyScroll } from "../../common/SteadyScroll";
+import { VirtualColumns } from "../../common/VirtualColumns";
+import { ColumnStore } from "../../common/columnFill";
+import { estimateCardHeight } from "../clipboard-screen/entry-card/cardHeight";
+import { MovingCard } from "../clipboard-screen/entry-card/MovingCard";
+import { imageStyle, useImageSizes, type ImageSize } from "../../../hooks/useImageSizes";
 import "./SpacesScreen.css";
 
 // ── Types ─────────────────────────────────────────────────────────────
@@ -164,6 +170,13 @@ type FeedItem =
   | { kind: "note"; note: Note }
   /** A tombstone the feed still shows. Carries no content — that is the point. */
   | { kind: "removed"; key: string; marker: DeletedMarker };
+
+const feedItemId = (item: FeedItem): string =>
+  item.kind === "removed"
+    ? `removed:${item.key}`
+    : item.kind === "clipboard"
+      ? `clipboard:${item.entry.id}`
+      : `note:${item.note.id}`;
 
 /** A feed item that still has content, which is everything but a placeholder. */
 type ContentFeedItem = Exclude<FeedItem, { kind: "removed" }>;
@@ -878,6 +891,8 @@ const SelectBox: React.FC = () => (
 
 const ClipFeedCard: React.FC<{
   entry: ClipboardEntry;
+  /** An image's own size, so the card has its height before it loads. */
+  imageSize?: ImageSize | null;
   onCopy: (id: string) => void;
   onView: (entry: ClipboardEntry) => void;
   layout: ClipboardLayout;
@@ -898,6 +913,7 @@ const ClipFeedCard: React.FC<{
   comments?: CommentMark;
 }> = ({
   entry,
+  imageSize,
   onCopy,
   onView,
   layout,
@@ -1041,7 +1057,9 @@ const ClipFeedCard: React.FC<{
     mediaSection = (
       <div className="card-media">
         <img
-          src={resolveImageSrc(entry.content, convertFileSrc)}
+          src={thumbSrc(entry, convertFileSrc)}
+          decoding="async"
+          style={imageStyle(imageSize)}
           alt={entry.label ?? "Image"}
           className="card-media-img"
         />
@@ -3305,6 +3323,32 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     kindCounts,
   };
 
+  const [feedColumns] = useState(() => new ColumnStore());
+  const imageSizes = useImageSizes(entries);
+  // A row and a tile of the same item have different heights at one width.
+  const feedCardId = useCallback(
+    (item: FeedItem) => `${layout}:${feedItemId(item)}`,
+    [layout],
+  );
+  const feedSignature = useCallback(
+    (item: FeedItem) =>
+      item.kind === "clipboard" &&
+      item.entry.type === "image" &&
+      !imageSizes.has(item.entry.id)
+        ? `${feedCardId(item)}?`
+        : feedCardId(item),
+    [feedCardId, imageSizes],
+  );
+  const estimateFeedCard = useCallback(
+    (item: FeedItem, width: number) => {
+      if (layout !== "tiles" || item.kind === "removed") return 44;
+      return item.kind === "clipboard"
+        ? estimateCardHeight(item.entry, width, imageSizes.get(item.entry.id))
+        : 150;
+    },
+    [layout, imageSizes],
+  );
+
   const feedByDay = useMemo(() => {
     const days: { label: string; items: FeedItem[] }[] = [];
     let current: { label: string; items: FeedItem[] } | null = null;
@@ -3993,7 +4037,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                     )}
                   </div>
                 ) : (
-                  <div className="sp-timeline-wrap">
+                  <SteadyScroll className="sp-timeline-wrap">
                     <div className="sp-timeline-groups">
                       {feedByDay.map(({ label, items }, idx) => (
                         <div
@@ -4028,17 +4072,32 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                             className={`sp-timeline-group-body${collapsedDays.has(label) ? " sp-timeline-group-body--collapsed" : ""}`}
                           >
                             <div className="sp-timeline-group-body__inner">
-                              <div
+                              <VirtualColumns
+                                blockKey={`${selectedId}:${label}`}
                                 className={
                                   layout === "tiles"
                                     ? "sp-feed-card-grid"
                                     : "sp-feed-card-list"
                                 }
-                              >
-                                {items.map((item) =>
+                                items={items}
+                                idOf={feedCardId}
+                                signatureOf={feedSignature}
+                                estimate={estimateFeedCard}
+                                columns={layout === "tiles" ? 2 : 1}
+                                store={feedColumns}
+                                scroller=".sp-feed-scroll"
+                                collapsed={collapsedDays.has(label)}
+                                renderMoving={(item) =>
+                                  layout === "tiles" && item.kind === "clipboard" ? (
+                                    <MovingCard
+                                      entry={item.entry}
+                                      imageSize={imageSizes.get(item.entry.id)}
+                                    />
+                                  ) : null
+                                }
+                                render={(item) =>
                                   item.kind === "removed" ? (
                                     <RemovedRow
-                                      key={item.key}
                                       item={item}
                                       owner={removedOwnerFor(item.marker)}
                                       remover={removerFor(item.marker)}
@@ -4047,7 +4106,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                                     />
                                   ) : item.kind === "clipboard" ? (
                                     <ClipFeedCard
-                                      key={item.entry.id}
+                                      imageSize={imageSizes.get(item.entry.id)}
                                       entry={item.entry}
                                       onCopy={onCopyEntry}
                                       onView={(e) =>
@@ -4110,7 +4169,6 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                                     />
                                   ) : (
                                     <NoteFeedCard
-                                      key={item.note.id}
                                       note={item.note}
                                       entries={entries}
                                       onView={(n) =>
@@ -4157,9 +4215,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                                         commentKey("note", item.note.id),
                                       )}
                                     />
-                                  ),
-                                )}
-                              </div>
+                                  )
+                                }
+                              />
                             </div>
                           </div>
                         </div>
@@ -4170,7 +4228,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                         </span>
                       </div>
                     </div>
-                  </div>
+                  </SteadyScroll>
                 )}
               </div>
             )}

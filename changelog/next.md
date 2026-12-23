@@ -24,10 +24,17 @@
   set fails a real release on purpose.
 -->
 
-### New
+This release is about memory and scrolling. Browsing a long history no longer makes the app use more and more memory.
 
 ### Improved
-
-### Fixed
+- Scrolling through a long history keeps memory about level. The app now holds only the cards near the part you are looking at, and lets go of the rest.
+- Dragging the scrollbar is smoother in a long history. The list glides along with it instead of jumping, and the scrollbar stays under the pointer. Its handle is also longer, so it is easier to grab.
+- Scrolling fast shows cards instead of an empty list, and cards on screen stay in place as others load. An image shows a blurred preview until it has loaded.
+- Cards show small copies of your images instead of the full-size files. The app makes them in the background after it starts. Opening an item still shows the original.
+- On Windows, the app asks for less memory while it is hidden in the tray.
 
 ### Internal
+- Card lists mount only nearby cards (VirtualColumns), used by the clipboard and Spaces screens.
+- Images on cards come from a `thumb://` protocol backed by `thumbs/` in app data.
+- Webviews start with arguments that bound Chromium's image and graphics caches.
+- Lists are pinned with SteadyScroll during scrollbar drags and very fast flicks, so the compositor does not paint ahead of React.
