@@ -1948,16 +1948,18 @@ Keep this. It is the only way back into your synced items if you forget your pas
               </div>
 
               <div className="acct-id-meta">
-                {/* Presence and last-sync are only trustworthy while this device
-                    is connected, so they are absent rather than stale. */}
-                {status.kind === "connected" && lastSynced && (
+                {/* The last sync matters most while offline. Who is online is
+                    unknown then, so only the number of devices is given. */}
+                {lastSynced && (
                   <span className="acct-id-fact">
                     Last sync {formatLastSynced(lastSynced)}
                   </span>
                 )}
-                {status.kind === "connected" && devices.length > 0 && (
+                {devices.length > 0 && (
                   <span className="acct-id-fact">
-                    {onlineDevices} device{onlineDevices === 1 ? "" : "s"} online
+                    {syncStatus?.connected
+                      ? `${onlineDevices} device${onlineDevices === 1 ? "" : "s"} online`
+                      : `${devices.length} device${devices.length === 1 ? "" : "s"}`}
                   </span>
                 )}
                 <div className="acct-id-meta-actions">

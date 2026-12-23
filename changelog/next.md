@@ -36,7 +36,7 @@ This release is about memory and scrolling. Browsing a long history no longer ma
 - The Spaces screen opens complete. Cards no longer jump as it loads.
 - The title bar names the screen you are on.
 - Preferences changed while a device was offline now sync when it reconnects, in manual mode too.
-- The last sync time now counts items synced live, and no longer resets when a sync fails.
+- The last sync time now counts items synced live, and no longer resets when a sync fails. The Account screen keeps showing it while you are offline.
 - The account card is shorter. The last sync is an icon beside your name, and this device fits on one line with a dot for the connection. Point at any of them to read what it means. The signal stays green up to 250 ms, and every device's delay is now measured the same way, so two computers on one network read alike.
 - Switching between the light and dark theme is one smooth fade. Parts of the window no longer flash or change at different speeds.
 - Scrolling fast shows cards instead of an empty list, and cards on screen stay in place as others load. An image shows a blurred preview until it has loaded.
