@@ -209,12 +209,12 @@ pub(crate) fn prune_unkept_on_exit(app: &tauri::AppHandle) {
 }
 
 /// Every entry key this device's sync records name, for the exit prune with
-/// sync off: the id map's keep set, the queue, and the pending-work record. `None`
+/// sync off: the id map's keep set, the outbox, and the pending-work record. `None`
 /// when any of them will not read, which keeps everything this time rather
 /// than nothing.
 fn keep_keys_in_db(db: &crate::storage::Db) -> Option<std::collections::HashSet<String>> {
     let mut keys = crate::sync::id_map::IdMap::keep_keys_in(db)?;
-    keys.extend(crate::sync::pending_queue::PendingQueue::keys_in(db)?);
+    keys.extend(crate::sync::outbox::Outbox::keep_keys_in(db)?);
     keys.extend(crate::sync::pending_work::PendingWork::keys_in(db)?);
     Some(keys)
 }
@@ -846,11 +846,18 @@ fn dispatch_trigger(app: &tauri::AppHandle, args: &[String]) {
     }
 }
 
+/// `tauri.conf.json`, for the app and for the tests that need an app handle.
+pub(crate) fn context() -> tauri::Context {
+    tauri::generate_context!()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // First, so every line below has somewhere to go. The file is attached in
     // `setup`, once the app data directory is known.
     crate::logging::init();
+    // Before any network client exists; see the function.
+    crate::sync::tls::install_default_provider();
     let launch_args: Vec<String> = std::env::args().collect();
     // A deep link is handled like a trigger: it belongs to the running instance,
     // so this process must forward it rather than replace the app the user is
@@ -876,7 +883,7 @@ pub fn run() {
         kill_previous_instance();
     }
 
-    let context = tauri::generate_context!();
+    let context = context();
     // Here rather than in `setup`: tauri builds the tauri.conf.json windows, and
     // WebView2 its profile with them, before `setup` runs. Logged from `setup`,
     // once the diag log has a directory. TEMPORARY - remove with
@@ -1112,6 +1119,8 @@ pub fn run() {
             crate::sync::commands::space_leave,
             crate::sync::commands::space_delete,
             crate::sync::commands::space_remove_member,
+            crate::sync::commands::person_security,
+            crate::sync::commands::person_security_confirm,
             crate::sync::commands::space_remove_entry,
             crate::sync::commands::space_set_entry_shares,
             crate::sync::commands::space_set_autocopy,

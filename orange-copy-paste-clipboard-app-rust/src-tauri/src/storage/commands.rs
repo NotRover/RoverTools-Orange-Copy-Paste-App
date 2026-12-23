@@ -62,6 +62,8 @@ fn set_encrypt_at_rest(
         // the live rows, and the checkpoint truncates the WAL that carried them.
         if let Some(db) = app.state::<AppState>().db.get() {
             db.compact();
+            // So does a copy made before.
+            db.drop_backup(std::time::Duration::ZERO);
         }
         log::info!(target: "storage", "encryption at rest on");
     } else {

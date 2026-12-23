@@ -69,7 +69,7 @@ flowchart TB
 1. The app signs in with Supabase Auth directly. Your password never leaves the computer: the app derives a separate login key from it, and a second key that stays behind.
 2. The app fetches your encrypted master key from the server and opens it with the key that stayed behind.
 3. It registers this computer as a device.
-4. Items are encrypted on the computer, then pushed and pulled. When two edits collide, the newest wins.
+4. Items are encrypted on the computer, then pushed and pulled. When two devices change the same item, the app merges the changes, and keeps both texts if a note was rewritten on both.
 5. A WebSocket brings live changes from your other devices and from your spaces.
 
 Deletes travel as markers on the item, not as a delete request, so a delete reaches devices that were offline. **Sharing** has one building block, the **space**: live, any number of members, and a person can be in several. Each space has its own random key, locked separately for each member.

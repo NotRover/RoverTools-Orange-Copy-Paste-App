@@ -78,8 +78,8 @@ The app is one Tauri process with several windows: the main window, the capture 
 - **Capture:** the hotkey simulates <kbd>Ctrl</kbd>+<kbd>C</kbd>, reads the clipboard (files first, then HTML, text, image), adds the entry, and shows the capture popup at the cursor.
 - **Paste:** the hotkey shows the paste popup; picking an entry writes it to the clipboard, hides the popup and simulates <kbd>Ctrl</kbd>+<kbd>V</kbd>.
 - **No duplicates:** a flag is set before every write the app makes to the clipboard, and the watcher skips those writes. This is what keeps history free of duplicates.
-- **Storage:** changes mark the data dirty, and a background thread writes it as MessagePack on an interval. Images and attachments are separate files.
-- **Sync:** runs on its own async runtime, encrypts on the computer, pushes and pulls, and resolves conflicts to the newest edit. It never sends a merged change back out as a new one. The app works fully with sync off.
+- **Storage:** history, notes and sync state are in one SQLite database, `app.db`. Images and attachments are separate files.
+- **Sync:** runs on its own async runtime, encrypts on the computer, pushes and pulls, and merges an item that two devices changed. What still has to be sent waits in a table, so it survives a restart. It never sends a merged change back out as a new one. The app works fully with sync off.
 
 The full picture, including every command, event and file, is in [`docs/architecture.md`](docs/architecture.md).
 
@@ -105,7 +105,7 @@ src-tauri/src/                     the core (Rust)
 |- lib.rs                          startup, and registration of every command
 |- clipboard/                      commands, history model and storage, image/file/HTML formats
 |- notes/                          commands, note model, storage
-|- sync/                           sync engine, encryption, server and Supabase clients, offline queue
+|- sync/                           sync engine, encryption, server and Supabase clients, outbox
 |- runtime/                        watcher, hotkeys, popups, tray, notifications
 |  `- platform/                    Windows, macOS and Linux key injection and screen geometry
 |- state/                          shared app state

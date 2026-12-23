@@ -1,3 +1,4 @@
+import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import type { ClipboardEntry, DisplayKind, Space } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
@@ -386,7 +387,7 @@ export function useSearchFilter(
       if (cloud?.signedIn) {
         const key = `clipboard:${e.id}`;
         if (skip !== "cloud" && cloudFilter !== "any") {
-          if (!!cloud.syncStates[key] !== (cloudFilter === "in")) return false;
+          if (isInCloud(cloud.syncStates[key]) !== (cloudFilter === "in")) return false;
         }
         if (skip !== "share" && shareFilter !== "any") {
           const shared = (cloud.shares[key]?.length ?? 0) > 0;
@@ -474,8 +475,8 @@ export function useSearchFilter(
       others: cloud
         ? pool("owner").filter((e) => cloud.remoteKeys.has(key(e))).length
         : 0,
-      inCloud: cloudPool.filter((e) => !!cloud?.syncStates[key(e)]).length,
-      localOnly: cloudPool.filter((e) => !cloud?.syncStates[key(e)]).length,
+      inCloud: cloudPool.filter((e) => isInCloud(cloud?.syncStates[key(e)])).length,
+      localOnly: cloudPool.filter((e) => !isInCloud(cloud?.syncStates[key(e)])).length,
       shared: sharePool.filter(
         (e) => (cloud?.shares[key(e)]?.length ?? 0) > 0,
       ).length,

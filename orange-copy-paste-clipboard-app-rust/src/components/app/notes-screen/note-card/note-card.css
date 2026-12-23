@@ -352,6 +352,10 @@
   color: #f59e0b;
 }
 
+.ns-card-sync--refused {
+  color: var(--danger);
+}
+
 .ns-card-sync--shared {
   color: var(--accent);
   opacity: 0.8;

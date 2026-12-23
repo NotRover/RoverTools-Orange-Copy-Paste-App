@@ -11,20 +11,28 @@
 //! - Capture pipeline is untouched; hooks fire only after a confirmed push.
 //! - Tombstones always propagate; `delete_entries` queues even while offline.
 
+mod account_move;
 pub mod client;
 pub mod commands;
 pub mod config;
+pub mod conflict;
+pub mod courier;
 pub mod crypto;
 pub mod developer;
 pub mod device_id;
 pub mod id_map;
+pub mod limits;
+pub mod outbox;
 pub mod oauth;
-pub mod pending_queue;
 pub mod pending_work;
+pub mod signed_objects;
+mod signed_sync;
 pub mod supabase;
 pub mod sync_state;
 pub mod tls;
+pub mod trace;
 pub mod types;
+pub mod vault;
 pub mod ws_listener;
 
 use std::collections::{HashMap, HashSet};
@@ -37,6 +45,7 @@ use tauri::{Emitter, Manager};
 use zeroize::Zeroizing;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
+use serde::{Deserialize, Serialize};
 
 use crate::clipboard::history::{ClipboardEntry, EntryKind};
 use crate::notes::Note;
@@ -45,16 +54,22 @@ use crate::sync::client::{
     PushEntryRequest, RegisterDeviceRequest, SyncHttpClient, WrappedKeyringEntry,
 };
 use crate::sync::config::SyncConfig;
-use crate::sync::id_map::IdMap;
-use crate::sync::pending_queue::{PendingOp, PendingQueue};
+use crate::sync::conflict::{Base, View};
+use crate::sync::courier::Verdict;
+use crate::sync::id_map::{plan_shares, IdMap, SharePlan, ShareState};
+use crate::sync::limits::Limits;
+use crate::sync::outbox::{Action, Outbox, Refusal, Ticket};
 use crate::sync::pending_work::{PendingWork, WorkGuard, WorkKind};
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::Semaphore;
 use crate::sync::supabase::{SignUpOutcome, SupabaseAuth, SupabaseSession};
 use crate::sync::sync_state::SyncStateStore;
+use crate::sync::trace::{Outcome, Reason, Receipts, Step};
 use crate::sync::types::{
-    EntryType, RemovalScope, RestoreOutcome, SendFilter, SkippedEntry, Space, SpaceComment,
+    EntryType, PersonSecurity, RemovalScope, RestoreOutcome, Security, SendFilter, SkippedEntry, Space, SpaceComment,
     SpaceCommentCount, SpaceMember, SyncMode, SyncStatusInfo, SyncUser, WsStats};
+use crate::sync::signed_sync::{inline_image, FileKey, Judged, Started, SignedSync};
 use crate::sync::ws_listener::WsListener;
+use crate::storage::Db;
 
 /// How long after the last `schedule_settings_sync()` call before the sync fires.
 const SETTINGS_DEBOUNCE_SECS: f64 = 2.0;
@@ -122,7 +137,7 @@ pub enum PushOrigin {
 /// Where a batch of rows handed to [`SyncClient::merge_pulled`] came from.
 #[derive(Clone, Copy)]
 pub(crate) enum MergeSource<'a> {
-    /// A delta pull page.
+    /// A delta pull page, or the version another device's change left behind.
     Pull,
     /// One row delivered over the socket.
     Live,
@@ -162,12 +177,22 @@ fn batch_summary(
 
 struct PushCtx {
     http: Option<Arc<SyncHttpClient>>,
-    queue: Arc<Mutex<PendingQueue>>,
+    /// Set when this account is on v3.
+    signed: Option<Arc<SignedSync>>,
+    umk: Zeroizing<[u8; 32]>,
+    outbox: Arc<Mutex<Outbox>>,
     id_map: Arc<Mutex<IdMap>>,
+    space_keys: Arc<Mutex<HashMap<String, SpaceKeyring>>>,
+    joined: Arc<Mutex<Option<HashSet<String>>>>,
     status: Arc<Mutex<SyncStatusInfo>>,
     app: tauri::AppHandle,
-    /// Caps how many pushes are in flight at once. See [`PUSH_CONCURRENCY`].
-    gate: Arc<Semaphore>,
+    /// Caps the uploads of images and files. See [`UPLOAD_CONCURRENCY`].
+    uploads: Arc<Semaphore>,
+    /// Caps the memory of prepared pushes. See [`PREPARED_KB`].
+    memory: Arc<Semaphore>,
+    limits: Arc<Mutex<Limits>>,
+    /// The account is suspended, so nothing goes out.
+    suspended: Arc<std::sync::atomic::AtomicBool>,
     /// Remaining blob storage, shared so one 402 stops the whole batch.
     budget: BlobBudget,
     /// Pushes running right now, so the UI can show them as pending.
@@ -185,62 +210,41 @@ struct PushCtx {
 /// locally until the next quota check refills it.
 type BlobBudget = Arc<Mutex<Option<u64>>>;
 
-/// How many pushes may talk to the server at the same time.
+/// The newest row format this build reads without the v3 vault.
+const ROW_FORMAT: u32 = 2;
+
+/// How many images and files may upload at the same time.
 ///
 /// Every entry gets its own task, so a bulk upload of a few thousand items
 /// used to open a few thousand requests at once: the backend answered 502 and
 /// the blob presign timed out, and each failure became a skip the user had to
-/// heal by hand. A small window is both faster and far more reliable here -
-/// nothing is queued behind a stalled connection pool, and the server is never
-/// the thing that breaks.
-const PUSH_CONCURRENCY: usize = 6;
+/// heal by hand. Items without a file do not count here: the [`Courier`] puts
+/// them into a few requests.
+const UPLOAD_CONCURRENCY: usize = 6;
 
-/// Largest blob the server accepts, matched here so an oversized image is
-/// caught before it is uploaded rather than rejected after.
-const BLOB_SIZE_LIMIT: u64 = 5 * 1024 * 1024;
+/// Encrypted items held in memory while they wait to be sent, in KB. An item
+/// costs its own size, and at least [`PREPARED_MIN_KB`] so that the number of
+/// them stays near what one request can carry.
+const PREPARED_KB: u32 = 16 * 1024;
+const PREPARED_MIN_KB: u32 = PREPARED_KB / 200;
 
-/// The server's own ceiling on one row's `encrypted_content`, mirrored here so
-/// a doomed push can be refused before it is sent. Its refusal is
-/// `entry_too_large`; see the backend's `max_entry_bytes`.
-const SERVER_ENTRY_BYTES: usize = 512 * 1024;
+/// How often one push may be merged with a change made elsewhere and sent
+/// again. An item changing faster than that waits for the next flush.
+const MERGE_TRIES: usize = 3;
 
-/// Bytes [`crypto::encrypt`] adds around the plaintext: a 12-byte nonce and the
-/// 16-byte GCM tag, before base64.
-const CRYPTO_ENVELOPE_BYTES: usize = 12 + 16;
+/// Upper bound of the wait before a pull the server asked every device for, so
+/// they do not all come back in the same moment.
+const CATCH_UP_SPREAD: Duration = Duration::from_secs(2);
+/// The same for reading changed settings, which can wait longer.
+const CONFIG_SPREAD: Duration = Duration::from_secs(5);
 
-/// Largest inline content that still fits the server's row limit, in plaintext
-/// bytes.
-///
-/// `encrypted_content` is base64 of `nonce || ciphertext || tag`, so the
-/// plaintext that fits is the inverse of the server's number: three bytes in
-/// for every four out, less the envelope. Derived rather than written down, so
-/// the two cannot drift apart silently.
-///
-/// Deliberately below [`crate::clipboard::history::MAX_TEXT_BYTES`]: what this
-/// app will hold locally and what the server will store are different
-/// questions, and an item between the two is kept and marked local-only rather
-/// than refused at capture.
-const MAX_INLINE_SYNC_BYTES: usize =
-    (SERVER_ENTRY_BYTES / 4) * 3 - CRYPTO_ENVELOPE_BYTES;
+/// How often a restore of a suspended account asks whether it is back.
+const SUSPENDED_RETRY_SECS: u64 = 30 * 60;
 
-/// Everything that differs between a clipboard push and a note push.
-struct PushJob {
-    client_id: String,
-    content: String,
-    metadata_json: String,
-    /// Backend wire discriminator: "clipboard" | "note".
-    entry_type: &'static str,
-    kind: String,
-    created_at: u64,
-    updated_at: u64,
-    pinned: bool,
-    /// Spaces this entry fans out to (may be empty = personal only).
-    space_ids: Vec<String>,
-    /// CEK envelope map (`"personal"` + one wrap per space id), JSON.
-    wrapped_keys: String,
-    /// Blob storage key + ciphertext size for image entries; `None` for text.
-    blob_key: Option<String>,
-    blob_size: Option<u64>,
+/// A random share of 1, to spread devices out.
+pub(crate) fn spread() -> f64 {
+    let b = uuid::Uuid::new_v4().into_bytes();
+    f64::from(u32::from_le_bytes([b[0], b[1], b[2], b[3]])) / f64::from(u32::MAX)
 }
 
 /// Decode a base64 X25519 public key into a fixed 32-byte array.
@@ -267,6 +271,9 @@ struct ImageMergeMeta {
     remote: bool,
     /// Which account wrote it, when `remote`. Names the sender on a space row.
     owner_id: Option<String>,
+    /// The version this row is, recorded once it is here.
+    base: Base,
+    trace_id: Option<String>,
 }
 
 /// Everything [`SyncClient::spawn_blob_files_merge`] needs to download an entry's
@@ -290,6 +297,9 @@ struct FilesMergeMeta {
     remote: bool,
     /// Which account wrote it, when `remote`. Names the sender on a space row.
     owner_id: Option<String>,
+    /// The version this row is, recorded once it is here.
+    base: Base,
+    trace_id: Option<String>,
 }
 
 /// Read the send-filter map and sync mode from `settings.json` (both default
@@ -325,8 +335,8 @@ fn tombstone_req(
     client_id: &str,
     entry_type: &str,
     space_ids: Vec<String>,
+    ts: u64,
 ) -> Option<PushEntryRequest> {
-    let ts = now_ms();
     Some(PushEntryRequest {
         client_id: client_id.to_string(),
         entry_type: entry_type.to_string(),
@@ -341,6 +351,9 @@ fn tombstone_req(
         blob_size: None,
         space_ids,
         wrapped_keys: "{}".into(),
+        // A deletion wins whatever it started from.
+        base_ts: None,
+        ..Default::default()
     })
 }
 
@@ -489,6 +502,12 @@ pub enum RestoreError {
     /// itself given long enough, so the retry loop caps this class rather than
     /// polling a broken keychain for the life of the process.
     Unavailable(String),
+    /// The account is suspended. The credentials are good and work again once it
+    /// is restored, so the session is kept and asked about now and then.
+    Suspended,
+    /// The server does not serve this version of the app any more. The session is
+    /// kept for the version that replaces it.
+    TooOld,
 }
 
 /// How hard to keep trying a failed restore.
@@ -506,7 +525,9 @@ pub enum Retry {
 
 impl RestoreError {
     fn from_auth(e: crate::sync::supabase::AuthError) -> Self {
-        if e.is_transient() {
+        if e.is_banned() {
+            Self::Suspended
+        } else if e.is_transient() {
             Self::Transient(e.message)
         } else {
             Self::Terminal(e.message)
@@ -537,10 +558,17 @@ impl RestoreError {
     /// "reconnecting" with no way to sign in at all. Each pass also spends a
     /// GoTrue rotation, which is the other reason the budget stays small.
     ///
+    /// A suspended account is the one 403 that does say something: it is waited
+    /// out, see [`Self::Suspended`].
+    ///
     /// The one 4xx that still ends a session is the device wrap saying, in a
     /// header it stamps itself, that this device is cut off.
     fn from_api_restore(e: crate::sync::client::ApiError) -> Self {
+        if e.is_suspended() {
+            return Self::Suspended;
+        }
         match e.status {
+            Some(426) => Self::TooOld,
             Some(401) | Some(403) => Self::Unavailable(format!(
                 "{} - the server refused the token without saying the credential is dead",
                 e.message
@@ -552,7 +580,7 @@ impl RestoreError {
     pub fn retry(&self) -> Retry {
         match self {
             Self::NoSession(_) | Self::Terminal(_) => Retry::No,
-            Self::Transient(_) => Retry::Unbounded,
+            Self::Transient(_) | Self::Suspended | Self::TooOld => Retry::Unbounded,
             Self::Unavailable(_) => Retry::Capped(UNAVAILABLE_RETRY_LIMIT),
         }
     }
@@ -564,6 +592,8 @@ impl RestoreError {
     pub fn message(&self) -> &str {
         match self {
             Self::NoSession(m) | Self::Terminal(m) | Self::Transient(m) | Self::Unavailable(m) => m,
+            Self::Suspended => client::SUSPENDED_MESSAGE,
+            Self::TooOld => client::TOO_OLD_MESSAGE,
         }
     }
 }
@@ -593,6 +623,16 @@ pub struct SyncClient {
     reset_page_url: String,
     app: tauri::AppHandle,
     app_data: PathBuf,
+    db: Arc<Db>,
+    /// Sync protocol v3, while this account is on it. See [`signed_sync`].
+    signed: Mutex<Option<Arc<SignedSync>>>,
+    /// Held while v3 starts late, so that it starts once.
+    signed_starting: tokio::sync::Mutex<()>,
+    /// Held by [`Self::reconcile_spaces`]. An older space list that was handled
+    /// after a newer one would drop what waits for a space just joined.
+    reconciling: tokio::sync::Mutex<()>,
+    /// The account is being moved to format 3 right now.
+    moving: std::sync::atomic::AtomicBool,
 
     /// Supabase Auth (GoTrue) handle — owns identity/login/refresh.
     supabase: Arc<SupabaseAuth>,
@@ -622,17 +662,29 @@ pub struct SyncClient {
     /// Memory only. Dropped on success, on cancel, and with the process.
     pending_reset: Mutex<Option<SupabaseSession>>,
 
-    /// Pending offline operation queue.
-    pending_queue: Arc<Mutex<PendingQueue>>,
-    /// Shared permit pool bounding concurrent pushes to [`PUSH_CONCURRENCY`].
-    push_gate: Arc<Semaphore>,
+    /// What still has to reach the server. See [`outbox`].
+    ///
+    /// Taken after `id_map` and before `in_flight` wherever two are held.
+    outbox: Arc<Mutex<Outbox>>,
+    /// See the fields of the same names on [`PushCtx`].
+    uploads: Arc<Semaphore>,
+    memory: Arc<Semaphore>,
+    /// What the server allows. Kept across launches in `sync_state`.
+    limits: Arc<Mutex<Limits>>,
+    /// The account is suspended or closed: nothing is sent, fetched or
+    /// connected until a check says it is back.
+    suspended: Arc<std::sync::atomic::AtomicBool>,
+    /// How received items ended here, on their way to the server.
+    receipts: Arc<Receipts>,
+    /// A pull the server asked for is already waiting its turn.
+    catching_up: std::sync::atomic::AtomicBool,
+    /// The clipboard entry captured last. See [`Self::on_capture_groups`].
+    fresh_capture: Mutex<Option<String>>,
     /// Blob storage still available, as last known.  `None` until a quota
     /// check has run.  See [`BlobBudget`].
     blob_budget: BlobBudget,
-    /// Entry keys with a push running right now. Reported as "pending" so the
-    /// card badge moves the moment the user asks for an upload, instead of
-    /// staying blank until the server answers - a wait long enough to read as
-    /// "nothing happened".
+    /// Entry keys with a push or a removal running right now. One task per key:
+    /// a change made meanwhile is picked up by the task already running.
     in_flight: Arc<Mutex<HashSet<String>>>,
     /// Entry keys this run removed here, and when. A restore sweep never brings
     /// these back, and a blob download that started before the removal drops
@@ -640,8 +692,8 @@ pub struct SyncClient {
     removed_this_run: Arc<Mutex<HashMap<String, Instant>>>,
     /// Entry keys with a claimed blob download running. See [`BlobClaim`].
     blob_merges: Arc<Mutex<HashSet<String>>>,
-    /// Write-ahead record of the uploads and downloads that have started and
-    /// not finished. See [`pending_work`].
+    /// Write-ahead record of the downloads that have started and not finished.
+    /// See [`pending_work`].
     pending_work: Arc<Mutex<PendingWork>>,
     /// Set once the app has begun to quit or restart. No new upload, download
     /// or queue flush starts after it; work that comes due is recorded for the
@@ -672,6 +724,10 @@ pub struct SyncClient {
     /// UMK — recovered from the server-side wrapped keyring on reconcile, and
     /// zeroized on logout.
     space_keys: Arc<Mutex<HashMap<String, SpaceKeyring>>>,
+    /// The spaces this account is in, by the last list the server gave. `None`
+    /// until one has arrived. What tells a space we left from one whose key is
+    /// only not here yet.
+    joined: Arc<Mutex<Option<HashSet<String>>>>,
     /// Per-space send filters (what of mine auto-flows in), keyed by space id.
     /// Cache of the `space_send_filters` settings key; absent = explicit only.
     send_filters: Arc<Mutex<HashMap<String, SendFilter>>>,
@@ -814,10 +870,12 @@ impl SyncClient {
             .cloned()
             .ok_or_else(|| "storage is not open".to_string())?;
 
-        let pending_queue = Arc::new(Mutex::new(PendingQueue::load(Arc::clone(&db))));
+        let outbox = Arc::new(Mutex::new(Outbox::load(Arc::clone(&db))));
         let id_map = Arc::new(Mutex::new(IdMap::load(Arc::clone(&db))));
         let pending_work = Arc::new(Mutex::new(PendingWork::load(Arc::clone(&db))));
-        let sync_state = Arc::new(Mutex::new(SyncStateStore::load(Arc::clone(&db))));
+        let sync_state = SyncStateStore::load(Arc::clone(&db));
+        let limits = sync_state.data.limits;
+        let sync_state = Arc::new(Mutex::new(sync_state));
 
         // Start from the last measurement rather than from "this machine is
         // right", then keep it current off the `Date` on every API response.
@@ -834,10 +892,7 @@ impl SyncClient {
                 let _ = app2.emit("clock:offset-changed", offset);
             });
         }
-        let status = Arc::new(Mutex::new(SyncStatusInfo {
-            pending_count: pending_queue.lock().len(),
-            ..Default::default()
-        }));
+        let status = Arc::new(Mutex::new(SyncStatusInfo::default()));
         let settings_push_at: Arc<Mutex<Option<Instant>>> = Arc::new(Mutex::new(None));
         let settings_notify = Arc::new(tokio::sync::Notify::new());
         let settings_round = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -886,6 +941,11 @@ impl SyncClient {
             reset_page_url: config.reset_page_url,
             app,
             app_data,
+            db,
+            signed: Mutex::new(None),
+            signed_starting: tokio::sync::Mutex::new(()),
+            reconciling: tokio::sync::Mutex::new(()),
+            moving: std::sync::atomic::AtomicBool::new(false),
             supabase,
             umk: Mutex::new(None),
             user: Mutex::new(None),
@@ -893,8 +953,14 @@ impl SyncClient {
             pending_oauth: Mutex::new(None),
             oauth_cancel: Mutex::new(None),
             pending_reset: Mutex::new(None),
-            pending_queue,
-            push_gate: Arc::new(Semaphore::new(PUSH_CONCURRENCY)),
+            outbox,
+            uploads: Arc::new(Semaphore::new(UPLOAD_CONCURRENCY)),
+            memory: Arc::new(Semaphore::new(PREPARED_KB as usize)),
+            limits: Arc::new(Mutex::new(limits)),
+            suspended: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            receipts: Arc::new(Receipts::default()),
+            catching_up: std::sync::atomic::AtomicBool::new(false),
+            fresh_capture: Mutex::new(None),
             blob_budget: Arc::new(Mutex::new(None)),
             in_flight: Arc::new(Mutex::new(HashSet::new())),
             removed_this_run: Arc::new(Mutex::new(HashMap::new())),
@@ -910,6 +976,7 @@ impl SyncClient {
             status,
             spaces: Arc::new(Mutex::new(Vec::new())),
             space_keys: Arc::new(Mutex::new(HashMap::new())),
+            joined: Arc::new(Mutex::new(None)),
             send_filters: Arc::new(Mutex::new(send_filters)),
             sync_mode: Arc::new(Mutex::new(sync_mode)),
             noted_activity: Arc::new(Mutex::new(HashMap::new())),
@@ -939,13 +1006,10 @@ impl SyncClient {
     ///   6. Persist secrets (device key + refresh token) to the OS keychain.
     ///   7. Wire in-memory state and start the WebSocket listener.
     ///
-    /// An account created before the split still has the raw password on file
-    /// with Supabase, so a refused auth key gets exactly one more attempt with
-    /// the password itself. Succeeding that way marks the account for migration,
-    /// which [`Self::finalize_session`] performs: envelope re-wrapped first,
-    /// Supabase credential replaced second. The raw password is never sent to
-    /// an account that has already moved over, and a wrong password on such an
-    /// account is refused twice, which is the same verdict either way.
+    /// The password itself is never offered, not even when the auth key is
+    /// refused: a server could answer that way to be handed it. An account from
+    /// before the split that never signed in since needs a password reset with
+    /// its recovery code.
     pub async fn perform_login(
         &self,
         email: String,
@@ -953,32 +1017,8 @@ impl SyncClient {
         device_name: String,
     ) -> Result<SyncUser, String> {
         let keys = PasswordKeys::derive(&password, &email);
-        // Once this install has seen the auth key accepted for an account, the
-        // raw-password retry is closed for good: a Supabase that answers "wrong
-        // password" to the auth key is then either a typo or a host trying to
-        // be handed the password, and both get the same refusal.
-        let moved_over = self.sync_state.lock().auth_v2_seen(&email);
-        let (session, holds_raw_password) =
-            match self.supabase.sign_in_password(&email, &keys.auth_key).await {
-                Ok(session) => {
-                    self.note_auth_v2(&email);
-                    (session, false)
-                }
-                Err(refused) if refused.is_invalid_credentials() && !moved_over => {
-                    // Logged, not shown: the second attempt's verdict is the one
-                    // the user gets, and it is at least as specific.
-                    log::warn!(target: "auth", "{} - retrying as a pre-split account", refused);
-                    let session = self
-                        .supabase
-                        .sign_in_password(&email, &keys.password)
-                        .await
-                        .map_err(String::from)?;
-                    (session, true)
-                }
-                Err(e) => return Err(String::from(e)),
-            };
-        self.finalize_session(session, &email, &keys, device_name, holds_raw_password)
-            .await
+        let session = self.supabase.sign_in_password(&email, &keys.auth_key).await?;
+        self.finalize_session(session, &email, &keys, device_name, false).await
     }
 
     /// Register a new account with Supabase, then finalize the session.  When
@@ -994,7 +1034,6 @@ impl SyncClient {
         let keys = PasswordKeys::derive(&password, &email);
         match self.supabase.sign_up(&email, &keys.auth_key).await? {
             SignUpOutcome::Session(session) => {
-                self.note_auth_v2(&email);
                 self.finalize_session(*session, &email, &keys, device_name, false)
                     .await
             }
@@ -1329,7 +1368,6 @@ impl SyncClient {
         self.supabase
             .update_password(&access_token, &keys.auth_key)
             .await?;
-        self.note_auth_v2(&email);
         Ok(())
     }
 
@@ -1357,12 +1395,6 @@ impl SyncClient {
         let legacy = crypto::derive_legacy_kek(&keys.password, kdf_salt);
         crypto::unwrap_umk_legacy(&legacy, wrapped)
             .map_err(|_| "The current password is wrong.".to_string())
-    }
-
-    /// Remember that Supabase holds this account's auth key, so sign-in never
-    /// again offers it the raw password.
-    fn note_auth_v2(&self, email: &str) {
-        self.sync_state.lock().mark_auth_v2_seen(email);
     }
 
     /// Revoke every device on the account except this one.
@@ -1466,9 +1498,8 @@ impl SyncClient {
     /// Shared post-authentication flow for login, signup and OAuth.
     ///
     /// `write_auth_key` is the caller saying Supabase does not yet hold this
-    /// account's auth key: sign-in went through with the raw password (an
-    /// account from before the split), or the account has no credential of ours
-    /// at all (an OAuth first sign-in). An envelope found in the pre-split format
+    /// account's auth key, because it has no credential of ours at all (an
+    /// OAuth first sign-in). An envelope found in the pre-split format
     /// adds itself to that. In both cases the envelope is settled *first* and the
     /// Supabase credential replaced *second*, so a failure between the two leaves
     /// the old way in still working and the next sign-in simply tries again.
@@ -1540,8 +1571,7 @@ impl SyncClient {
         //     fatal to the sign-in and changes nothing server-side, so the old
         //     password keeps working. Credential second, and not fatal: the
         //     sign-in has already succeeded, and an account left with a new
-        //     envelope and the old credential is re-tried on its next sign-in,
-        //     which reaches this point again by the raw-password route.
+        //     envelope and the old credential can reset its password.
         if envelope_is_legacy {
             http.set_wrapped_umk(crypto::wrap_umk(&kek, &umk)?, false).await?;
         }
@@ -1550,7 +1580,7 @@ impl SyncClient {
             match http.current_access_token() {
                 Some(token) => {
                     match self.supabase.update_password(&token, &keys.auth_key).await {
-                        Ok(()) => self.note_auth_v2(&user_email),
+                        Ok(()) => {}
                         Err(e) => log::warn!(target: "sync", "auth key not stored with Supabase, will retry next sign-in: {e}"
                         ),
                     }
@@ -1658,7 +1688,9 @@ impl SyncClient {
             let previous = state.user_id().to_string();
             if !previous.is_empty() && previous != user_id {
                 self.id_map.lock().reset();
+                self.outbox.lock().reset();
                 self.pending_work.lock().reset();
+                signed_sync::reset(&self.db);
                 state.reset_for_new_account();
                 // Invites and space activity are addressed to a person, so the
                 // feed is the previous account's mail. It is refilled from the
@@ -1688,10 +1720,13 @@ impl SyncClient {
             display_name: boot.display_name,
             avatar_url: boot.avatar_url,
         };
+        self.mark_suspended(false);
+        self.install_hooks(&http);
+        // Before the session is in place, so nothing goes out in the old format.
+        self.start_signed_sync(&http, &umk, &user.user_id).await?;
         *self.umk.lock() = Some(umk);
         *self.http.lock() = Some(Arc::clone(&http));
         *self.user.lock() = Some(user.clone());
-        self.install_revoked_hook(&http);
 
         // One-shot: rebuild who-wrote-what from the server.
         //
@@ -1709,7 +1744,7 @@ impl SyncClient {
         // Nothing else would revisit these rows: both sit below the cursor.
         if !self.sync_state.lock().data.authorship_repaired {
             let cleared = self.id_map.lock().clear_all_entry_owners();
-            self.sync_state.lock().rewind_for_authorship_repair();
+            self.sync_state.lock().rewind_for_authorship_repair(now_ms());
             log::info!(target: "sync", "rebuilding authorship for {cleared} entries from a full pull");
         }
 
@@ -1915,6 +1950,11 @@ impl SyncClient {
             }
         }
 
+        self.mark_suspended(false);
+        self.install_hooks(&http);
+        // Before the session is in place, so nothing goes out in the old format.
+        self.start_signed_sync(&http, &umk, &stored_user).await.map_err(RestoreError::from_api_restore)?;
+
         // A restore can run for minutes, and `perform_login` does not queue
         // behind `restore_lock` - deliberately, so pressing Sign in is never
         // blocked by a restore that is still waiting on a sleeping backend. That
@@ -1930,7 +1970,6 @@ impl SyncClient {
         *self.umk.lock() = Some(umk);
         *self.http.lock() = Some(Arc::clone(&http));
         *self.user.lock() = Some(user.clone());
-        self.install_revoked_hook(&http);
         self.start_ws_listener();
         self.refresh_device_record(
             Arc::clone(&http),
@@ -1984,11 +2023,22 @@ impl SyncClient {
         });
     }
 
-    /// Point the HTTP client's revoked-device hook at [`Self::end_session_revoked`].
+    /// Point the HTTP client's hooks at [`Self::end_session_revoked`] and
+    /// [`Self::suspend`].
     ///
     /// Through the app handle rather than an `Arc<Self>`, because the session
     /// setup paths hold a plain `&self`.
-    fn install_revoked_hook(&self, http: &Arc<SyncHttpClient>) {
+    fn install_hooks(&self, http: &Arc<SyncHttpClient>) {
+        let app = self.app.clone();
+        http.set_suspended_hook(Arc::new(move |why| {
+            let sync = app.state::<crate::state::AppState>().sync_client.lock().clone();
+            if let Some(sync) = sync {
+                match why {
+                    None => sync.suspend(),
+                    Some(message) => sync.stop_syncing(message),
+                }
+            }
+        }));
         let app = self.app.clone();
         http.set_revoked_hook(Arc::new(move || {
             let sync = app.state::<crate::state::AppState>().sync_client.lock().clone();
@@ -2011,6 +2061,72 @@ impl SyncClient {
             me.logout();
             let _ = me.app.emit("sync:device-revoked", serde_json::Value::Null);
         });
+    }
+
+    /// The server suspended or closed this account: stop asking it for anything.
+    ///
+    /// The session, the history and the outbox all stay. The account can be
+    /// restored, and then everything goes on from here.
+    pub(crate) fn suspend(&self) {
+        if !self.mark_suspended(true) {
+            return;
+        }
+        log::warn!(target: "sync", "the account is suspended; syncing stopped");
+        self.halt();
+    }
+
+    /// Syncing cannot go on, for a reason the user has to read. Like a
+    /// suspension, except that only a restart or a new sign-in tries again.
+    pub(crate) fn stop_syncing(&self, message: &'static str) {
+        {
+            let mut status = self.status.lock();
+            if status.stopped.is_some() {
+                return;
+            }
+            status.stopped = Some(message.into());
+        }
+        log::warn!(target: "sync", "syncing stopped: {message}");
+        self.suspended.store(true, std::sync::atomic::Ordering::SeqCst);
+        self.halt();
+    }
+
+    fn halt(&self) {
+        self.receipts.clear();
+        self.set_connected(false);
+        self.stop_ws_listener();
+    }
+
+    /// Returns whether that was news.
+    fn mark_suspended(&self, on: bool) -> bool {
+        let mut status = self.status.lock();
+        status.suspended = on;
+        status.stopped = None;
+        self.suspended.swap(on, std::sync::atomic::Ordering::SeqCst) != on
+    }
+
+    /// Why nothing syncs, while nothing does.
+    fn halted(&self) -> Option<String> {
+        let stopped = self.status.lock().stopped.clone();
+        self.is_suspended().then(|| stopped.unwrap_or_else(|| client::SUSPENDED_MESSAGE.into()))
+    }
+
+    pub fn is_suspended(&self) -> bool {
+        self.suspended.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Ask once whether a suspended account is back, and go on if it is. Run
+    /// when the user asks for a sync, and now and then from the reminder sweep:
+    /// nothing else talks to the server meanwhile.
+    pub async fn check_suspension(&self) {
+        if !self.is_suspended() || self.status.lock().stopped.is_some() {
+            return;
+        }
+        let Some(http) = self.http() else { return };
+        if http.account().await.is_ok() {
+            log::info!(target: "sync", "the account is back; syncing again");
+            self.mark_suspended(false);
+            self.start_ws_listener();
+        }
     }
 
     /// Whether this install has anything to restore from, answered without a
@@ -2068,6 +2184,7 @@ impl SyncClient {
                     // reach - very common right after an update, when the app
                     // autostarts before the network is back.
                     log::warn!(target: "sync", "session restore deferred, will retry: {e}");
+                    self.note_restore_suspended(&e);
                     Arc::clone(&self).spawn_session_restore_retry();
                 }
                 Err(e) => {
@@ -2081,6 +2198,16 @@ impl SyncClient {
                 }
             }
         });
+    }
+
+    /// Say on screen why a restore is waiting, when it is for a suspension.
+    fn note_restore_suspended(&self, e: &RestoreError) {
+        if matches!(e, RestoreError::TooOld) {
+            return self.stop_syncing(client::TOO_OLD_MESSAGE);
+        }
+        if self.mark_suspended(matches!(e, RestoreError::Suspended)) {
+            let _ = self.app.emit("sync:status-changed", serde_json::json!({ "connected": false }));
+        }
     }
 
     /// Keep retrying a session restore that failed for a transient reason,
@@ -2113,8 +2240,11 @@ impl SyncClient {
             // answers instead, since that is evidence the earlier fault cleared.
             let mut capped = 0usize;
             loop {
-                let delay = RESTORE_RETRY_BACKOFF_SECS
-                    [attempt.min(RESTORE_RETRY_BACKOFF_SECS.len() - 1)];
+                let delay = if self.is_suspended() {
+                    SUSPENDED_RETRY_SECS
+                } else {
+                    RESTORE_RETRY_BACKOFF_SECS[attempt.min(RESTORE_RETRY_BACKOFF_SECS.len() - 1)]
+                };
                 tokio::time::sleep(Duration::from_secs(delay)).await;
                 attempt += 1;
 
@@ -2150,6 +2280,7 @@ impl SyncClient {
                         };
                         if !done {
                             log::warn!(target: "sync", "session restore retry {attempt} failed: {e}");
+                            self.note_restore_suspended(&e);
                             continue;
                         }
                         // Recorded durably: a release build is a Windows GUI
@@ -2178,6 +2309,15 @@ impl SyncClient {
     pub fn logout(&self) {
         // UMK is zeroed by Zeroizing::drop
         *self.umk.lock() = None;
+
+        // What it saved goes too: the next sign-in reads the account again.
+        if self.signed.lock().take().is_some() {
+            signed_sync::reset(&self.db);
+        }
+
+        // Before the keyrings, so a push that is still running holds instead
+        // of reading every space as one we left.
+        *self.joined.lock() = None;
 
         // Space keyrings are key material like the UMK — scrub, then drop.
         {
@@ -2228,7 +2368,13 @@ impl SyncClient {
 
         *self.user.lock() = None;
         self.stop_ws_listener();
-        self.status.lock().connected = false;
+        self.receipts.clear();
+        self.mark_suspended(false);
+        {
+            let mut status = self.status.lock();
+            status.connected = false;
+            status.plan = None;
+        }
         // Distinct from `status-changed { connected: false }`, which means "signed
         // in but the socket is down". Without it the sidebar kept whatever the
         // connection last was and read "Connected" while signed out.
@@ -2278,6 +2424,9 @@ impl SyncClient {
     }
 
     fn start_ws_listener(&self) {
+        if self.is_suspended() {
+            return;
+        }
         let current = self.http.lock().clone();
         let http = match current {
             Some(h) => h,
@@ -2297,6 +2446,9 @@ impl SyncClient {
     pub fn reconnect_now(&self) -> bool {
         if self.http.lock().is_none() {
             return false;
+        }
+        if self.is_suspended() {
+            return true; // the next check brings the connection back
         }
         self.stop_ws_listener();
         self.start_ws_listener();
@@ -2339,26 +2491,46 @@ impl SyncClient {
     // HTTP work is spawned onto the background runtime.
 
     pub fn on_new_clipboard_entry(&self, entry: ClipboardEntry) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return; // Not logged in
+        let key = format!("clipboard:{}", entry.id);
+        // Off the store, not the caller's copy: autosave has added its group.
+        let groups = {
+            let state = self.app.state::<crate::state::AppState>();
+            let history = state.history.lock();
+            history.find(&entry.id).map_or(entry.groups, |e| e.groups.clone())
         };
-        self.spawn_push_clipboard_entry(entry, umk, false, PushOrigin::Automatic);
+        *self.fresh_capture.lock() = Some(entry.id);
+        self.apply_send_rules(&key, &groups, entry.kind.label(), SendFilter::includes_clipboard);
+        self.queue_push(&key, PushOrigin::Automatic, false, self.captured(&key));
+    }
+
+    /// Groups set in the copy popup, on the entry it opened for. The popup is
+    /// part of making that entry, so its groups count for the send rules too.
+    /// On any other entry this is an ordinary edit, which rules never look at.
+    pub fn on_capture_groups(&self, entry: ClipboardEntry) {
+        if self.fresh_capture.lock().as_deref() == Some(entry.id.as_str()) {
+            let key = format!("clipboard:{}", entry.id);
+            self.apply_send_rules(&key, &entry.groups, entry.kind.label(), SendFilter::includes_clipboard);
+        }
+        self.on_update_clipboard_entry(entry);
+    }
+
+    /// Log a new item, and return the trace id its first push will carry.
+    fn captured(&self, key: &str) -> uuid::Uuid {
+        let trace = uuid::Uuid::new_v4();
+        if self.umk.lock().is_some() {
+            trace::step(Step::Captured, trace, key, Action::Upsert, None);
+        }
+        trace
     }
 
     /// "Upload to cloud" on an item the user picked, as opposed to one that has
     /// just been captured. Goes out even in manual mode - see [`PushOrigin`].
     pub fn on_manual_push_clipboard_entry(&self, entry: ClipboardEntry) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return;
-        };
-        self.spawn_push_clipboard_entry(entry, umk, true, PushOrigin::UserInitiated);
+        self.queue_upsert(&format!("clipboard:{}", entry.id), PushOrigin::UserInitiated);
     }
 
     pub fn on_update_clipboard_entry(&self, entry: ClipboardEntry) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return;
-        };
-        self.spawn_push_clipboard_entry(entry, umk, true, PushOrigin::Automatic);
+        self.queue_upsert(&format!("clipboard:{}", entry.id), PushOrigin::Automatic);
     }
 
     /// The user removed these items. An item another member wrote is dropped
@@ -2390,51 +2562,127 @@ impl SyncClient {
     }
 
     pub fn on_new_note(&self, note: Note) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return;
-        };
-        self.spawn_push_note(note, umk, false, None, PushOrigin::Automatic);
+        let key = format!("note:{}", note.id);
+        self.apply_send_rules(&key, &note.groups, "note", SendFilter::includes_notes);
+        self.queue_push(&key, PushOrigin::Automatic, false, self.captured(&key));
     }
 
     pub fn on_update_note(&self, note: Note) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return;
-        };
-        self.spawn_push_note(note, umk, true, None, PushOrigin::Automatic);
+        self.queue_upsert(&format!("note:{}", note.id), PushOrigin::Automatic);
     }
 
     /// "Upload to cloud" on a note the user picked, as opposed to a note that
     /// has just been written.
-    ///
-    /// The push carries `now` as its `updated_at` instead of the note's own.
-    /// A note that has sat untouched for weeks is older than whatever the
-    /// server holds for it - in particular the tombstone that "Remove from
-    /// cloud" left behind, which is stamped at the moment of removal - and the
-    /// server drops any push that is not newer as a stale update.  That
-    /// rejection is silent, so the note simply never came back.
-    ///
-    /// Only the wire copy is stamped: the note keeps its own `updated_at`, so
-    /// nothing reorders, and the merge skips entries this device sent, so the
-    /// newer timestamp never lands back here.
     pub fn on_manual_push_note(&self, note: Note) {
-        let Some(umk) = self.umk.lock().clone() else {
-            return;
-        };
-        let at = note.updated_at.max(now_ms());
-        self.spawn_push_note(note, umk, true, Some(at), PushOrigin::UserInitiated);
+        self.queue_upsert(&format!("note:{}", note.id), PushOrigin::UserInitiated);
     }
 
-    // ── Internal spawn helpers ────────────────────────────────────
+    /// The user picked exactly these spaces for an item. The record is written
+    /// first and the push reads it: added spaces gain a wrapped key, removed
+    /// ones lose theirs, and one whose key has not arrived waits for it.
+    pub fn choose_shares(&self, key: &str, space_ids: &[String]) {
+        let taken_out =
+            self.id_map.lock().choose_shares(key, space_ids, |s| self.has_space_key(s));
+        // Each of those keeps a placeholder, so the feed there says the item was
+        // pulled back rather than losing the row without a word.
+        if !taken_out.is_empty() {
+            self.mark_unshared(key, taken_out);
+        }
+        self.queue_push(key, PushOrigin::Automatic, true, uuid::Uuid::new_v4());
+    }
+
+    // ── Sending ───────────────────────────────────────────────────
+
+    /// Send rules look at an item once, here, as it is created on this device.
+    /// What they decide is recorded, and from then on only the user changes it:
+    /// an edit never shares an item, and an item taken out stays out.
+    fn apply_send_rules(&self, key: &str, groups: &[String], kind: &str, want: fn(&SendFilter) -> bool) {
+        // Send rules never share a secret; only a share the user made by hand
+        // does.
+        if self.umk.lock().is_none() || crate::clipboard::secret::is_secret_groups(groups) {
+            return;
+        }
+        let targets: Vec<String> = {
+            let joined = self.joined.lock().clone();
+            self.send_filters
+                .lock()
+                .iter()
+                .filter(|(sid, f)| {
+                    f.enabled
+                        && want(f)
+                        && (f.kinds.is_empty() || f.kinds.iter().any(|k| k == kind))
+                        && (f.groups.is_empty() || f.groups.iter().any(|g| groups.contains(g)))
+                        && joined.as_ref().is_none_or(|j| j.contains(*sid))
+                })
+                .map(|(sid, _)| sid.clone())
+                .collect()
+        };
+        if !targets.is_empty() {
+            self.id_map.lock().share_by_rule(key, &targets, |s| self.has_space_key(s));
+        }
+    }
+
+    fn queue_upsert(&self, key: &str, origin: PushOrigin) {
+        self.queue_push(key, origin, false, uuid::Uuid::new_v4());
+    }
+
+    /// Note that this item needs sending, and send it if nothing is sending it
+    /// already. `spaces_chosen` says its spaces were picked just now.
+    fn queue_push(&self, key: &str, origin: PushOrigin, spaces_chosen: bool, trace: uuid::Uuid) {
+        // Not logged in, or someone else wrote it. Rows are keyed by owner, so
+        // pushing a received item would not update theirs - it would insert a
+        // second row under the same client_id and hand every member a rival copy.
+        if self.umk.lock().is_none() || self.is_remote_key(key) {
+            return;
+        }
+        if self.skips_automatic_push(origin, key) {
+            return;
+        }
+        {
+            let mut id_map = self.id_map.lock();
+            let mut outbox = self.outbox.lock();
+            // Removed from the cloud and wanted there again before the removal
+            // went out. The removal took it out of its spaces too, so sending it
+            // now must not put it back into them.
+            if outbox.is_delete(key) && !spaces_chosen {
+                id_map.end_shares(key);
+            }
+            outbox.enqueue_as(key, Action::Upsert, now_ms(), trace);
+        }
+        trace::step(Step::Queued, trace, key, Action::Upsert, None);
+        emit_queued(&self.app, key);
+        self.send(key);
+    }
+
+    /// Start sending what the outbox holds for `key`. `None` when a task for it
+    /// is already running, which picks up any newer version itself, or when
+    /// nothing may start: signed out, or the app is quitting.
+    fn send(&self, key: &str) -> Option<tokio::task::JoinHandle<()>> {
+        if self.quitting.load(std::sync::atomic::Ordering::SeqCst) || self.is_suspended() {
+            return None;
+        }
+        let umk = self.umk.lock().clone()?;
+        let ctx = self.push_ctx(umk);
+        let flight = InFlightGuard::claim(&self.in_flight, key, &self.app)?;
+        Some(self.handle.spawn(send_entry(ctx, key.to_string(), flight)))
+    }
 
     /// Clone the shared handles a spawned task needs.
-    fn push_ctx(&self) -> PushCtx {
+    fn push_ctx(&self, umk: Zeroizing<[u8; 32]>) -> PushCtx {
         PushCtx {
             http: self.http.lock().clone(),
-            queue: Arc::clone(&self.pending_queue),
+            signed: self.signed(),
+            umk,
+            outbox: Arc::clone(&self.outbox),
             id_map: Arc::clone(&self.id_map),
+            space_keys: Arc::clone(&self.space_keys),
+            joined: Arc::clone(&self.joined),
             status: Arc::clone(&self.status),
             app: self.app.clone(),
-            gate: Arc::clone(&self.push_gate),
+            uploads: Arc::clone(&self.uploads),
+            memory: Arc::clone(&self.memory),
+            limits: Arc::clone(&self.limits),
+            suspended: Arc::clone(&self.suspended),
             budget: Arc::clone(&self.blob_budget),
             in_flight: Arc::clone(&self.in_flight),
             quitting: Arc::clone(&self.quitting),
@@ -2449,276 +2697,42 @@ impl SyncClient {
     /// what left every capture sitting on "waiting to upload" with only a
     /// hidden bulk upload behind the Sync button to clear it.
     ///
-    /// Two things are still not the app acting on its own, and go out anyway:
+    /// Three things are still not the app acting on its own, and go out anyway:
     ///
     /// - Anything addressed to a space. Someone is publishing it to other
     ///   people, and holding it would leave them looking at a space that
-    ///   silently lost an item.
+    ///   silently lost an item. A space whose key has not arrived cannot be
+    ///   sent to yet, so it does not count until then.
+    /// - A change to an item already in the outbox, which is going out anyway.
     /// - An edit to an item already on the server. The choice to publish that
     ///   one was made when it was uploaded; skipping the edit would leave the
     ///   server holding an older pin, group set or note body while the card
     ///   still reads "Synced" - a badge that says up to date about a copy that
     ///   is not.
-    fn skips_automatic_push(&self, origin: PushOrigin, space_ids: &[String], key: &str) -> bool {
-        origin == PushOrigin::Automatic
-            && space_ids.is_empty()
-            && self.id_map.lock().get_server_id(key).is_none()
-            && *self.sync_mode.lock() == SyncMode::Manual
-    }
-
-    fn spawn_push_clipboard_entry(
-        &self,
-        entry: ClipboardEntry,
-        umk: Zeroizing<[u8; 32]>,
-        is_update: bool,
-        origin: PushOrigin,
-    ) {
-        // Not ours to publish - see the note push for why a second row is worse
-        // than no push at all.
-        if self.is_remote_entry("clipboard", &entry.id) {
-            return;
+    fn skips_automatic_push(&self, origin: PushOrigin, key: &str) -> bool {
+        if origin != PushOrigin::Automatic || *self.sync_mode.lock() != SyncMode::Manual {
+            return false;
         }
-
-        let ctx = self.push_ctx();
-        // CEK envelope: content encrypts once under a per-entry key, which is
-        // wrapped for "personal" (UMK) plus every target space.
-        let targets = self.share_targets(
-            "clipboard",
-            &entry.id,
-            &entry.groups,
-            entry.kind.label(),
-            |f| f.includes_clipboard(),
-        );
-        let (enc_key, wrapped_keys, space_ids) = match self.build_envelope(&umk, &targets) {
-            Ok(v) => v,
-            Err(e) => {
-                log::warn!(target: "sync", "clipboard envelope: {e}");
-                return;
-            }
+        let (on_server, shares) = {
+            let id_map = self.id_map.lock();
+            (id_map.get_server_id(key).is_some(), id_map.share_states(key))
         };
-
-        // Checked before the spawn, not inside the push: the push only reaches
-        // its own check after the image blob has been uploaded, so deciding it
-        // there put the bytes in the cloud that manual mode had promised to
-        // keep out of it.
-        if self.skips_automatic_push(origin, &space_ids, &format!("clipboard:{}", entry.id)) {
-            return;
-        }
-        let Some(work) = self.begin_work(format!("clipboard:{}", entry.id), WorkKind::Upload) else {
-            return;
-        };
-
-        self.handle.spawn(async move {
-            // Taken before anything touches the network, so a bulk upload of
-            // images opens PUSH_CONCURRENCY connections rather than one per
-            // entry.
-            let permit = ctx.gate.clone().acquire_owned().await.ok();
-            // A quit that began while this waited: the record stays and the
-            // next launch sends it. Otherwise held to the end of the task, past
-            // the point where the server's answer is recorded or the push is
-            // queued, so something names the entry the whole time.
-            if ctx.quitting.load(std::sync::atomic::Ordering::SeqCst) {
-                return work.defer();
-            }
-            let _work = work;
-            let skip_label = skip_label_for(&entry);
-
-            // Refuse an over-limit file entry before it is archived, so a huge
-            // folder is never zipped into memory just to be rejected. The sum is
-            // recursive: a folder path's own metadata length says nothing about
-            // what it holds. The upload's ciphertext size is a second, exact gate.
-            if entry.kind == EntryKind::File {
-                let total_bytes = total_input_bytes(&entry.content);
-                if total_bytes > BLOB_SIZE_LIMIT {
-                    record_skip(
-                        &ctx,
-                        &entry.id,
-                        &skip_label,
-                        format!(
-                            "{} is over the 5 MB limit for synced files. It stays on this device.",
-                            format_bytes(total_bytes)
-                        ),
-                    );
-                    return;
-                }
-            }
-
-            let metadata_json = serde_json::json!({
-                "groups": entry.groups,
-                "pinned": entry.pinned,
-                "label": entry.label,
-            })
-            .to_string();
-
-            // Image and file entries store their (encrypted) bytes in a blob and
-            // keep only a small descriptor inline; text/html keep content inline.
-            // An image is one file's bytes; a file entry is a ZIP of its files and
-            // folders. Both share the same not-signed-in / retry / skip handling.
-            let (content, blob_key, blob_size) =
-                if entry.kind == EntryKind::Image || entry.kind == EntryKind::File {
-                    let noun = if entry.kind == EntryKind::Image { "image" } else { "file" };
-                    let Some(http) = ctx.http.as_ref().filter(|h| h.is_authenticated()) else {
-                        record_skip(
-                            &ctx,
-                            &entry.id,
-                            &skip_label,
-                            format!("You were not signed in when this {noun} was copied. Sign in, then choose Upload to cloud on it."),
-                        );
-                        return; // blob sync needs connectivity — nothing to queue
-                    };
-                    let upload = if entry.kind == EntryKind::Image {
-                        upload_image_blob(http, &enc_key, &entry.id, &entry.content, &ctx.budget)
-                            .await
-                    } else {
-                        upload_files_blob(http, &enc_key, &entry.id, &entry.content, &ctx.budget)
-                            .await
-                    };
-                    match upload {
-                        Ok((key, size, descriptor)) => (descriptor, Some(key), Some(size)),
-                        Err(fail) if fail.retryable => {
-                            // The server could not be reached - the blob never went
-                            // up, so there is nothing to park in the queue as a
-                            // ready-to-send push the way a text entry would. Queue a
-                            // re-drive of the whole entry instead, and light the
-                            // amber "waiting to upload" badge. No skip is recorded:
-                            // this is a wait, not a refusal, and telling the user it
-                            // was "not sent" and dropping it is the bug being fixed.
-                            log::warn!(target: "sync", "{noun} blob upload deferred (retryable): {}",
-                                fail.message
-                            );
-                            ctx.queue.lock().push(PendingOp::PushLocal {
-                                client_id: entry.id.clone(),
-                                entry_type: "clipboard".into(),
-                            });
-                            ctx.status.lock().pending_count = ctx.queue.lock().len();
-                            let _ = ctx.app.emit(
-                                "sync:entry-queued",
-                                serde_json::json!({
-                                    "client_id": entry.id,
-                                    "entry_type": "clipboard",
-                                }),
-                            );
-                            return;
-                        }
-                        Err(fail) => {
-                            log::warn!(target: "sync", "{noun} blob upload failed: {}", fail.message);
-                            record_skip(&ctx, &entry.id, &skip_label, fail.message);
-                            return;
-                        }
-                    }
-                } else {
-                    (entry.content, None, None)
-                };
-
-            if refuses_inline_size(&ctx, &entry.id, &skip_label, &content) {
-                return;
-            }
-
-            let job = PushJob {
-                client_id: entry.id.clone(),
-                content,
-                metadata_json,
-                entry_type: "clipboard",
-                kind: entry.kind.label().to_string(),
-                // Clipboard content is immutable; use its capture time as
-                // created_at and "now" as the last-write-wins clock so pin /
-                // group edits (which fire on_update) always win server-side.
-                created_at: entry.timestamp,
-                updated_at: now_ms(),
-                pinned: entry.pinned,
-                space_ids,
-                wrapped_keys,
-                blob_key,
-                blob_size,
-            };
-            push_entry_task(ctx, enc_key, is_update, job, permit).await;
+        let addressed = shares.iter().any(|(sid, state)| match state {
+            ShareState::Shared => true,
+            ShareState::Waiting => self.has_space_key(sid),
+            ShareState::Removed => false,
         });
+        !on_server && !addressed && self.outbox.lock().ticket(key).is_none()
     }
 
-    /// `wire_updated_at` overrides the timestamp the push carries, for an
-    /// upload the user asked for. `None` sends the note's own.
-    fn spawn_push_note(
-        &self,
-        note: Note,
-        umk: Zeroizing<[u8; 32]>,
-        is_update: bool,
-        wire_updated_at: Option<u64>,
-        origin: PushOrigin,
-    ) {
-        // Someone else wrote it, so it is not ours to publish. Rows are keyed by
-        // owner, so this would not update theirs - it would insert a second row
-        // under the same client_id and hand every member a rival copy.
-        if self.is_remote_entry("note", &note.id) {
-            return;
-        }
-
-        let ctx = self.push_ctx();
-        let targets =
-            self.share_targets("note", &note.id, &note.groups, "note", |f| f.includes_notes());
-        let (enc_key, wrapped_keys, space_ids) = match self.build_envelope(&umk, &targets) {
-            Ok(v) => v,
-            Err(e) => {
-                log::warn!(target: "sync", "note envelope: {e}");
-                return;
-            }
-        };
-
-        if self.skips_automatic_push(origin, &space_ids, &format!("note:{}", note.id)) {
-            return;
-        }
-        let Some(work) = self.begin_work(format!("note:{}", note.id), WorkKind::Upload) else {
-            return;
-        };
-
-        self.handle.spawn(async move {
-            let permit = ctx.gate.clone().acquire_owned().await.ok();
-            if ctx.quitting.load(std::sync::atomic::Ordering::SeqCst) {
-                return work.defer();
-            }
-            let _work = work;
-            // Taken before the title is moved into the metadata below.
-            let skip_label = if note.title.trim().is_empty() {
-                "A note".to_string()
-            } else {
-                note.title.clone()
-            };
-            let metadata_json = serde_json::json!({
-                "title": note.title,
-                "groups": note.groups,
-                "pinned": note.pinned,
-            })
-            .to_string();
-            if refuses_inline_size(&ctx, &note.id, &skip_label, &note.content) {
-                return;
-            }
-            let job = PushJob {
-                client_id: note.id.clone(),
-                content: note.content,
-                metadata_json,
-                entry_type: "note",
-                kind: "note".into(),
-                created_at: note.created_at,
-                updated_at: wire_updated_at.unwrap_or(note.updated_at),
-                pinned: note.pinned,
-                space_ids,
-                wrapped_keys,
-                blob_key: None,
-                blob_size: None,
-            };
-            push_entry_task(ctx, enc_key, is_update, job, permit).await;
-        });
-    }
-
-    /// Remove a batch of entries: markers and intent first, then every
-    /// tombstone queued in one write, then one task per tombstone.
+    /// Remove a batch of entries: markers first, then every deletion into the
+    /// outbox in one write, then one task per tombstone.
     fn spawn_deletes(
         &self,
         entry_type: EntryType,
         scope: RemovalScope,
         items: Vec<(String, Option<u64>)>,
     ) {
-        let http = self.http.lock().clone();
-        let umk = self.umk.lock().clone();
         let type_str = entry_type.as_str();
         // Gone from here, so a restore sweep must not bring any of it back. All
         // of the batch at once, before the per-item work below: the copies are
@@ -2732,12 +2746,9 @@ impl SyncClient {
                 removed.insert(format!("{type_str}:{client_id}"), now);
             }
         }
-        let mut ops = Vec::with_capacity(items.len());
-        let mut jobs = Vec::with_capacity(items.len());
+        let mut keys = Vec::with_capacity(items.len());
         for (client_id, entry_ts) in items {
             let map_key = format!("{type_str}:{client_id}");
-            // The tombstone must reach the same spaces the entry did, so members
-            // remove it too. Captured before the id_map row is dropped below.
             let (space_ids, is_remote, owner_id) = {
                 let map = self.id_map.lock();
                 (
@@ -2780,6 +2791,7 @@ impl SyncClient {
                         local_only: is_remote,
                         entry_ts,
                         removed_by: self.self_user_id(),
+                        earlier: Vec::new(),
                     },
                 );
             }
@@ -2787,7 +2799,8 @@ impl SyncClient {
             // Someone else wrote this one. Deleting it is "remove from my devices"
             // for a received item: it must reach this account's other devices, but
             // never the space. So forget our copy and fall through to push a
-            // tombstone under OUR account with NO space ids. Rows are keyed by
+            // tombstone under OUR account with NO space ids (the record of its
+            // spaces goes with the copy). Rows are keyed by
             // (user_id, client_id, entry_type), so this inserts a row we own — it
             // never touches the author's — and the server fans it out on
             // `user:{id}` only. Our devices drop their copy while every member
@@ -2801,113 +2814,52 @@ impl SyncClient {
             if is_remote {
                 self.id_map.lock().forget_received_copy(&map_key);
             }
-            // What the tombstone carries: the item's own spaces when we own it, so
-            // members remove it too; none for a received item, so it stays in the
-            // space for everyone and only this account's devices drop it.
-            let push_space_ids = if is_remote { Vec::new() } else { space_ids };
+            keys.push(map_key);
+        }
+        if keys.is_empty() {
+            return;
+        }
 
-            // What this removal means, written down before the tombstone leaves.
+        {
+            // What this removal means, written down with the deletion itself.
             //
             // A tombstone is the only wire shape a removal has, so "take it off
             // the server, keep it here" and "delete it everywhere" are the same
             // message and come back indistinguishable. The intent has to be
-            // recorded on the device that had it. Done before the push (not on
-            // success) because the tombstone is queued when offline and flushed
-            // later, by which point this scope is gone.
-            {
-                let mut id_map = self.id_map.lock();
+            // recorded on the device that had it. Under one lock with the
+            // outbox row, so a push of the same item that is answered right now
+            // cannot land in between and clear it (see `settle_upsert`).
+            let mut id_map = self.id_map.lock();
+            for key in &keys {
                 match scope {
-                    RemovalScope::OwnedOnly => id_map.mark_unpushed(&map_key),
+                    RemovalScope::OwnedOnly => id_map.mark_unpushed(key),
                     // A real deletion. Clears any earlier "keep it here" so the
                     // entry is deletable again after having been unpushed.
-                    RemovalScope::ThisItem => id_map.clear_unpushed(&map_key),
+                    RemovalScope::ThisItem => id_map.clear_unpushed(key),
                 }
             }
-            // Claimed here, before the task starts, so a removal is visible for its
-            // whole life. Without it a tombstone for a row this device has no local
-            // record of - one another device pushed - would be indistinguishable
-            // from a finished removal from the very first poll, and the bulk bar
-            // would report a clean sweep while the pushes were still going out.
-            self.in_flight.lock().insert(map_key.clone());
-            ops.push(PendingOp::Delete {
-                client_id: client_id.clone(),
-                entry_type: type_str.to_string(),
-            });
-            jobs.push((client_id, map_key, is_remote, push_space_ids));
+            // Write-ahead: every deletion is in the outbox before the first
+            // tombstone leaves, in one write. A quit mid fan-out then sends the
+            // rest on the next flush, instead of leaving rows on the server that
+            // read as missing here and come back in a restore.
+            self.outbox.lock().enqueue_many(
+                keys.iter().map(String::as_str),
+                Action::Delete,
+                now_ms(),
+            );
         }
-        if ops.is_empty() {
-            return;
+        let queued: Vec<_> = {
+            let outbox = self.outbox.lock();
+            keys.iter().filter_map(|k| Some((k, outbox.ticket(k)?.trace))).collect()
+        };
+        for (key, trace) in queued {
+            trace::step(Step::Queued, trace, key, Action::Delete, None);
         }
-
-        // Write-ahead: every tombstone is queued before the first one leaves, in
-        // one write. A quit mid fan-out then replays the rest on the next flush,
-        // instead of leaving rows on the server that read as missing here and
-        // come back in a restore. Each task takes its own op back out once its
-        // tombstone lands.
-        self.pending_queue.lock().push_many(ops);
-        self.status.lock().pending_count = self.pending_queue.lock().len();
-
-        // Tombstones still waiting for an answer. See [`BatchAnswer`].
-        let unanswered = Arc::new(std::sync::atomic::AtomicUsize::new(jobs.len()));
-        for (client_id, map_key, is_remote, push_space_ids) in jobs {
-            let http = http.clone();
-            let umk = umk.clone();
-            let queue = Arc::clone(&self.pending_queue);
-            let id_map = Arc::clone(&self.id_map);
-            let status = Arc::clone(&self.status);
-            let gate = Arc::clone(&self.push_gate);
-            let answer = BatchAnswer {
-                unanswered: Arc::clone(&unanswered),
-                queue: Arc::clone(&queue),
-            };
-            let flight = InFlightGuard {
-                set: Arc::clone(&self.in_flight),
-                key: map_key.clone(),
-                app: self.app.clone(),
-                entry_type: type_str,
-            };
-            self.handle.spawn(async move {
-                // Every exit path below releases the claim and counts the answer.
-                let _flight = flight;
-                let _answer = answer;
-                // "Remove from cloud" fans out one of these per entry, so they
-                // share the push window rather than flooding the server.
-                let _permit = gate.acquire_owned().await;
-                // A tombstone is a push with deleted_at set, keyed by client_id
-                // (no server_id). Sent in every mode, manual included: a removal
-                // is something the user did, from the item menu or the bulk bar,
-                // so it is never the app acting on its own.
-                let (Some(http), Some(umk)) = (
-                    http.as_ref().filter(|h| h.is_authenticated()),
-                    umk.as_ref(),
-                ) else {
-                    return; // offline or signed out: the queued op waits for a flush
-                };
-                let Some(req) = tombstone_req(umk, &client_id, type_str, push_space_ids) else {
-                    return;
-                };
-                match http.push_entries(vec![req]).await {
-                    Ok(_) => {
-                        // A received item's copy was already forgotten above,
-                        // and its authorship (remote flag + owner) is kept on
-                        // purpose - `forget_received_copy`, not `remove_entry`
-                        // - so the item can never later be taken for an
-                        // unsynced local one and published under this account.
-                        // `remove_entry` would wipe exactly that, leaving the
-                        // entry to render as ours. Only an owned item runs it,
-                        // where it drops a real server id.
-                        if !is_remote {
-                            id_map.lock().remove_entry(&map_key);
-                        }
-                        queue.lock().remove_delete(type_str, &client_id);
-                        let mut status = status.lock();
-                        status.pending_count = queue.lock().len();
-                        status.last_synced_at = Some(now_ms());
-                    }
-                    // The op is already queued, so the next flush retries it.
-                    Err(e) => log::warn!(target: "sync", "tombstone push failed: {e}"),
-                }
-            });
+        // Sent in every mode, manual included: a removal is something the user
+        // did, from the item menu or the bulk bar, so it is never the app
+        // acting on its own. Offline or signed out, the row waits for a flush.
+        for key in &keys {
+            self.send(key);
         }
     }
 
@@ -2948,6 +2900,8 @@ impl SyncClient {
 
         let mut clip_changed = false;
         let mut notes_changed = false;
+        // Copies kept of notes that were rewritten on both sides.
+        let mut spares: Vec<String> = Vec::new();
         // Keys with a removal queued or in flight, read once and only if needed.
         let mut removing: Option<HashSet<String>> = None;
 
@@ -2964,6 +2918,7 @@ impl SyncClient {
                 .count()
         };
 
+        let signed = self.signed();
         for e in entries {
             // The id becomes a path under app data when a blob lands (see
             // `spawn_blob_files_merge`), and it is chosen by whoever pushed the
@@ -2975,6 +2930,13 @@ impl SyncClient {
                 continue;
             }
             let is_note = e.entry_type == "note";
+            let find_local = || {
+                if is_note {
+                    state.notes.lock().find(&e.client_id).is_some()
+                } else {
+                    state.history.lock().find(&e.client_id).is_some()
+                }
+            };
 
             let key = format!(
                 "{}:{}",
@@ -2987,11 +2949,7 @@ impl SyncClient {
                 // never brings back what is queued, in flight, or removed this
                 // run. This is the only place the same-device skip is lifted,
                 // and only for rows missing here.
-                let has_local = if is_note {
-                    state.notes.lock().find(&e.client_id).is_some()
-                } else {
-                    state.history.lock().find(&e.client_id).is_some()
-                };
+                let has_local = find_local();
                 let admitted =
                     sweep_admits(&key, has_local, keep_out, &self.removed_this_run.lock());
                 if !admitted {
@@ -3000,7 +2958,10 @@ impl SyncClient {
                     }
                     continue;
                 }
-            } else if !my_device.is_empty() && e.device_id.as_deref() == Some(my_device.as_str()) {
+            } else if !my_device.is_empty()
+                && e.device_id.as_deref() == Some(my_device.as_str())
+                && (live || signed.is_none())
+            {
                 // Skip entries this device originated (echoed back over the
                 // user channel); they are already present locally.
                 continue;
@@ -3013,20 +2974,60 @@ impl SyncClient {
                 // landed. With no local copy, a queued or in-flight key can only
                 // be a removal (a push always has one), and a personal item
                 // leaves no marker to stop the row coming back.
-                let has_local = if is_note {
-                    state.notes.lock().find(&e.client_id).is_some()
-                } else {
-                    state.history.lock().find(&e.client_id).is_some()
-                };
-                if !has_local {
+                if !find_local() {
                     continue;
                 }
             }
+            // How this row ended here, for its sender. Past the skip of this
+            // device's own rows, which nobody is waiting to hear about.
+            let report = |outcome, reason| {
+                self.receipts.note(e.trace_id.as_deref(), &key, outcome, reason, now_ms());
+            };
             // Manual: personal entries are not applied live. Space entries
             // always are — spaces are realtime by definition.
             if live && hold_personal && e.space_ids.is_empty() {
+                report(Outcome::Skipped, Some(Reason::ManualMode));
                 continue;
             }
+
+            // In v3 everything below goes by what the vault read from the
+            // signatures, in a row of its own.
+            let judged = match &signed {
+                None => Judged::Unsigned,
+                Some(signed) => {
+                    if keep_out.is_some() {
+                        signed.not_here(&key);
+                    }
+                    signed.judge(self, &key, e)
+                }
+            };
+            let (e, opened) = match &judged {
+                // This device's own, let through above for the vault to see.
+                Judged::Unsigned if signed.is_some() && keep_out.is_none() && e.device_id.as_deref() == Some(my_device.as_str()) => continue,
+                Judged::Unsigned => (e, None),
+                Judged::Row(row, opened) => (&**row, opened.as_ref()),
+                Judged::Spaces(spaces) => {
+                    let gone = self.id_map.lock().deleted_marker(&key).is_some_and(|m| m.content_gone);
+                    if !gone {
+                        let base = self.id_map.lock().base_of(&key).cloned().map(|mut b| {
+                            b.ts = e.server_ts;
+                            b.spaces = spaces.clone();
+                            b
+                        });
+                        record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, spaces, false, None, base);
+                        clip_changed |= !is_note;
+                        notes_changed |= is_note;
+                    }
+                    report(Outcome::Applied, None);
+                    continue;
+                }
+                Judged::Done(receipt) => {
+                    if let Some((outcome, reason)) = receipt {
+                        report(*outcome, Some(*reason));
+                    }
+                    continue;
+                }
+            };
 
             // A tombstone this account pushed for an item another member wrote:
             // this user hiding a received entry across their own devices
@@ -3070,9 +3071,11 @@ impl SyncClient {
                         local_only: true,
                         entry_ts: Some(e.created_at),
                         removed_by: e.user_id.clone(),
+                        earlier: Vec::new(),
                     },
                 );
                 id_map.forget_received_copy(&key);
+                report(Outcome::Applied, None);
                 continue;
             }
 
@@ -3102,11 +3105,26 @@ impl SyncClient {
             // guard the later row won on arrival order - renaming the entry to
             // whoever pushed last and overwriting the author's text with theirs.
             //
-            // The push guards (`spawn_push_note`, `spawn_push_clipboard_entry`)
+            // The push guards (`queue_push`, `push_item`)
             // stop this device creating such a row. This is the receiving half:
             // rows already on the server, or written by a device that has not
             // been updated, must not be able to take an entry over.
             if !self.row_is_authoritative(&key, e) {
+                report(Outcome::Rejected, Some(Reason::UnknownAuthor));
+                continue;
+            }
+
+            // The version this device and the server last agreed on. An older one
+            // was overtaken on its way here, by this device's own push or by the
+            // same row over the other route.
+            let known_base = self.id_map.lock().base_of(&key).cloned();
+            let known_ts = known_base.as_ref().map_or(0, |b| b.ts);
+            if e.server_ts < known_ts {
+                report(Outcome::Skipped, Some(Reason::AlreadyHave));
+                continue;
+            }
+            // This very version, reported when it came the first time.
+            if e.server_ts == known_ts && find_local() {
                 continue;
             }
 
@@ -3118,58 +3136,21 @@ impl SyncClient {
                 // of what "Remove from cloud" says it does. The id_map row is
                 // already gone, so there is nothing else to clean up here.
                 if self.id_map.lock().is_unpushed(&key) {
+                    report(Outcome::Skipped, Some(Reason::LocalNewer));
                     continue;
                 }
-                let had_local = if is_note {
-                    let gone = state.notes.lock().delete(&e.client_id);
-                    notes_changed |= gone;
-                    gone
-                } else {
-                    let gone = state.history.lock().remove(&e.client_id);
-                    clip_changed |= gone;
-                    gone
-                };
-                self.note_removed(&key);
-                let mut id_map = self.id_map.lock();
-                // Spaces come off the id_map row rather than the tombstone: the
-                // payload carries them too, but the local record is what this
-                // device actually saw the item in.
-                let local_spaces = id_map.shares_for(&key);
-                // A placeholder explains a row that disappeared from *this*
-                // device's feed. Someone who joins a space still gets served the
-                // tombstones of everything deleted before they arrived, and
-                // falling back to the payload's space list turned every one of
-                // those into a placeholder for an item they never saw - a new
-                // member's whole feed reading "Removed this item". No local trace
-                // of the item means there is nothing to explain.
-                let knew_it = had_local
-                    || !local_spaces.is_empty()
-                    || id_map.get_server_id(&key).is_some();
-                let space_ids = if local_spaces.is_empty() {
-                    e.space_ids.clone()
-                } else {
-                    local_spaces
-                };
-                if knew_it && !space_ids.is_empty() {
-                    let owner_id = id_map.owner_of(&key);
-                    id_map.mark_deleted(
-                        &key,
-                        crate::sync::id_map::DeletedMarker {
-                            space_ids,
-                            owner_id,
-                            deleted_at: e.deleted_at.unwrap_or_else(now_ms),
-                            by_author: true,
-                            content_gone: true,
-                            local_only: false,
-                            // The tombstone carries the item's own time, so
-                            // nothing had to be kept locally to know it.
-                            entry_ts: Some(e.created_at),
-                            // A tombstone is only ever its author deleting.
-                            removed_by: e.user_id.clone(),
-                        },
-                    );
+                if self.outlives_deletion(&umk, &key, e, known_base.as_ref()) {
+                    report(Outcome::Skipped, Some(Reason::LocalNewer));
+                    continue;
                 }
-                id_map.remove_entry(&key);
+                let had_local = self.apply_tombstone(&key, e);
+                notes_changed |= had_local && is_note;
+                clip_changed |= had_local && !is_note;
+                if had_local {
+                    report(Outcome::Applied, None);
+                } else {
+                    report(Outcome::Skipped, Some(Reason::AlreadyHave));
+                }
                 continue;
             }
 
@@ -3187,43 +3168,79 @@ impl SyncClient {
                 let mut id_map = self.id_map.lock();
                 match id_map.deleted_marker(&key) {
                     Some(m) if m.content_gone => {
+                        // Somebody else's item only comes to us through a space
+                        // that has it now, also one it was never taken out of.
                         let reshared = !m.local_only
-                            && e.space_ids.iter().any(|s| m.space_ids.contains(s));
+                            && e.space_ids.iter().any(|s| m.owner_id.is_some() || m.names(s));
                         if !reshared {
+                            report(Outcome::Skipped, Some(Reason::HiddenHere));
                             continue;
                         }
-                        id_map.clear_deleted(&key);
+                        id_map.back_in(&key, &e.space_ids);
                     }
                     _ => {}
                 }
             }
 
+            // A format this build cannot read. Left alone rather than guessed at.
+            if opened.is_none() && e.format.is_some_and(|f| f > ROW_FORMAT) {
+                log::warn!(target: "sync", "merge: {} needs a newer version of the app", e.client_id);
+                report(Outcome::Rejected, Some(Reason::UnsupportedFormat));
+                continue;
+            }
+
             // Unwrap the per-entry CEK: "personal" under the UMK for our own
             // entries, else through a carried space's keyring.
-            let Some((content_key, from_space)) = self.unwrap_cek(&umk, e) else {
-                log::warn!(target: "sync", "merge: no usable key for {}", e.client_id);
-                // A space row that arrived before its key. The cursor moves past
-                // it all the same, so only a sweep can pick it up later.
-                if keep_out.is_none() && !e.space_ids.is_empty() {
-                    self.sync_state.lock().set_restore_owed(true);
-                }
-                continue;
+            let (content_key, from_space, mut content, meta) = if let (Some(signed), Some((content, meta))) = (&signed, opened) {
+                let key = FileKey::Vault { signed: Arc::clone(signed), author: e.user_id.clone().unwrap_or_default() };
+                (key, e.user_id != self.self_user_id(), content.clone(), meta.clone())
+            } else {
+                let Some((content_key, from_space)) = self.unwrap_cek(&umk, e) else {
+                    log::warn!(target: "sync", "merge: no usable key for {}", e.client_id);
+                    // A space row that arrived before its key. The cursor moves past
+                    // it all the same, so only a sweep can pick it up later.
+                    if keep_out.is_none() && !e.space_ids.is_empty() {
+                        self.sync_state.lock().set_restore_owed(true);
+                    }
+                    report(Outcome::Rejected, Some(Reason::KeyMissing));
+                    continue;
+                };
+                let Ok(content) = crypto::decrypt(&content_key, &e.encrypted_content, &e.client_id)
+                else {
+                    log::warn!(target: "sync", "merge: decrypt content failed for {}", e.client_id);
+                    report(Outcome::Rejected, Some(Reason::DecryptFailed));
+                    continue;
+                };
+                let meta: serde_json::Value = e
+                    .encrypted_metadata
+                    .as_ref()
+                    .and_then(|m| crypto::decrypt(&content_key, m, &e.client_id).ok())
+                    .and_then(|s| serde_json::from_str(&s).ok())
+                    .unwrap_or(serde_json::Value::Null);
+                (FileKey::Content(content_key), from_space, content, meta)
             };
-            let Ok(content) = crypto::decrypt(&content_key, &e.encrypted_content, &e.client_id)
-            else {
-                log::warn!(target: "sync", "merge: decrypt content failed for {}", e.client_id);
-                continue;
-            };
-            let meta: serde_json::Value = e
-                .encrypted_metadata
-                .as_ref()
-                .and_then(|m| crypto::decrypt(&content_key, m, &e.client_id).ok())
-                .and_then(|s| serde_json::from_str(&s).ok())
-                .unwrap_or(serde_json::Value::Null);
             let mut groups: Vec<String> = meta
                 .get("groups")
                 .and_then(|g| serde_json::from_value(g.clone()).ok())
                 .unwrap_or_default();
+            let field = |name: &str| meta.get(name).and_then(|v| v.as_str()).unwrap_or_default().to_string();
+            let theirs = View {
+                pinned: e.pinned,
+                groups: groups.clone(),
+                label: field("label"),
+                title: field("title"),
+                text: if is_note { content.clone() } else { String::new() },
+            };
+            let base = Base::of(&umk, &e.client_id, e.server_ts, e.space_ids.clone(), &theirs);
+            if !from_space && keep_out.is_none() {
+                if let Some(split) = self.merge_change(&umk, &key, e, &theirs, known_base.as_ref(), &base) {
+                    notes_changed |= is_note;
+                    clip_changed |= !is_note;
+                    report(Outcome::Applied, None);
+                    spares.extend(split);
+                    continue;
+                }
+            }
             // Autosave marks what arrives, not only what this device copies:
             // an entry from another member is the one thing here nobody can
             // get back, and a clear takes out everything not Saved. The
@@ -3244,35 +3261,60 @@ impl SyncClient {
             // Blob rows record theirs when the download lands.
             let write_row = || {
                 let owner = e.user_id.as_deref();
-                record_row(&self.id_map, &self.in_flight, &key, &e.server_id, &e.space_ids, from_space, owner);
+                record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, &e.space_ids, from_space, owner, Some(base.clone()));
             };
 
             if is_note {
-                let title = meta
-                    .get("title")
-                    .and_then(|t| t.as_str())
-                    .unwrap_or_default()
-                    .to_string();
                 write_row();
-                state.notes.lock().upsert_synced(Note {
+                let mut notes = state.notes.lock();
+                // Nothing here is waiting to go out, so the server's version is
+                // the one to have, whatever the two devices' clocks say. Without
+                // a record of the last version, the times are all there is.
+                let floor = notes.find(&e.client_id).filter(|_| known_base.is_some()).map_or(0, |n| n.updated_at);
+                notes.upsert_synced(Note {
                     id: e.client_id.clone(),
-                    title,
+                    title: theirs.title.clone(),
                     content,
                     created_at: e.created_at,
-                    updated_at: e.updated_at,
+                    updated_at: e.updated_at.max(floor),
                     pinned: e.pinned,
                     groups,
                     encrypted: false,
                 });
+                drop(notes);
                 notes_changed = true;
                 out.restored += 1;
+                report(Outcome::Applied, None);
             } else {
                 let kind = EntryKind::from_label(e.kind.as_deref().unwrap_or("text"));
                 let label = meta.get("label").and_then(|l| l.as_str()).map(str::to_string);
+                // A small v3 image is in the item itself.
+                let mut stored = false;
+                if kind == EntryKind::Image && opened.is_some() {
+                    let failed = match inline_image(&content) {
+                        Ok((_, None)) if e.blob_key.is_some() => None,
+                        Ok((mime, Some(bytes))) => {
+                            let saved = self.images_dir().and_then(|dir| store_image(&dir, &e.client_id, &mime, &bytes));
+                            match saved {
+                                Some(path) => {
+                                    content = path.to_string_lossy().to_string();
+                                    stored = true;
+                                    None
+                                }
+                                None => Some(Reason::StoreFailed),
+                            }
+                        }
+                        _ => Some(Reason::DecryptFailed),
+                    };
+                    if let Some(why) = failed {
+                        report(Outcome::Rejected, Some(why));
+                        continue;
+                    }
+                }
                 // Image bodies live in a blob: download + decrypt + materialize
                 // asynchronously (this fn is sync).  `content` here is the small
                 // descriptor `{"mime":...}` we stored inline at push time.
-                if kind == EntryKind::Image {
+                if kind == EntryKind::Image && !stored {
                     if let Some(blob_key) = e.blob_key.clone() {
                         let http = self.http.lock().clone();
                         // A download already running for this key covers a sweep
@@ -3292,7 +3334,7 @@ impl SyncClient {
                             out.downloading += usize::from(claim.is_some());
                             self.spawn_blob_image_merge(
                                 http,
-                                content_key.clone(),
+                                content_key,
                                 claim,
                                 work,
                                 ImageMergeMeta {
@@ -3308,6 +3350,8 @@ impl SyncClient {
                                     autocopy: live && self.autocopy_enabled(&e.space_ids),
                                     remote: from_space,
                                     owner_id: e.user_id.clone(),
+                                    base: base.clone(),
+                                    trace_id: e.trace_id.clone(),
                                 },
                             );
                         }
@@ -3345,7 +3389,7 @@ impl SyncClient {
                             out.downloading += usize::from(claim.is_some());
                             self.spawn_blob_files_merge(
                                 http,
-                                content_key.clone(),
+                                content_key,
                                 claim,
                                 work,
                                 FilesMergeMeta {
@@ -3360,6 +3404,8 @@ impl SyncClient {
                                     autocopy: live && self.autocopy_enabled(&e.space_ids),
                                     remote: from_space,
                                     owner_id: e.user_id.clone(),
+                                    base: base.clone(),
+                                    trace_id: e.trace_id.clone(),
                                 },
                             );
                         }
@@ -3400,11 +3446,17 @@ impl SyncClient {
                 if state.history.lock().upsert_synced(merged) {
                     clip_changed = true;
                     out.restored += 1;
+                    report(Outcome::Applied, None);
+                } else {
+                    report(Outcome::Rejected, Some(Reason::StoreFailed));
                 }
             }
 
         }
 
+        if let Some(signed) = signed.filter(|_| !entries.is_empty()) {
+            signed.save();
+        }
         if clip_changed {
             state.history.lock().sort_recent();
             let _ = self.app.emit("sync:history-merged", serde_json::Value::Null);
@@ -3419,12 +3471,95 @@ impl SyncClient {
                 self.note_synced();
             }
         }
+        for key in spares {
+            self.queue_upsert(&key, PushOrigin::Automatic);
+        }
         out
+    }
+
+    /// Another device changed an item of ours that also has a change of our own.
+    /// Put the two together (see [`conflict`]), and send the result if it is not
+    /// what the server has already. `None` when there is no change here, so the
+    /// row is simply taken.
+    ///
+    /// Returns the key of the copy kept of a note both sides rewrote.
+    fn merge_change(
+        &self,
+        umk: &[u8; 32],
+        key: &str,
+        e: &crate::sync::client::PulledEntry,
+        theirs: &View,
+        old: Option<&Base>,
+        new: &Base,
+    ) -> Option<Option<String>> {
+        // Read before the copy it stands for: a change made after this has a
+        // later version of the row, which stays due.
+        let (waiting, ticket) = {
+            let outbox = self.outbox.lock();
+            (outbox.contains(key) && !outbox.is_delete(key), outbox.ticket(key))
+        };
+        // Without a record of the last version, both sides count as changed
+        // throughout, and nothing is dropped.
+        let unknown = Base::of(umk, &e.client_id, 0, Vec::new(), &View::default());
+        let old = old.or(waiting.then_some(&unknown))?;
+
+        let state = self.app.state::<crate::state::AppState>();
+        let id = &e.client_id;
+        let (ours, spare) = if e.entry_type == "note" {
+            merge_note(&mut state.notes.lock(), umk, id, old, theirs, e.updated_at, waiting)?
+        } else {
+            let mut history = state.history.lock();
+            let mine = history.find(id).filter(|_| waiting)?.clone();
+            let merged = old.combine(umk, id, &View::from(&mine), theirs);
+            history.upsert_synced(ClipboardEntry {
+                pinned: merged.view.pinned,
+                groups: merged.view.groups,
+                label: Some(merged.view.label).filter(|l| !l.is_empty()),
+                ..mine
+            });
+            (merged.ours, None)
+        };
+        let resend = settle_merge(&self.id_map, &self.outbox, key, e, &old.spaces, new.clone(), ours, ticket);
+        if let Some(copy) = &spare {
+            log::info!(target: "sync", "{key} was rewritten on two devices; kept this one's text as note:{copy}");
+            let _ = self.app.emit("sync:note-split", serde_json::json!({ "id": id, "copy_id": copy }));
+        }
+        // Does nothing when a push of it is running: that one sees the new row.
+        if waiting && resend {
+            self.send(key);
+        }
+        Some(spare.map(|copy| format!("note:{copy}")))
+    }
+
+    /// Whether a note stays although another device deleted it, because its text
+    /// changed here since. It then goes out again, or stays on this device alone
+    /// when it was not waiting to go out.
+    fn outlives_deletion(
+        &self,
+        umk: &[u8; 32],
+        key: &str,
+        e: &crate::sync::client::PulledEntry,
+        base: Option<&Base>,
+    ) -> bool {
+        if self.edited_note(umk, key, base).is_none() {
+            return false;
+        }
+        settle_kept(&self.id_map, &self.outbox, key, e.server_ts, e.updated_at);
+        emit_queued(&self.app, key);
+        self.send(key);
+        true
+    }
+
+    /// The user's own note behind `key`, if its text changed here since it synced.
+    fn edited_note(&self, umk: &[u8; 32], key: &str, base: Option<&Base>) -> Option<Note> {
+        let id = key.strip_prefix("note:")?;
+        let note = self.app.state::<crate::state::AppState>().notes.lock().find(id)?.clone();
+        (base?.text_changed(umk, id, &View::from(&note)) && !self.is_remote_key(key)).then_some(note)
     }
 
     // ── Manual sync trigger ───────────────────────────────────────
 
-    /// Flush the pending queue and do a delta pull.  Called by `sync_now`.
+    /// Flush the outbox and do a delta pull.  Called by `sync_now`.
     ///
     /// Serialised, because several things trigger it - a manual Sync now, login,
     /// a socket reconnect, the background tick (every non-manual mode), and a
@@ -3445,12 +3580,16 @@ impl SyncClient {
         if self.restore_check_missed.swap(false, std::sync::atomic::Ordering::SeqCst) {
             self.restore_if_owed().await;
         }
+        self.move_account_soon();
         Ok(())
     }
 
     async fn flush_and_pull_locked(&self) -> Result<(), String> {
         use std::sync::atomic::Ordering;
         let _flushing = self.flush_lock.lock().await;
+        if let Some(why) = self.halted() {
+            return Err(why);
+        }
         // Nothing new starts while the app quits. What is queued stays on disk
         // for the next launch.
         if self.quitting.load(Ordering::SeqCst) {
@@ -3461,160 +3600,14 @@ impl SyncClient {
             return Err("not authenticated".into());
         }
 
-        // Flush pending queue in order. Whatever does not get through goes
-        // back, in order: draining unconditionally meant one Sync now pressed
-        // on a flaky connection threw away every queued push, and the entries
-        // it dropped had no other record that they still needed to go up.
-        let ops = self.pending_queue.lock().drain();
-        let mut unsent: Vec<PendingOp> = Vec::new();
-        for op in ops {
-            match op {
-                ref sending @ (PendingOp::Push { ref entry_json, ref entry_type }
-                | PendingOp::Update { ref entry_json, ref entry_type }) => {
-                    // Old-format queue entries (pre-CEK, no wrapped_keys) fail
-                    // to parse and are dropped here — their ciphertext could
-                    // not be decrypted under the new envelope anyway.
-                    let Ok(req) = serde_json::from_str::<PushEntryRequest>(entry_json) else {
-                        continue;
-                    };
-                    let space_ids = req.space_ids.clone();
-                    // A queued image push carries the blob it uploaded when it
-                    // was first attempted. If the server refuses the entry now,
-                    // the op is dropped and nothing will ever reference that
-                    // object, so give it back here too.
-                    let queued_blob = req.blob_key.clone();
-                    let client_id = req.client_id.clone();
-                    match http.push_entries(vec![req]).await {
-                        Ok(result) => {
-                            if let (Some(key), true) =
-                                (queued_blob, !result.conflicts.is_empty())
-                            {
-                                if let Err(e) = http.release_blob_upload(&key).await {
-                                    log::warn!(target: "sync", "release stranded blob {key}: {e}");
-                                }
-                            }
-                            for r in result.accepted {
-                                // Key by the op's own type. Hardcoding
-                                // "clipboard" filed every flushed note under a
-                                // key nothing would ever look up or clean out.
-                                let key = format!("{entry_type}:{}", r.client_id);
-                                {
-                                    let mut id_map = self.id_map.lock();
-                                    id_map.set_entry(&key, &r.server_id);
-                                    id_map.set_entry_shares(&key, &space_ids);
-                                }
-                                supersede_queued_delete(
-                                    &self.app,
-                                    &self.pending_queue,
-                                    entry_type,
-                                    &r.client_id,
-                                );
-                            }
-                        }
-                        Err(e) if e.is_permanent_rejection() => {
-                            // Dropped rather than sent back to the queue: the
-                            // server has judged this body and will judge it the
-                            // same way on every flush from here on. Re-queueing
-                            // it retries forever and tells nobody.
-                            log::warn!(target: "sync", "queued push refused for good: {e}");
-                            if let Some(key) = queued_blob {
-                                if let Err(e) = http.release_blob_upload(&key).await {
-                                    log::warn!(target: "sync", "release stranded blob {key}: {e}");
-                                }
-                            }
-                            let what = if entry_type == "note" { "A note" } else { "An item" };
-                            record_skip(
-                                &self.push_ctx(),
-                                &client_id,
-                                what,
-                                "The server refused this item. It stays on this device.".to_string(),
-                            );
-                        }
-                        Err(e) => {
-                            log::warn!(target: "sync", "queued push failed: {e}");
-                            unsent.push(sending.clone());
-                        }
-                    }
-                }
-                PendingOp::Delete { client_id, entry_type } => {
-                    let map_key = format!("{entry_type}:{client_id}");
-                    // A running delete task owns this op and takes it out when its
-                    // tombstone lands. Sending it here as well doubled every
-                    // tombstone of a fan-out that a flush overlapped.
-                    if self.in_flight.lock().contains(&map_key) {
-                        unsent.push(PendingOp::Delete { client_id, entry_type });
-                        continue;
-                    }
-                    let space_ids = self.id_map.lock().shares_for(&map_key);
-                    let req = self
-                        .umk_clone()
-                        .and_then(|umk| tombstone_req(&umk, &client_id, &entry_type, space_ids));
-                    // No key yet, or the tombstone could not be sealed: kept for a
-                    // flush that can send it. Dropping it lost the deletion.
-                    let Some(req) = req else {
-                        unsent.push(PendingOp::Delete { client_id, entry_type });
-                        continue;
-                    };
-                    match http.push_entries(vec![req]).await {
-                        // Same rule as the online delete path: a received item
-                        // keeps its authorship (its copy was already forgotten
-                        // when the delete was queued), so only an owned item drops
-                        // its server id here. Wiping it would let the entry come
-                        // back looking like ours.
-                        Ok(_) => {
-                            let mut id_map = self.id_map.lock();
-                            if !id_map.is_remote(&map_key) {
-                                id_map.remove_entry(&map_key);
-                            }
-                        }
-                        Err(e) => {
-                            log::warn!(target: "sync", "queued delete failed: {e}");
-                            unsent.push(PendingOp::Delete { client_id, entry_type });
-                        }
-                    }
-                }
-                PendingOp::PushLocal { client_id, entry_type } => {
-                    let map_key = format!("{entry_type}:{client_id}");
-                    // Already on the server - a later attempt beat this one, or a
-                    // pull filled it in. Drop the op by not requeuing it.
-                    if self.id_map.lock().get_server_id(&map_key).is_some() {
-                        continue;
-                    }
-                    let Some(umk) = self.umk_clone() else {
-                        // No key in memory yet; keep it for a flush that has one.
-                        unsent.push(PendingOp::PushLocal { client_id, entry_type });
-                        continue;
-                    };
-                    // Re-drive the whole push (blob upload included) through the
-                    // normal path. UserInitiated because a queued op flushes
-                    // regardless of mode, the same as Push/Update/Delete on a
-                    // Sync now. If the server is still unreachable, that path's
-                    // own blob branch (image or file archive) queues a fresh
-                    // PushLocal, so a connection that never comes back cannot
-                    // lose the entry - and if the
-                    // entry was deleted locally meanwhile, neither store finds
-                    // it and the op simply drops.
-                    let state = self.app.state::<crate::state::AppState>();
-                    if entry_type == "note" {
-                        let note = state.notes.lock().find(&client_id).cloned();
-                        if let Some(note) = note {
-                            self.spawn_push_note(note, umk, false, None, PushOrigin::UserInitiated);
-                        }
-                    } else {
-                        let entry = state.history.lock().find(&client_id).cloned();
-                        if let Some(entry) = entry {
-                            self.spawn_push_clipboard_entry(
-                                entry,
-                                umk,
-                                false,
-                                PushOrigin::UserInitiated,
-                            );
-                        }
-                    }
-                }
-            }
-        }
-        self.pending_queue.lock().settle(unsent);
+        // Before anything is sent, so a change queued for an item that was
+        // deleted meanwhile does not bring it back.
+        self.sync_state.lock().owe_if_long_away(now_ms());
+        self.full_pull_if_owed(&http).await?;
+        self.flush_outbox().await;
+
+        let signed = self.signed();
+        let pull = signed.as_ref().map(|signed| signed.pull_started());
 
         // Delta pull
         let after_ts = self.sync_state.lock().data.last_server_ts;
@@ -3629,20 +3622,20 @@ impl SyncClient {
             }
             match http.pull_entries(cursor, 200).await {
                 Ok(pull) => {
+                    if let Some(signed) = &signed {
+                        signed.meet_signers(&pull.entries, &pull.removals).await;
+                    }
+                    // Written down before the cursor moves past the page that
+                    // said so: the next one will not say it again.
+                    if pull.removals_incomplete {
+                        self.sync_state.lock().owe_full_pull(now_ms());
+                    }
                     // Removals first. An entry that was withdrawn and later
                     // re-shared carries a `server_ts` newer than its own removal
                     // record, so applying the withdrawal and then the entry
                     // lands on the live copy; the other order deletes something
                     // that is currently shared.
-                    for r in &pull.removals {
-                        self.drop_space_entry(
-                            &r.space_id,
-                            &r.client_id,
-                            &r.entry_type,
-                            r.author_id == r.removed_by,
-                            Some(r.removed_by.clone()),
-                        );
-                    }
+                    self.take_removals(&pull.removals, None);
                     self.merge_pulled(&pull.entries, MergeSource::Pull);
 
                     // The watermark has to cover both streams. It used to be the
@@ -3681,12 +3674,343 @@ impl SyncClient {
             }
         }
 
-        self.status.lock().pending_count = self.pending_queue.lock().len();
         self.last_pull_at.store(now_ms(), Ordering::SeqCst);
         if caught_up {
+            if let (Some(signed), Some(pull)) = (&signed, pull) {
+                signed.pull_finished(pull);
+            }
             self.note_synced();
+            // The server can ask for one too, when this device's clock is wrong.
+            if let Err(e) = self.full_pull_if_owed(&http).await {
+                log::warn!(target: "sync", "{e}");
+            }
         }
         Ok(())
+    }
+
+    async fn full_pull_if_owed(&self, http: &SyncHttpClient) -> Result<(), String> {
+        if !self.sync_state.lock().data.full_pull_owed {
+            return Ok(());
+        }
+        self.full_pull_locked(http).await.map_err(|e| format!("full pull failed, will try again: {e}"))?;
+        self.sync_state.lock().full_pull_done(now_ms());
+        Ok(())
+    }
+
+    /// Read the account from the start, then drop the items that were synced and
+    /// are no longer in it. The caller holds `flush_lock`.
+    ///
+    /// For a device that was away longer than the server keeps its records of
+    /// removals and deletions: an item that went meanwhile is missing from the
+    /// answer, with nothing to say so. Missing means gone only when every page
+    /// arrived, so any failure ends this before the drop. An item that never
+    /// synced stays, and so does a note edited here since.
+    async fn full_pull_locked(&self, http: &SyncHttpClient) -> Result<(), String> {
+        let joined = self.joined.lock().clone().ok_or("the spaces are not known yet")?;
+        // Taken before the walk: an item that arrives during it is not missing.
+        let had: Vec<(String, Vec<String>)> = {
+            let id_map = self.id_map.lock();
+            let local = id_map.remote_entries();
+            local.into_iter().map(|k| (id_map.shares_for(&k), k)).map(|(s, k)| (k, s)).collect()
+        };
+        let owned = self.id_map.lock().owned_keys();
+        let me = self.self_user_id();
+        let umk = self.umk_clone().ok_or("not signed in")?;
+        let mut any_of_mine = false;
+        let mut back = HashSet::new();
+        let mut cursor: Option<u64> = None;
+        loop {
+            if self.quitting.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err("the app is closing".into());
+            }
+            // Rows this app cannot open count as well: they are not gone.
+            let page = http.pull_any_format(cursor, 500).await?;
+            any_of_mine |= page.entries.iter().any(|e| e.user_id == me);
+            back.extend(page.entries.iter().filter(|e| e.deleted_at.is_none()).map(|e| {
+                format!("{}:{}", if e.entry_type == "note" { "note" } else { "clipboard" }, e.client_id)
+            }));
+            match page.next_cursor {
+                None => break,
+                next if next == cursor => return Err("the server repeated a page".into()),
+                next => cursor = next,
+            }
+        }
+        for (key, space) in withdrawn(&had, &back, &joined) {
+            let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
+            // Who withdrew it is not known any more, so the placeholder names nobody.
+            self.drop_space_entry(space, client_id, entry_type, None, None);
+            if let Some(signed) = self.signed() {
+                signed.not_here(key);
+                signed.save();
+            }
+        }
+        // A server with nothing of this account at all has lost it, or was set up
+        // anew. Then this device may hold the only copy.
+        if any_of_mine {
+            self.drop_deleted(&umk, owned.iter().filter(|key| !back.contains(*key)));
+        }
+        Ok(())
+    }
+
+    /// The user deleted these on another device, and the server has forgotten the
+    /// deletions since. Do what the tombstones would have done.
+    ///
+    /// A note edited here since stays, as a new note: every other device knows the
+    /// old id as deleted, at a version this one never saw.
+    fn drop_deleted<'a>(&self, umk: &[u8; 32], keys: impl Iterator<Item = &'a String>) {
+        let mut dropped = 0;
+        for key in keys {
+            let (kind, id) = key.split_once(':').unwrap_or(("clipboard", key));
+            let base = self.id_map.lock().base_of(key).cloned();
+            let edited = self.edited_note(umk, key, base.as_ref());
+            let waiting = self.outbox.lock().ticket(key).is_some_and(|t| t.action == Action::Upsert);
+            let now = now_ms();
+            let tombstone = client::PulledEntry {
+                client_id: id.to_string(),
+                user_id: self.self_user_id(),
+                entry_type: kind.to_string(),
+                created_at: self.local_entry_ts(kind, id).unwrap_or(now),
+                updated_at: now,
+                server_ts: base.as_ref().map_or(0, |b| b.ts),
+                deleted_at: Some(now),
+                ..Default::default()
+            };
+            // Before the old one goes, so a crash in between loses nothing.
+            if let Some(note) = edited {
+                let again = Note { id: uuid::Uuid::new_v4().to_string(), ..note };
+                let key = format!("note:{}", again.id);
+                self.app.state::<crate::state::AppState>().notes.lock().upsert_synced(again);
+                if waiting {
+                    self.queue_upsert(&key, PushOrigin::UserInitiated);
+                }
+            }
+            self.apply_tombstone(key, &tombstone);
+            self.outbox.lock().forget(key);
+            if let Some(signed) = self.signed() {
+                signed.not_here(key);
+                signed.save();
+            }
+            dropped += 1;
+        }
+        if dropped > 0 {
+            log::info!(target: "sync", "{dropped} items were deleted while this device was away");
+            let _ = self.app.emit("sync:history-merged", serde_json::Value::Null);
+            let _ = self.app.emit("sync:notes-merged", serde_json::Value::Null);
+        }
+    }
+
+    /// The author deleted this item. Whether there was a copy here to remove.
+    fn apply_tombstone(&self, key: &str, e: &client::PulledEntry) -> bool {
+        let state = self.app.state::<crate::state::AppState>();
+        let had_local = if e.entry_type == "note" {
+            state.notes.lock().delete(&e.client_id)
+        } else {
+            state.history.lock().remove(&e.client_id)
+        };
+        self.note_removed(key);
+        let mut id_map = self.id_map.lock();
+        // Spaces come off the id_map row rather than the tombstone: the
+        // payload carries them too, but the local record is what this
+        // device actually saw the item in.
+        let local_spaces = id_map.shares_for(key);
+        // A placeholder explains a row that disappeared from *this*
+        // device's feed. Someone who joins a space still gets served the
+        // tombstones of everything deleted before they arrived, and
+        // falling back to the payload's space list turned every one of
+        // those into a placeholder for an item they never saw - a new
+        // member's whole feed reading "Removed this item". No local trace
+        // of the item means there is nothing to explain.
+        let knew_it = had_local
+            || !local_spaces.is_empty()
+            || id_map.get_server_id(key).is_some();
+        let space_ids = if local_spaces.is_empty() {
+            e.space_ids.clone()
+        } else {
+            local_spaces
+        };
+        if knew_it && !space_ids.is_empty() {
+            let owner_id = id_map.owner_of(key);
+            id_map.mark_deleted(
+                key,
+                crate::sync::id_map::DeletedMarker {
+                    space_ids,
+                    owner_id,
+                    deleted_at: e.deleted_at.unwrap_or_else(now_ms),
+                    by_author: true,
+                    content_gone: true,
+                    local_only: false,
+                    // The tombstone carries the item's own time, so
+                    // nothing had to be kept locally to know it.
+                    entry_ts: Some(e.created_at),
+                    // A tombstone is only ever its author deleting.
+                    removed_by: e.user_id.clone(),
+                    earlier: Vec::new(),
+                },
+            );
+        }
+        id_map.remove_entry(key);
+        had_local
+    }
+
+    /// The server says its live updates may have missed something. Pull, after a
+    /// moment of this device's own choosing, because it told everybody at once.
+    pub(crate) fn catch_up_soon(self: &Arc<Self>) {
+        use std::sync::atomic::Ordering;
+        if self.catching_up.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let sync = Arc::clone(self);
+        self.handle.spawn(async move {
+            tokio::time::sleep(CATCH_UP_SPREAD.mul_f64(spread())).await;
+            // Before the pull, so an event during it asks for another.
+            sync.catching_up.store(false, Ordering::SeqCst);
+            if sync.sync_mode() != SyncMode::Manual {
+                if let Err(e) = sync.flush_and_pull().await {
+                    log::warn!(target: "sync", "catch-up failed: {e}");
+                }
+            }
+        });
+    }
+
+    /// The server's settings or this account's plan changed.
+    pub(crate) fn refresh_server_info_soon(self: &Arc<Self>) {
+        let sync = Arc::clone(self);
+        self.handle.spawn(async move {
+            tokio::time::sleep(CONFIG_SPREAD.mul_f64(spread())).await;
+            sync.refresh_server_info().await;
+        });
+    }
+
+    /// Read the plan and the limits this account gets. A server without the
+    /// account route is asked for its public settings instead, and one that has
+    /// neither leaves the defaults. When nothing answers, the last known stand.
+    pub(crate) async fn refresh_server_info(&self) {
+        let Some(http) = self.http().filter(|h| h.is_authenticated()) else {
+            return;
+        };
+        let info = match http.account().await {
+            Ok(Some(info)) => info,
+            Ok(None) => match http.server_settings().await {
+                Ok(info) => info,
+                Err(_) => return,
+            },
+            Err(_) => return,
+        };
+        let limits = Limits::default().with(&info.settings);
+        *self.limits.lock() = limits;
+        self.sync_state.lock().set_limits(limits);
+        self.status.lock().plan = info.plan;
+        let _ = self.app.emit("sync:account-changed", serde_json::Value::Null);
+        self.start_signed_sync_late(&http, &info.settings).await;
+    }
+
+    fn signed(&self) -> Option<Arc<SignedSync>> {
+        self.signed.lock().clone()
+    }
+
+    /// v3, for what goes into this space. `None` as well while the space still
+    /// works the old way.
+    fn signed_in(&self, space_id: &str) -> Option<Arc<SignedSync>> {
+        self.signed().filter(|signed| !signed.space_is_old(space_id))
+    }
+
+    /// How many v3 rows wait for a person or a key.
+    pub(crate) fn rows_waiting(&self) -> usize {
+        self.signed().map_or(0, |signed| signed.waiting_count())
+    }
+
+    /// Use v3 from here on if the server and this account are on it.
+    async fn start_signed_sync(&self, http: &Arc<SyncHttpClient>, umk: &[u8; 32], user_id: &str) -> Result<(), client::ApiError> {
+        let signed = match SignedSync::start(&self.db, http, umk, user_id).await? {
+            Started::Off => None,
+            Started::Stopped(message) => {
+                self.stop_syncing(message);
+                None
+            }
+            Started::On { signed, fresh } => {
+                if fresh {
+                    self.sync_state.lock().rewind(now_ms());
+                }
+                Some(signed)
+            }
+        };
+        *self.signed.lock() = signed;
+        Ok(())
+    }
+
+    /// The server's setting was read again. Start v3 when it has come on, for an
+    /// account another device moved.
+    async fn start_signed_sync_late(&self, http: &Arc<SyncHttpClient>, settings: &serde_json::Map<String, serde_json::Value>) {
+        if settings.get("v3_enabled") != Some(&true.into()) {
+            return;
+        }
+        let _starting = self.signed_starting.lock().await;
+        if self.signed().is_some() {
+            return;
+        }
+        let (Some(umk), Some(me)) = (self.umk_clone(), self.self_user_id()) else { return };
+        if let Err(e) = self.start_signed_sync(http, &umk, &me).await {
+            log::warn!(target: "sync", "v3 did not start: {e}");
+        }
+        if self.signed().is_some() {
+            // The open socket was not told that this device reads the new format.
+            self.reconnect_now();
+        }
+    }
+
+    /// Send receipts in batches, away from the send path. Best effort: one that
+    /// fails is dropped, and the server then shows the device as not heard from.
+    pub fn spawn_receipt_loop(self: &Arc<Self>) {
+        let weak = Arc::downgrade(self);
+        let receipts = Arc::clone(&self.receipts);
+        self.handle.spawn(async move {
+            loop {
+                receipts.wake.notified().await;
+                loop {
+                    let Some(every) = weak.upgrade().map(|s| s.limits.lock().receipt_seconds) else { return };
+                    tokio::time::sleep(Duration::from_secs(every)).await;
+                    let batch = receipts.take(now_ms());
+                    if batch.is_empty() {
+                        break;
+                    }
+                    let Some(sync) = weak.upgrade() else { return };
+                    let http = sync.http().filter(|h| h.is_authenticated() && !sync.is_suspended());
+                    drop(sync);
+                    if let Some(http) = http {
+                        if let Err(e) = http.send_receipts(&batch).await {
+                            log::warn!(target: "sync", "{} receipts not sent: {e}", batch.len());
+                        }
+                    }
+                }
+            }
+        });
+    }
+
+    /// Send everything the outbox holds, oldest first, and wait for the answers,
+    /// so the pull that follows sees the account with this device's work in it.
+    ///
+    /// Images and files are started and not waited for: one slow upload would
+    /// otherwise hold up everything the pull has to bring. A task that was
+    /// already running is not waited for either; the merge leaves its key alone.
+    async fn flush_outbox(&self) {
+        // A refused item the exit flush has since dropped has nothing to retry.
+        let refused = self.outbox.lock().refused();
+        for r in refused.iter().filter(|r| r.action == Action::Upsert) {
+            if matches!(find_item(&self.app, &r.key), Found::Gone) {
+                self.outbox.lock().forget(&r.key);
+            }
+        }
+        let due = self.outbox.lock().due();
+        let mut sends = Vec::new();
+        for key in due {
+            let (has_blob, _) = item_size(&self.app, &key);
+            if let Some(task) = self.send(&key).filter(|_| !has_blob) {
+                sends.push(task);
+            }
+        }
+        for task in sends {
+            let _ = task.await;
+        }
     }
 
     /// Something really went to or came from the server just now.
@@ -3699,11 +4023,11 @@ impl SyncClient {
         self.last_pull_at.load(std::sync::atomic::Ordering::SeqCst)
     }
 
-    /// Keys a restore must not bring back: queued work (a Delete above all)
-    /// and anything a task is pushing or removing right now.
+    /// Keys a restore must not bring back: work in the outbox (a deletion above
+    /// all) and anything a task is pushing or removing right now.
     fn restore_keep_out(&self) -> HashSet<String> {
         let mut out: HashSet<String> =
-            self.pending_queue.lock().pending_keys().into_iter().collect();
+            self.outbox.lock().keep_out().into_iter().collect();
         out.extend(self.in_flight.lock().iter().cloned());
         out
     }
@@ -3902,7 +4226,7 @@ impl SyncClient {
             let mut id_map = self.id_map.lock();
             for (key, r) in &found {
                 // Our own item: the marker was right all along.
-                if r.author_id == me {
+                if r.author_id == me || r.removal.is_some() {
                     continue;
                 }
                 let Some(old) = broken.get(key) else { continue };
@@ -3913,6 +4237,7 @@ impl SyncClient {
                         owner_id: Some(r.author_id.clone()),
                         deleted_at: r.server_ts,
                         by_author: r.author_id == r.removed_by,
+earlier: Vec::new(),
                         content_gone: true,
                         local_only: false,
                         entry_ts: None,
@@ -3981,6 +4306,26 @@ impl SyncClient {
         if crate::health::is_degraded() {
             info.connected = false;
         }
+        let refused = {
+            let outbox = self.outbox.lock();
+            let in_flight = self.in_flight.lock();
+            // What is on its way right now is not waiting.
+            info.pending_count = outbox.due().iter().filter(|k| !in_flight.contains(*k)).count();
+            outbox.refused()
+        };
+        let mut shown = refused.into_iter().filter(|r| !r.dismissed);
+        info.skipped = shown
+            .by_ref()
+            .take(SKIPPED_HISTORY_LIMIT)
+            .map(|r| SkippedEntry {
+                client_id: r.key.split_once(':').map_or("", |(_, id)| id).to_string(),
+                label: label_for(&self.app, &r.key),
+                code: r.reason.code().to_string(),
+                reason: r.reason.message(r.action).to_string(),
+                at: r.at,
+            })
+            .collect();
+        info.skipped_count = info.skipped.len() + shown.count();
         info
     }
 
@@ -4088,29 +4433,28 @@ impl SyncClient {
     }
 
     /// Every entry key the exit flush must keep with Keep history off: in the
-    /// cloud or a space by this device's record, queued (including ops a flush
-    /// holds), being pushed, or named by the pending-work record. `None` when
+    /// cloud or a space by this device's record, in the outbox, being pushed, or
+    /// named by the pending-work record. `None` when
     /// one of those records would not read at load, which keeps everything.
     ///
     /// The caller holds the history lock, so no entry can land between this
     /// read and the write it feeds.
     pub fn keep_keys(&self) -> Option<HashSet<String>> {
         let mut keys = self.id_map.lock().keep_keys();
-        keys.extend(self.pending_queue.lock().pending_keys());
+        keys.extend(self.outbox.lock().keep_keys());
         keys.extend(self.in_flight.lock().iter().cloned());
         keys.extend(self.pending_work.lock().keys());
         Some(keys)
     }
 
-    /// Whether an upload or a blob download is running now. A queue flush cut
-    /// short needs no wait: its ops are in the queue's in-flight file, which
-    /// the next launch replays.
+    /// Whether an upload or a blob download is running now.
     pub fn work_running(&self) -> bool {
         self.pending_work.lock().active() || !self.in_flight.lock().is_empty()
     }
 
-    /// The app is quitting or restarting: start nothing new. Uploads and
-    /// downloads that come due are recorded for the next launch.
+    /// The app is quitting or restarting: start nothing new. An upload that
+    /// comes due stays in the outbox, and a download is recorded for the next
+    /// launch.
     pub fn begin_quit(&self) {
         self.quitting.store(true, std::sync::atomic::Ordering::SeqCst);
     }
@@ -4124,9 +4468,9 @@ impl SyncClient {
     /// Run the work the record names with no task behind it: left by the last
     /// run, or deferred while this one was quitting.
     ///
-    /// An upload goes out as the user's own push: it was decided on before
-    /// the quit. An entry no longer here needs nothing. A download is a row
-    /// the cursor may already have passed, so it becomes a restore owed.
+    /// A download is a row the cursor may already have passed, so it becomes a
+    /// restore owed. Uploads are no longer recorded here; one left by an older
+    /// build goes into the outbox as the user's own push.
     fn redrive_recovered_work(&self) {
         let (uploads, downloads) = {
             let work = self.pending_work.lock();
@@ -4142,33 +4486,14 @@ impl SyncClient {
         if uploads.is_empty() {
             return;
         }
-        // Without the key nothing can be sealed; the records wait for a launch
-        // that has it.
-        let Some(umk) = self.umk_clone() else {
+        if self.umk.lock().is_none() {
             return;
-        };
-        let state = self.app.state::<crate::state::AppState>();
+        }
         for key in uploads {
-            if let Some((entry_type, client_id)) = key.split_once(':') {
-                let on_server = self.id_map.lock().get_server_id(&key).is_some();
-                if entry_type == "note" {
-                    let note = state.notes.lock().find(client_id).cloned();
-                    if let Some(note) = note {
-                        // Stamped like "Upload to cloud" when the server has no
-                        // row for it, so a tombstone left there cannot outrank it.
-                        let at = (!on_server).then(|| note.updated_at.max(now_ms()));
-                        self.spawn_push_note(note, umk.clone(), true, at, PushOrigin::UserInitiated);
-                    }
-                } else {
-                    let entry = state.history.lock().find(client_id).cloned();
-                    if let Some(entry) = entry {
-                        self.spawn_push_clipboard_entry(entry, umk.clone(), true, PushOrigin::UserInitiated);
-                    }
-                }
+            let here = !matches!(find_item(&self.app, &key), Found::Gone);
+            if here && !self.outbox.lock().contains(&key) {
+                self.queue_upsert(&key, PushOrigin::UserInitiated);
             }
-            // A push that started holds its own guard, so this leaves its record
-            // alone. One that did not (the entry is gone, or it was received from
-            // someone else) has nothing left to wait for.
             self.pending_work.lock().forget(&key, WorkKind::Upload);
         }
     }
@@ -4204,7 +4529,7 @@ impl SyncClient {
         if known {
             return;
         }
-        record_row(&self.id_map, &self.in_flight, key, &e.server_id, &e.space_ids, false, None);
+        record_row(&self.id_map, &self.outbox, &self.in_flight, key, &e.server_id, &e.space_ids, false, None, None);
     }
 
     /// The settings round now running. See `commands::sync_settings`.
@@ -4223,8 +4548,9 @@ impl SyncClient {
     }
 
     /// Per-entry sync state keyed `"clipboard:{id}"` / `"note:{id}"`, for the
-    /// cloud badge on entry cards.  Queued work wins over an earlier ack: an
-    /// entry that synced and then got edited offline is pending, not synced.
+    /// cloud badge on entry cards.  Work in the outbox wins over an earlier ack:
+    /// an entry that synced and then got edited offline is pending, not synced,
+    /// and one whose last change the server would not take is refused.
     pub fn entry_states(&self) -> HashMap<String, &'static str> {
         let mut states: HashMap<String, &'static str> = self
             .id_map
@@ -4233,15 +4559,9 @@ impl SyncClient {
             .into_iter()
             .map(|key| (key, "synced"))
             .collect();
-        for key in self.pending_queue.lock().pending_keys() {
-            states.insert(key, "pending");
-        }
-        // A push that is running has no id_map row and no queue entry yet, so
-        // without this the item reads as "not in the cloud" for the whole
-        // round trip.
-        for key in self.in_flight.lock().iter() {
-            states.entry(key.clone()).or_insert("pending");
-        }
+        let outbox = self.outbox.lock();
+        states.extend(outbox.due().into_iter().map(|key| (key, "pending")));
+        states.extend(outbox.refused().into_iter().map(|r| (r.key, "refused")));
         states
     }
 
@@ -4346,6 +4666,7 @@ impl SyncClient {
                 local_only: false,
                 entry_ts,
                 removed_by: self.self_user_id(),
+                earlier: Vec::new(),
             },
         );
     }
@@ -4578,14 +4899,16 @@ impl SyncClient {
         );
     }
 
+    /// An item left one space. Returns whether anything changed here: a second
+    /// delivery of the same removal finds nothing to do.
     pub fn drop_space_entry(
         &self,
         space_id: &str,
         client_id: &str,
         entry_type: &str,
-        by_author: bool,
+        author_id: Option<&str>,
         removed_by: Option<String>,
-    ) {
+    ) -> bool {
         use crate::state::app_state::AppState;
 
         let key = format!("{entry_type}:{client_id}");
@@ -4605,27 +4928,24 @@ impl SyncClient {
             && entry_ts.is_none()
             && self.id_map.lock().get_server_id(&key).is_none()
         {
-            return;
+            return false;
         }
 
         // Who wrote the copy this device holds: recorded for one we received,
         // and ourselves for one we wrote. That against `removed_by` is what
         // "the author took it down" means locally - see the note above on why
         // the wire's answer is not used when there is anything to compare.
-        let recorded_author = self.id_map.lock().owner_of(&key);
-        let by_author = match (&removed_by, &recorded_author.or_else(|| self.self_user_id())) {
-            (Some(remover), Some(author)) => remover == author,
-            _ => by_author,
+        // Someone else's item with no author on record is never taken for ours:
+        // the server's answer is the one left.
+        let author = match is_remote {
+            true => self.id_map.lock().owner_of(&key).or_else(|| author_id.map(str::to_string)),
+            false => self.self_user_id(),
         };
+        let by_author = removed_by.is_some() && removed_by == author;
 
         if !is_remote {
             let mut id_map = self.id_map.lock();
-            let kept: Vec<String> = id_map
-                .shares_for(&key)
-                .into_iter()
-                .filter(|s| s != space_id)
-                .collect();
-            id_map.set_entry_shares(&key, &kept);
+            id_map.taken_out_of(&key, space_id);
             // Ours, so no owner id: the badge reads "You", the same as it does
             // on a live card we posted. Only this space is named - the item is
             // still in every other space it was shared into.
@@ -4640,6 +4960,7 @@ impl SyncClient {
                     local_only: false,
                     entry_ts,
                     removed_by,
+                    earlier: Vec::new(),
                 },
             );
             drop(id_map);
@@ -4658,37 +4979,49 @@ impl SyncClient {
                 },
                 serde_json::Value::Null,
             );
-            return;
+            return true;
         }
 
-        let state = self.app.state::<AppState>();
-        if entry_type == "note" {
-            state.notes.lock().delete(client_id);
+        // Another space of ours may still carry it. Then the copy stays, and only
+        // this space gets a placeholder.
+        let shares = self.id_map.lock().shares_for(&key);
+        let elsewhere = still_shared(&shares, space_id, self.joined.lock().as_ref());
+        if elsewhere {
+            let mut id_map = self.id_map.lock();
+            if !shares.iter().any(|s| s == space_id)
+                && id_map.deleted_marker(&key).is_some_and(|m| m.names(space_id))
+            {
+                return false; // the same removal, delivered again
+            }
+            id_map.taken_out_of(&key, space_id);
         } else {
-            state.history.lock().remove(client_id);
+            let state = self.app.state::<AppState>();
+            if entry_type == "note" {
+                state.notes.lock().delete(client_id);
+            } else {
+                state.history.lock().remove(client_id);
+            }
         }
 
         {
             let mut id_map = self.id_map.lock();
-            let mut space_ids = id_map.shares_for(&key);
-            if !space_ids.iter().any(|s| s == space_id) {
-                space_ids.push(space_id.to_string());
-            }
-            let owner_id = id_map.owner_of(&key);
             id_map.mark_deleted(
                 &key,
                 crate::sync::id_map::DeletedMarker {
-                    space_ids,
-                    owner_id,
+                    space_ids: vec![space_id.to_string()],
+                    owner_id: author,
                     deleted_at: now_ms(),
                     by_author,
-                    content_gone: true,
+                    content_gone: !elsewhere,
                     local_only: false,
                     entry_ts,
                     removed_by,
+                    earlier: Vec::new(),
                 },
             );
-            id_map.remove_entry(&key);
+            if !elsewhere {
+                id_map.remove_entry(&key);
+            }
         }
 
         log::info!(target: "sync", "merged a space removal: {key}");
@@ -4699,6 +5032,16 @@ impl SyncClient {
         } else {
             let _ = self.app.emit("sync:history-merged", serde_json::Value::Null);
         }
+        true
+    }
+
+    /// The receipt for a removal that arrived over the socket.
+    pub(crate) fn note_removal(&self, trace_id: Option<&str>, entry_type: &str, client_id: &str, changed: bool) {
+        let (outcome, reason) = match changed {
+            true => (Outcome::Applied, None),
+            false => (Outcome::Skipped, Some(Reason::AlreadyHave)),
+        };
+        self.receipts.note(trace_id, &format!("{entry_type}:{client_id}"), outcome, reason, now_ms());
     }
 
     /// Forget the placeholders for one space. Returns how many went.
@@ -4723,21 +5066,32 @@ impl SyncClient {
     /// looks stalled from the outside during a long image transfer, so the UI
     /// asks this before deciding nothing is happening.
     pub fn pushes_in_flight(&self) -> usize {
-        PUSH_CONCURRENCY.saturating_sub(self.push_gate.available_permits())
+        self.in_flight.lock().len()
     }
 
-    /// The recorded skips, for a retry pass that needs their client ids.
-    pub fn skipped(&self) -> Vec<SkippedEntry> {
-        self.status.lock().skipped.clone()
-    }
-
-    /// Drop the recorded skips (and their count) after the user has seen them.
-    pub fn clear_skipped(&self) {
-        {
-            let mut status = self.status.lock();
-            status.skipped_count = 0;
-            status.skipped.clear();
+    /// Send the refused items again. A deletion is retried even once dismissed:
+    /// its item is gone from this device, so nothing else can ask for it. An
+    /// item that is refused again is listed again.
+    pub fn retry_refused(&self) -> usize {
+        // The user may have freed space since these were refused.
+        self.invalidate_blob_budget();
+        let mut again = self.outbox.lock().refused();
+        again.retain(|r| !r.dismissed || r.action == Action::Delete);
+        // Before anything is sent, or an item refused again at once would be
+        // cleared with the old list.
+        self.clear_skipped();
+        for r in &again {
+            self.outbox.lock().enqueue(&r.key, r.action, now_ms());
+            emit_queued(&self.app, &r.key);
+            self.send(&r.key);
         }
+        again.len()
+    }
+
+    /// Clear the list of refused items after the user has read it. The items
+    /// stay marked as not synced.
+    pub fn clear_skipped(&self) {
+        self.outbox.lock().dismiss_refused();
         // The rolling row quotes that count, so leaving it behind would have
         // the centre reporting items the Account screen says no longer exist.
         let state = self.app.state::<crate::state::AppState>();
@@ -4758,9 +5112,16 @@ impl SyncClient {
     /// owner's app comes back, the retry loop succeeds), and a stale `false`
     /// would keep the UI refusing writes that would now work.
     fn stamp_keys(&self, spaces: &mut [Space]) {
+        let signed = self.signed();
         let rings = self.space_keys.lock();
         for space in spaces.iter_mut() {
-            space.has_key = matches!(rings.get(&space.id), Some(ring) if !ring.is_empty());
+            space.has_key = match &signed {
+                Some(signed) if !signed.space_is_old(&space.id) => signed.space_ready(&space.id),
+                _ => matches!(rings.get(&space.id), Some(ring) if !ring.is_empty()),
+            };
+            for member in &mut space.members {
+                member.security = signed.as_ref().and_then(|s| s.security(&member.user_id)).map(|p| p.state);
+            }
         }
     }
 
@@ -4883,6 +5244,10 @@ impl SyncClient {
                 if sync.user.lock().is_none() {
                     continue;
                 }
+                sync.check_suspension().await;
+                if sync.is_suspended() {
+                    continue;
+                }
                 sync.remind_manual_queue_waiting();
                 sync.remind_storage_nearly_full().await;
             }
@@ -4895,7 +5260,7 @@ impl SyncClient {
         if *self.sync_mode.lock() != SyncMode::Manual {
             return;
         }
-        let waiting = self.status.lock().pending_count;
+        let waiting = self.status_info().pending_count;
         if waiting == 0 {
             return;
         }
@@ -4957,7 +5322,8 @@ impl SyncClient {
                 tokio::time::sleep(Duration::from_secs(BACKGROUND_PULL_INTERVAL_SECS)).await;
                 let Some(sync) = weak.upgrade() else { break };
                 let due = *sync.sync_mode.lock() != SyncMode::Manual
-                    && sync.user.lock().is_some();
+                    && sync.user.lock().is_some()
+                    && !sync.is_suspended();
                 if due {
                     if let Err(e) = sync.flush_and_pull().await {
                         log::warn!(target: "sync", "background pull: {e}");
@@ -5026,7 +5392,10 @@ impl SyncClient {
     /// Whether this device can encrypt for a space. The one gate on writing:
     /// commands refuse rather than push something the space cannot read.
     pub fn has_space_key(&self, space_id: &str) -> bool {
-        self.space_current_key(space_id).is_some()
+        match self.signed_in(space_id) {
+            Some(signed) => signed.space_ready(space_id),
+            None => self.space_current_key(space_id).is_some(),
+        }
     }
 
     /// The current (newest) key for a space, if we hold its keyring.
@@ -5035,83 +5404,6 @@ impl SyncClient {
             .lock()
             .get(space_id)
             .and_then(|ring| ring.first().copied())
-    }
-
-    /// The spaces an outgoing entry fans out to.
-    ///
-    /// An entry that has been pushed before keeps its recorded shares — edits
-    /// (pin, label) never silently change where something already went, and an
-    /// explicit share/un-share via `set_entry_shares` is authoritative.  A
-    /// *new* entry flows into every space whose send filter matches (default:
-    /// none — explicit only).  Spaces we hold no key for are skipped:
-    /// encrypting under a key nobody holds would produce entries nobody could
-    /// read.
-    fn share_targets(
-        &self,
-        entry_type: &str,
-        client_id: &str,
-        group_names: &[String],
-        kind: &str,
-        want: impl Fn(&SendFilter) -> bool,
-    ) -> Vec<String> {
-        let entry_key = format!("{entry_type}:{client_id}");
-        let recorded = self.id_map.lock().entry_shares().remove(&entry_key);
-        // Send rules never share a secret; only a share the user made by
-        // hand (recorded above) does.
-        let secret = crate::clipboard::secret::is_secret_groups(group_names);
-        let targets = match recorded {
-            Some(ids) => ids,
-            None if secret => Vec::new(),
-            None => self
-                .send_filters
-                .lock()
-                .iter()
-                .filter(|(_, f)| {
-                    f.enabled
-                        && want(f)
-                        && (f.kinds.is_empty() || f.kinds.iter().any(|k| k == kind))
-                        && (f.groups.is_empty()
-                            || f.groups.iter().any(|g| group_names.contains(g)))
-                })
-                .map(|(sid, _)| sid.clone())
-                .collect(),
-        };
-        targets
-            .into_iter()
-            .filter(|sid| {
-                let keyed = self.space_current_key(sid).is_some();
-                if !keyed {
-                    log::warn!(target: "sync", "no key for space {sid}; entry {client_id} not shared there");
-                }
-                keyed
-            })
-            .collect()
-    }
-
-    /// Mint the per-entry content key (CEK) and its wrapped-copies envelope:
-    /// one wrap under the UMK (`"personal"`) and one per target space's current
-    /// key.  Returns `(cek, wrapped_keys_json, space_ids)` — the content is
-    /// then encrypted exactly once under the CEK, which is what lets a single
-    /// ciphertext fan out to several spaces.
-    fn build_envelope(
-        &self,
-        umk: &Zeroizing<[u8; 32]>,
-        targets: &[String],
-    ) -> Result<(Zeroizing<[u8; 32]>, String, Vec<String>), String> {
-        let cek = crypto::random_key();
-        let mut wraps = serde_json::Map::new();
-        wraps.insert("personal".into(), crypto::wrap_key(umk, &cek)?.into());
-        let mut space_ids = Vec::new();
-        for sid in targets {
-            let Some(space_key) = self.space_current_key(sid) else {
-                continue; // filtered upstream; belt and suspenders
-            };
-            wraps.insert(sid.clone(), crypto::wrap_key(&space_key, &cek)?.into());
-            space_ids.push(sid.clone());
-        }
-        let json = serde_json::to_string(&serde_json::Value::Object(wraps))
-            .map_err(|e| format!("envelope json: {e}"))?;
-        Ok((cek, json, space_ids))
     }
 
     /// Unwrap a pulled entry's CEK.  Our own entries carry a `"personal"` wrap
@@ -5205,13 +5497,17 @@ impl SyncClient {
     /// Returns `None` when no key in the ring opens it, which is what a member
     /// who joined after a rekey and never received the older key would see. One
     /// unreadable comment is dropped rather than failing the whole thread.
-    pub(crate) fn decrypt_comment(&self, c: &CommentOut) -> Option<SpaceComment> {
-        let aad = Self::comment_aad(&c.space_id, &c.client_id, &c.entry_type);
-        let ring = self.space_keys.lock().get(&c.space_id).cloned()?;
-        let body = ring.iter().find_map(|key| {
-            let cek = crypto::unwrap_key(key, &c.wrapped_key).ok()?;
-            crypto::decrypt(&cek, &c.encrypted_body, &aad).ok()
-        })?;
+    pub(crate) async fn decrypt_comment(&self, c: &CommentOut) -> Option<SpaceComment> {
+        let body = if c.format == Some(3) {
+            self.signed()?.open_comment(c).await?
+        } else {
+            let aad = Self::comment_aad(&c.space_id, &c.client_id, &c.entry_type);
+            let ring = self.space_keys.lock().get(&c.space_id).cloned()?;
+            ring.iter().find_map(|key| {
+                let cek = crypto::unwrap_key(key, &c.wrapped_key).ok()?;
+                crypto::decrypt(&cek, &c.encrypted_body, &aad).ok()
+            })?
+        };
         let mentions = Self::extract_mentions(&body);
         let is_mine = self
             .current_user()
@@ -5242,6 +5538,12 @@ impl SyncClient {
             .lock()
             .clone()
             .ok_or_else(|| "Not signed in".to_string())?;
+        if let Some(signed) = self.signed_in(space_id) {
+            let key = format!("{entry_type}:{client_id}");
+            let author = self.id_map.lock().owner_of(&key).or_else(|| self.self_user_id());
+            let out = signed.comment(space_id, &author.unwrap_or_default(), client_id, entry_type, body).await?;
+            return self.decrypt_comment(&out).await.ok_or_else(|| "Could not read back the comment".to_string());
+        }
         let space_key = self
             .space_current_key(space_id)
             .ok_or_else(|| {
@@ -5260,6 +5562,7 @@ impl SyncClient {
         };
         let out = http.add_space_comment(space_id, &req).await?;
         self.decrypt_comment(&out)
+            .await
             .ok_or_else(|| "Could not read back the comment".to_string())
     }
 
@@ -5278,7 +5581,11 @@ impl SyncClient {
         let rows = http
             .list_space_comments(space_id, client_id, entry_type)
             .await?;
-        Ok(rows.iter().filter_map(|c| self.decrypt_comment(c)).collect())
+        let mut thread = Vec::with_capacity(rows.len());
+        for row in &rows {
+            thread.extend(self.decrypt_comment(row).await);
+        }
+        Ok(thread)
     }
 
     /// Comment tallies for a whole space, for the chips on the feed.
@@ -5322,53 +5629,50 @@ impl SyncClient {
     /// Push again everything that was shared into a space before its key
     /// arrived.
     ///
-    /// The share record is the queue, and it already exists: `set_entry_shares`
-    /// writes the intent whether or not the space can be encrypted for yet, and
-    /// `share_targets` drops the spaces we hold no key for on the way out. So an
-    /// entry shared while waiting is on disk and pushed, just not in that space.
-    /// Re-pushing it now the key is here is the whole flush - no second queue,
-    /// and it survives a restart because `id_map.json` does.
+    /// A space's key arrived: send what was waiting for it, and what a push held
+    /// back because that key was missing.
     ///
-    /// Only entries we wrote: `spawn_push_*` refuses someone else's, and a share
-    /// control is never offered for one.
+    /// The wait is a state in the share record, so it survives a restart. Only
+    /// entries we wrote: a received one never waits.
     ///
-    /// Returns how many entries were sent, so the arrival notification can say
-    /// what actually moved rather than only that a key turned up.
+    /// Returns how many entries were waiting, so the arrival notification can
+    /// say what actually moved rather than only that a key turned up.
     pub(crate) fn flush_pending_shares(self: &Arc<Self>, space_id: &str) -> usize {
-        let keys: Vec<String> = {
-            let id_map = self.id_map.lock();
-            id_map
-                .entry_shares()
-                .into_iter()
-                .filter(|(_, ids)| ids.iter().any(|s| s == space_id))
-                .map(|(key, _)| key)
-                .collect()
-        };
-        if keys.is_empty() {
-            return 0;
-        }
-        let state = self.app.state::<crate::state::AppState>();
+        let waiting = self.id_map.lock().waiting_for(space_id);
         let mut sent = 0usize;
-        for key in keys {
-            let Some((entry_type, client_id)) = key.split_once(':') else {
+        for key in &waiting {
+            if matches!(find_item(&self.app, key), Found::Gone) {
                 continue;
-            };
-            if entry_type == "note" {
-                let note = state.notes.lock().all().iter().find(|n| n.id == client_id).cloned();
-                if let Some(note) = note {
-                    self.on_update_note(note);
-                    sent += 1;
-                }
-            } else {
-                let entry =
-                    state.history.lock().all().iter().find(|e| e.id == client_id).cloned();
-                if let Some(entry) = entry {
-                    self.on_update_clipboard_entry(entry);
-                    sent += 1;
-                }
             }
+            {
+                let mut outbox = self.outbox.lock();
+                let due = outbox.ticket(key);
+                // A refused row waits for the user, or it would be tried on
+                // every launch, and a deletion has no use for the key.
+                if outbox.contains(key) && due.is_none_or(|t| t.action == Action::Delete) {
+                    continue;
+                }
+                // A new version even when one is due: a push already in the air
+                // left this space out, and its answer must not clear the row.
+                outbox.enqueue(key, Action::Upsert, now_ms());
+            }
+            emit_queued(&self.app, key);
+            self.send(key);
+            sent += 1;
         }
         sent
+    }
+
+    /// Send the shared entries still in the outbox. Run when the keys or the
+    /// spaces this device knows about changed: a push that found one missing is
+    /// waiting for exactly that.
+    fn send_held_shares(&self) {
+        let due = self.outbox.lock().due();
+        for key in due {
+            if !self.id_map.lock().shares_for(&key).is_empty() {
+                self.send(&key);
+            }
+        }
     }
 
     /// A space became readable. Worth a notification and not only the toast,
@@ -5432,6 +5736,46 @@ impl SyncClient {
             ))
             .with_data("space_id", space_id.to_string()),
         );
+    }
+
+    /// Say so when a member's security code is not the one known before. Once per
+    /// new code.
+    fn note_changed_codes(&self, signed: &SignedSync, spaces: &[Space]) {
+        for m in spaces.iter().flat_map(|s| &s.members) {
+            let Some(person) = signed.security(&m.user_id) else { continue };
+            if !matches!(person.state, Security::Changed | Security::Disputed) {
+                continue;
+            }
+            let name = Some(m.display_name.trim()).filter(|n| !n.is_empty()).unwrap_or("a member");
+            let code = person.code.unwrap_or_default().replace(' ', "");
+            crate::notifications::raise(
+                &self.app,
+                crate::notifications::Notification::new(
+                    format!("security-code:{}:{code}", m.user_id),
+                    crate::notifications::NotificationKind::SyncWarning,
+                    format!("The security code of {name} changed"),
+                )
+                .with_body(
+                    "This happens when someone resets their account. It can also mean that someone is posing as them. \
+                     Open a space you share, find them under People, and compare codes before you share more.",
+                ),
+            );
+        }
+    }
+
+    pub(crate) fn person_security(&self, user: &str) -> Result<PersonSecurity, String> {
+        let person = self.signed().and_then(|s| s.security(user));
+        person.ok_or_else(|| "There is no security code for this person.".to_string())
+    }
+
+    /// The user compared codes with this person. They get keys again if that had
+    /// stopped.
+    pub(crate) async fn confirm_person(self: &Arc<Self>, user: &str, code: &str) -> Result<PersonSecurity, String> {
+        let signed = self.signed().ok_or("There is no security code for this person.")?;
+        signed.confirm_person(user, code).await?;
+        self.reconcile_spaces().await;
+        let _ = self.app.emit("space:updated", serde_json::Value::Null);
+        self.person_security(user)
     }
 
     /// Somebody commented in a space, on something of ours or naming us.
@@ -5500,6 +5844,23 @@ impl SyncClient {
         let Some(http) = self.http.lock().clone() else {
             return;
         };
+        if let (Some(signed), Some(user)) = (self.signed(), &invite.invitee_user_id) {
+            let path = format!("/api/v1/invites/{}/admission", invite.id);
+            let sent = signed
+                .admit(&invite.space_id, user, |approval| {
+                    let (http, path) = (&http, &path);
+                    async move {
+                        match approval {
+                            Some(a) => http.send_route(reqwest::Method::PUT, path, &a).await,
+                            None => Ok(()),
+                        }
+                    }
+                })
+                .await;
+            if let Err(e) = sent {
+                log::warn!(target: "sync", "approve invite {}: {e}", invite.id);
+            }
+        }
         let Some(json) = self.wrap_ring_for(&invite.space_id, invite.invitee_identity_pubkey.as_deref())
         else {
             return;
@@ -5563,15 +5924,19 @@ impl SyncClient {
         request_id: &str,
     ) -> Result<(), String> {
         let http = self.http.lock().clone().ok_or("not signed in")?;
-        let requester_pubkey = http
+        let request = http
             .list_join_requests(space_id)
             .await?
             .into_iter()
             .find(|r| r.id == request_id)
-            .ok_or("that request is no longer open")?
-            .identity_pubkey;
-        let wrapped = self.wrap_ring_for(space_id, requester_pubkey.as_deref());
-        http.approve_join_request(space_id, request_id, wrapped).await
+            .ok_or("that request is no longer open")?;
+        let wrapped = self.wrap_ring_for(space_id, request.identity_pubkey.as_deref());
+        let approve = |admission| http.approve_join_request(space_id, request_id, wrapped.clone(), admission);
+        match self.signed() {
+            Some(signed) => signed.admit(space_id, &request.user_id, approve).await?,
+            None => approve(None).await?,
+        }
+        Ok(())
     }
 
     /// Somebody asked to join a space we can approve for.
@@ -5646,6 +6011,7 @@ impl SyncClient {
     /// membership changes: distribution only happens while someone lacks keys, so
     /// the rekey events it echoes back cannot loop.
     pub(crate) async fn reconcile_spaces(self: &Arc<Self>) -> Vec<Space> {
+        let _one = self.reconciling.lock().await;
         let Some(http) = self.http.lock().clone() else {
             return self.spaces();
         };
@@ -5681,12 +6047,18 @@ impl SyncClient {
             });
         }
 
+        let signed = self.signed();
+        // Read after the loop, which hands the v2 keys around first.
+        let signed_spaces = signed.as_ref().map(|_| server_spaces.clone()).unwrap_or_default();
         let mut out = Vec::new();
         // Set when a space became readable on this install for the first time:
         // its earlier rows went past the cursor while they could not be opened.
         let mut key_arrived = false;
+        // Set when a space got a key this process did not hold.
+        let mut newly_keyed = false;
         for s in server_spaces {
             let is_owner = s.owner_id == me;
+            let has_list = signed.is_some() && s.list_revision > 0;
             let pubkey_of = |uid: &str| {
                 s.members
                     .iter()
@@ -5770,7 +6142,7 @@ impl SyncClient {
                             guard.insert(s.id.clone(), ring);
                         }
                         drop(guard);
-                        if changed && !had {
+                        if changed && !had && !has_list {
                             // Newly able to read this space — tell the UI so
                             // the feed refreshes without a manual reload, and
                             // send whatever was shared into it while we waited.
@@ -5778,6 +6150,7 @@ impl SyncClient {
                                 "space:key-received",
                                 serde_json::json!({ "space_id": s.id }),
                             );
+                            newly_keyed = true;
                             let flushed = self.flush_pending_shares(&s.id);
                             // `had` is only ever about this process: the keyring
                             // is memory-only, so every launch re-unwraps it and
@@ -5803,6 +6176,7 @@ impl SyncClient {
                 .cloned()
                 .unwrap_or_default();
             let mut minted = false;
+            let had_no_key = ring.is_empty();
             if is_owner {
                 if ring.is_empty() && server_wrap_unopenable {
                     // The server has a wrap for us and it does not open. That
@@ -5826,14 +6200,16 @@ impl SyncClient {
                 }
                 if minted {
                     self.space_keys.lock().insert(s.id.clone(), ring.clone());
+                    if had_no_key {
+                        newly_keyed = true;
+                        self.flush_pending_shares(&s.id);
+                    }
                 }
             }
 
-            // A non-owner sits out a pending rekey: handing over the ring the
-            // owner is about to replace would publish a key that no longer
-            // matches the fingerprint about to be written.
-            let may_distribute = !ring.is_empty() && (is_owner || !needs_rekey);
-            if may_distribute {
+            // Also while a new key is owed: until it comes this is the space's
+            // key, and a new member should not have to wait for the owner.
+            if !ring.is_empty() {
                 let mut wrapped_keyrings = Vec::new();
                 for m in &s.members {
                     if m.has_space_key && !minted {
@@ -5875,13 +6251,10 @@ impl SyncClient {
                 }
 
                 if !wrapped_keyrings.is_empty() {
-                    // Only the owner may name the fingerprint, and it always
-                    // sends one: that also backfills a space minted before the
-                    // check existed. Publishing it clears the rekey request.
-                    let key_fingerprint = ring
-                        .first()
-                        .filter(|_| is_owner)
-                        .map(|k| crypto::space_key_fingerprint(k));
+                    // From the owner this sets the space's key, and a new one
+                    // settles the rekey request. From a member it says which key
+                    // this is, and the server drops one that was replaced.
+                    let key_fingerprint = ring.first().map(|k| crypto::space_key_fingerprint(k));
                     let req = DistributeKeysRequest { wrapped_keyrings, key_fingerprint };
                     if let Err(e) = http.distribute_space_keys(&s.id, req).await {
                         log::warn!(target: "sync", "distribute space keys for {}: {e}", s.id);
@@ -5902,8 +6275,9 @@ impl SyncClient {
                         display_name: m.display_name,
                         avatar_url: m.avatar_url,
                         role: m.role,
-                        has_space_key: m.has_space_key,
+                        has_space_key: if has_list { m.ring_key_number >= s.key_number } else { m.has_space_key },
                         online: m.online,
+                        security: None,
                     })
                     .collect(),
                 id: s.id,
@@ -5920,8 +6294,41 @@ impl SyncClient {
             });
         }
 
+        let mut arrived = HashSet::new();
+        if let Some(signed) = &signed {
+            arrived = signed.sync_spaces(&signed_spaces).await;
+            for space in &mut out {
+                // What the owner signed, not what the server says beside it.
+                if let Some(signed) = signed.space_settings(&space.id) {
+                    space.share_history = signed.share_history;
+                    space.members_can_approve = signed.members_can_approve;
+                }
+            }
+        }
         self.stamp_keys(&mut out);
         *self.spaces.lock() = out.clone();
+        let joined: HashSet<String> = out.iter().map(|s| s.id.clone()).collect();
+        let known = self.joined.lock().replace(joined.clone());
+        for id in &arrived {
+            let _ = self.app.emit("space:key-received", serde_json::json!({ "space_id": id }));
+            newly_keyed = true;
+            let flushed = self.flush_pending_shares(id);
+            // The user's own new space is not news. See the v2 key above.
+            if self.sync_state.lock().mark_space_announced(id) && !out.iter().any(|s| s.is_owner && s.id == *id) {
+                self.note_space_readable(id, flushed);
+                key_arrived = true;
+            }
+        }
+        if let Some(signed) = &signed {
+            self.note_changed_codes(signed, &out);
+            self.offer_waiting(signed, &joined).await;
+        }
+        if newly_keyed {
+            self.move_account_soon();
+        }
+        if newly_keyed || known != Some(joined) {
+            self.send_held_shares();
+        }
         if self.keys_pending(&out) {
             Arc::clone(self).spawn_key_retry();
         }
@@ -5964,10 +6371,8 @@ impl SyncClient {
     /// The second half is not owner-only, because handing a key over is not
     /// either. Whoever is running when a newcomer arrives is the one who helps.
     fn keys_pending(&self, spaces: &[Space]) -> bool {
-        let rings = self.space_keys.lock();
         spaces.iter().any(|s| {
-            let holding = matches!(rings.get(&s.id), Some(ring) if !ring.is_empty());
-            !holding || s.members.iter().any(|m| !m.has_space_key)
+            !self.has_space_key(&s.id) || s.members.iter().any(|m| !m.has_space_key)
         })
     }
 
@@ -6038,6 +6443,10 @@ impl SyncClient {
         })
     }
 
+    fn images_dir(&self) -> Option<PathBuf> {
+        self.app.path().app_data_dir().ok().map(|d| d.join("images"))
+    }
+
     /// Download, decrypt, and materialize an image blob to the images dir, then
     /// upsert the entry into history.  Runs on the background runtime because
     /// `merge_pulled` (its caller) is synchronous.  A download failure (e.g. a
@@ -6047,27 +6456,28 @@ impl SyncClient {
     fn spawn_blob_image_merge(
         &self,
         http: Arc<SyncHttpClient>,
-        key: Zeroizing<[u8; 32]>,
+        key: FileKey,
         mut claim: Option<BlobClaim>,
         work: WorkGuard,
         meta: ImageMergeMeta,
     ) {
         let app = self.app.clone();
-        let images_dir = self
-            .app
-            .path()
-            .app_data_dir()
-            .ok()
-            .map(|d| d.join("images"));
+        let images_dir = self.images_dir();
         let id_map = Arc::clone(&self.id_map);
+        let outbox = Arc::clone(&self.outbox);
         let in_flight = Arc::clone(&self.in_flight);
         let status = Arc::clone(&self.status);
         let started = Instant::now();
         let removed = Arc::clone(&self.removed_this_run);
+        let receipts = Arc::clone(&self.receipts);
 
         self.handle.spawn(async move {
             // Cleared when the task ends, after the id_map row is written.
             let _work = work;
+            let key_name = format!("clipboard:{}", meta.client_id);
+            let report = |outcome, reason| {
+                receipts.note(meta.trace_id.as_deref(), &key_name, outcome, reason, now_ms());
+            };
             let Some(dir) = images_dir else { return };
             // Checked again here, not only at merge: this is the line that
             // turns the id into a path, and it must not depend on every caller
@@ -6075,31 +6485,33 @@ impl SyncClient {
             if !is_canonical_uuid(&meta.client_id) {
                 return;
             }
-            let path = dir.join(format!("{}.{}", meta.client_id, ext_for_mime(&meta.mime)));
+            let path = image_path(&dir, &meta.client_id, &meta.mime);
             // Still on disk from before (a restore after history was lost, say).
             // It was written by `replace_atomic` below and ids are unique, so it
             // is this blob: no need to spend a download on it.
             if !path.exists() {
                 let Ok(dl) = http.blob_download_url(&meta.blob_key).await else {
                     log::warn!(target: "sync", "image blob {} download-url failed (skipped)", meta.blob_key);
+                    report(Outcome::Rejected, Some(Reason::BlobMissing));
                     return;
                 };
                 let Ok(cipher) = http.download_blob_bytes(&dl.presigned_get_url).await else {
+                    report(Outcome::Rejected, Some(Reason::BlobMissing));
                     return;
                 };
-                let Ok(bytes) = crypto::decrypt_bytes(&key, &cipher, &meta.client_id) else {
+                let Ok(bytes) = key.open(&meta.client_id, &cipher) else {
                     log::warn!(target: "sync", "image blob {} decrypt failed", meta.client_id);
+                    report(Outcome::Rejected, Some(Reason::DecryptFailed));
                     return;
                 };
-                // Atomic, because the entry upserted below points at this file — a
-                // torn write would leave history referencing a truncated image.
-                if crate::health::replace_atomic(&path, &bytes).is_err() {
+                if store_image(&dir, &meta.client_id, &meta.mime, &bytes).is_none() {
+                    report(Outcome::Rejected, Some(Reason::StoreFailed));
                     return;
                 }
             }
 
             let state = app.state::<crate::state::AppState>();
-            let key = format!("clipboard:{}", meta.client_id);
+            let key = key_name.clone();
             // Deleted while this blob was downloading - a received item the user
             // removed from their devices, say. Re-adding the copy now resurrects
             // a row the delete already took out, and it races the delete's
@@ -6111,6 +6523,7 @@ impl SyncClient {
                 .is_some_and(|m| m.content_gone)
             {
                 BlobClaim::land(&mut claim);
+                report(Outcome::Skipped, Some(Reason::HiddenHere));
                 return;
             }
             // A personal item leaves no marker, so a delete or tombstone that
@@ -6119,6 +6532,7 @@ impl SyncClient {
             // item back.
             if removed_since(&removed.lock(), &key, started) {
                 BlobClaim::land(&mut claim);
+                report(Outcome::Skipped, Some(Reason::HiddenHere));
                 return;
             }
             let merged = ClipboardEntry {
@@ -6136,10 +6550,11 @@ impl SyncClient {
                 crate::clipboard::commands::copy_entry_suppressed(&app, &merged);
             }
             let owner = meta.owner_id.as_deref();
-            record_row(&id_map, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner);
+            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner, Some(meta.base));
             let _ = state.history.lock().upsert_synced(merged);
             status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
+            report(Outcome::Applied, None);
             state.history.lock().sort_recent();
             log::info!(target: "sync", "merged a downloaded image: {key}");
             let _ = app.emit("sync:history-merged", serde_json::Value::Null);
@@ -6154,7 +6569,7 @@ impl SyncClient {
     fn spawn_blob_files_merge(
         &self,
         http: Arc<SyncHttpClient>,
-        key: Zeroizing<[u8; 32]>,
+        key: FileKey,
         mut claim: Option<BlobClaim>,
         work: WorkGuard,
         meta: FilesMergeMeta,
@@ -6169,13 +6584,19 @@ impl SyncClient {
             .ok()
             .map(|d| d.join("received-files"));
         let id_map = Arc::clone(&self.id_map);
+        let outbox = Arc::clone(&self.outbox);
         let in_flight = Arc::clone(&self.in_flight);
         let status = Arc::clone(&self.status);
         let started = Instant::now();
         let removed = Arc::clone(&self.removed_this_run);
+        let receipts = Arc::clone(&self.receipts);
 
         self.handle.spawn(async move {
             let _work = work;
+            let key_name = format!("clipboard:{}", meta.client_id);
+            let report = |outcome, reason| {
+                receipts.note(meta.trace_id.as_deref(), &key_name, outcome, reason, now_ms());
+            };
             // Same guard as the image path, for the same reason: `dest` is
             // replaced below, so it has to stay under `root`.
             if !is_canonical_uuid(&meta.client_id) {
@@ -6200,13 +6621,16 @@ impl SyncClient {
                 None => {
                     let Ok(dl) = http.blob_download_url(&meta.blob_key).await else {
                         log::warn!(target: "sync", "file blob {} download-url failed (skipped)", meta.blob_key);
+                        report(Outcome::Rejected, Some(Reason::BlobMissing));
                         return;
                     };
                     let Ok(cipher) = http.download_blob_bytes(&dl.presigned_get_url).await else {
+                        report(Outcome::Rejected, Some(Reason::BlobMissing));
                         return;
                     };
-                    let Ok(bytes) = crypto::decrypt_bytes(&key, &cipher, &meta.client_id) else {
+                    let Ok(bytes) = key.open(&meta.client_id, &cipher) else {
                         log::warn!(target: "sync", "file blob {} decrypt failed", meta.client_id);
+                        report(Outcome::Rejected, Some(Reason::DecryptFailed));
                         return;
                     };
                     let Some(root) = files_root else { return };
@@ -6219,10 +6643,12 @@ impl SyncClient {
                         Ok(paths) if !paths.is_empty() => paths,
                         Ok(_) => {
                             log::warn!(target: "sync", "file blob {} extracted to nothing", meta.client_id);
+                            report(Outcome::Rejected, Some(Reason::StoreFailed));
                             return;
                         }
                         Err(e) => {
                             log::warn!(target: "sync", "file blob {} extract failed: {e}", meta.client_id);
+                            report(Outcome::Rejected, Some(Reason::StoreFailed));
                             return;
                         }
                     };
@@ -6234,7 +6660,7 @@ impl SyncClient {
                 }
             };
 
-            let key = format!("clipboard:{}", meta.client_id);
+            let key = key_name.clone();
             // Deleted while this blob was downloading - see the image merge for
             // why re-adding it now would resurrect a removed row and can hand it
             // back looking like ours. The deletion marker is what outlives the
@@ -6245,11 +6671,13 @@ impl SyncClient {
                 .is_some_and(|m| m.content_gone)
             {
                 BlobClaim::land(&mut claim);
+                report(Outcome::Skipped, Some(Reason::HiddenHere));
                 return;
             }
             // Removed after this download began; see the image merge.
             if removed_since(&removed.lock(), &key, started) {
                 BlobClaim::land(&mut claim);
+                report(Outcome::Skipped, Some(Reason::HiddenHere));
                 return;
             }
             let merged = ClipboardEntry {
@@ -6267,10 +6695,11 @@ impl SyncClient {
                 crate::clipboard::commands::copy_entry_suppressed(&app, &merged);
             }
             let owner = meta.owner_id.as_deref();
-            record_row(&id_map, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner);
+            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner, Some(meta.base));
             let _ = state.history.lock().upsert_synced(merged);
             status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
+            report(Outcome::Applied, None);
             state.history.lock().sort_recent();
             log::info!(target: "sync", "merged downloaded files: {key}");
             let _ = app.emit("sync:history-merged", serde_json::Value::Null);
@@ -6319,6 +6748,17 @@ fn mime_from_path(path: &str) -> String {
 }
 
 /// File extension for an image MIME type (for the materialized filename).
+fn image_path(dir: &std::path::Path, id: &str, mime: &str) -> PathBuf {
+    dir.join(format!("{id}.{}", ext_for_mime(mime)))
+}
+
+/// Write a received image to disk. Atomic, because an entry is about to point at
+/// the file, and a torn write would leave it with half an image.
+fn store_image(dir: &std::path::Path, id: &str, mime: &str, bytes: &[u8]) -> Option<PathBuf> {
+    let path = image_path(dir, id, mime);
+    crate::health::replace_atomic(&path, bytes).ok().map(|()| path)
+}
+
 fn ext_for_mime(mime: &str) -> &'static str {
     match mime {
         "image/jpeg" | "image/jpg" => "jpg",
@@ -6329,8 +6769,8 @@ fn ext_for_mime(mime: &str) -> &'static str {
     }
 }
 
-/// How many skips the status snapshot keeps.  Enough to explain a bad run
-/// without letting a broken blob store grow the list without bound.
+/// How many refused items the status snapshot names.  Enough to explain a bad
+/// run; the count still covers them all.
 const SKIPPED_HISTORY_LIMIT: usize = 20;
 
 pub(crate) fn format_bytes(bytes: u64) -> String {
@@ -6381,23 +6821,25 @@ fn accepts_row(author: Option<&str>, incoming: Option<&str>) -> bool {
 /// exit flush in that moment dropped it with Keep history off.
 ///
 /// The server's space ids place a received entry under the space it came
-/// through; the sender's group names say nothing about that. Not while this
-/// device pushes the entry: a share just made is newer than the pulled list,
-/// and writing that back flips the checkmark off and on. A row that came
-/// through a space is marked remote and names who sent it.
+/// through; the sender's group names say nothing about that. Not while the
+/// outbox holds the entry or this device pushes it: what the user chose here is
+/// newer than the pulled list, and writing that back would undo it. A row that
+/// came through a space is marked remote and names who sent it.
 fn record_row(
     id_map: &Mutex<IdMap>,
+    outbox: &Mutex<Outbox>,
     in_flight: &Mutex<HashSet<String>>,
     key: &str,
     server_id: &str,
     space_ids: &[String],
     remote: bool,
     owner: Option<&str>,
+    base: Option<Base>,
 ) {
     let mut id_map = id_map.lock();
-    id_map.set_entry(key, server_id);
-    if !in_flight.lock().contains(key) {
-        id_map.set_entry_shares(key, space_ids);
+    id_map.set_entry_at(key, server_id, base);
+    if !outbox.lock().contains(key) && !in_flight.lock().contains(key) {
+        id_map.merge_shares(key, space_ids);
     }
     if remote {
         id_map.mark_entry_remote(key);
@@ -6444,25 +6886,25 @@ fn restore_due(owed: bool, missing: usize, gap: Option<usize>, mark: (usize, usi
     owed || missing > mark.0 || gap.is_some_and(|g| g > mark.1)
 }
 
-/// A push for this entry was accepted: drop any Delete still queued for it
-/// (see `PendingQueue::supersede_delete`). Only while the entry is still here:
-/// a removal made while the push was in the air has no local copy, and that
-/// Delete is the newer one.
-fn supersede_queued_delete(
-    app: &tauri::AppHandle,
-    queue: &Mutex<PendingQueue>,
-    entry_type: &str,
-    client_id: &str,
-) {
-    let state = app.state::<crate::state::AppState>();
-    let here = if entry_type == "note" {
-        state.notes.lock().find(client_id).is_some()
-    } else {
-        state.history.lock().find(client_id).is_some()
-    };
-    if here {
-        queue.lock().supersede_delete(entry_type, client_id);
-    }
+/// The items of `had` that a complete walk over the account did not return,
+/// with each space they were in. A space this account has left does not count:
+/// its items are missing for that reason, and leaving already dealt with them.
+fn withdrawn<'a>(
+    had: &'a [(String, Vec<String>)],
+    back: &HashSet<String>,
+    joined: &HashSet<String>,
+) -> Vec<(&'a str, &'a str)> {
+    had.iter()
+        .filter(|(key, _)| !back.contains(key))
+        .flat_map(|(key, spaces)| spaces.iter().map(move |s| (key.as_str(), s.as_str())))
+        .filter(|(_, space)| joined.contains(*space))
+        .collect()
+}
+
+/// Whether an item taken out of `left` is still in another space we are in.
+/// `joined` is `None` until the spaces are known, and then every one counts.
+fn still_shared(shares: &[String], left: &str, joined: Option<&HashSet<String>>) -> bool {
+    shares.iter().any(|s| s != left && joined.is_none_or(|j| j.contains(s)))
 }
 
 /// Send the user's deletes on to sync.
@@ -6489,7 +6931,7 @@ pub(crate) fn forward_deletes(
     let Some(db) = state.db.get() else {
         return;
     };
-    let queued: HashSet<String> = PendingQueue::keys_in(db).unwrap_or_default().into_iter().collect();
+    let queued: HashSet<String> = Outbox::keep_keys_in(db).unwrap_or_default().into_iter().collect();
     let mut map = IdMap::load(Arc::clone(db));
     let mut changed = false;
     for (id, ts) in items {
@@ -6563,34 +7005,29 @@ fn skip_label_for(entry: &ClipboardEntry) -> String {
     }
 }
 
-/// Record an entry sync refused to send: bump the count, keep the reason for
-/// the Account screen, and tell the UI so it can surface it immediately.
-fn record_skip(ctx: &PushCtx, client_id: &str, label: &str, reason: String) {
-    let total = {
-        let mut status = ctx.status.lock();
-        status.skipped_count += 1;
-        status.skipped.insert(
-            0,
-            SkippedEntry {
-                client_id: client_id.to_string(),
-                label: label.to_string(),
-                reason: reason.clone(),
-                at: now_ms(),
-            },
-        );
-        status.skipped.truncate(SKIPPED_HISTORY_LIMIT);
-        status.skipped_count
-    };
+/// Tell the user the server (or a limit checked here) will not take a change.
+/// The refusal itself is already on the item's outbox row.
+fn note_refusal(ctx: &PushCtx, key: &str, action: Action, why: Refusal) {
+    // The type only: a label or a size would put content in the log.
+    log::warn!(target: "sync", "{key} refused: {}", why.code());
+    let label = label_for(&ctx.app, key);
+    let reason = why.message(action);
     let _ = ctx.app.emit(
         "sync:entry-skipped",
-        serde_json::json!({ "client_id": client_id, "label": label, "reason": reason }),
+        serde_json::json!({
+            "client_id": key.split_once(':').map_or("", |(_, id)| id),
+            "label": label,
+            "code": why.code(),
+            "reason": reason,
+        }),
     );
 
     // One rolling row, not one per item. A single push can refuse hundreds of
     // entries at once (see SKIPPED_HISTORY_LIMIT above), and a feed of hundreds
     // of near-identical lines buries everything else in it. The count carries
     // the scale; the Account screen still lists them individually.
-    let title = if total == 1 {
+    let total = ctx.outbox.lock().refused().iter().filter(|r| !r.dismissed).count();
+    let title = if total <= 1 {
         format!("{label} was not sent")
     } else {
         format!("{total} items were not sent")
@@ -6606,140 +7043,207 @@ fn record_skip(ctx: &PushCtx, client_id: &str, label: &str, reason: String) {
     );
 }
 
-/// Refuse inline content the server will not store, before it is sent.
-///
-/// The server does answer `entry_too_large` for this, but only after the whole
-/// body has gone over the wire - and while offline it answers nothing at all,
-/// so the entry lands in the pending queue and is retried on every flush for
-/// something that can never be accepted. Same shape as the file-size and image
-/// checks in `spawn_push_clipboard_entry`: say so once, locally, and stop.
-///
-/// Image entries are unaffected - their bytes go to a blob and only a small
-/// descriptor travels inline.
-fn refuses_inline_size(ctx: &PushCtx, client_id: &str, label: &str, content: &str) -> bool {
-    if content.len() <= MAX_INLINE_SYNC_BYTES {
-        return false;
+/// The local copy an outbox row stands for.
+enum Found {
+    Clip(ClipboardEntry),
+    Note(Note),
+    /// In the database but not loaded: its row is sealed with a key this launch
+    /// could not read. Not gone, so work for it waits.
+    Locked,
+    Gone,
+}
+
+/// Look up the item behind `key`. Takes the store's lock, so never call it
+/// while holding `id_map`, `outbox` or `in_flight`.
+fn find_item(app: &tauri::AppHandle, key: &str) -> Found {
+    let state = app.state::<crate::state::AppState>();
+    let (entry_type, id) = key.split_once(':').unwrap_or(("clipboard", key));
+    let table = if entry_type == "note" {
+        if let Some(note) = state.notes.lock().find(id).cloned() {
+            return Found::Note(note);
+        }
+        "notes"
+    } else {
+        if let Some(entry) = state.history.lock().find(id).cloned() {
+            return Found::Clip(entry);
+        }
+        "entries"
+    };
+    let stored = state.db.get().and_then(|db| {
+        db.read("find a locked item", |c| {
+            c.query_row(&format!("SELECT EXISTS (SELECT 1 FROM {table} WHERE id = ?1)"), [id], |r| {
+                r.get::<_, bool>(0)
+            })
+        })
+    });
+    // A read that failed says nothing, and dropping the row would lose the push.
+    if stored == Some(false) { Found::Gone } else { Found::Locked }
+}
+
+/// Whether the item behind `key` has a file to upload, and how long its text is.
+/// Takes the store's lock, like [`find_item`], and copies nothing.
+fn item_size(app: &tauri::AppHandle, key: &str) -> (bool, usize) {
+    let state = app.state::<crate::state::AppState>();
+    let (entry_type, id) = key.split_once(':').unwrap_or(("clipboard", key));
+    if entry_type == "note" {
+        return (false, state.notes.lock().find(id).map_or(0, |n| n.content.len()));
     }
-    record_skip(
-        ctx,
-        client_id,
-        label,
-        format!(
-            "{} is over the {} limit for one synced item. It stays on this device.",
-            format_bytes(content.len() as u64),
-            format_bytes(MAX_INLINE_SYNC_BYTES as u64)
-        ),
+    let history = state.history.lock();
+    match history.find(id) {
+        Some(e) if matches!(e.kind, EntryKind::Image | EntryKind::File) => (true, 0),
+        Some(e) => (false, e.content.len()),
+        None => (false, 0),
+    }
+}
+
+impl From<&Note> for View {
+    fn from(n: &Note) -> Self {
+        Self {
+            pinned: n.pinned,
+            groups: n.groups.clone(),
+            label: String::new(),
+            title: n.title.clone(),
+            text: n.content.clone(),
+        }
+    }
+}
+
+/// Clipboard content never changes, so it is no part of what can differ.
+impl From<&ClipboardEntry> for View {
+    fn from(e: &ClipboardEntry) -> Self {
+        Self {
+            pinned: e.pinned,
+            groups: e.groups.clone(),
+            label: e.label.clone().unwrap_or_default(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What to call the item behind `key` in a message.
+fn label_for(app: &tauri::AppHandle, key: &str) -> String {
+    match find_item(app, key) {
+        Found::Clip(entry) => skip_label_for(&entry),
+        Found::Note(note) if !note.title.trim().is_empty() => note.title,
+        Found::Note(_) => "A note".into(),
+        Found::Locked => "An item".into(),
+        Found::Gone => "A deleted item".into(),
+    }
+}
+
+/// Tell the UI that an item is waiting to go out.
+fn emit_queued(app: &tauri::AppHandle, key: &str) {
+    let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
+    let _ = app.emit(
+        "sync:entry-queued",
+        serde_json::json!({ "client_id": client_id, "entry_type": entry_type }),
     );
-    true
+}
+
+/// Why a blob did not go up. A server that could not be reached is a wait, not
+/// a refusal: calling it "not sent" and dropping the entry is how an image
+/// copied offline vanished for good.
+enum BlobFail {
+    Retry,
+    Refused(Refusal),
+}
+
+/// A blob request that failed. Out of room is not a wait: it stays until the
+/// user frees space, so `budget` is latched and the rest of the batch stops
+/// asking.
+fn blob_request_failed(e: &crate::sync::client::ApiError, budget: &BlobBudget) -> BlobFail {
+    if e.status == Some(402) {
+        *budget.lock() = Some(0);
+        return BlobFail::Refused(Refusal::StorageFull);
+    }
+    // A transport failure (no host, no route) carries no status and reads as
+    // transient - that is the offline case this recovers.
+    log::warn!(target: "sync", "blob upload request failed: {e}");
+    if e.is_permanent_rejection() {
+        BlobFail::Refused(Refusal::from_error(e))
+    } else {
+        BlobFail::Retry
+    }
+}
+
+/// A push that names an uploaded file confirms it. An older server wants to be
+/// told first; [`push_uploaded`] finds that out once per session.
+async fn confirm_if_needed(http: &SyncHttpClient, blob_key: &str) -> Result<(), BlobFail> {
+    if !http.confirm_first.load(std::sync::atomic::Ordering::Relaxed) {
+        return Ok(());
+    }
+    http.confirm_blob_upload(blob_key).await.map_err(|e| {
+        log::warn!(target: "sync", "upload confirm failed: {e}");
+        BlobFail::Retry
+    })
 }
 
 /// Encrypt an image entry's bytes and upload them as a blob.  Returns
 /// `(blob_key, ciphertext_size, descriptor_json)` — the descriptor (`{"mime":…}`)
 /// is what gets stored inline as the entry's `encrypted_content`.
-/// Why an image blob did not go up, and whether trying again could help.
-///
-/// The message is what the user reads; `retryable` is what the caller acts on.
-/// The distinction is the whole point: a server that could not be reached is a
-/// wait, not a refusal, and reporting it as "not sent" - then dropping the
-/// entry - is how an image copied offline vanished for good. A body the server
-/// (or a local ceiling) has judged too big or over quota will fail the same way
-/// every time, so that one is a real skip.
-struct BlobUploadFailed {
-    message: String,
-    retryable: bool,
-}
-
-impl BlobUploadFailed {
-    fn permanent(message: String) -> Self {
-        Self { message, retryable: false }
-    }
-}
-
 async fn upload_image_blob(
     http: &SyncHttpClient,
     enc_key: &[u8; 32],
     client_id: &str,
     content: &str,
+    limit: u64,
     budget: &BlobBudget,
-) -> Result<(String, u64, String), BlobUploadFailed> {
+) -> Result<(String, u64, String), BlobFail> {
     // A local read or encrypt failure is about this file, not the network - it
     // will not fix itself on a retry.
-    let (bytes, mime) = read_image_bytes(content).map_err(BlobUploadFailed::permanent)?;
-    let ciphertext =
-        crypto::encrypt_bytes(enc_key, &bytes, client_id).map_err(BlobUploadFailed::permanent)?;
+    let (bytes, mime) =
+        read_image_bytes(content).map_err(|_| BlobFail::Refused(Refusal::Unreadable))?;
+    let ciphertext = crypto::encrypt_bytes(enc_key, &bytes, client_id)
+        .map_err(|_| BlobFail::Refused(Refusal::Unreadable))?;
+    let (blob_key, size) = upload_ciphertext(http, ciphertext, &mime, limit, budget).await?;
+    let descriptor = serde_json::json!({ "mime": mime }).to_string();
+    Ok((blob_key, size, descriptor))
+}
+
+/// Upload an encrypted file. Returns its key and size.
+async fn upload_ciphertext(
+    http: &SyncHttpClient,
+    ciphertext: Vec<u8>,
+    mime: &str,
+    limit: u64,
+    budget: &BlobBudget,
+) -> Result<(String, u64), BlobFail> {
     let size = ciphertext.len() as u64;
     // The server enforces this too, but finding out from a 413 means the user
     // reads a raw error for something we could have measured before sending.
-    if size > BLOB_SIZE_LIMIT {
-        return Err(BlobUploadFailed::permanent(format!(
-            "{} is over the 5 MB limit for synced images. It stays on this device.",
-            format_bytes(size)
-        )));
+    if size > limit {
+        return Err(BlobFail::Refused(Refusal::FileTooLarge));
     }
     // Refuse locally when the account is known to be out of room, so a bulk
-    // upload asks the server once rather than once per image.
-    if let Some(remaining) = *budget.lock() {
-        if size > remaining {
-            return Err(BlobUploadFailed::permanent(format!(
-                "Cloud storage is full. {} is free and this image needs {}.",
-                format_bytes(remaining),
-                format_bytes(size)
-            )));
-        }
+    // upload asks the server once rather than once per file. Read out first so
+    // the guard drops here (see the significant_drop lint note in Cargo.toml).
+    let budget_left = *budget.lock();
+    if budget_left.is_some_and(|remaining| size > remaining) {
+        return Err(BlobFail::Refused(Refusal::StorageFull));
     }
     let checksum = crypto::sha256_hex(&ciphertext);
     let up = http
         .request_blob_upload(BlobUploadRequest {
-            mime_type: mime.clone(),
+            mime_type: mime.to_string(),
             size_bytes: size,
             checksum,
         })
         .await
-        .map_err(|e| {
-            if e.status == Some(402) {
-                // The server is the authority; latch it so the rest of the
-                // batch stops asking. Out of room is not a wait: it stays until
-                // the user frees space, so it is a skip, not a retry.
-                *budget.lock() = Some(0);
-                BlobUploadFailed::permanent(
-                    "Cloud storage is full. Remove some synced images or files to make room.".to_string(),
-                )
-            } else {
-                // A transport failure (no host, no route) carries no status and
-                // reads as transient - that is the offline case this recovers.
-                log::warn!(target: "sync", "image upload request failed: {e}");
-                BlobUploadFailed {
-                    message: "Image upload failed. Try again later.".to_string(),
-                    retryable: e.is_transient(),
-                }
-            }
-        })?;
+        .map_err(|e| blob_request_failed(&e, budget))?;
     // The transfer and confirm run only once the request succeeded, so reaching
     // them means we had a connection that then dropped mid-upload: worth
     // another try rather than a "not sent".
-    http.upload_blob_bytes(&up.presigned_put_url, ciphertext, &mime)
+    http.upload_blob_bytes(&up.presigned_put_url, ciphertext, mime)
         .await
         .map_err(|e| {
-            log::warn!(target: "sync", "image upload failed: {e}");
-            BlobUploadFailed {
-                message: "Image upload failed. Try again later.".to_string(),
-                retryable: true,
-            }
+            log::warn!(target: "sync", "upload failed: {e}");
+            BlobFail::Retry
         })?;
-    http.confirm_blob_upload(&up.blob_key)
-        .await
-        .map_err(|e| {
-            log::warn!(target: "sync", "image upload failed: {e}");
-            BlobUploadFailed {
-                message: "Image upload failed. Try again later.".to_string(),
-                retryable: true,
-            }
-        })?;
+    confirm_if_needed(http, &up.blob_key).await?;
     if let Some(remaining) = budget.lock().as_mut() {
         *remaining = remaining.saturating_sub(size);
     }
-    let descriptor = serde_json::json!({ "mime": mime }).to_string();
-    Ok((up.blob_key, size, descriptor))
+    Ok((up.blob_key, size))
 }
 
 /// Total size of every file an entry names, recursing into folders. A folder
@@ -6777,79 +7281,19 @@ async fn upload_files_blob(
     enc_key: &[u8; 32],
     client_id: &str,
     content: &str,
+    limit: u64,
     budget: &BlobBudget,
-) -> Result<(String, u64, String), BlobUploadFailed> {
+) -> Result<(String, u64, String), BlobFail> {
     // A local read or archive failure is about these paths, not the network - it
     // will not fix itself on a retry.
-    let archive = zip_paths_to_bytes(content).map_err(BlobUploadFailed::permanent)?;
-    let ciphertext =
-        crypto::encrypt_bytes(enc_key, &archive, client_id).map_err(BlobUploadFailed::permanent)?;
-    let size = ciphertext.len() as u64;
-    if size > BLOB_SIZE_LIMIT {
-        return Err(BlobUploadFailed::permanent(format!(
-            "{} is over the 5 MB limit for synced files. It stays on this device.",
-            format_bytes(size)
-        )));
-    }
-    // Hoisted out of the `if let` scrutinee so the budget guard drops here, not
-    // at the end of the block (see the significant_drop lint note in Cargo.toml).
-    let budget_left = *budget.lock();
-    if let Some(remaining) = budget_left {
-        if size > remaining {
-            return Err(BlobUploadFailed::permanent(format!(
-                "Cloud storage is full. {} is free and these files need {}.",
-                format_bytes(remaining),
-                format_bytes(size)
-            )));
-        }
-    }
+    let archive =
+        zip_paths_to_bytes(content).map_err(|_| BlobFail::Refused(Refusal::Unreadable))?;
+    let ciphertext = crypto::encrypt_bytes(enc_key, &archive, client_id)
+        .map_err(|_| BlobFail::Refused(Refusal::Unreadable))?;
     // Opaque ciphertext to the server; the MIME is just the container kind.
-    const MIME: &str = "application/zip";
-    let checksum = crypto::sha256_hex(&ciphertext);
-    let up = http
-        .request_blob_upload(BlobUploadRequest {
-            mime_type: MIME.to_string(),
-            size_bytes: size,
-            checksum,
-        })
-        .await
-        .map_err(|e| {
-            if e.status == Some(402) {
-                *budget.lock() = Some(0);
-                BlobUploadFailed::permanent(
-                    "Cloud storage is full. Remove some synced images or files to make room.".to_string(),
-                )
-            } else {
-                log::warn!(target: "sync", "file upload request failed: {e}");
-                BlobUploadFailed {
-                    message: "File upload failed. Try again later.".to_string(),
-                    retryable: e.is_transient(),
-                }
-            }
-        })?;
-    http.upload_blob_bytes(&up.presigned_put_url, ciphertext, MIME)
-        .await
-        .map_err(|e| {
-            log::warn!(target: "sync", "file upload failed: {e}");
-            BlobUploadFailed {
-                message: "File upload failed. Try again later.".to_string(),
-                retryable: true,
-            }
-        })?;
-    http.confirm_blob_upload(&up.blob_key)
-        .await
-        .map_err(|e| {
-            log::warn!(target: "sync", "file upload failed: {e}");
-            BlobUploadFailed {
-                message: "File upload failed. Try again later.".to_string(),
-                retryable: true,
-            }
-        })?;
-    if let Some(remaining) = budget.lock().as_mut() {
-        *remaining = remaining.saturating_sub(size);
-    }
+    let (blob_key, size) = upload_ciphertext(http, ciphertext, "application/zip", limit, budget).await?;
     let descriptor = serde_json::json!({ "archive": "zip" }).to_string();
-    Ok((up.blob_key, size, descriptor))
+    Ok((blob_key, size, descriptor))
 }
 
 /// A ZIP options value (deflate, no extra data). `SimpleFileOptions` is `Copy`,
@@ -6963,7 +7407,7 @@ pub(crate) fn is_canonical_uuid(id: &str) -> bool {
 }
 
 /// Ceiling on what one received archive may expand to, in total and per
-/// entry. The archive is bounded by [`BLOB_SIZE_LIMIT`] on the wire, but a
+/// entry. The archive is bounded by [`Limits::blob_bytes`] on the wire, but a
 /// declared size is a claim and a compression ratio is a choice: a small
 /// archive can announce a 2^60-byte entry, and allocating for that is an abort.
 const EXTRACT_TOTAL_LIMIT: u64 = 64 * 1024 * 1024;
@@ -7093,17 +7537,37 @@ fn extract_zip_into(
     Ok(tops)
 }
 
-/// Encrypt and push one entry (clipboard or note); queue it when offline.
-/// Shared body of `spawn_push_clipboard_entry` / `spawn_push_note`.  `enc_key`
-/// is the entry's freshly minted CEK; `job.wrapped_keys` carries its envelope.
-/// Drops an entry out of the in-flight set however `push_entry_task` ends -
-/// success, an early `return` on an encryption error, or a panic. Tracking it
-/// by hand left items stuck on "pending" forever down the error paths.
+/// The one task sending an entry. Drops it out of the in-flight set however
+/// [`send_entry`] ends - an answer, a quit, or a panic. Tracking it by hand left
+/// items stuck on "pending" forever down the error paths.
 struct InFlightGuard {
     set: Arc<Mutex<HashSet<String>>>,
     key: String,
     app: tauri::AppHandle,
-    entry_type: &'static str,
+    released: bool,
+}
+
+impl InFlightGuard {
+    /// `None` when a task for this entry is already running.
+    fn claim(
+        set: &Arc<Mutex<HashSet<String>>>,
+        key: &str,
+        app: &tauri::AppHandle,
+    ) -> Option<Self> {
+        set.lock().insert(key.to_string()).then(|| Self {
+            set: Arc::clone(set),
+            key: key.to_string(),
+            app: app.clone(),
+            released: false,
+        })
+    }
+
+    /// Give the claim up. Called with the outbox locked, so a change queued
+    /// right after finds nobody sending and starts a task of its own.
+    fn release(&mut self) {
+        self.set.lock().remove(&self.key);
+        self.released = true;
+    }
 }
 
 /// A blob download in progress for one entry key, released however the task
@@ -7132,22 +7596,6 @@ impl BlobClaim {
     }
 }
 
-/// One tombstone of a delete batch, answered however its task ends. The last
-/// answer writes the queue, so the landed ops leave the file too: one write per
-/// batch, and none left on disk to replay over an entry uploaded again later.
-struct BatchAnswer {
-    unanswered: Arc<std::sync::atomic::AtomicUsize>,
-    queue: Arc<Mutex<PendingQueue>>,
-}
-
-impl Drop for BatchAnswer {
-    fn drop(&mut self) {
-        if self.unanswered.fetch_sub(1, std::sync::atomic::Ordering::AcqRel) == 1 {
-            self.queue.lock().persist();
-        }
-    }
-}
-
 impl Drop for BlobClaim {
     fn drop(&mut self) {
         self.set.lock().remove(&self.key);
@@ -7161,30 +7609,25 @@ impl Drop for BlobClaim {
 
 impl Drop for InFlightGuard {
     fn drop(&mut self) {
-        self.set.lock().remove(&self.key);
-        // The success path emits its own event; this covers the failure paths,
-        // which would otherwise leave the amber badge until something else
-        // refreshed it.
-        let _ = self.app.emit(
-            "sync:entry-queued",
-            serde_json::json!({ "key": self.key, "entry_type": self.entry_type }),
-        );
+        if !self.released {
+            self.set.lock().remove(&self.key);
+        }
+        // The success path emits its own event; this covers the others, which
+        // would otherwise leave the old badge until something else refreshed it.
+        emit_queued(&self.app, &self.key);
     }
 }
 
 /// Gives an uploaded image back when the entry that would have owned it never
 /// lands on the server.
 ///
-/// `upload_image_blob` runs *inside* the push and confirms the upload before
-/// this task starts, so the object is already costing the account's quota while
-/// the row that points at it does not exist yet. Only two endings leave it in
-/// good hands: the server accepted the entry, or the push was queued (the queued
-/// job carries the same `blob_key`, so the retry reuses this object rather than
-/// minting another). Every other ending - a conflict, an encryption or serialize
-/// failure, a path nobody has written yet - strands the object, and the server's
-/// unreferenced sweep only collects it a week later.
+/// The object may be confirmed, and so cost the account's quota, before the row
+/// that points at it exists. Only one ending leaves it in good hands: the server accepted the entry.
+/// Every other one - a conflict, a dropped connection, a path nobody has written
+/// yet - strands the object, because a retry reads the item again and uploads it
+/// again, and the server's unreferenced sweep only collects it a week later.
 ///
-/// So the release is a `Drop`, disarmed on the two safe endings, for the same
+/// So the release is a `Drop`, disarmed on the safe ending, for the same
 /// reason [`InFlightGuard`] is one: it has to cover the paths that get added
 /// after this comment. Releasing is best-effort - the server refuses (409) while
 /// a live entry references the key, so it can never take an image away from an
@@ -7231,213 +7674,647 @@ impl Drop for BlobReleaseGuard {
     }
 }
 
-async fn push_entry_task(
-    ctx: PushCtx,
-    enc_key: Zeroizing<[u8; 32]>,
-    is_update: bool,
-    job: PushJob,
-    // Taken by the caller before it uploads any blob, and held here until the
-    // push finishes. Acquiring it inside this function instead would leave the
-    // image upload - the slow half - outside the window entirely.
-    _permit: Option<OwnedSemaphorePermit>,
-) {
-    let PushJob {
-        client_id,
-        content,
-        metadata_json,
-        entry_type,
-        kind,
-        created_at,
-        updated_at,
-        pinned,
-        space_ids,
-        wrapped_keys,
-        blob_key,
-        blob_size,
-    } = job;
+/// What a push ended in.
+enum Sent {
+    /// The server has it.
+    Accepted { server_id: String, server_ts: u64 },
+    /// The server already holds something newer.
+    Stale,
+    /// Another device changed the item since the version this one started from.
+    /// This is what the server has now.
+    Newer(Box<crate::sync::client::PulledEntry>),
+    Refused(Refusal),
+    /// Nothing was decided: offline, signed out, or the server is down. The
+    /// row stays for the next flush.
+    Later,
+    /// A space it is shared in has no key here yet, and sending without that
+    /// space would take the item out of it.
+    Held,
+    /// The item is no longer on this device.
+    Gone,
+    /// v3: a space it is shared in has a newer key than the one it was sealed for.
+    StaleKey,
+}
 
-    // Claimed before any encryption or network work, so the badge turns amber
-    // on the click rather than on the response.
-    let entry_key_flight = format!("{entry_type}:{client_id}");
-    ctx.in_flight.lock().insert(entry_key_flight.clone());
-    let _ = ctx.app.emit(
-        "sync:entry-queued",
-        serde_json::json!({ "client_id": client_id, "entry_type": entry_type }),
-    );
-    let _flight = InFlightGuard {
-        set: Arc::clone(&ctx.in_flight),
-        key: entry_key_flight,
-        app: ctx.app.clone(),
-        entry_type,
+/// What an accepted push leaves on record.
+#[derive(Serialize, Deserialize)]
+struct Went {
+    /// The item as it was sent, and the spaces it went to. Its `ts` is the
+    /// server's, known once the answer is here.
+    base: Base,
+    /// See [`SharePlan::left`].
+    left: Vec<String>,
+}
+
+/// Send what the outbox holds for `key`, and again for as long as the item
+/// changed while the last push was in the air.
+async fn send_entry(ctx: PushCtx, key: String, mut flight: InFlightGuard) {
+    // Taken before anything is read or sent, so a bulk upload neither opens a
+    // connection per image nor holds every item in memory at once.
+    let (has_blob, bytes) = item_size(&ctx.app, &key);
+    let _upload = match has_blob {
+        true => Some(Arc::clone(&ctx.uploads).acquire_owned().await),
+        false => None,
+    };
+    let kb = u32::try_from(bytes / 3 * 4 / 1024).unwrap_or(PREPARED_KB).clamp(PREPARED_MIN_KB, PREPARED_KB);
+    let _memory = Arc::clone(&ctx.memory).acquire_many_owned(kb).await;
+    let mut merges = 0;
+    // Set once a push without a known row was sent again. See `Stale` below.
+    let mut resent = false;
+    loop {
+        // A quit or a suspension that began while this waited: the row stays.
+        if [&ctx.quitting, &ctx.suspended].iter().any(|f| f.load(std::sync::atomic::Ordering::SeqCst)) {
+            return;
+        }
+        let mut ticket = {
+            let outbox = ctx.outbox.lock();
+            let Some(ticket) = outbox.ticket(&key) else {
+                flight.release();
+                return;
+            };
+            ticket
+        };
+        let due = ticket.rev;
+        let signed = ctx.signed.as_ref().filter(|s| ticket.action == Action::Delete || !s.goes_old(&ctx, &key));
+        let (mut sent, went) = match (signed, ticket.action) {
+            (Some(signed), _) => signed.push(&ctx, &key, &mut ticket).await,
+            (None, Action::Upsert) => push_item(&ctx, &key, ticket).await,
+            (None, Action::Delete) => (push_tombstone(&ctx, &key, ticket).await, None),
+        };
+        // The spaces changed since this device last read them.
+        if ctx.signed.is_some() && matches!(sent, Sent::StaleKey | Sent::Refused(Refusal::NotAMember)) && merges < MERGE_TRIES {
+            merges += 1;
+            let sync = ctx.app.state::<crate::state::AppState>().sync_client.lock().clone();
+            if let Some(sync) = sync {
+                sync.reconcile_spaces().await;
+                continue;
+            }
+        }
+        // With `NewerFormat` the server takes nothing old any more. Then the item
+        // waits for the owner of its space.
+        if matches!(sent, Sent::StaleKey) || (ctx.signed.is_some() && matches!(sent, Sent::Refused(Refusal::NewerFormat))) {
+            sent = Sent::Later;
+        }
+        match sent {
+            Sent::Accepted { server_id, server_ts } => {
+                ctx.status.lock().last_synced_at = Some(now_ms());
+                if ticket.action == Action::Delete {
+                    settle_delete(&ctx.id_map, &ctx.outbox, &key, ticket.rev);
+                } else {
+                    let went = went.map(|mut went| {
+                        went.base.ts = server_ts;
+                        went
+                    });
+                    if settle_upsert(&ctx.id_map, &ctx.outbox, &key, ticket.rev, &server_id, went) {
+                        emit_synced(&ctx.app, &key, &server_id);
+                    }
+                }
+            }
+            // A deletion wins over any change, so this one is on the server.
+            Sent::Newer(_) if ticket.action == Action::Delete => {
+                settle_delete(&ctx.id_map, &ctx.outbox, &key, ticket.rev);
+            }
+            Sent::Newer(current) => {
+                let sync = ctx.app.state::<crate::state::AppState>().sync_client.lock().clone();
+                let Some(sync) = sync.filter(|s| s.current_user().is_some()) else {
+                    flight.release(); // signed out meanwhile
+                    return;
+                };
+                // The same as if the change had just been pulled.
+                sync.merge_pulled(std::slice::from_ref(&current), MergeSource::Pull);
+                merges += 1;
+                // The item is here and does not hold that version: it could not
+                // be read. Asking again would get the same answer.
+                let seen = ctx.id_map.lock().base_of(&key).map_or(0, |b| b.ts);
+                let unread = seen < current.server_ts && matches!(find_item(&ctx.app, &key), Found::Clip(_) | Found::Note(_));
+                if unread {
+                    let recorded = ctx.outbox.lock().refuse(&key, ticket.rev, Refusal::Rejected, now_ms());
+                    if recorded {
+                        note_refusal(&ctx, &key, ticket.action, Refusal::Rejected);
+                    }
+                } else if merges == MERGE_TRIES {
+                    flight.release();
+                    return;
+                }
+            }
+            Sent::Stale if ticket.action == Action::Delete => {
+                settle_delete(&ctx.id_map, &ctx.outbox, &key, ticket.rev);
+            }
+            Sent::Stale => {
+                // An item with no server id here was never pulled from another
+                // device, so what the server holds is this device's own earlier
+                // push, whose answer was lost. Sent once more with a new time,
+                // it is accepted and this device learns the row's id.
+                let known = ctx.id_map.lock().get_server_id(&key).is_some();
+                let mut outbox = ctx.outbox.lock();
+                if outbox.done(&key, ticket.rev) && !known && !resent {
+                    resent = true;
+                    outbox.enqueue(&key, Action::Upsert, now_ms());
+                }
+            }
+            Sent::Refused(why) => {
+                let recorded = ctx.outbox.lock().refuse(&key, ticket.rev, why, now_ms());
+                if recorded {
+                    note_refusal(&ctx, &key, ticket.action, why);
+                }
+            }
+            Sent::Gone => {
+                ctx.outbox.lock().done(&key, ticket.rev);
+            }
+            Sent::Later | Sent::Held | Sent::StaleKey => {
+                {
+                    let outbox = ctx.outbox.lock();
+                    if outbox.ticket(&key).is_some_and(|t| t.rev != due) {
+                        continue;
+                    }
+                    flight.release();
+                }
+                // The key may have arrived just before the claim was given up,
+                // and whoever brought it left this row to the running task.
+                if matches!(sent, Sent::Held) && ctx.can_send(&key) {
+                    if let Some(again) = InFlightGuard::claim(&ctx.in_flight, &key, &ctx.app) {
+                        flight = again;
+                        continue;
+                    }
+                }
+                return;
+            }
+        }
+    }
+}
+
+/// Record that the server took version `rev`. False when the row went meanwhile
+/// (the account changed), so the answer belongs to nobody here.
+fn settle_upsert(
+    id_map: &Mutex<IdMap>,
+    outbox: &Mutex<Outbox>,
+    key: &str,
+    rev: u64,
+    server_id: &str,
+    went: Option<Went>,
+) -> bool {
+    let mut id_map = id_map.lock();
+    let mut outbox = outbox.lock();
+    if !outbox.contains(key) {
+        return false;
+    }
+    // A deletion asked for meanwhile goes out next. Recording this push would
+    // undo what the deletion wrote down about keeping the item here.
+    if !outbox.is_delete(key) {
+        let (left, base) = went.map(|w| (w.left, w.base)).unzip();
+        let to = base.as_ref().map(|b| b.spaces.clone()).unwrap_or_default();
+        id_map.set_entry_at(key, server_id, base);
+        if let Some(left) = left {
+            id_map.shares_sent(key, &to, &left);
+        }
+    }
+    outbox.done(key, rev);
+    true
+}
+
+/// Merge the server's version of a note into the one here. `None` when there is
+/// nothing of ours to keep: no such note, or no change since `old`.
+///
+/// Returns whether the result still has to be sent, and the id of the copy kept
+/// of a note both sides rewrote.
+fn merge_note(
+    notes: &mut crate::notes::store::NoteStore,
+    umk: &[u8; 32],
+    id: &str,
+    old: &Base,
+    theirs: &View,
+    their_time: u64,
+    waiting: bool,
+) -> Option<(bool, Option<String>)> {
+    let mine = notes.find(id)?.clone();
+    // In manual mode an edit waits in no queue, and is no less an edit.
+    if !waiting && !old.text_changed(umk, id, &View::from(&mine)) {
+        return None;
+    }
+    let merged = old.combine(umk, id, &View::from(&mine), theirs);
+    let spare = merged.spare.map(|(title, content)| Note {
+        title: conflict::spare_title(&title),
+        content,
+        groups: mine.groups.clone(),
+        ..Note::new()
+    });
+    let copy = spare.as_ref().map(|n| n.id.clone());
+    // The copy first: a crash between the two then loses nothing.
+    if let Some(spare) = spare {
+        notes.upsert_synced(spare);
+    }
+    notes.upsert_synced(Note {
+        title: merged.view.title,
+        content: merged.view.text,
+        pinned: merged.view.pinned,
+        groups: merged.view.groups,
+        updated_at: mine.updated_at.max(their_time),
+        ..mine
+    });
+    Some((merged.ours, copy))
+}
+
+/// Write down that the copy here now holds the server's version `e`, and queue
+/// what is left of our change. `ours` says the copy still differs; `ticket` is
+/// the push it was waiting on, as it was before the copy was read. Returns
+/// whether anything has to be sent.
+#[allow(clippy::too_many_arguments)]
+fn settle_merge(
+    id_map: &Mutex<IdMap>,
+    outbox: &Mutex<Outbox>,
+    key: &str,
+    e: &crate::sync::client::PulledEntry,
+    old_spaces: &[String],
+    new: Base,
+    ours: bool,
+    ticket: Option<Ticket>,
+) -> bool {
+    let mut id_map = id_map.lock();
+    let mut outbox = outbox.lock();
+    id_map.set_entry_at(key, &e.server_id, Some(new));
+    // In manual mode the change was never asked to go out, and still is not.
+    if !outbox.contains(key) || outbox.is_delete(key) {
+        return false;
+    }
+    id_map.fold_shares(key, old_spaces, &e.space_ids);
+    let states = id_map.share_states(key);
+    let same_spaces = states.len() == e.space_ids.len()
+        && e.space_ids.iter().all(|s| states.get(s) == Some(&ShareState::Shared));
+    match ticket {
+        Some(t) if !ours && same_spaces => {
+            outbox.done(key, t.rev);
+            false
+        }
+        // Later than theirs, for a server that goes by the time alone.
+        t => {
+            let trace = t.map_or_else(uuid::Uuid::new_v4, |t| t.trace);
+            outbox.enqueue_as(key, Action::Upsert, now_ms().max(e.updated_at + 1), trace);
+            true
+        }
+    }
+}
+
+/// Another device deleted `key`, as version `ts`, and it stays here. A change
+/// that was waiting goes out as one made after the deletion. One that was not
+/// stays on this device alone.
+fn settle_kept(id_map: &Mutex<IdMap>, outbox: &Mutex<Outbox>, key: &str, ts: u64, their_time: u64) {
+    let mut id_map = id_map.lock();
+    let mut outbox = outbox.lock();
+    match outbox.ticket(key) {
+        Some(t) if t.action == Action::Upsert => {
+            id_map.move_base(key, ts);
+            outbox.enqueue_as(key, Action::Upsert, now_ms().max(their_time + 1), t.trace);
+        }
+        _ => id_map.forget_server_id(key),
+    }
+}
+
+/// Record that the tombstone for version `rev` is on the server.
+///
+/// A received item's copy was forgotten as it was deleted, and its authorship
+/// is kept on purpose, so it can never later be taken for an unsynced local one
+/// and published under this account. Only an owned item loses its whole record,
+/// and only its server id when it is wanted there again already.
+fn settle_delete(id_map: &Mutex<IdMap>, outbox: &Mutex<Outbox>, key: &str, rev: u64) {
+    let mut id_map = id_map.lock();
+    let mut outbox = outbox.lock();
+    if !outbox.contains(key) {
+        return;
+    }
+    let finished = outbox.done(key, rev);
+    if id_map.is_remote(key) {
+        return;
+    }
+    if finished {
+        id_map.remove_entry(key);
+    } else {
+        id_map.forget_server_id(key);
+    }
+}
+
+fn emit_synced(app: &tauri::AppHandle, key: &str, server_id: &str) {
+    let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
+    let _ = if entry_type == "note" {
+        app.emit("sync:note-synced", serde_json::json!({ "client_id": client_id }))
+    } else {
+        app.emit(
+            "sync:entry-synced",
+            serde_json::json!({ "client_id": client_id, "server_id": server_id }),
+        )
+    };
+}
+
+impl PushCtx {
+    /// Where a push of `key` goes right now. See [`plan_shares`].
+    fn plan(&self, key: &str) -> Option<SharePlan> {
+        let states = self.id_map.lock().share_states(key);
+        let joined = self.joined.lock().clone();
+        let rings = self.space_keys.lock();
+        plan_shares(
+            &states,
+            |space| rings.get(space).and_then(|ring| ring.first().copied()).map(Zeroizing::new),
+            |space| joined.as_ref().is_some_and(|j| !j.contains(space)),
+        )
+    }
+
+    /// Whether nothing holds a push of `key` back.
+    fn can_send(&self, key: &str) -> bool {
+        match &self.signed {
+            Some(signed) => signed.plan(self, key).is_some(),
+            None => self.plan(key).is_some(),
+        }
+    }
+}
+
+/// Push one request and read the server's answer for it.
+async fn push_one(
+    ctx: &PushCtx,
+    http: &Arc<SyncHttpClient>,
+    key: &str,
+    ticket: Ticket,
+    mut req: PushEntryRequest,
+) -> Sent {
+    let ms = now_ms().saturating_sub(ticket.touched_at).min(i32::MAX as u64);
+    req.trace_id = Some(ticket.trace.to_string());
+    req.ms = Some(ms);
+    trace::step(Step::Sent, ticket.trace, key, ticket.action, Some(ms));
+    let max_items = ctx.limits.lock().push_batch as usize;
+    read_verdict(http.push_batched(req, max_items).await)
+}
+
+/// What an answer means for the item it is about.
+fn read_verdict(verdict: Verdict) -> Sent {
+    match verdict {
+        Verdict::Accepted(a) => Sent::Accepted { server_id: a.server_id, server_ts: a.server_ts },
+        Verdict::Conflict(c) if c.reason == "stale_update" => Sent::Stale,
+        Verdict::Conflict(c) if c.reason == "newer_version" => {
+            match c.current.map(serde_json::from_value) {
+                Some(Ok(current)) => Sent::Newer(Box::new(current)),
+                // Nothing to merge with. A pull brings it.
+                _ => Sent::Later,
+            }
+        }
+        Verdict::Conflict(c) if c.reason == "stale_space_key" => Sent::StaleKey,
+        Verdict::Conflict(c) => Sent::Refused(Refusal::from_code(&c.reason)),
+        Verdict::Silent => Sent::Later,
+        Verdict::Failed(e) => {
+            log::warn!(target: "sync", "push failed: {e}");
+            if e.is_permanent_rejection() {
+                Sent::Refused(Refusal::from_error(&e))
+            } else {
+                Sent::Later
+            }
+        }
+    }
+}
+
+/// Push an item whose file was just uploaded. A server that wants the upload
+/// confirmed first refuses it, once: the file is confirmed, the item goes out
+/// again, and the rest of the session confirms as it uploads.
+///
+/// `push` sends the item and `confirm` reports whether the server took the
+/// confirmation.
+async fn push_uploaded<P: std::future::Future<Output = Sent>, C: std::future::Future<Output = bool>>(
+    req: PushEntryRequest,
+    confirm_first: &std::sync::atomic::AtomicBool,
+    push: impl Fn(PushEntryRequest) -> P,
+    confirm: impl Fn(String) -> C,
+) -> Sent {
+    let again = req.blob_key.clone().map(|blob| (blob, req.clone()));
+    let sent = push(req).await;
+    let (Sent::Refused(Refusal::InvalidBlob), Some((blob, req))) = (&sent, again) else {
+        return sent;
+    };
+    if !confirm(blob).await {
+        return sent;
+    }
+    let sent = push(req).await;
+    if matches!(sent, Sent::Accepted { .. }) {
+        confirm_first.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    sent
+}
+
+/// The spaces a tombstone names: the ones the item was in, so members remove it
+/// too. One this account has left is not named: the server takes the item out of
+/// a space the tombstone leaves out, and would refuse the whole push for one the
+/// item never reached.
+fn tombstone_spaces(ctx: &PushCtx, key: &str) -> Vec<String> {
+    let mut space_ids = ctx.id_map.lock().shared_in(key);
+    if let Some(joined) = ctx.joined.lock().as_ref() {
+        space_ids.retain(|s| joined.contains(s));
+    }
+    space_ids
+}
+
+/// Send the tombstone for a deleted item.
+async fn push_tombstone(ctx: &PushCtx, key: &str, ticket: Ticket) -> Sent {
+    let Some(http) = ctx.http.as_ref().filter(|h| h.is_authenticated()) else {
+        return Sent::Later;
+    };
+    let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
+    let space_ids = tombstone_spaces(ctx, key);
+    match tombstone_req(&ctx.umk, client_id, entry_type, space_ids, ticket.touched_at) {
+        Some(req) => push_one(ctx, http, key, ticket, req).await,
+        None => Sent::Later,
+    }
+}
+
+/// An item read for sending, with nothing sealed yet.
+struct Outgoing {
+    req: PushEntryRequest,
+    view: View,
+    content: ItemContent,
+    metadata: serde_json::Value,
+}
+
+/// Read an item as it is now. An error when there is nothing to send.
+fn read_item(ctx: &PushCtx, key: &str, ticket: Ticket, limits: &Limits) -> Result<Outgoing, Sent> {
+    let (req, view, content, metadata) = match find_item(&ctx.app, key) {
+        Found::Gone => return Err(Sent::Gone),
+        Found::Locked => return Err(Sent::Later),
+        Found::Clip(entry) => {
+            let metadata = serde_json::json!({
+                "groups": entry.groups,
+                "pinned": entry.pinned,
+                "label": entry.label,
+            });
+            // Clipboard content is immutable: its capture time is created_at,
+            // and the last-write-wins clock is when the change was made, so a
+            // pin or group edit wins server-side.
+            let req = bare_request(&entry.id, "clipboard", entry.kind.label(), entry.timestamp, ticket.touched_at, entry.pinned);
+            (req, View::from(&entry), ItemContent::from(entry), metadata)
+        }
+        Found::Note(note) => {
+            let metadata = serde_json::json!({
+                "title": note.title,
+                "groups": note.groups,
+                "pinned": note.pinned,
+            });
+            // The time of the change, not only the note's own: pinning, grouping
+            // or sharing a note leaves its time alone, and a note uploaded again
+            // is older than the tombstone that took it off the cloud. The server
+            // drops either as a stale update. The note keeps its own time here.
+            let at = note.updated_at.max(ticket.touched_at);
+            let req = bare_request(&note.id, "note", "note", note.created_at, at, note.pinned);
+            (req, View::from(&note), ItemContent::Inline(note.content), metadata)
+        }
+    };
+    // Checked here rather than left to the server, which would answer only after
+    // the whole body had gone over the wire. A folder is measured before it is
+    // archived, so a huge one is never zipped just to be refused; the upload's
+    // ciphertext size is the second, exact gate.
+    match &content {
+        ItemContent::Inline(text) if text.len() > limits.inline_bytes() => {
+            return Err(Sent::Refused(Refusal::EntryTooLarge));
+        }
+        ItemContent::Files(paths) if total_input_bytes(paths) > limits.blob_bytes => {
+            return Err(Sent::Refused(Refusal::FileTooLarge));
+        }
+        _ => {}
+    }
+    Ok(Outgoing { req, view, content, metadata })
+}
+
+/// Read an item as it is now, encrypt it for the spaces it is in now, and push
+/// it. Returns what to put on record.
+async fn push_item(ctx: &PushCtx, key: &str, ticket: Ticket) -> (Sent, Option<Went>) {
+    if ctx.id_map.lock().is_remote(key) {
+        return (Sent::Gone, None); // not ours to publish; see `queue_push`
+    }
+    let Some(plan) = ctx.plan(key) else {
+        return (Sent::Held, None);
+    };
+    // Read before the item: see `merge_change`, which records a newer version
+    // only once the item holds it.
+    let base_ts = ctx.id_map.lock().base_of(key).map(|b| b.ts);
+    let limits = *ctx.limits.lock();
+    let Outgoing { mut req, view, content, metadata } = match read_item(ctx, key, ticket, &limits) {
+        Ok(item) => item,
+        Err(sent) => return (sent, None),
+    };
+    let Some(http) = ctx.http.as_ref().filter(|h| h.is_authenticated()) else {
+        return (Sent::Later, None);
     };
 
-    // Armed for image entries only - everything else keeps its content inline
-    // and has no blob to give back.
+    // One content key, wrapped once for this account and once per space, so a
+    // single ciphertext serves all of them.
+    let cek = crypto::random_key();
+    req.wrapped_keys = match wrap_for(&ctx.umk, &plan, &cek) {
+        Ok(json) => json,
+        Err(e) => {
+            log::warn!(target: "sync", "{} envelope: {e}", req.entry_type);
+            return (Sent::Refused(Refusal::Rejected), None);
+        }
+    };
+    req.base_ts = base_ts;
+    req.space_ids = plan.to.iter().map(|(s, _)| s.clone()).collect();
+
+    // Image and file entries store their (encrypted) bytes in a blob and keep
+    // only a small descriptor inline; the rest keep content inline.
+    let uploaded = match &content {
+        ItemContent::Inline(_) => None,
+        ItemContent::Image(c) => Some(upload_image_blob(http, &cek, &req.client_id, c, limits.blob_bytes, &ctx.budget).await),
+        ItemContent::Files(c) => Some(upload_files_blob(http, &cek, &req.client_id, c, limits.blob_bytes, &ctx.budget).await),
+    };
+    let inline = match uploaded {
+        None => match content {
+            ItemContent::Inline(text) | ItemContent::Image(text) | ItemContent::Files(text) => text,
+        },
+        Some(Ok((blob_key, size, descriptor))) => {
+            req.blob_key = Some(blob_key);
+            req.blob_size = Some(size);
+            descriptor
+        }
+        Some(Err(BlobFail::Retry)) => return (Sent::Later, None),
+        Some(Err(BlobFail::Refused(why))) => return (Sent::Refused(why), None),
+    };
     let mut blob_guard = BlobReleaseGuard {
         http: ctx.http.clone(),
-        blob_key: blob_key.clone(),
-        size: blob_size.unwrap_or(0),
+        blob_key: req.blob_key.clone(),
+        size: req.blob_size.unwrap_or(0),
         budget: Arc::clone(&ctx.budget),
     };
 
-    let encrypted_content = match crypto::encrypt(&enc_key, &content, &client_id) {
-        Ok(c) => c,
+    let sealed = crypto::encrypt(&cek, &inline, &req.client_id)
+        .and_then(|c| Ok((c, crypto::encrypt(&cek, &metadata.to_string(), &req.client_id)?)));
+    (req.encrypted_content, req.encrypted_metadata) = match sealed {
+        Ok(sealed) => sealed,
         Err(e) => {
-            log::warn!(target: "sync", "{entry_type} encrypt content: {e}");
-            return;
+            log::warn!(target: "sync", "{} encrypt: {e}", req.entry_type);
+            return (Sent::Refused(Refusal::Rejected), None);
         }
     };
-    let encrypted_metadata = match crypto::encrypt(&enc_key, &metadata_json, &client_id) {
-        Ok(m) => m,
-        Err(e) => {
-            log::warn!(target: "sync", "{entry_type} encrypt metadata: {e}");
-            return;
+    let sent = push_uploaded(
+        req,
+        &http.confirm_first,
+        |req| push_one(ctx, http, key, ticket, req),
+        |blob| async move { http.confirm_blob_upload(&blob).await.is_ok() },
+    )
+    .await;
+    if matches!(sent, Sent::Accepted { .. }) {
+        blob_guard.disarm(); // the row owns the blob now
+    }
+    let spaces = plan.to.into_iter().map(|(s, _)| s).collect();
+    let client_id = key.split_once(':').map_or(key, |(_, id)| id);
+    let base = Base::of(&ctx.umk, client_id, 0, spaces, &view);
+    (sent, Some(Went { base, left: plan.left }))
+}
+
+/// How an item's content travels.
+enum ItemContent {
+    Inline(String),
+    /// A path, or a data URL for a fresh capture.
+    Image(String),
+    /// Newline-separated paths.
+    Files(String),
+}
+
+impl From<ClipboardEntry> for ItemContent {
+    fn from(entry: ClipboardEntry) -> Self {
+        match entry.kind {
+            EntryKind::Image => Self::Image(entry.content),
+            EntryKind::File => Self::Files(entry.content),
+            _ => Self::Inline(entry.content),
         }
-    };
+    }
+}
 
-    // Record the spaces this entry went into before the push is attempted, so
-    // the sender's own Spaces screen shows their contribution whether or not
-    // the request succeeds (a queued push carries the same space_ids).
-    let entry_key = format!("{entry_type}:{client_id}");
-    ctx.id_map.lock().set_entry_shares(&entry_key, &space_ids);
-
-    let push_req = PushEntryRequest {
-        client_id: client_id.clone(),
-        entry_type: entry_type.into(),
-        kind,
-        encrypted_content,
-        encrypted_metadata,
+/// A push with everything the server reads in the clear, still to be sealed.
+fn bare_request(
+    client_id: &str,
+    entry_type: &str,
+    kind: &str,
+    created_at: u64,
+    updated_at: u64,
+    pinned: bool,
+) -> PushEntryRequest {
+    PushEntryRequest {
+        client_id: client_id.to_string(),
+        entry_type: entry_type.to_string(),
+        kind: kind.to_string(),
         created_at,
         updated_at,
         pinned,
-        deleted_at: None,
-        blob_key,
-        blob_size,
-        space_ids,
-        wrapped_keys,
-    };
-
-    // Whether this push should happen at all was settled before any of this
-    // work started; everything that gets here is meant to go out now, and the
-    // queue below is only for a push that could not.
-    if let Some(http) = ctx.http.as_ref().filter(|h| h.is_authenticated()) {
-        match http.push_entries(vec![push_req.clone()]).await {
-            Ok(result) => {
-                if let Some(r) = result.accepted.into_iter().find(|r| r.client_id == client_id) {
-                    // The row owns the blob now.
-                    blob_guard.disarm();
-                    ctx.status.lock().last_synced_at = Some(now_ms());
-                    supersede_queued_delete(&ctx.app, &ctx.queue, entry_type, &client_id);
-                    if entry_type == "note" {
-                        ctx.id_map
-                            .lock()
-                            .set_entry(&format!("note:{client_id}"), &r.server_id);
-                        let _ = ctx.app.emit(
-                            "sync:note-synced",
-                            serde_json::json!({ "client_id": client_id }),
-                        );
-                    } else {
-                        ctx.id_map
-                            .lock()
-                            .set_entry(&format!("clipboard:{client_id}"), &r.server_id);
-                        let _ = ctx.app.emit(
-                            "sync:entry-synced",
-                            serde_json::json!({
-                                "client_id": client_id,
-                                "server_id": r.server_id,
-                            }),
-                        );
-                    }
-                }
-                // A rejected push used to look exactly like an accepted one
-                // from here: no row, no event, no word anywhere. Say so.
-                if let Some(c) = result.conflicts.iter().find(|c| c.client_id == client_id) {
-                    log::warn!(target: "sync", "{entry_type} {client_id} rejected by the server: {}",
-                        c.reason
-                    );
-                    // The server refuses a push that would plant a rival copy of
-                    // an entry somebody else wrote. Reaching here means a client
-                    // guard did not hold, so it goes where the user can see it
-                    // rather than only to stderr - a silent rejection is how
-                    // this class of bug stayed hidden the first time.
-                    let what = if entry_type == "note" { "A note" } else { "An item" };
-                    // Every reason the server can refuse for gets a sentence the
-                    // user can act on. Anything unrecognised still lands in the
-                    // list rather than only in stderr: an unexplained refusal is
-                    // how this class of bug stayed hidden the first time.
-                    let told = match c.reason.as_str() {
-                        "not_your_entry" => {
-                            "Only the member who wrote this can change it in the space.".to_string()
-                        }
-                        "entry_too_large" => {
-                            "Too big to sync. It stays on this device.".to_string()
-                        }
-                        "account_full" => {
-                            "Your account is full. Remove some synced items to make room."
-                                .to_string()
-                        }
-                        // A push the server considered older than what it holds.
-                        // Not worth a row in the list: the newer copy is the one
-                        // the user wants, and it is already there.
-                        "stale_update" => String::new(),
-                        _ => "The server refused this item. It stays on this device.".to_string(),
-                    };
-                    if !told.is_empty() {
-                        record_skip(&ctx, &client_id, what, told);
-                    }
-                }
-                ctx.status.lock().pending_count = ctx.queue.lock().len();
-                return;
-            }
-            Err(e) if e.is_permanent_rejection() => {
-                // Falling through to the queue here would retry a body the
-                // server has already refused, on every flush, forever.
-                log::warn!(target: "sync", "{entry_type} push refused for good: {e}");
-                let what = if entry_type == "note" { "A note" } else { "An item" };
-                record_skip(
-                    &ctx,
-                    &client_id,
-                    what,
-                    "The server refused this item. It stays on this device.".to_string(),
-                );
-                return;
-            }
-            Err(e) => log::warn!(target: "sync", "{entry_type} push failed: {e}"),
-        }
+        ..Default::default()
     }
-
-    // Offline or not signed in — queue it for the next flush
-    let entry_json = match serde_json::to_string(&push_req) {
-        Ok(j) => j,
-        Err(e) => {
-            log::warn!(target: "sync", "serialize {entry_type} push: {e}");
-            return;
-        }
-    };
-    let op = if is_update {
-        PendingOp::Update {
-            entry_json,
-            entry_type: entry_type.into(),
-        }
-    } else {
-        PendingOp::Push {
-            entry_json,
-            entry_type: entry_type.into(),
-        }
-    };
-    // The queued job carries the same blob_key, so the retry reuses this
-    // object instead of uploading a second copy.
-    blob_guard.disarm();
-    ctx.queue.lock().push(op);
-    ctx.status.lock().pending_count = ctx.queue.lock().len();
-    // Nothing else fires when a push falls back to the queue, so without this
-    // the card's "waiting to upload" badge would not appear until some
-    // unrelated sync event happened to refresh it.
-    let _ = ctx.app.emit(
-        "sync:entry-queued",
-        serde_json::json!({ "client_id": client_id, "entry_type": entry_type }),
-    );
 }
+
+/// The envelope: `cek` wrapped under the UMK (`"personal"`) and under the
+/// current key of every space the plan sends to, as JSON.
+fn wrap_for(umk: &[u8; 32], plan: &SharePlan, cek: &[u8; 32]) -> Result<String, String> {
+    let mut wraps = serde_json::Map::new();
+    wraps.insert("personal".into(), crypto::wrap_key(umk, cek)?.into());
+    for (space, key) in &plan.to {
+        wraps.insert(space.clone(), crypto::wrap_key(key, cek)?.into());
+    }
+    Ok(serde_json::Value::Object(wraps).to_string())
+}
+
+#[cfg(test)]
+mod live_tests;
+#[cfg(all(test, windows, feature = "live-tests"))]
+mod signed_sync_live_tests;
 
 #[cfg(test)]
 mod ownership_tests {
@@ -7545,34 +8422,6 @@ mod tests {
         let _ = std::fs::remove_dir_all(&root);
     }
 
-    /// [`MAX_INLINE_SYNC_BYTES`] is arithmetic about base64 and the GCM
-    /// envelope, and arithmetic about someone else's format is exactly the kind
-    /// of thing that is quietly off by a few bytes. Check it against the real
-    /// `encrypt`: content at the limit has to fit the server's row, and one
-    /// byte more has to not - otherwise the local check is either refusing
-    /// what would have synced or waving through what the server will refuse.
-    #[test]
-    fn the_inline_limit_is_exactly_what_the_server_will_take() {
-        let key = [7u8; 32];
-        let at_limit = "a".repeat(MAX_INLINE_SYNC_BYTES);
-        let over = "a".repeat(MAX_INLINE_SYNC_BYTES + 1);
-
-        let encrypted = crypto::encrypt(&key, &at_limit, "client-id").expect("encrypt");
-        assert!(
-            encrypted.len() <= SERVER_ENTRY_BYTES,
-            "content at the limit encrypts to {} bytes, over the server's {}",
-            encrypted.len(),
-            SERVER_ENTRY_BYTES
-        );
-
-        let encrypted = crypto::encrypt(&key, &over, "client-id").expect("encrypt");
-        assert!(
-            encrypted.len() > SERVER_ENTRY_BYTES,
-            "the limit is {} bytes below the real one, so items that would sync are refused",
-            SERVER_ENTRY_BYTES - encrypted.len()
-        );
-    }
-
     fn keys(list: &[&str]) -> HashSet<String> {
         list.iter().map(|k| k.to_string()).collect()
     }
@@ -7649,29 +8498,303 @@ mod tests {
         dir
     }
 
-    /// A tombstone task that returns early (offline, signed out) still counts
-    /// as answered, so the batch's last answer writes the landed ops out.
-    #[test]
-    fn a_delete_batch_writes_the_queue_once_every_task_ends() {
+    fn records() -> (Mutex<IdMap>, Mutex<Outbox>) {
         let db = crate::storage::Db::open_in_memory();
-        let op = |id: &str| PendingOp::Delete {
-            client_id: id.to_string(),
-            entry_type: "clipboard".to_string(),
-        };
-        let queue = Arc::new(Mutex::new(PendingQueue::load(Arc::clone(&db))));
-        queue.lock().push_many(vec![op("a"), op("b")]);
-        let unanswered = Arc::new(std::sync::atomic::AtomicUsize::new(2));
-        let answer = || BatchAnswer {
-            unanswered: Arc::clone(&unanswered),
-            queue: Arc::clone(&queue),
-        };
-        let (landed, early) = (answer(), answer());
+        (Mutex::new(IdMap::load(Arc::clone(&db))), Mutex::new(Outbox::load(db)))
+    }
 
-        queue.lock().remove_delete("clipboard", "a");
-        drop(landed);
-        assert_eq!(PendingQueue::load(Arc::clone(&db)).len(), 2, "one task still out");
-        drop(early);
-        assert_eq!(PendingQueue::load(db).len(), 1, "the landed op left the table");
+    fn queue(outbox: &Mutex<Outbox>, key: &str, action: Action) -> u64 {
+        let mut outbox = outbox.lock();
+        outbox.enqueue(key, action, 100);
+        outbox.ticket(key).unwrap().rev
+    }
+
+    #[test]
+    fn an_accepted_push_clears_the_row_and_the_wait() {
+        let (id_map, outbox) = records();
+        id_map.lock().choose_shares("note:a", &["s1".into()], |_| false);
+        let rev = queue(&outbox, "note:a", Action::Upsert);
+        let base = Base::of(&[1; 32], "a", 7, vec!["s1".into()], &View::default());
+        assert!(settle_upsert(&id_map, &outbox, "note:a", rev, "srv", Some(Went { base, left: Vec::new() })));
+        assert!(!outbox.lock().contains("note:a"));
+        assert_eq!(id_map.lock().get_server_id("note:a"), Some("srv"));
+        assert_eq!(id_map.lock().share_states("note:a")["s1"], ShareState::Shared);
+        assert_eq!(id_map.lock().base_of("note:a").map(|b| b.ts), Some(7), "the next push names this version");
+    }
+
+    #[test]
+    fn an_item_edited_during_its_push_is_still_due_after_the_answer() {
+        let (id_map, outbox) = records();
+        let rev = queue(&outbox, "note:a", Action::Upsert);
+        queue(&outbox, "note:a", Action::Upsert);
+        assert!(settle_upsert(&id_map, &outbox, "note:a", rev, "srv", None));
+        assert!(outbox.lock().ticket("note:a").is_some());
+        assert_eq!(id_map.lock().get_server_id("note:a"), Some("srv"));
+    }
+
+    fn row(server_ts: u64, spaces: &[&str]) -> crate::sync::client::PulledEntry {
+        serde_json::from_value(serde_json::json!({
+            "id": "srv", "client_id": "a", "entry_type": "note", "device_id": "other",
+            "encrypted_content": null, "wrapped_keys": null, "created_at": 1, "updated_at": 5_000,
+            "server_ts": server_ts, "deleted_at": null, "pinned": false, "space_ids": spaces,
+        }))
+        .unwrap()
+    }
+
+    fn note(text: &str, pinned: bool) -> Note {
+        Note { id: "a".into(), title: "List".into(), content: text.into(), pinned, updated_at: 100, ..Note::new() }
+    }
+
+    const KEY: [u8; 32] = [1; 32];
+
+    #[test]
+    fn a_note_rewritten_on_two_devices_is_kept_twice() {
+        let old = Base::of(&KEY, "a", 3, Vec::new(), &View::from(&note("milk", false)));
+        // Waiting to go out, or edited in manual mode and waiting for nothing.
+        for waiting in [true, false] {
+            let mut notes = crate::notes::store::NoteStore::new();
+            notes.upsert_synced(note("bread", false));
+            let theirs = View::from(&note("eggs", true));
+            let (ours, copy) = merge_note(&mut notes, &KEY, "a", &old, &theirs, 50, waiting).unwrap();
+            assert!(!ours);
+            assert_eq!(notes.find("a").unwrap().content, "eggs", "whatever the two clocks say");
+            assert!(notes.find("a").unwrap().pinned);
+            let copy = notes.find(&copy.unwrap()).unwrap();
+            assert_eq!((copy.title.as_str(), copy.content.as_str()), ("List (conflicting copy)", "bread"));
+            assert!(is_canonical_uuid(&copy.id));
+        }
+    }
+
+    #[test]
+    fn a_note_with_no_change_here_is_simply_replaced() {
+        let mut notes = crate::notes::store::NoteStore::new();
+        notes.upsert_synced(note("milk", false));
+        let old = Base::of(&KEY, "a", 3, Vec::new(), &View::from(&note("milk", false)));
+        let theirs = View::from(&note("eggs", false));
+        assert_eq!(merge_note(&mut notes, &KEY, "a", &old, &theirs, 50, false), None);
+        assert_eq!(notes.all().len(), 1);
+    }
+
+    #[test]
+    fn a_merged_change_goes_out_again_only_when_something_is_left_of_it() {
+        let base = |ts| Base::of(&KEY, "a", ts, vec!["s1".into()], &View::default());
+        for (ours, spaces, resend) in [
+            (true, vec!["s1"], true),
+            (false, vec!["s1"], false),
+            // Taken out of s1 here, or added to s2 there.
+            (false, vec!["s1", "s2"], false),
+        ] {
+            let (id_map, outbox) = records();
+            id_map.lock().set_entry_at("note:a", "srv", Some(base(3)));
+            id_map.lock().choose_shares("note:a", &["s1".into()], |_| true);
+            queue(&outbox, "note:a", Action::Upsert);
+            let ticket = outbox.lock().ticket("note:a");
+            let e = row(9, &spaces);
+            let got = settle_merge(&id_map, &outbox, "note:a", &e, &["s1".into()], base(9), ours, ticket);
+            assert_eq!(got, resend);
+            assert_eq!(id_map.lock().base_of("note:a").unwrap().ts, 9, "the resend names their version");
+            let now = outbox.lock().ticket("note:a");
+            assert_eq!(now.is_some(), resend);
+            if let Some(t) = now {
+                assert_eq!(t.trace, ticket.unwrap().trace, "still the same action");
+                assert!(t.touched_at > e.updated_at);
+            }
+        }
+        // A share chosen here and not known there is ours to send.
+        let (id_map, outbox) = records();
+        id_map.lock().choose_shares("note:a", &["s1".into(), "s3".into()], |_| true);
+        queue(&outbox, "note:a", Action::Upsert);
+        let ticket = outbox.lock().ticket("note:a");
+        assert!(settle_merge(&id_map, &outbox, "note:a", &row(9, &["s1"]), &["s1".into()], base(9), false, ticket));
+    }
+
+    #[test]
+    fn a_change_made_during_the_merge_stays_due() {
+        let (id_map, outbox) = records();
+        queue(&outbox, "note:a", Action::Upsert);
+        let ticket = outbox.lock().ticket("note:a");
+        queue(&outbox, "note:a", Action::Upsert);
+        let base = Base::of(&KEY, "a", 9, Vec::new(), &View::default());
+        settle_merge(&id_map, &outbox, "note:a", &row(9, &[]), &[], base, false, ticket);
+        assert!(outbox.lock().ticket("note:a").is_some());
+    }
+
+    #[test]
+    fn an_edit_outlives_a_deletion_made_elsewhere() {
+        for queued in [true, false] {
+            let (id_map, outbox) = records();
+            let base = Base::of(&KEY, "a", 3, Vec::new(), &View::default());
+            id_map.lock().set_entry_at("note:a", "srv", Some(base));
+            if queued {
+                queue(&outbox, "note:a", Action::Upsert);
+            }
+            settle_kept(&id_map, &outbox, "note:a", 9, 5_000);
+            let ts = id_map.lock().base_of("note:a").map(|b| b.ts);
+            if queued {
+                assert_eq!(ts, Some(9));
+                assert!(outbox.lock().ticket("note:a").unwrap().touched_at > 5_000);
+            } else {
+                assert_eq!((ts, id_map.lock().get_server_id("note:a")), (None, None), "on this device alone");
+            }
+        }
+    }
+
+    #[test]
+    fn a_late_answer_does_not_take_the_record_back() {
+        let (id_map, _) = records();
+        let base = |ts| Some(Base::of(&KEY, "a", ts, Vec::new(), &View::default()));
+        id_map.lock().set_entry_at("note:a", "srv", base(9));
+        id_map.lock().set_entry_at("note:a", "srv", base(5));
+        assert_eq!(id_map.lock().base_of("note:a").unwrap().ts, 9);
+    }
+
+    #[test]
+    fn an_item_stays_while_another_space_of_ours_has_it() {
+        let shares = ["s1".to_string(), "s2".to_string()];
+        let joined = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
+        assert!(still_shared(&shares, "s1", Some(&joined(&["s1", "s2"]))));
+        assert!(!still_shared(&shares, "s1", Some(&joined(&["s1"]))), "a space we left does not count");
+        assert!(!still_shared(&shares[..1], "s1", None));
+    }
+
+    #[test]
+    fn only_shared_items_missing_from_a_space_still_joined_are_withdrawn() {
+        let own = |k: &str, s: &[&str]| (k.to_string(), s.iter().map(|x| x.to_string()).collect::<Vec<_>>());
+        let had = [own("note:back", &["s1"]), own("note:gone", &["s1", "left"]), own("note:left", &["left"])];
+        let back = HashSet::from(["note:back".to_string()]);
+        let joined = HashSet::from(["s1".to_string()]);
+        assert_eq!(withdrawn(&had, &back, &joined), [("note:gone", "s1")]);
+    }
+
+    /// A server from before a push confirmed its file.
+    #[test]
+    fn a_server_that_wants_uploads_confirmed_gets_it_once() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        let (told, first, pushes) = (AtomicBool::new(false), AtomicBool::new(false), Mutex::new(0));
+        let mut req = bare_request("a", "clipboard", "image", 1, 1, false);
+        req.blob_key = Some("k".into());
+        let sent = rt.block_on(push_uploaded(
+            req,
+            &first,
+            |_| async {
+                *pushes.lock() += 1;
+                match told.load(Ordering::SeqCst) {
+                    true => Sent::Accepted { server_id: "srv".into(), server_ts: 1 },
+                    false => Sent::Refused(Refusal::InvalidBlob),
+                }
+            },
+            |blob| {
+                assert_eq!(blob, "k");
+                told.store(true, Ordering::SeqCst);
+                std::future::ready(true)
+            },
+        ));
+        assert!(matches!(sent, Sent::Accepted { .. }));
+        assert_eq!(*pushes.lock(), 2);
+        assert!(first.load(Ordering::SeqCst), "the next upload confirms before its push");
+    }
+
+    #[test]
+    fn a_conflict_is_read_by_its_reason() {
+        let conflict = |reason: &str, current| {
+            let c = serde_json::json!({ "client_id": "a", "reason": reason, "current": current });
+            read_verdict(Verdict::Conflict(serde_json::from_value(c).unwrap()))
+        };
+        let current = serde_json::json!({
+            "id": "srv", "client_id": "a", "entry_type": "note", "device_id": "other",
+            "encrypted_content": "x", "wrapped_keys": "{}", "created_at": 1, "updated_at": 2,
+            "server_ts": 9, "deleted_at": null, "pinned": false, "space_ids": [],
+        });
+        assert!(matches!(conflict("newer_version", current), Sent::Newer(e) if e.server_ts == 9));
+        assert!(matches!(conflict("newer_version", serde_json::Value::Null), Sent::Later));
+        assert!(matches!(conflict("stale_update", serde_json::Value::Null), Sent::Stale));
+        assert!(matches!(conflict("newer_format", serde_json::Value::Null), Sent::Refused(Refusal::NewerFormat)));
+        let suspended = crate::sync::client::ApiError { status: Some(403), message: client::SUSPENDED_MESSAGE.into() };
+        assert!(matches!(read_verdict(Verdict::Failed(suspended)), Sent::Later), "the item waits");
+    }
+
+    /// "Remove from cloud" while the item was on its way up. The answer must not
+    /// clear the note that the item is kept here, or the tombstone this device
+    /// is about to send would read as a deletion.
+    #[test]
+    fn a_push_answered_after_a_removal_leaves_the_removal_standing() {
+        let (id_map, outbox) = records();
+        let rev = queue(&outbox, "note:a", Action::Upsert);
+        id_map.lock().mark_unpushed("note:a");
+        queue(&outbox, "note:a", Action::Delete);
+        assert!(settle_upsert(&id_map, &outbox, "note:a", rev, "srv", None));
+        assert!(id_map.lock().is_unpushed("note:a"));
+        assert!(outbox.lock().is_delete("note:a"));
+    }
+
+    #[test]
+    fn an_answer_for_another_account_records_nothing() {
+        let (id_map, outbox) = records();
+        let rev = queue(&outbox, "note:a", Action::Upsert);
+        outbox.lock().reset();
+        assert!(!settle_upsert(&id_map, &outbox, "note:a", rev, "srv", None));
+        assert_eq!(id_map.lock().get_server_id("note:a"), None);
+    }
+
+    #[test]
+    fn a_landed_tombstone_forgets_the_item_unless_it_is_wanted_again() {
+        let (id_map, outbox) = records();
+        for key in ["note:gone", "note:back"] {
+            id_map.lock().set_entry(key, "srv");
+            id_map.lock().choose_shares(key, &["s1".into()], |_| true);
+        }
+        let gone = queue(&outbox, "note:gone", Action::Delete);
+        let back = queue(&outbox, "note:back", Action::Delete);
+        queue(&outbox, "note:back", Action::Upsert);
+        settle_delete(&id_map, &outbox, "note:gone", gone);
+        settle_delete(&id_map, &outbox, "note:back", back);
+
+        let (id_map, outbox) = (id_map.lock(), outbox.lock());
+        assert!(!outbox.contains("note:gone") && outbox.ticket("note:back").is_some());
+        assert_eq!(id_map.get_server_id("note:gone"), None);
+        assert_eq!(id_map.get_server_id("note:back"), None);
+        assert!(id_map.shares_for("note:gone").is_empty());
+        assert_eq!(id_map.shares_for("note:back"), vec!["s1"]);
+    }
+
+    #[test]
+    fn a_landed_tombstone_keeps_who_wrote_a_received_item() {
+        let (id_map, outbox) = records();
+        id_map.lock().mark_entry_remote("note:a");
+        let rev = queue(&outbox, "note:a", Action::Delete);
+        settle_delete(&id_map, &outbox, "note:a", rev);
+        assert!(id_map.lock().is_remote("note:a"));
+        assert!(!outbox.lock().contains("note:a"));
+    }
+
+    /// What the user chose here is newer than a row pulled before it went out.
+    #[test]
+    fn a_pulled_row_does_not_undo_a_choice_still_waiting_to_go_out() {
+        let (id_map, outbox) = records();
+        let in_flight = Mutex::new(HashSet::new());
+        let pulled = |key: &str| {
+            record_row(&id_map, &outbox, &in_flight, key, "srv", &["s1".to_string()], false, None, None);
+        };
+        id_map.lock().choose_shares("note:a", &["s1".into()], |_| true);
+        id_map.lock().choose_shares("note:a", &[], |_| true);
+        queue(&outbox, "note:a", Action::Upsert);
+        pulled("note:a");
+        assert!(id_map.lock().shares_for("note:a").is_empty());
+        pulled("note:b");
+        assert_eq!(id_map.lock().shares_for("note:b"), vec!["s1"]);
+    }
+
+    /// The content key opens with the account's key and with each space's.
+    #[test]
+    fn the_envelope_holds_one_wrap_per_reader() {
+        let (umk, space, cek) = ([1u8; 32], [2u8; 32], [3u8; 32]);
+        let plan = SharePlan { to: vec![("s1".into(), Zeroizing::new(space))], left: Vec::new() };
+        let wraps: HashMap<String, String> =
+            serde_json::from_str(&wrap_for(&umk, &plan, &cek).unwrap()).unwrap();
+        assert_eq!(wraps.len(), 2);
+        assert_eq!(*crypto::unwrap_key(&umk, &wraps["personal"]).unwrap(), cek);
+        assert_eq!(*crypto::unwrap_key(&space, &wraps["s1"]).unwrap(), cek);
     }
 
     /// Right after a sweep starts its downloads, those rows are on their way,

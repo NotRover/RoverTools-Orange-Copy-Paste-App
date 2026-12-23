@@ -748,8 +748,7 @@
   white-space: nowrap;
 }
 
-.acct-skipped-reason,
-.acct-skipped-empty {
+.acct-skipped-reason {
   font-size: 11.5px;
   color: var(--text-muted, #909090);
 }

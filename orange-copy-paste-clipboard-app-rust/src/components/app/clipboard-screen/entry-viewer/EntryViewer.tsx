@@ -29,7 +29,7 @@ import {
 } from "../../../../types";
 import { groupColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
-import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../entry-card/OwnerChip";
 import CardMenu from "../../card-menu/CardMenu";
@@ -47,6 +47,7 @@ import {
 } from "../../../icons";
 import {
   IconCloudCheck,
+  IconCloudOff,
   IconCloudUp,
   IconDots,
   IconShare,
@@ -613,6 +614,15 @@ const EntryViewer: React.FC<{
           <span className="card-type-chip cv-chip--pending">
             <IconCloudUp size={10} />
             <span className="card-type-label">Waiting to upload</span>
+          </span>
+        )}
+        {syncState === "refused" && (
+          <span
+            className="card-type-chip cv-chip--refused"
+            data-tooltip={REFUSED_HINT}
+          >
+            <IconCloudOff size={10} />
+            <span className="card-type-label">Not synced</span>
           </span>
         )}
       </div>

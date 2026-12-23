@@ -178,8 +178,8 @@ and 6.3.
 
 Client, Rust - the enforcement that matters, since only Rust can push:
 
-- `sync/mod.rs` - `is_remote_entry`, the early return in `spawn_push_note` /
-  `spawn_push_clipboard_entry` (the "push guard" above), and the `is_remote`
+- `sync/mod.rs` - `is_remote_entry`, the early return in `queue_push` and
+  `push_item` (the "push guard" above), and the `is_remote`
   branch in `spawn_delete_entry` that keeps a removal local.
 - `sync/mod.rs` - `row_is_authoritative` / `author_of`, the receiving half: a
   pulled row naming an account other than the entry's author is dropped whole.
@@ -201,7 +201,7 @@ Client, Rust - the enforcement that matters, since only Rust can push:
   `space_current_key` returning `None`. Commenting needs something readable to
   comment on, so it is gated on the key. Sharing is not:
   `space_set_entry_shares` records the intent either way,
-  `share_targets` drops a keyless space on the way out, and
+  `plan_shares` never sends to a keyless space, and
   `flush_pending_shares` sends it when the key lands.
 - `sync/mod.rs` - `stamp_keys`, which sets `Space::has_key` from the live
   keyring on every read. It is what the UI below draws from, and it is stamped
@@ -242,12 +242,11 @@ Backend - the only place a rule survives a modified client:
   entry; owner-only checks on the rest of the space routes.
 - `spaces/service.py` - `distribute_keys` lets a non-owner write only a member
   row that holds no wrap, and never the owner's row; everything else in the
-  request is skipped.
-- `sync/service.py` - `_require_memberships`: a push that adds a space the
+  request is skipped, and all of it if the owner has replaced the key it carries.
+- `sync/sql.py` - `sync_push()`: a push that adds a space the
   caller is not a current member of is refused (422 `not_a_member`). This is what
   "Share an entry into the space" rests on server-side.
-- `sync/service.py` - `_require_own_blob`: a push may only name a blob the caller
-  uploaded and confirmed; `blobs/service.py:_shares_space_with_blob` only counts
+- `sync/sql.py` - `sync_push()`: a push may only name a blob the caller uploaded; `blobs/service.py:_shares_space_with_blob` only counts
   rows written by the blob's owner.
 - `spaces/service.py` - `_require_member` is the whole gate for reading and
   writing comments: a space is a room, and everyone in it can talk.
@@ -271,7 +270,7 @@ modified client can ignore all of it.
 
 A push that would insert or update a row for a `client_id` another account
 already holds *in a space the push adds* is refused with `not_your_entry`
-(`sync/service.py:_belongs_to_someone_else`).
+(`sync/sql.py`, in `sync_push()`).
 
 - **Why the server can enforce it.** It needs no plaintext: the rule is about
   which account owns a key, not what the content says.
@@ -327,6 +326,10 @@ in the backend's `docs/architecture.md` (section 7.1 and the API conventions).
 | --- | --- | --- |
 | Replace the password envelope, save or clear the recovery envelope | the account holder with the UMK unlocked | backend `auth/service.py` `enforce_umk_proof`; trust on first use for accounts with no proof yet |
 | Wrap the UMK for a device | the same, and only for an unrevoked device of the same account | backend `store_wrapped_umk` |
+| Publish the account's format 3 identity | the same; the first one stays until an account reset | backend `keys/service.py` `set_identity` |
+| Publish a space's next member list | the space's owner, signed with their identity | backend `spaces/member_lists.py` `publish_list`; every member's app checks it again |
+| Accept a person's changed identity | the user, on their own device, after comparing codes | app `person_security_confirm`; the server has no say |
+| Send the Space Key to a member who is waiting | any listed member | backend `spaces/member_lists.py` `send_wraps`, which never replaces a wrap for a non-owner |
 | Revoke a device | the same | backend `revoke_device`; the device is refused at once (`device_revoked`) and its sockets are closed |
 | Start over with a new key | whoever opened a Supabase password-recovery link for the account | backend `set_wrapped_umk` with `reset: true`, gated on the token's `amr` method `recovery` |
 | Call a device-scoped route or open the socket | the account's own, unrevoked device | backend `dependencies.py` `check_device` |
@@ -335,3 +338,20 @@ Related: the routes and payloads behind each row are in the backend's
 [`docs/architecture.md`](../orange-copy-paste-clipboard-backend/docs/architecture.md), and
 the client side of each action is in the app's
 [`docs/architecture.md`](../orange-copy-paste-clipboard-app-rust/docs/architecture.md).
+
+## 9. Admins
+
+An admin runs the service. Nobody in this table can read a user's items, because the
+server holds no key that opens them. Each role includes the ones above it. Routes are in
+the backend's `docs/architecture.md` (section 5.7).
+
+| Role | Can |
+| --- | --- |
+| `view` | look up accounts, settings, plans, sync health, the action log and the audit log |
+| `support` | also suspend and restore an account, sign out its devices, resend a confirmation, and change one account's limits |
+| `operate` | also change plans and settings, delete an account, add and remove admins, and post announcements |
+
+All of it is enforced in the backend's `admin/access.py` `require`. A named admin needs a
+two-factor sign-in. The shared admin key can only read once a named admin exists. Changes
+and lookups of a single account are recorded in `admin_audit`, which the database will not
+let anybody edit.

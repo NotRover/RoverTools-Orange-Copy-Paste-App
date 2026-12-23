@@ -395,6 +395,18 @@ pub fn set_entry_groups(
     groups: Vec<String>,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
+    window: tauri::WebviewWindow,
+) -> bool {
+    change_groups(id, groups, window.label() == "copy-popup", state, app)
+}
+
+/// `capturing` when the copy popup asks, for the entry it opened for.
+fn change_groups(
+    id: String,
+    groups: Vec<String>,
+    capturing: bool,
+    state: State<'_, AppState>,
+    app: tauri::AppHandle,
 ) -> bool {
     let was_secret = state.history.lock().find(&id).is_some_and(|e| e.is_secret());
     let success = state.history.lock().set_groups(&id, groups.clone());
@@ -410,8 +422,10 @@ pub fn set_entry_groups(
             let _ = app.emit("clipboard:entry-updated", e);
         }
         let sync = state.sync_client.lock().clone();
-        if let (Some(entry), Some(s)) = (entry, sync) {
-            s.on_update_clipboard_entry(entry);
+        match (entry, sync) {
+            (Some(entry), Some(s)) if capturing => s.on_capture_groups(entry),
+            (Some(entry), Some(s)) => s.on_update_clipboard_entry(entry),
+            _ => {}
         }
     }
     success
@@ -438,7 +452,7 @@ pub fn entry_set_secret(
     if secret {
         groups.push(SECRET_GROUP.to_string());
     }
-    if !set_entry_groups(id.clone(), groups, state.clone(), app) {
+    if !change_groups(id.clone(), groups, false, state.clone(), app) {
         return Err("That item is no longer in your history.".into());
     }
     find_entry_by_id(&state, &id).ok_or_else(|| "That item is no longer in your history.".into())

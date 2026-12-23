@@ -1120,6 +1120,8 @@ raw password, opens the old envelope with the legacy KEK, re-wraps the same UMK 
 the new one, and only then replaces the Supabase credential. Envelope first, credential
 second, so a failure between the two leaves the old sign-in working and the next
 attempt finishes the job. The Google path does the same when it finds an old envelope.
+Update 2026-12-23: the raw-password retry is gone, because a server could refuse the auth key
+to be handed the password. An account that never migrated needs a password reset.
 The exact derivation is the backend doc's, section 7.1.
 
 What the fix cannot undo: a database backup taken before an account migrated still
@@ -1688,3 +1690,163 @@ does not carry it. One the server no longer has a record for stays as it is.
 
 **Invariant to keep**: **applying a removal is idempotent.** Anything a first delivery
 deletes must not change what a second delivery concludes.
+
+## #40 - An item taken out of a space was shared there again
+
+**Symptom.** Found 2026-12-23, by reading the code. Un-share an item from every space, then
+pin or edit it: a send rule that matched it put it back in the space. An old private item
+that matched a rule was shared the first time it was edited.
+
+**Cause.** The id map kept a list of spaces per item, and an empty list was not stored. "The
+user un-shared this" and "nobody decided" were the same missing record, and every push of
+an item without a record evaluated the send rules.
+
+**Fix.** Each (item, space) pair has a state: `shared`, `waiting` or `removed`. Send rules run
+once, when an item is created on this device, and only if it has no state yet. A push reads
+the states and nothing else.
+
+**How a regression is caught.** `a_rule_never_overrides_a_decision` and
+`old_share_lists_become_states` in `id_map.rs`. That only the two `on_new_*` hooks run the
+rules is not covered by a test.
+
+**Not fixed.** An item un-shared by an older build carries no state, because the record of
+it was never written. It stays unshared, since rules no longer look at existing items.
+
+**Invariant to keep**: **a send rule may only decide for an item that is being created.**
+Nothing on the update, upload or retry path may evaluate one.
+
+## #41 - A share into a space without a key was never sent
+
+**Symptom.** Found 2026-12-23, by reading the code. Share an item into a space whose key has
+not arrived: the card said it was waiting for the key. When the key came, nothing was sent.
+
+**Cause.** The push dropped spaces it had no key for, then wrote the shortened list back as
+the item's share record. With one space that list was empty, so the record was deleted, and
+the key's arrival found nothing to send.
+
+**Fix.** The share is stored as `waiting`, and a push never removes one. `flush_pending_shares`
+sends every item waiting for a space when its key is first held, after a restart too. A space
+already `shared` whose key is missing holds the push back instead, because a push that leaves
+a space out withdraws the item from it.
+
+**How a regression is caught.** `a_share_without_a_key_waits_across_a_restart_until_it_is_sent`
+and `a_plan_holds_for_a_missing_key_and_skips_a_waiting_space` in `id_map.rs`. The key
+arriving over the socket needs two accounts and has no test.
+
+**Invariant to keep**: **a push never narrows the share record because of a missing key.**
+
+## #42 - A change the server refused disappeared without a word
+
+**Symptom.** Found 2026-12-23, by reading the code. A queued change refused while the app was
+flushing was dropped. The card went back to showing its last synced state, and after a
+restart the "not synced" list was empty.
+
+**Cause.** The flush dropped permanently refused ops, and the list of refusals was kept in
+memory only. A refused deletion had the opposite fault: any answer counted as success.
+
+**Fix.** The outbox row stays with a stable reason code, in the database. The card shows a
+crossed cloud, the Account screen lists the item, and **Try again** or "Upload to cloud"
+sends it again. Nothing retries it on its own.
+
+**How a regression is caught.** `a_refused_row_is_kept_with_its_code_and_not_due`,
+`a_retry_or_a_new_change_makes_a_refused_row_due_again` and
+`a_dismissed_refusal_stays_refused_and_releases_its_item` in `outbox.rs`.
+
+**Invariant to keep**: **an outbox row leaves only when the server has the change, or the item
+is gone.**
+
+## #43 - A retry sent old content to an old list of spaces
+
+**Symptom.** Found 2026-12-23, by reading the code. Share an item while offline, un-share it,
+reconnect: the first queued push still published it to the space. Edits made offline went up
+one by one. Pinning or sharing a note that was already synced never reached the server.
+
+**Cause.** The queue stored finished ciphertext with its spaces and wrapped keys. The note
+fault was separate: pinning and sharing leave a note's `updated_at` alone, and the server
+drops a push that is not newer than its copy.
+
+**Fix.** `sync_outbox` stores which item and which action, one row per item, and
+`push_item` reads content, spaces and keys as it sends. Each change gives the row a new
+version, and an answer clears only the version that was sent. A note's push carries the
+later of its own time and the time of the change.
+
+**How a regression is caught.** `several_changes_to_one_item_are_one_row`,
+`an_answer_for_an_old_version_leaves_the_row`, `the_old_queue_table_becomes_one_row_per_item`
+in `outbox.rs`, and `an_item_edited_during_its_push_is_still_due_after_the_answer` in
+`sync/mod.rs`. The push itself needs a running app and has no test.
+
+**Not fixed.** An image or file whose upload finished but whose push did not is uploaded again
+on the retry. The first copy is given back to the server.
+
+**Invariant to keep**: **nothing that can be read at send time is stored in the outbox.**
+
+## #44 - A removal from one space spoke for the others
+
+**Symptom.** Found 2026-12-23, by reading the code. An item was in two spaces and the owner of
+one took it out. A member of both lost the copy, and both feeds showed the placeholder. The
+next pull brought the copy back and cleared both placeholders.
+
+**Cause.** One `DeletedMarker` per item held one remover for every space, and
+`drop_space_entry` treated leaving one space as leaving all of them. Two more faults sat
+beside it. A full pull guessed that the author had done the removal. A received item with no
+author on record was taken for the user's own.
+
+**Fix.** A marker keeps removals from other spaces in `earlier`, each with its own remover.
+The copy stays while another joined space has it. With no known remover, the placeholder
+names nobody.
+
+**How a regression is caught.** `each_space_keeps_who_took_the_item_out_of_it`,
+`an_item_back_in_one_space_keeps_the_placeholder_in_the_other` in `id_map.rs`, and
+`an_item_stays_while_another_space_of_ours_has_it` in `sync/mod.rs`. `drop_space_entry`
+itself needs a running app and has no test.
+
+**Invariant to keep**: **a placeholder names a remover only when the removal did, and only for
+the space it was about.**
+
+## #45 - An answer that came late undid a newer one
+
+**Symptom.** Found 2026-12-23 by repeating the three-account test, in 1 to 4 of 40 runs each.
+Only the first also affects released versions. The others need format 3, which is off.
+
+- After joining two spaces at once, one got no live updates until the next connect.
+- Sync stopped with the "older security data" message although nothing was wrong.
+- A note edited right after it was sent went back to its older text, and the edit moved to a
+  "conflicting copy".
+
+**Cause.** Two requests overlapped, and the one that started first finished last. The server
+replaced a socket's channels with an older list of spaces. The app compared an old answer
+about pins or settings with a newer revision it already held. In the third case a pull
+returned the app's own push before the push was answered, and the app merged it as another
+device's change.
+
+**Fix.** The server numbers each reading of a user's spaces and ignores an older one. The app
+holds `turn` from asking for pins, settings or member lists until the answer is taken in, and
+runs one `reconcile_spaces` at a time. `take_as_answer` in `signed_sync.rs` treats a pulled
+row with the same signed record as a waiting push as the answer to that push.
+
+**How a regression is caught.** `test_an_older_reading_of_the_spaces_does_not_undo_a_newer_one`
+in the backend, `a_late_answer_does_not_stop_syncing` in `signed_sync.rs`, and the restart step
+of `live_signed_sync_three_accounts`. The lock on `reconcile_spaces` has no test of its own.
+
+**Invariant to keep**: **an older answer never undoes a newer one.**
+
+## #46 - A space could not be read until its owner came online
+
+**Symptom.** Somebody left a space while the owner's app was closed. Any member who restarted
+after that saw "Waiting for this space's key", and so did a new member, until the owner's app
+next ran. Affects released versions. Signed sharing never had it.
+
+**Cause.** The server cleared the members' wrapped keys at the departure, to make the owner's
+app send a new one. A wrapped key is the only copy that survives a restart. Members who still
+had the key in memory did not pass it on while a new one was owed.
+
+**Fix.** `require_rekey` in the backend only sets `rekey_requested_at`. The old wraps go when the
+owner's new key arrives. Until then any member hands the current key to whoever has none. The
+request names the key, so a member cannot store the old one after the owner replaced it.
+
+**How a regression is caught.** `live_key_while_the_owner_is_away` in
+`signed_sync_live_tests.rs`, and
+`test_a_departure_leaves_the_others_their_key_until_the_owner_replaces_it` in the backend.
+
+**Invariant to keep**: **a key a member can use is never taken away before its replacement is
+there.**

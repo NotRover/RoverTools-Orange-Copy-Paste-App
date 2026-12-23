@@ -4,6 +4,13 @@ import { IconCloudOff, IconX } from "@tabler/icons-react";
 import type { SyncStatusInfo } from "../../../types";
 import "./offlineBar.css";
 
+const SUSPENDED_TEXT =
+  "This account is suspended, so nothing syncs. Your items are still on this device.";
+
+/** Why nothing syncs until something changes, if so. */
+export const haltedText = (s: SyncStatusInfo | null) =>
+  s?.stopped ?? (s?.suspended ? SUSPENDED_TEXT : undefined);
+
 /** A drop shorter than this is a blip the socket recovers from on its own;
  *  flashing a bar for it would cry wolf. */
 const GRACE_MS = 4000;
@@ -20,6 +27,7 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
   const [dismissed, setDismissed] = useState(false);
   const [pending, setPending] = useState(0);
   const [retrying, setRetrying] = useState(false);
+  const [halted, setHalted] = useState<string>();
 
   useEffect(() => {
     setDismissed(false);
@@ -36,7 +44,10 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
     if (!shown) return;
     const read = () =>
       invoke<SyncStatusInfo>("sync_get_status")
-        .then((s) => setPending(s.pending_count))
+        .then((s) => {
+          setPending(s.pending_count);
+          setHalted(haltedText(s));
+        })
         .catch(() => {});
     read();
     const t = setInterval(read, POLL_MS);
@@ -56,8 +67,9 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
     <div className="offline-bar" role="status">
       <IconCloudOff size={15} className="offline-bar-icon" />
       <span className="offline-bar-text">
-        <strong>Can't reach the sync server.</strong>{" "}
-        {pending > 0
+        {halted}
+        {!halted && <strong>Can't reach the sync server.</strong>}{" "}
+        {halted ? null : pending > 0
           ? `${pending} change${pending === 1 ? "" : "s"} will upload when it's back.`
           : "Your changes are kept here until it's back."}
       </span>

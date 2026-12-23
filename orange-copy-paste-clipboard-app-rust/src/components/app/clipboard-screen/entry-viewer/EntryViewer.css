@@ -293,6 +293,11 @@
   color: #f59e0b;
 }
 
+.cv-chip--refused {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+}
+
 /* ── Scroll area ────────────────────────────────────────────────── */
 
 .cv-scroll {

@@ -17,6 +17,9 @@ use rusqlite::{Connection, OpenFlags, Transaction};
 use std::path::Path;
 use std::sync::Arc;
 
+/// The copy [`Db::back_up`] makes.
+const BACKUP: &str = "app-backup.db";
+
 pub struct Db {
     conn: Mutex<Connection>,
 }
@@ -83,6 +86,34 @@ impl Db {
         }
     }
 
+    /// Copy the whole database to [`BACKUP`] beside it. A copy that is there
+    /// already stays: it is from before the change it was made for.
+    pub fn back_up(&self) -> Result<(), String> {
+        let conn = self.conn.lock();
+        let Some(path) = conn.path().filter(|p| !p.is_empty()) else { return Ok(()) };
+        let copy = Path::new(path).with_file_name(BACKUP);
+        if copy.exists() {
+            return Ok(());
+        }
+        // Under another name until it is whole.
+        let part = copy.with_extension("part");
+        let _ = std::fs::remove_file(&part);
+        conn.execute("VACUUM INTO ?1", [part.to_string_lossy()]).map_err(|e| e.to_string())?;
+        std::fs::rename(&part, &copy).map_err(|e| e.to_string())
+    }
+
+    /// Delete that copy, if there is one and it is at least `age` old.
+    pub fn drop_backup(&self, age: std::time::Duration) {
+        let Some(copy) = self.conn.lock().path().map(|p| Path::new(p).with_file_name(BACKUP)) else { return };
+        let made = std::fs::metadata(&copy).and_then(|m| m.modified()).ok();
+        if made.and_then(|t| t.elapsed().ok()).is_some_and(|old| old >= age) {
+            match std::fs::remove_file(&copy) {
+                Ok(()) => log::info!(target: "storage", "removed the database backup"),
+                Err(e) => log::warn!(target: "storage", "database backup not removed: {e}"),
+            }
+        }
+    }
+
     /// Run a read. `None` when it failed; the failure is logged.
     pub fn read<T>(&self, what: &str, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Option<T> {
         let conn = self.conn.lock();
@@ -135,6 +166,28 @@ mod tests {
             .read("count", |c| c.query_row("SELECT count(*) FROM kv", [], |r| r.get(0)))
             .unwrap();
         assert_eq!(n, 0);
+    }
+
+    #[test]
+    fn a_backup_holds_what_was_there_when_it_was_first_made() {
+        let dir = std::env::temp_dir().join(format!("ocp-db-{}", uuid::Uuid::new_v4()));
+        let db = Db::open(&dir.join("app.db")).unwrap();
+        let add = |key: &str| db.write("add", |tx| tx.execute("INSERT INTO kv (key, value) VALUES (?1, '1')", [key])).unwrap();
+        add("a");
+        db.back_up().unwrap();
+        add("b");
+        db.back_up().unwrap();
+        let count = || {
+            let copy = Connection::open(dir.join(BACKUP)).unwrap();
+            copy.query_row("SELECT count(*) FROM kv", [], |r| r.get::<_, i64>(0)).unwrap()
+        };
+        assert_eq!(count(), 1);
+        db.drop_backup(std::time::Duration::from_secs(60));
+        assert!(dir.join(BACKUP).exists(), "too young to go");
+        db.drop_backup(std::time::Duration::ZERO);
+        assert!(!dir.join(BACKUP).exists());
+        drop(db);
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

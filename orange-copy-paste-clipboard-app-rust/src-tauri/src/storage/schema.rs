@@ -7,7 +7,7 @@
 use rusqlite::Connection;
 
 /// The version this build writes.
-pub const CURRENT: u32 = 2;
+pub const CURRENT: u32 = 5;
 
 const V1: &str = "
 CREATE TABLE entries (
@@ -73,17 +73,62 @@ ALTER TABLE entries ADD COLUMN enc INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE notes ADD COLUMN enc INTEGER NOT NULL DEFAULT 0;
 ";
 
+/// The sync queue holds what to send, not the finished ciphertext: one row per
+/// entry key. `sync_entries.shares` goes from a list of spaces to a state per
+/// space in the same step.
+const V3: &str = "
+CREATE TABLE sync_outbox (
+    key        TEXT PRIMARY KEY,
+    action     TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    touched_at INTEGER NOT NULL,
+    refused    TEXT,
+    refused_at INTEGER,
+    dismissed  INTEGER NOT NULL DEFAULT 0
+);
+";
+
+/// `sync_entries.base`: the version of an entry this device and the server last
+/// agreed on, which a push names (`sync/conflict.rs`). `sync_outbox.trace_id`:
+/// the id that follows one action everywhere (`sync/trace.rs`).
+const V4: &str = "
+ALTER TABLE sync_entries ADD COLUMN base TEXT;
+ALTER TABLE sync_outbox ADD COLUMN trace_id TEXT;
+";
+
+/// What the v3 encryption remembers (`sync/signed_sync.rs`), and the sealed push
+/// an outbox row keeps until the server has answered it.
+const V5: &str = "
+CREATE TABLE sync_vault (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+ALTER TABLE sync_outbox ADD COLUMN sealed TEXT;
+";
+
+fn step_v3(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute_batch(V3)?;
+    crate::sync::outbox::migrate_queue(conn)?;
+    crate::sync::id_map::migrate_shares(conn)?;
+    conn.execute_batch("DROP TABLE sync_queue;")
+}
+
 /// Bring `conn` from whatever version it is at to [`CURRENT`]. Runs inside a
 /// transaction the caller owns, so a step that fails leaves the file as it was.
 pub fn migrate(conn: &Connection) -> rusqlite::Result<()> {
+    migrate_to(conn, CURRENT)
+}
+
+/// [`migrate`], stopping at `target`: what a test of one step starts from.
+pub(crate) fn migrate_to(conn: &Connection, target: u32) -> rusqlite::Result<()> {
     let mut version: u32 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     if version > CURRENT {
         return Err(rusqlite::Error::InvalidQuery);
     }
-    while version < CURRENT {
+    while version < target {
         match version {
             0 => conn.execute_batch(V1)?,
             1 => conn.execute_batch(V2)?,
+            2 => step_v3(conn)?,
+            3 => conn.execute_batch(V4)?,
+            4 => conn.execute_batch(V5)?,
             _ => unreachable!("every version below CURRENT has a step"),
         }
         version += 1;
@@ -124,6 +169,20 @@ mod tests {
                 .unwrap();
             assert_eq!(n, 1, "{table}.enc");
         }
+    }
+
+    /// What waits to be sent survives the step that adds the v3 table.
+    #[test]
+    fn a_version_four_file_keeps_its_outbox() {
+        let conn = Connection::open_in_memory().unwrap();
+        migrate_to(&conn, 4).unwrap();
+        conn.execute("INSERT INTO sync_outbox (key, action, created_at, touched_at) VALUES ('note:a', 'upsert', 1, 2)", [])
+            .unwrap();
+        migrate(&conn).unwrap();
+        let row: (String, Option<String>) =
+            conn.query_row("SELECT key, sealed FROM sync_outbox", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+        assert_eq!(row, ("note:a".into(), None));
+        conn.execute("INSERT INTO sync_vault (key, value) VALUES ('meta', '{}')", []).unwrap();
     }
 
     #[test]

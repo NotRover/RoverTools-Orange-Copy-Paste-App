@@ -1543,6 +1543,42 @@
   font-size: 10px;
 }
 
+.sp-member-code {
+  padding: 3px 8px;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+
+.sp-btn.sp-member-code--warn {
+  border-color: rgba(245, 158, 11, 0.4);
+  color: #f59e0b;
+}
+
+/* The code under a member's row. */
+.sp-security {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 4px 9px 10px;
+}
+
+.sp-security-text {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* Four groups of five digits a line, so two people keep their place. */
+.sp-security-code {
+  max-width: 23ch;
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--text);
+  user-select: text;
+}
+
 .sp-member-name {
   font-size: 11.5px;
   font-weight: 600;

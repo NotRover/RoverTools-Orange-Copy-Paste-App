@@ -121,6 +121,7 @@ import {
 } from "../../../confirmDelete";
 import SpaceAvatar, { SpaceLookPicker } from "./SpaceAvatar";
 import MemberFaces from "./MemberFaces";
+import MemberSecurity from "./MemberSecurity";
 import {
   SecretContent,
   SecretPill,
@@ -745,6 +746,16 @@ const OwnerBadge: React.FC<{
     </span>
   );
 };
+
+/** What a removal says in one space. An item can leave several, each by a
+ *  different person. Null when it did not leave this one. */
+function markerIn(marker: DeletedMarker, spaceId: string): DeletedMarker | null {
+  if (marker.space_ids.includes(spaceId)) return marker;
+  const r = marker.earlier?.find((e) => e.space_id === spaceId);
+  return r
+    ? { ...marker, ...r, space_ids: [spaceId], local_only: false, content_gone: false }
+    : null;
+}
 
 /** What the placeholder says, written from the reader's side.
  *
@@ -1582,6 +1593,8 @@ const SpaceSettings: React.FC<{
   const [lookOpen, setLookOpen] = useState(false);
   // Another space in this column starts with its picker shut.
   useEffect(() => setLookOpen(false), [space.id]);
+  /** The member whose security code is open. */
+  const [codeOpen, setCodeOpen] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [armed, setArmed] = useState(false);
@@ -1913,6 +1926,11 @@ const SpaceSettings: React.FC<{
                     }
                   />
                 )}
+                <p className="sp-filter-empty">
+                  An item is checked once, when it is created. A group picked
+                  in the copy popup counts. A group added later does not share
+                  the item.
+                </p>
               </div>
             </div>
           )}
@@ -1988,60 +2006,89 @@ const SpaceSettings: React.FC<{
               <p className="sp-filter-empty">Just you so far.</p>
             ) : (
               shownMembers.map((m) => (
-                <div key={m.user_id} className="sp-member-row">
-                  <UserAvatar
-                    className="sp-member-pic"
-                    url={m.avatar_url}
-                    label={m.display_name || ""}
-                    glyphSize={10}
-                  />
-                  <span className="sp-member-name">
-                    {m.user_id === selfUserId
-                      ? "You"
-                      : m.display_name || "Member"}
-                  </span>
-                  {m.role === "owner" && (
-                    <span
-                      className="sp-owner-crown"
-                      data-tooltip="Owner"
-                      data-tooltip-pos="above"
-                      aria-label="Owner"
-                    >
-                      <IconCrown size={12} />
-                    </span>
-                  )}
-                  {!m.has_space_key && (
-                    <span
-                      className="sp-badge sp-badge--warn"
-                      data-tooltip="They cannot read this space yet. The owner's app hands over the key and keeps retrying until it lands."
-                      data-tooltip-pos="below"
-                    >
-                      waiting for key
-                    </span>
-                  )}
-                  {space.is_owner && m.user_id !== selfUserId && (
-                    <button
-                      type="button"
-                      className="sp-btn sp-btn--danger sp-member-remove"
-                      onClick={() => onRemoveMember(m.user_id)}
-                    >
-                      Remove
-                    </button>
-                  )}
-                  {/* Last in the row, so it sits in the same column on every
-                      line no matter which badges or buttons come before it. */}
-                  <span
-                    className="sp-member-dot"
-                    data-tooltip={m.online ? "Online now" : "Offline"}
-                    data-tooltip-pos="left"
-                  >
-                    <IconCircleFilled
-                      size={8}
-
-                      color={m.online ? "#22c55e" : "#6b7280"}
+                <React.Fragment key={m.user_id}>
+                  <div className="sp-member-row">
+                    <UserAvatar
+                      className="sp-member-pic"
+                      url={m.avatar_url}
+                      label={m.display_name || ""}
+                      glyphSize={10}
                     />
-                  </span>
-                </div>
+                    <span className="sp-member-name">
+                      {m.user_id === selfUserId
+                        ? "You"
+                        : m.display_name || "Member"}
+                    </span>
+                    {m.role === "owner" && (
+                      <span
+                        className="sp-owner-crown"
+                        data-tooltip="Owner"
+                        data-tooltip-pos="above"
+                        aria-label="Owner"
+                      >
+                        <IconCrown size={12} />
+                      </span>
+                    )}
+                    {!m.has_space_key && (
+                      <span
+                        className="sp-badge sp-badge--warn"
+                        data-tooltip="They cannot read this space yet. The owner's app hands over the key and keeps retrying until it lands."
+                        data-tooltip-pos="below"
+                      >
+                        waiting for key
+                      </span>
+                    )}
+                    {m.security && (
+                      <button
+                        type="button"
+                        className={`sp-btn sp-member-code${
+                          m.security === "changed" || m.security === "disputed"
+                            ? " sp-member-code--warn"
+                            : ""
+                        }`}
+                        aria-expanded={codeOpen === m.user_id}
+                        onClick={() =>
+                          setCodeOpen((open) => (open === m.user_id ? null : m.user_id))
+                        }
+                      >
+                        {m.security === "changed" || m.security === "disputed"
+                          ? "Code changed"
+                          : m.security === "verified"
+                            ? "Verified"
+                            : "Security code"}
+                      </button>
+                    )}
+                    {space.is_owner && m.user_id !== selfUserId && (
+                      <button
+                        type="button"
+                        className="sp-btn sp-btn--danger sp-member-remove"
+                        onClick={() => onRemoveMember(m.user_id)}
+                      >
+                        Remove
+                      </button>
+                    )}
+                    {/* Last in the row, so it sits in the same column on every
+                        line no matter which badges or buttons come before it. */}
+                    <span
+                      className="sp-member-dot"
+                      data-tooltip={m.online ? "Online now" : "Offline"}
+                      data-tooltip-pos="left"
+                    >
+                      <IconCircleFilled
+                        size={8}
+
+                        color={m.online ? "#22c55e" : "#6b7280"}
+                      />
+                    </span>
+                  </div>
+                  {m.security && codeOpen === m.user_id && (
+                    <MemberSecurity
+                      userId={m.user_id}
+                      name={m.display_name || "this member"}
+                      state={m.security}
+                    />
+                  )}
+                </React.Fragment>
               ))
             )}
           </div>
@@ -2448,9 +2495,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const removedCount = useMemo(
     () =>
       selected && placeholdersOn
-        ? Object.values(deletedMarkers).filter((m) =>
-            m.space_ids.includes(selected.id),
-          ).length
+        ? Object.values(deletedMarkers).filter((m) => markerIn(m, selected.id))
+            .length
         : 0,
     [deletedMarkers, selected, placeholdersOn],
   );
@@ -2481,13 +2527,10 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             : `Cleared ${count} placeholders`,
           "info",
         );
-        setDeletedMarkers((prev) =>
-          Object.fromEntries(
-            Object.entries(prev).filter(
-              ([, m]) => !m.space_ids.includes(spaceId),
-            ),
-          ),
-        );
+        // Read again: a marker can also hold placeholders for other spaces.
+        invoke<Record<string, DeletedMarker>>("sync_get_deleted_markers")
+          .then(setDeletedMarkers)
+          .catch(() => {});
       })
       .catch((e) => toastError("Could not clear the placeholders", e));
   }, [selected]);
@@ -3101,8 +3144,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     // real items, off the key rather than the content it no longer has. The
     // space can turn them off; the records stay, they just stop showing.
     if (placeholdersOn)
-      for (const [key, marker] of Object.entries(deletedMarkers)) {
-        if (!marker.space_ids.includes(selected.id)) continue;
+      for (const [key, record] of Object.entries(deletedMarkers)) {
+        const marker = markerIn(record, selected.id);
+        if (!marker) continue;
         const isNote = key.startsWith("note:");
         if (feedFilter === "notes" && !isNote) continue;
         if (feedFilter === "clipboard" && isNote) continue;

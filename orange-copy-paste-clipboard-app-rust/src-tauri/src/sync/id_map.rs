@@ -15,22 +15,110 @@
 
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 
+use zeroize::Zeroizing;
+
 use crate::storage::Db;
+use crate::sync::conflict::Base;
+
+/// Where one entry stands in one space. A space with no state is one nobody
+/// decided about, and nothing is ever sent there because of that.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ShareState {
+    /// Shared there, with the space's key in hand when that was decided.
+    Shared,
+    /// Shared there, but the space's key has not arrived. Goes out when it does.
+    Waiting,
+    /// Taken out of the space. Only the user putting it back undoes this.
+    Removed,
+}
+
+/// Every space an entry has a state in.
+pub type ShareStates = BTreeMap<String, ShareState>;
+
+/// Where a push goes: the spaces to send to with the key to wrap for each, and
+/// the spaces this account is no longer in, whose state can be dropped.
+pub struct SharePlan<K = Zeroizing<[u8; 32]>> {
+    pub to: Vec<(String, K)>,
+    pub left: Vec<String>,
+}
+
+/// Turn share states into a [`SharePlan`], reading the keys held right now.
+///
+/// `None` holds the push back: the entry is shared in a space whose key is not
+/// here at the moment, as after a restart. A push carries the whole list of
+/// spaces, so sending without that one would take the entry out of it. A
+/// waiting space is only left out, because the entry is not there yet.
+pub fn plan_shares<K>(
+    states: &ShareStates,
+    key_of: impl Fn(&str) -> Option<K>,
+    left: impl Fn(&str) -> bool,
+) -> Option<SharePlan<K>> {
+    let mut plan = SharePlan { to: Vec::new(), left: Vec::new() };
+    for (space, state) in states {
+        if *state == ShareState::Removed {
+            continue;
+        }
+        match key_of(space) {
+            Some(key) => plan.to.push((space.clone(), key)),
+            None if left(space) => plan.left.push(space.clone()),
+            None if *state == ShareState::Waiting => {}
+            None => return None,
+        }
+    }
+    Some(plan)
+}
+
+/// The states an old list of space ids stands for.
+///
+/// The old record had no word for "waiting", so the only sign is that the
+/// server never took the entry: such a share is waiting, and goes out when the
+/// space's key is here. An empty list was written both for an entry the user
+/// had un-shared and for one nobody decided about. It stays "no state", which
+/// shares nothing: send rules only look at entries as they are created.
+fn states_from_list(space_ids: &[String], on_server: bool) -> ShareStates {
+    let state = if on_server { ShareState::Shared } else { ShareState::Waiting };
+    space_ids.iter().map(|s| (s.clone(), state)).collect()
+}
+
+/// Schema step: rewrite every `shares` list as states.
+pub(crate) fn migrate_shares(conn: &rusqlite::Connection) -> rusqlite::Result<()> {
+    let mut st = conn.prepare(
+        "SELECT key, shares, server_id IS NOT NULL OR remote FROM sync_entries WHERE shares IS NOT NULL",
+    )?;
+    let rows = st
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, bool>(2)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    for (key, list, on_server) in rows {
+        let list: Vec<String> = serde_json::from_str(&list).unwrap_or_default();
+        let states = states_from_list(&list, on_server);
+        let json = (!states.is_empty()).then(|| serde_json::to_string(&states).ok()).flatten();
+        conn.execute("UPDATE sync_entries SET shares = ?2 WHERE key = ?1", params![key, json])?;
+    }
+    Ok(())
+}
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 struct IdMapData {
     #[serde(default)]
     entries: HashMap<String, String>,
-    /// Space ids each entry is shared into, keyed like `entries`.
+    /// Which spaces each entry is in, waiting for or was taken out of, keyed
+    /// like `entries`.
     /// Which space an entry belongs to is sync bookkeeping, not a user tag, so
     /// it lives here next to the server ids rather than in the entry model —
     /// history.bin is a compact (positional) MessagePack array, and it also
     /// keeps machine ids out of the group chips the user sees.
-    #[serde(default)]
-    entry_shares: HashMap<String, Vec<String>>,
+    /// The old file held plain lists, which `import_file` reads on its own.
+    #[serde(skip)]
+    entry_shares: HashMap<String, ShareStates>,
+    /// The version of each entry this device and the server last agreed on,
+    /// keyed like `entries`. Missing for one that has not synced since this was
+    /// recorded; its next push is judged by its time instead.
+    #[serde(skip)]
+    bases: HashMap<String, Base>,
     /// Entries another member wrote, keyed like `entries`. Set when the entry's
     /// content key could only be unwrapped through a space keyring — our own
     /// entries always carry a "personal" wrap, so they never land here. This is
@@ -137,6 +225,57 @@ pub struct DeletedMarker {
     /// question the wording actually turns on.
     #[serde(default)]
     pub removed_by: Option<String>,
+    /// Other spaces this item left, each with its own remover. The fields above
+    /// are about `space_ids` only.
+    #[serde(default)]
+    pub earlier: Vec<SpaceRemoval>,
+}
+
+/// One item leaving one space.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SpaceRemoval {
+    pub space_id: String,
+    pub deleted_at: u64,
+    pub by_author: bool,
+    pub removed_by: Option<String>,
+}
+
+impl DeletedMarker {
+    /// Whether the item left this space.
+    pub fn names(&self, space_id: &str) -> bool {
+        self.space_ids.iter().any(|s| s == space_id) || self.earlier.iter().any(|r| r.space_id == space_id)
+    }
+
+    /// Take over what `old` says about spaces this one does not name.
+    fn keep_from(&mut self, old: &DeletedMarker) {
+        let mut earlier = old.earlier.clone();
+        if !old.local_only {
+            earlier.extend(old.space_ids.iter().map(|s| SpaceRemoval {
+                space_id: s.clone(),
+                deleted_at: old.deleted_at,
+                by_author: old.by_author,
+                removed_by: old.removed_by.clone(),
+            }));
+        }
+        earlier.retain(|r| !self.names(&r.space_id));
+        self.earlier.extend(earlier);
+    }
+
+    /// Forget the removal from `spaces`, keeping what happened in the others.
+    /// False when nothing is left.
+    fn forget_spaces(&mut self, spaces: &[String]) -> bool {
+        self.space_ids.retain(|s| !spaces.contains(s));
+        self.earlier.retain(|r| !spaces.contains(&r.space_id));
+        if self.space_ids.is_empty() && !self.earlier.is_empty() {
+            let r = self.earlier.remove(0);
+            self.space_ids = vec![r.space_id];
+            self.deleted_at = r.deleted_at;
+            self.by_author = r.by_author;
+            self.removed_by = r.removed_by;
+            self.local_only = false;
+        }
+        !self.space_ids.is_empty()
+    }
 }
 
 fn yes() -> bool {
@@ -156,7 +295,7 @@ pub struct IdMap {
 /// Read every row into the maps.
 fn read_all(conn: &rusqlite::Connection) -> rusqlite::Result<IdMapData> {
     let mut st = conn.prepare(
-        "SELECT key, server_id, shares, remote, owner, arrival, unpushed, deleted_marker FROM sync_entries",
+        "SELECT key, server_id, shares, remote, owner, arrival, unpushed, deleted_marker, base FROM sync_entries",
     )?;
     let mut data = IdMapData::default();
     let rows = st.query_map([], |r| {
@@ -169,17 +308,21 @@ fn read_all(conn: &rusqlite::Connection) -> rusqlite::Result<IdMapData> {
             r.get::<_, Option<i64>>(5)?,
             r.get::<_, bool>(6)?,
             r.get::<_, Option<String>>(7)?,
+            r.get::<_, Option<String>>(8)?,
         ))
     })?;
     for row in rows {
-        let (key, server_id, shares, remote, owner, arrival, unpushed, marker) = row?;
+        let (key, server_id, shares, remote, owner, arrival, unpushed, marker, base) = row?;
         if let Some(id) = server_id {
             data.entries.insert(key.clone(), id);
         }
-        if let Some(shares) = shares.and_then(|s| serde_json::from_str::<Vec<String>>(&s).ok()) {
+        if let Some(shares) = shares.and_then(|s| serde_json::from_str::<ShareStates>(&s).ok()) {
             if !shares.is_empty() {
                 data.entry_shares.insert(key.clone(), shares);
             }
+        }
+        if let Some(base) = base.and_then(|b| serde_json::from_str(&b).ok()) {
+            data.bases.insert(key.clone(), base);
         }
         if remote {
             data.remote_entries.insert(key.clone());
@@ -207,11 +350,12 @@ fn write_keys<'a>(
     keys: impl Iterator<Item = &'a String>,
 ) -> rusqlite::Result<()> {
     let mut upsert = tx.prepare(
-        "INSERT INTO sync_entries (key, server_id, shares, remote, owner, arrival, unpushed, deleted_marker)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+        "INSERT INTO sync_entries (key, server_id, shares, remote, owner, arrival, unpushed, deleted_marker, base)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
          ON CONFLICT(key) DO UPDATE SET server_id = excluded.server_id, shares = excluded.shares,
              remote = excluded.remote, owner = excluded.owner, arrival = excluded.arrival,
-             unpushed = excluded.unpushed, deleted_marker = excluded.deleted_marker",
+             unpushed = excluded.unpushed, deleted_marker = excluded.deleted_marker,
+             base = excluded.base",
     )?;
     let mut delete = tx.prepare("DELETE FROM sync_entries WHERE key = ?1")?;
     for key in keys {
@@ -222,22 +366,32 @@ fn write_keys<'a>(
         let arrival = data.entry_arrivals.get(key).map(|a| *a as i64);
         let unpushed = data.unpushed.contains(key);
         let marker = data.deleted_markers.get(key);
+        let base = data.bases.get(key);
         let empty = server_id.is_none()
             && shares.is_none()
             && !remote
             && owner.is_none()
             && arrival.is_none()
             && !unpushed
-            && marker.is_none();
+            && marker.is_none()
+            && base.is_none();
         if empty {
             delete.execute([key])?;
             continue;
         }
         let shares_json = shares.and_then(|s| serde_json::to_string(s).ok());
         let marker_json = marker.and_then(|m| serde_json::to_string(m).ok());
-        upsert.execute(params![key, server_id, shares_json, remote, owner, arrival, unpushed, marker_json])?;
+        let base_json = base.and_then(|b| serde_json::to_string(b).ok());
+        upsert.execute(params![
+            key, server_id, shares_json, remote, owner, arrival, unpushed, marker_json, base_json
+        ])?;
     }
     Ok(())
+}
+
+/// The spaces an entry is in or waiting to be in.
+fn active(states: &ShareStates) -> Vec<String> {
+    states.iter().filter(|(_, s)| **s != ShareState::Removed).map(|(k, _)| k.clone()).collect()
 }
 
 impl IdMap {
@@ -264,11 +418,27 @@ impl IdMap {
 
     /// Move the old `id_map.json` into the table, once. Returns how many keys.
     pub fn import_file(db: &Db, path: &std::path::Path) -> Result<usize, String> {
-        let data: IdMapData = match std::fs::read(path) {
-            Ok(bytes) => serde_json::from_slice(&bytes).map_err(|e| e.to_string())?,
+        #[derive(Deserialize)]
+        struct OldShares {
+            #[serde(default)]
+            entry_shares: HashMap<String, Vec<String>>,
+        }
+        let bytes = match std::fs::read(path) {
+            Ok(bytes) => bytes,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
             Err(e) => return Err(e.to_string()),
         };
+        let mut data: IdMapData = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let old: OldShares = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        data.entry_shares = old
+            .entry_shares
+            .into_iter()
+            .map(|(key, list)| {
+                let on_server = data.entries.contains_key(&key) || data.remote_entries.contains(&key);
+                let states = states_from_list(&list, on_server);
+                (key, states)
+            })
+            .collect();
         let keys: HashSet<String> = data
             .entries
             .keys()
@@ -318,6 +488,16 @@ impl IdMap {
     // ── Clipboard / Note entries ──────────────────────────────────
 
     pub fn set_entry(&mut self, client_id: &str, server_id: &str) {
+        self.set_entry_at(client_id, server_id, None);
+    }
+
+    /// [`Self::set_entry`], with the version the server now has. `None` leaves
+    /// the one on record.
+    pub fn set_entry_at(&mut self, client_id: &str, server_id: &str, base: Option<Base>) {
+        // An answer can arrive after news of a later version.
+        if let Some(base) = base.filter(|b| self.base_of(client_id).is_none_or(|old| old.ts <= b.ts)) {
+            self.data.bases.insert(client_id.to_string(), base);
+        }
         self.data
             .entries
             .insert(client_id.to_string(), server_id.to_string());
@@ -325,6 +505,21 @@ impl IdMap {
         self.data.unpushed.remove(client_id);
         self.touch(client_id);
         self.persist();
+    }
+
+    pub fn base_of(&self, client_id: &str) -> Option<&Base> {
+        self.data.bases.get(client_id)
+    }
+
+    /// The item is now a change to the version from `ts`, with everything else
+    /// about the record as it was. For an item kept here after another device
+    /// deleted it.
+    pub fn move_base(&mut self, client_id: &str, ts: u64) {
+        if let Some(base) = self.data.bases.get_mut(client_id) {
+            base.ts = ts;
+            self.touch(client_id);
+            self.persist();
+        }
     }
 
     pub fn get_server_id(&self, client_id: &str) -> Option<&str> {
@@ -346,10 +541,20 @@ impl IdMap {
         self.data
             .entries
             .keys()
-            .chain(self.data.entry_shares.keys())
+            .chain(self.data.entry_shares.iter().filter(|(_, s)| !active(s).is_empty()).map(|(k, _)| k))
             .chain(self.data.remote_entries.iter())
             .cloned()
             .collect()
+    }
+
+    /// Forget only that the server has this entry: its tombstone landed, and
+    /// the user has asked for it to go up again since.
+    pub fn forget_server_id(&mut self, client_id: &str) {
+        self.data.bases.remove(client_id);
+        if self.data.entries.remove(client_id).is_some() {
+            self.touch(client_id);
+            self.persist();
+        }
     }
 
     pub fn remove_entry(&mut self, client_id: &str) {
@@ -378,6 +583,7 @@ impl IdMap {
         self.data.entries.remove(client_id);
         self.data.entry_shares.remove(client_id);
         self.data.entry_arrivals.remove(client_id);
+        self.data.bases.remove(client_id);
         self.touch(client_id);
     }
 
@@ -398,7 +604,7 @@ impl IdMap {
         if !(self.data.entries.contains_key(key) || remote || queued) {
             return false;
         }
-        let marker = DeletedMarker {
+        let mut marker = DeletedMarker {
             space_ids: self.shares_for(key),
             owner_id: self.owner_of(key),
             deleted_at: crate::sync::now_ms(),
@@ -407,7 +613,11 @@ impl IdMap {
             local_only: true,
             entry_ts,
             removed_by: None,
+            earlier: Vec::new(),
         };
+        if let Some(old) = self.data.deleted_markers.get(key) {
+            marker.keep_from(old);
+        }
         self.data.deleted_markers.insert(key.to_string(), marker);
         // Like `forget_received_copy` for a received item, which keeps who
         // wrote it, and like `remove_entry` otherwise.
@@ -482,13 +692,31 @@ impl IdMap {
             .collect()
     }
 
-    /// Spaces one entry is shared into, without cloning the whole map.
+    /// Spaces one entry is shared into or waiting to be.
     pub fn shares_for(&self, client_id: &str) -> Vec<String> {
+        self.data.entry_shares.get(client_id).map(active).unwrap_or_default()
+    }
+
+    /// Spaces the server has one entry in, as far as this device knows. What a
+    /// tombstone names: a space that never got the item has nothing to delete.
+    pub fn shared_in(&self, client_id: &str) -> Vec<String> {
+        let states = self.share_states(client_id);
+        states.into_iter().filter(|(_, s)| *s == ShareState::Shared).map(|(k, _)| k).collect()
+    }
+
+    /// Every space one entry has a state in.
+    pub fn share_states(&self, client_id: &str) -> ShareStates {
+        self.data.entry_shares.get(client_id).cloned().unwrap_or_default()
+    }
+
+    /// Entries still waiting for this space's key.
+    pub fn waiting_for(&self, space_id: &str) -> Vec<String> {
         self.data
             .entry_shares
-            .get(client_id)
-            .cloned()
-            .unwrap_or_default()
+            .iter()
+            .filter(|(_, s)| s.get(space_id) == Some(&ShareState::Waiting))
+            .map(|(k, _)| k.clone())
+            .collect()
     }
 
     /// Who wrote one entry, if it came from someone else.
@@ -581,8 +809,14 @@ impl IdMap {
 
     /// Record that an item is gone, keeping enough to show a placeholder and to
     /// recognise it if the server offers it again.
-    pub fn mark_deleted(&mut self, client_id: &str, marker: DeletedMarker) {
+    ///
+    /// An earlier removal from another space keeps its own remover: one owner
+    /// taking an item down says nothing about who took it out elsewhere.
+    pub fn mark_deleted(&mut self, client_id: &str, mut marker: DeletedMarker) {
         let now = marker.deleted_at;
+        if let Some(old) = self.data.deleted_markers.get(client_id) {
+            marker.keep_from(old);
+        }
         self.data
             .deleted_markers
             .insert(client_id.to_string(), marker);
@@ -633,6 +867,18 @@ impl IdMap {
         }
     }
 
+    /// The item is back in `spaces`. The other spaces it left keep their
+    /// placeholders, and the copy is no longer gone.
+    pub fn back_in(&mut self, client_id: &str, spaces: &[String]) {
+        let Some(marker) = self.data.deleted_markers.get_mut(client_id) else { return };
+        marker.content_gone = false;
+        if !marker.forget_spaces(spaces) {
+            self.data.deleted_markers.remove(client_id);
+        }
+        self.touch(client_id);
+        self.persist();
+    }
+
     /// Forget every removal in a space, for "clear removed items".
     ///
     /// One marker can name several spaces — an entry shared into three and then
@@ -643,13 +889,12 @@ impl IdMap {
         let mut removed = 0usize;
         let dirty = &mut self.dirty;
         self.data.deleted_markers.retain(|key, m| {
-            if !m.space_ids.iter().any(|s| s == space_id) {
+            if !m.names(space_id) {
                 return true;
             }
             removed += 1;
             dirty.insert(key.clone());
-            m.space_ids.retain(|s| s != space_id);
-            !m.space_ids.is_empty()
+            m.forget_spaces(&[space_id.to_string()])
         });
         if removed > 0 {
             self.persist();
@@ -659,46 +904,142 @@ impl IdMap {
 
     // ── Share membership ──────────────────────────────────────────
 
-    /// Record which spaces an entry is shared into. An empty list drops the
-    /// key, so an entry that stops being shared leaves nothing behind.
-    pub fn set_entry_shares(&mut self, client_id: &str, space_ids: &[String]) {
-        let changed = match self.data.entry_shares.get(client_id) {
-            Some(existing) => existing.as_slice() != space_ids,
-            None => !space_ids.is_empty(),
-        };
-        if !changed {
+    /// Change an entry's states and write them if that changed anything. An
+    /// entry with no state left loses its key.
+    fn change_shares(&mut self, client_id: &str, change: impl FnOnce(&mut ShareStates)) {
+        let before = self.share_states(client_id);
+        let mut states = before.clone();
+        change(&mut states);
+        if states == before {
             return; // every push would otherwise write a row for nothing
         }
         self.touch(client_id);
-        if space_ids.is_empty() {
-            self.data.entry_shares.remove(client_id);
-        } else {
-            self.data
-                .entry_shares
-                .insert(client_id.to_string(), space_ids.to_vec());
-        }
         // A marker records that this entry left a space. Putting it back into
         // one of those spaces is that removal being undone, so the placeholder
         // has to go — otherwise the feed shows the live row and "stopped
         // sharing this here" side by side, describing the same entry two ways.
         // A copy this device dropped on its own (`local_only`) is not that: the
         // entry never left the space, so nothing about it was undone.
+        let joined = active(&states);
         let stale = self
             .data
             .deleted_markers
             .get(client_id)
-            .is_some_and(|m| !m.local_only && space_ids.iter().any(|s| m.space_ids.contains(s)));
+            .is_some_and(|m| !m.local_only && joined.iter().any(|s| m.names(s)));
         if stale {
-            self.data.deleted_markers.remove(client_id);
+            self.back_in(client_id, &joined);
+        }
+        if states.is_empty() {
+            self.data.entry_shares.remove(client_id);
+        } else {
+            self.data.entry_shares.insert(client_id.to_string(), states);
         }
         self.persist();
     }
 
-    /// The whole share map, for the Sync screen to match its feed against.
-    pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
-        self.data.entry_shares.clone()
+    /// The user picked exactly these spaces for an entry. Returns the ones that
+    /// took it out of, for their placeholders; a space it was only waiting for
+    /// never had it, so it is not among them.
+    pub fn choose_shares(
+        &mut self,
+        client_id: &str,
+        space_ids: &[String],
+        has_key: impl Fn(&str) -> bool,
+    ) -> Vec<String> {
+        let mut taken_out = Vec::new();
+        self.change_shares(client_id, |states| {
+            for (space, state) in states.iter_mut().filter(|(s, _)| !space_ids.contains(s)) {
+                if *state == ShareState::Shared {
+                    taken_out.push(space.clone());
+                }
+                *state = ShareState::Removed;
+            }
+            for space in space_ids {
+                let state = states.entry(space.clone()).or_insert(ShareState::Removed);
+                if *state == ShareState::Removed {
+                    *state = if has_key(space) { ShareState::Shared } else { ShareState::Waiting };
+                }
+            }
+        });
+        taken_out
     }
 
+    /// The send rules matched these spaces for an entry just created here. An
+    /// entry that already has a state in any space is left as it is.
+    pub fn share_by_rule(&mut self, client_id: &str, space_ids: &[String], has_key: impl Fn(&str) -> bool) {
+        if !self.data.entry_shares.contains_key(client_id) {
+            self.choose_shares(client_id, space_ids, has_key);
+        }
+    }
+
+    /// An entry left this space other than by the user's own choice of spaces:
+    /// a space owner took it down.
+    pub fn taken_out_of(&mut self, client_id: &str, space_id: &str) {
+        self.change_shares(client_id, |states| {
+            states.insert(space_id.to_string(), ShareState::Removed);
+        });
+    }
+
+    /// Take an entry out of every space it is in.
+    pub fn end_shares(&mut self, client_id: &str) {
+        self.change_shares(client_id, |states| {
+            states.values_mut().for_each(|s| *s = ShareState::Removed);
+        });
+    }
+
+    /// The server took a push addressed to `sent`, so nothing there waits any
+    /// more. A space the user took the entry out of meanwhile stays removed.
+    /// `left` are spaces this account is no longer in.
+    pub fn shares_sent(&mut self, client_id: &str, sent: &[String], left: &[String]) {
+        self.change_shares(client_id, |states| {
+            for space in sent {
+                if let Some(state) = states.get_mut(space).filter(|s| **s == ShareState::Waiting) {
+                    *state = ShareState::Shared;
+                }
+            }
+            states.retain(|space, state| *state == ShareState::Removed || !left.contains(space));
+        });
+    }
+
+    /// The server's list for an entry with nothing waiting to go out from here.
+    /// It decides, except for a share still waiting for a key and a removal the
+    /// list agrees with: the server has not been told about the first, and has
+    /// no word for the second.
+    pub fn merge_shares(&mut self, client_id: &str, space_ids: &[String]) {
+        self.change_shares(client_id, |states| {
+            states.retain(|_, state| *state != ShareState::Shared);
+            for space in space_ids {
+                states.insert(space.clone(), ShareState::Shared);
+            }
+        });
+    }
+
+    /// The server's list for an entry that does have something waiting to go out:
+    /// `base` is the list both sides started from. A space somebody added there
+    /// is added here, and one they took it out of goes. What was chosen here
+    /// stands: a space added since `base`, one still waiting for its key, and a
+    /// removal.
+    pub fn fold_shares(&mut self, client_id: &str, base: &[String], space_ids: &[String]) {
+        self.change_shares(client_id, |states| {
+            states.retain(|space, state| {
+                *state != ShareState::Shared || space_ids.contains(space) || !base.contains(space)
+            });
+            for space in space_ids {
+                states.entry(space.clone()).or_insert(ShareState::Shared);
+            }
+        });
+    }
+
+    /// The spaces every entry is shared into or waiting to be, for the Spaces
+    /// screen to match its feed against.
+    pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
+        self.data
+            .entry_shares
+            .iter()
+            .map(|(k, s)| (k.clone(), active(s)))
+            .filter(|(_, s)| !s.is_empty())
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -722,12 +1063,16 @@ mod tests {
     fn rows_round_trip_every_field() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.set_entry_shares("clipboard:a", &["space-1".to_string()]);
+        m.merge_shares("clipboard:a", &["space-1".to_string()]);
         m.mark_entry_remote("clipboard:a");
         m.set_entry_owner("clipboard:a", "hasan");
         m.record_arrival("clipboard:a", 99);
         m.mark_unpushed("clipboard:b");
+        let base = Base::of(&[1; 32], "a", 7, vec!["space-1".into()], &Default::default());
+        m.set_entry_at("clipboard:a", "srv-1", Some(base.clone()));
+        m.set_entry("clipboard:a", "srv-1");
         let r = reload(&m);
+        assert_eq!(r.base_of("clipboard:a"), Some(&base));
         assert_eq!(r.get_server_id("clipboard:a"), Some("srv-1"));
         assert_eq!(r.shares_for("clipboard:a"), vec!["space-1"]);
         assert!(r.is_remote("clipboard:a"));
@@ -749,9 +1094,12 @@ mod tests {
     fn keep_keys_cover_shares_and_received_items() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.set_entry_shares("clipboard:b", &["space-1".to_string()]);
+        m.choose_shares("clipboard:b", &["space-1".to_string()], |_| false);
         m.mark_entry_remote("clipboard:c");
+        m.choose_shares("clipboard:d", &["space-1".to_string()], |_| true);
+        m.end_shares("clipboard:d");
         let keys = m.keep_keys();
+        assert!(!keys.contains("clipboard:d"), "taken out of its only space");
         for k in ["clipboard:a", "clipboard:b", "clipboard:c"] {
             assert!(keys.contains(k), "{k}");
         }
@@ -766,7 +1114,8 @@ mod tests {
         std::fs::write(
             &path,
             br#"{"entries":{"clipboard:a":"srv-1"},"remote_entries":["clipboard:b"],
-                "unpushed":["clipboard:c"],"entry_owners":{"clipboard:b":"hasan"}}"#,
+                "unpushed":["clipboard:c"],"entry_owners":{"clipboard:b":"hasan"},
+                "entry_shares":{"clipboard:a":["s1"],"clipboard:b":["s1"],"clipboard:c":["s2"]}}"#,
         )
         .unwrap();
         assert_eq!(IdMap::import_file(&db, &path).unwrap(), 3);
@@ -775,6 +1124,149 @@ mod tests {
         assert!(m.is_remote("clipboard:b"));
         assert_eq!(m.owner_of("clipboard:b").as_deref(), Some("hasan"));
         assert!(m.is_unpushed("clipboard:c"));
+        assert_eq!(m.share_states("clipboard:a")["s1"], ShareState::Shared);
+        assert_eq!(m.share_states("clipboard:b")["s1"], ShareState::Shared);
+        assert_eq!(m.share_states("clipboard:c")["s2"], ShareState::Waiting);
+    }
+
+    fn ids(list: &[&str]) -> Vec<String> {
+        list.iter().map(|s| s.to_string()).collect()
+    }
+
+    /// The upgrade: a list the server knows is shared, one it never took is
+    /// waiting, and an empty one shares nothing.
+    #[test]
+    fn old_share_lists_become_states() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        crate::storage::schema::migrate_to(&conn, 2).unwrap();
+        for (key, server_id, shares, remote) in [
+            ("clipboard:sent", Some("srv"), Some(r#"["s1","s2"]"#), false),
+            ("clipboard:never-sent", None, Some(r#"["s1"]"#), false),
+            ("clipboard:received", None, Some(r#"["s1"]"#), true),
+            ("clipboard:unshared", Some("srv"), None, false),
+            ("clipboard:empty", Some("srv"), Some("[]"), false),
+        ] {
+            conn.execute(
+                "INSERT INTO sync_entries (key, server_id, shares, remote) VALUES (?1, ?2, ?3, ?4)",
+                params![key, server_id, shares, remote],
+            )
+            .unwrap();
+        }
+        crate::storage::schema::migrate(&conn).unwrap();
+        let data = read_all(&conn).unwrap();
+        let states = |key: &str| data.entry_shares.get(key).cloned().unwrap_or_default();
+        assert_eq!(states("clipboard:sent").len(), 2);
+        assert!(states("clipboard:sent").values().all(|s| *s == ShareState::Shared));
+        assert_eq!(states("clipboard:never-sent")["s1"], ShareState::Waiting);
+        assert_eq!(states("clipboard:received")["s1"], ShareState::Shared);
+        assert!(states("clipboard:unshared").is_empty() && states("clipboard:empty").is_empty());
+        assert_eq!(data.entries.len(), 3, "nothing else in the row changed");
+    }
+
+    /// The bug: an un-shared entry and one nobody decided about were the same
+    /// empty record, so the rules shared it again.
+    #[test]
+    fn a_rule_never_overrides_a_decision() {
+        let mut m = map();
+        m.share_by_rule("clipboard:a", &ids(&["s1"]), |_| true);
+        assert_eq!(m.shares_for("clipboard:a"), ids(&["s1"]));
+
+        assert_eq!(m.choose_shares("clipboard:a", &[], |_| true), ids(&["s1"]));
+        assert!(m.shares_for("clipboard:a").is_empty());
+        let mut m = reload(&m);
+        assert_eq!(m.share_states("clipboard:a")["s1"], ShareState::Removed);
+        m.share_by_rule("clipboard:a", &ids(&["s1", "s2"]), |_| true);
+        assert!(m.shares_for("clipboard:a").is_empty());
+
+        // Only the user puts it back.
+        assert!(m.choose_shares("clipboard:a", &ids(&["s1"]), |_| true).is_empty());
+        assert_eq!(m.share_states("clipboard:a")["s1"], ShareState::Shared);
+    }
+
+    /// The bug: a share into a space with no key was recorded as nothing.
+    #[test]
+    fn a_share_without_a_key_waits_across_a_restart_until_it_is_sent() {
+        let mut m = map();
+        m.choose_shares("clipboard:a", &ids(&["keyed", "keyless"]), |s| s == "keyed");
+        // A push went out to the space that could be written.
+        m.shares_sent("clipboard:a", &ids(&["keyed"]), &[]);
+
+        let mut m = reload(&m);
+        assert_eq!(m.waiting_for("keyless"), ids(&["clipboard:a"]));
+        assert_eq!(m.shares_for("clipboard:a"), ids(&["keyed", "keyless"]), "the UI still shows both");
+
+        m.shares_sent("clipboard:a", &ids(&["keyed", "keyless"]), &[]);
+        assert!(m.waiting_for("keyless").is_empty());
+        assert_eq!(m.share_states("clipboard:a")["keyless"], ShareState::Shared);
+    }
+
+    #[test]
+    fn a_space_left_before_its_key_came_has_nothing_to_take_down() {
+        let mut m = map();
+        m.choose_shares("clipboard:a", &ids(&["keyless"]), |_| false);
+        assert!(m.choose_shares("clipboard:a", &[], |_| false).is_empty());
+        assert!(m.waiting_for("keyless").is_empty());
+    }
+
+    /// The answer to a push that left before the user took the entry out.
+    #[test]
+    fn a_late_answer_does_not_undo_a_removal() {
+        let mut m = map();
+        m.choose_shares("clipboard:a", &ids(&["s1", "gone"]), |_| true);
+        m.taken_out_of("clipboard:a", "s1");
+        m.shares_sent("clipboard:a", &ids(&["s1"]), &ids(&["gone"]));
+        assert_eq!(m.share_states("clipboard:a"), BTreeMap::from([("s1".into(), ShareState::Removed)]));
+    }
+
+    #[test]
+    fn a_pulled_list_replaces_what_was_sent_and_keeps_what_waits() {
+        let mut m = map();
+        m.choose_shares("clipboard:a", &ids(&["old", "keyless", "out"]), |s| s != "keyless");
+        m.taken_out_of("clipboard:a", "out");
+        m.merge_shares("clipboard:a", &ids(&["new"]));
+        assert_eq!(m.shares_for("clipboard:a"), ids(&["keyless", "new"]));
+        assert_eq!(m.waiting_for("keyless").len(), 1);
+        assert_eq!(m.share_states("clipboard:a")["out"], ShareState::Removed);
+    }
+
+    /// Keys live in memory only, so just after a launch no space has one. A
+    /// push then must not read as taking the entry out of its spaces.
+    #[test]
+    fn shares_changed_on_two_devices_both_stand() {
+        let mut m = map();
+        let key = "note:a";
+        m.merge_shares(key, &ids(&["kept", "they-left", "i-left"]));
+        m.choose_shares(key, &ids(&["kept", "they-left", "i-added", "no-key"]), |s| s != "no-key");
+        m.fold_shares(key, &ids(&["kept", "they-left", "i-left"]), &ids(&["kept", "i-left", "they-added"]));
+        let states = reload(&m).share_states(key);
+        let want = [
+            ("i-added", ShareState::Shared),
+            ("i-left", ShareState::Removed),
+            ("kept", ShareState::Shared),
+            ("no-key", ShareState::Waiting),
+            ("they-added", ShareState::Shared),
+        ];
+        assert_eq!(states, want.map(|(s, st)| (s.to_string(), st)).into());
+    }
+
+    #[test]
+    fn a_plan_holds_for_a_missing_key_and_skips_a_waiting_space() {
+        let states = |list: &[(&str, ShareState)]| -> ShareStates {
+            list.iter().map(|(s, st)| (s.to_string(), *st)).collect()
+        };
+        let key = |s: &str| (s == "keyed").then_some([7u8; 32]);
+        let plan = |list: &[(&str, ShareState)]| plan_shares(&states(list), key, |s| s == "gone");
+
+        assert!(plan(&[("keyless", ShareState::Shared)]).is_none());
+        let p = plan(&[
+            ("keyed", ShareState::Waiting),
+            ("keyless", ShareState::Waiting),
+            ("gone", ShareState::Shared),
+            ("out", ShareState::Removed),
+        ])
+        .unwrap();
+        assert_eq!(p.to, vec![("keyed".to_string(), [7u8; 32])]);
+        assert_eq!(p.left, ids(&["gone"]));
     }
 
     /// A delete made with sync off: the row is forgotten and a marker that is
@@ -783,7 +1275,7 @@ mod tests {
     fn an_offline_delete_blocks_the_row_coming_back() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.set_entry_shares("clipboard:a", &["space-1".to_string()]);
+        m.merge_shares("clipboard:a", &["space-1".to_string()]);
 
         assert!(m.mark_removed_offline("clipboard:a", Some(42), false));
         m.persist();
@@ -855,10 +1347,62 @@ mod tests {
                 local_only: false,
                 entry_ts: None,
                 removed_by: None,
+                earlier: Vec::new(),
             },
         );
 
         assert!(m.deleted_marker("clipboard:a").is_some());
+    }
+
+    fn left(space: &str, by: &str, gone: bool) -> DeletedMarker {
+        DeletedMarker {
+            space_ids: vec![space.into()],
+            owner_id: Some("author".into()),
+            deleted_at: crate::sync::now_ms(),
+            by_author: by == "author",
+            content_gone: gone,
+            local_only: false,
+            entry_ts: None,
+            removed_by: Some(by.into()),
+            earlier: Vec::new(),
+        }
+    }
+
+    /// Two spaces, two people. Neither is credited with what the other did.
+    #[test]
+    fn each_space_keeps_who_took_the_item_out_of_it() {
+        let mut m = map();
+        m.mark_deleted("note:a", left("s1", "owner", false));
+        m.mark_deleted("note:a", left("s2", "author", true));
+        let got = m.deleted_marker("note:a").unwrap();
+        assert_eq!((got.space_ids.as_slice(), got.removed_by.as_deref()), (&["s2".to_string()][..], Some("author")));
+        assert_eq!(got.earlier.len(), 1);
+        assert_eq!((got.earlier[0].space_id.as_str(), got.earlier[0].removed_by.as_deref()), ("s1", Some("owner")));
+        assert!(!got.earlier[0].by_author && got.by_author);
+
+        // The same removal again changes nothing about the other space.
+        m.mark_deleted("note:a", left("s2", "author", true));
+        assert_eq!(m.deleted_marker("note:a").unwrap().earlier.len(), 1);
+
+        // Clearing one space's placeholders leaves the other's, with its remover.
+        assert_eq!(m.clear_deleted_in_space("s2"), 1);
+        let got = m.deleted_marker("note:a").unwrap();
+        assert_eq!((got.space_ids.as_slice(), got.removed_by.as_deref()), (&["s1".to_string()][..], Some("owner")));
+        assert!(!got.by_author);
+    }
+
+    /// Shared again in one space, it is still gone from the other.
+    #[test]
+    fn an_item_back_in_one_space_keeps_the_placeholder_in_the_other() {
+        let mut m = map();
+        m.mark_deleted("note:a", left("s1", "owner", false));
+        m.mark_deleted("note:a", left("s2", "author", true));
+        m.back_in("note:a", &["s2".to_string()]);
+        let got = m.deleted_marker("note:a").unwrap();
+        assert!(got.names("s1") && !got.names("s2"));
+        assert!(!got.content_gone, "nothing may block the copy that is coming back");
+        m.back_in("note:a", &["s1".to_string()]);
+        assert!(m.deleted_marker("note:a").is_none());
     }
 
     /// The rule an account-wide sweep depends on. `entries` holds what this

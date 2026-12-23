@@ -2,13 +2,13 @@ import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
 import { groupColor } from "../../../../types";
 import { CheckIcon, PinIcon, TrashIcon } from "../../../icons";
-import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
 import { deriveNoteTitle } from "../notes-utils";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import NotePreview from "../NotePreview";
-import { IconCloudCheck, IconCloudUp, IconShare } from "@tabler/icons-react";
+import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare } from "@tabler/icons-react";
 import "./note-card.css";
 
 interface NoteCardProps {
@@ -133,10 +133,18 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
           {syncState && (
             <span
               className={`ns-card-sync ns-card-sync--${syncState}`}
-              data-tooltip={syncState === "synced" ? "Synced" : "Sync pending"}
+              data-tooltip={
+                syncState === "synced"
+                  ? "Synced"
+                  : syncState === "refused"
+                    ? REFUSED_HINT
+                    : "Sync pending"
+              }
             >
               {syncState === "synced" ? (
                 <IconCloudCheck size={15} />
+              ) : syncState === "refused" ? (
+                <IconCloudOff size={15} />
               ) : (
                 <IconCloudUp size={15} />
               )}

@@ -6,6 +6,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { listen } from "@tauri-apps/api/event";
 import type { Note, ClipboardEntry } from "../../../types";
 
 import { isSortMode, type SortMode } from "../sort-options";
@@ -37,6 +38,7 @@ import {
 } from "../../../hooks/useSpaceShares";
 import { ActiveFilterStrip } from "../clipboard-screen/search-filter/FilterParts";
 import {
+  isInCloud,
   useEntrySyncStates,
   useSyncBadgesVisible,
 } from "../../../hooks/useEntrySyncStates";
@@ -240,6 +242,62 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   useEffect(() => {
     if (editingId && !notes.some((n) => n.id === editingId)) setEditingId(null);
   }, [notes, editingId]);
+
+  // The open note was rewritten here and on another device, so the text in the
+  // editor now belongs to a copy. The editor follows it there, and what was
+  // typed meanwhile is saved into the copy.
+  const splitRef = useRef<{ id: string; copy: string } | null>(null);
+  const editingIdRef = useRef(editingId);
+  useEffect(() => {
+    editingIdRef.current = editingId;
+    // Runs after the old editor saved what it still had.
+    if (splitRef.current?.id !== editingId) splitRef.current = null;
+  }, [editingId]);
+  useEffect(() => {
+    const un = listen<{ id: string; copy_id: string }>("sync:note-split", (e) => {
+      const { id, copy_id } = e.payload;
+      if (editingIdRef.current === id) splitRef.current = { id, copy: copy_id };
+    });
+    return () => {
+      un.then((fn) => fn());
+    };
+  }, []);
+  useEffect(() => {
+    const split = splitRef.current;
+    if (split && split.id === editingId && notes.some((n) => n.id === split.copy)) {
+      setEditingId(split.copy);
+    }
+  }, [notes, editingId]);
+
+  // The editor reads a note once, when it opens. When another device changes
+  // the open note, open it again: the next save would otherwise put the old
+  // text back over the new one. `known` is what this editor was given or saved
+  // itself, whose echo is no news.
+  const known = useRef<{ id: string; texts: string[] }>({ id: "", texts: [] });
+  const [editorRound, setEditorRound] = useState(0);
+  const remember = (id: string, title: string, content: string) => {
+    const before = known.current.id === id ? known.current.texts : [];
+    known.current = { id, texts: [...before.slice(-4), `${title}\0${content}`] };
+  };
+  useEffect(() => {
+    if (!editingNote) return;
+    const { id, title, content } = editingNote;
+    if (known.current.id === id) {
+      if (known.current.texts.includes(`${title}\0${content}`)) return;
+      setEditorRound((n) => n + 1);
+    }
+    remember(id, title, content);
+  }, [editingNote]);
+
+  const handleEditorUpdate = useCallback(
+    (id: string, title: string, content: string) => {
+      const split = splitRef.current;
+      const target = split?.id === id ? split.copy : id;
+      if (target === id) remember(id, title, content);
+      onUpdate(target, title, content);
+    },
+    [onUpdate],
+  );
 
   // The editor opened, closed, or went full screen: the list just changed
   // width or came back, so return the anchored card to where it was.
@@ -690,11 +748,11 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
 
             <div className="ns-editor-dock">
               <NoteEditor
-                key={editingNote.id}
+                key={`${editingNote.id}:${editorRound}`}
                 note={editingNote}
                 entries={entries}
                 availableGroups={availableGroups}
-                onUpdate={onUpdate}
+                onUpdate={handleEditorUpdate}
                 onDelete={handleDelete}
                 onPin={onPin}
                 onSetGroups={onSetGroups}
@@ -751,7 +809,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 ? undefined
                 : (spaceId) => spaceShares.toggle("note", menuNote.id, spaceId)
             }
-            inCloud={!!noteSyncStates[`note:${menuNote.id}`]}
+            inCloud={isInCloud(noteSyncStates[`note:${menuNote.id}`])}
             onToggleCloud={
               remoteKeys.has(`note:${menuNote.id}`)
                 ? undefined

@@ -35,12 +35,10 @@ impl AuthError {
         }
     }
 
-    /// GoTrue's verdict that the pair matched no account. Sign-in reads it to
-    /// tell "wrong password" from "an account from before the credential split,
-    /// which still has the raw password on file" - the latter gets one more
-    /// attempt with the raw password before the verdict stands.
-    pub fn is_invalid_credentials(&self) -> bool {
-        self.status == Some(400) && self.message.to_lowercase().contains("invalid login credentials")
+    /// The account is suspended: an admin's suspension bans the user here too.
+    /// Not a dead credential, and it works again once the ban is lifted.
+    pub fn is_banned(&self) -> bool {
+        matches!(self.status, Some(400) | Some(403)) && self.message.to_lowercase().contains("user is banned")
     }
 
     /// True when retrying later could plausibly succeed.  No response means
@@ -237,10 +235,7 @@ impl SupabaseAuth {
     ///
     /// `credential` is what Supabase knows as the password. For every account
     /// since the split that is the auth key of `crypto::derive_auth_key`, never
-    /// the password itself; the raw password is offered only once more, by the
-    /// migration path in `SyncClient::perform_login`. Returns the raw
-    /// [`AuthError`] so that caller can read the verdict before it is turned into
-    /// a sentence for the screen.
+    /// the password itself.
     pub async fn sign_in_password(
         &self,
         email: &str,

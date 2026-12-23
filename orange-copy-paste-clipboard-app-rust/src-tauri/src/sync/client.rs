@@ -16,7 +16,8 @@
 //! using (Tauri's runtime for commands, or the sync module's dedicated runtime
 //! for background tasks).
 
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use parking_lot::Mutex;
@@ -26,6 +27,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::sync::crypto;
 use crate::sync::supabase::{AuthError, SupabaseAuth};
+use crate::sync::vault::wire;
+
+/// What to run when syncing stops: `None` for a suspended account, else the
+/// message to show.
+pub type SuspendedHook = Arc<dyn Fn(Option<&'static str>) + Send + Sync>;
 
 const REQUEST_TIMEOUT_SECS: u64 = 10;
 
@@ -195,7 +201,21 @@ impl ApiError {
     pub fn is_permanent_rejection(&self) -> bool {
         matches!(self.status, Some(400) | Some(413) | Some(422))
     }
+
+    /// The account is suspended. The session is good, and nothing will be
+    /// served for it until it is restored.
+    pub fn is_suspended(&self) -> bool {
+        self.status == Some(403) && self.message == SUSPENDED_MESSAGE
+    }
 }
+
+/// What the user reads when the server no longer serves this version of the app.
+pub(crate) const TOO_OLD_MESSAGE: &str =
+    "This version of the app is too old for the server, so nothing syncs. Update the app. Your items are still on this device.";
+
+/// What the user reads when the server has suspended the account.
+pub(crate) const SUSPENDED_MESSAGE: &str =
+    "This account is suspended, so nothing syncs. Your items are still on this device.";
 
 impl std::fmt::Display for ApiError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -323,7 +343,7 @@ pub struct RegisterKeysRequest {
     pub device_pubkey: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize)]
 pub struct PushEntryRequest {
     pub client_id: String,
     /// Backend discriminator: `"clipboard"` | `"note"` (singular).
@@ -336,7 +356,6 @@ pub struct PushEntryRequest {
     pub created_at: u64,
     /// Unix ms — the last-write-wins clock; a push wins only when strictly newer.
     pub updated_at: u64,
-    #[serde(default)]
     pub pinned: bool,
     /// Unix ms when this entry was deleted (tombstone); `None` for live entries.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -346,16 +365,58 @@ pub struct PushEntryRequest {
     pub blob_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blob_size: Option<u64>,
-    /// Space UUIDs this entry fans out to.  `default` matters: queued pushes
-    /// round-trip through sync_pending.json, and a personal entry serializes
-    /// without this field.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    /// Space UUIDs this entry fans out to.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     pub space_ids: Vec<String>,
     /// CEK envelope: JSON map of wrapped content-key copies — `"personal"`
-    /// (under the UMK) plus one per space id. Opaque to the server.  No serde
-    /// default on purpose: pre-CEK queue files fail to parse and are dropped
-    /// instead of pushing ciphertext nobody could unwrap.
+    /// (under the UMK) plus one per space id. Opaque to the server.
     pub wrapped_keys: String,
+    /// The version this change started from, when it is known. The server then
+    /// needs no guess from two devices' clocks: see `conflict`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub base_ts: Option<u64>,
+    /// Which action this is, on every device it reaches. See `trace`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trace_id: Option<String>,
+    /// From the change to this request, on this device's clock.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ms: Option<u64>,
+    /// These four are v3 only. See `vault::wire::PushEntry`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub record: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub shares: BTreeMap<String, String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub removals: BTreeMap<String, String>,
+}
+
+impl From<wire::PushEntry> for PushEntryRequest {
+    fn from(e: wire::PushEntry) -> Self {
+        Self {
+            client_id: e.client_id,
+            entry_type: e.entry_type,
+            kind: e.kind,
+            encrypted_content: e.encrypted_content,
+            encrypted_metadata: e.encrypted_metadata.unwrap_or_default(),
+            created_at: e.created_at,
+            updated_at: e.updated_at,
+            pinned: e.pinned,
+            deleted_at: e.deleted_at,
+            blob_key: e.blob_key,
+            blob_size: e.blob_size,
+            space_ids: e.space_ids,
+            wrapped_keys: e.wrapped_keys,
+            base_ts: None,
+            trace_id: e.trace_id,
+            ms: None,
+            format: Some(e.format),
+            record: e.record,
+            shares: e.shares,
+            removals: e.removals,
+        }
+    }
 }
 
 /// Request body for `POST /sync/push` — the backend expects `{ "entries": [...] }`.
@@ -375,6 +436,10 @@ pub struct AcceptedEntry {
 pub struct ConflictEntry {
     pub client_id: String,
     pub reason: String,
+    /// What is stored now, with `newer_version`. Read as a [`PulledEntry`] when
+    /// it is needed, so one this build cannot parse costs only its own item.
+    #[serde(default)]
+    pub current: Option<serde_json::Value>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -383,7 +448,16 @@ pub struct PushResult {
     pub conflicts: Vec<ConflictEntry>,
 }
 
-#[derive(Debug, Deserialize)]
+/// Null as the empty value: a row in a newer format has no content here.
+fn or_default<'de, D, T>(d: D) -> Result<T, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: Default + Deserialize<'de>,
+{
+    Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct PulledEntry {
     #[serde(rename = "id")]
     pub server_id: String,
@@ -398,12 +472,19 @@ pub struct PulledEntry {
     pub entry_type: String,
     #[serde(default)]
     pub kind: Option<String>,
+    #[serde(default, deserialize_with = "or_default")]
     pub encrypted_content: String,
     #[serde(default)]
     pub encrypted_metadata: Option<String>,
     pub created_at: u64,
     pub updated_at: u64,
     pub server_ts: u64,
+    /// The action that made this version. `None` from a server without tracing.
+    #[serde(default)]
+    pub trace_id: Option<String>,
+    /// Which crypto format the row is in; `None` from a server that has one.
+    #[serde(default)]
+    pub format: Option<u32>,
     #[serde(default)]
     pub deleted_at: Option<u64>,
     #[serde(default)]
@@ -411,15 +492,51 @@ pub struct PulledEntry {
     #[serde(default)]
     pub space_ids: Vec<String>,
     /// CEK envelope map (see `PushEntryRequest::wrapped_keys`).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "or_default")]
     pub wrapped_keys: String,
     #[serde(default)]
     pub blob_key: Option<String>,
     #[serde(default)]
     pub blob_size: Option<u64>,
+    /// These three are v3 only.
+    #[serde(default)]
+    pub version: u64,
+    #[serde(default)]
+    pub record: Option<String>,
+    #[serde(default)]
+    pub shares: BTreeMap<String, String>,
 }
 
-/// One entry that left one space, as reported by a pull.
+impl From<&PulledEntry> for wire::SyncEntryOut {
+    fn from(e: &PulledEntry) -> Self {
+        let e = e.clone();
+        Self {
+            client_id: e.client_id,
+            user_id: e.user_id.unwrap_or_default(),
+            entry_type: e.entry_type,
+            kind: e.kind,
+            encrypted_content: e.encrypted_content,
+            encrypted_metadata: e.encrypted_metadata,
+            created_at: e.created_at,
+            updated_at: e.updated_at,
+            server_ts: e.server_ts,
+            deleted_at: e.deleted_at,
+            pinned: e.pinned,
+            space_ids: e.space_ids,
+            wrapped_keys: e.wrapped_keys,
+            blob_key: e.blob_key,
+            blob_size: e.blob_size,
+            trace_id: e.trace_id,
+            format: e.format.map_or(2, |f| u8::try_from(f).unwrap_or(u8::MAX)),
+            version: e.version,
+            record: e.record,
+            shares: e.shares,
+        }
+    }
+}
+
+/// One entry that left one space, as reported by a pull and by the
+/// `space:entry_removed` event.
 ///
 /// The durable counterpart to the `space:entry_removed` event. The event only
 /// reaches a device that is connected when it fires, and pub/sub keeps nothing
@@ -428,18 +545,12 @@ pub struct PulledEntry {
 /// cannot infer it either: a removal strips the space id from the entry's
 /// `space_ids`, and the entries query matches on exactly that array, so the row
 /// is absent rather than changed.
-#[derive(Debug, Deserialize)]
-pub struct RemovedEntry {
-    pub space_id: String,
-    pub client_id: String,
-    pub entry_type: String,
-    /// Who shared it, and who took it down. Equal when the author withdrew their
-    /// own post, different when a space owner moderated it — which is the only
-    /// way to tell the two apart, and decides what the placeholder says.
-    pub author_id: String,
-    pub removed_by: String,
-    pub server_ts: u64,
-}
+///
+/// `author_id` and `removed_by` say who shared it and who took it down. Equal
+/// when the author withdrew their own post, different when a space owner
+/// moderated it, which decides what the placeholder says. In a v3 space the
+/// signed `removal` says so instead.
+pub use wire::RemovalOut as RemovedEntry;
 
 #[derive(Debug, Deserialize)]
 pub struct PullResponse {
@@ -449,6 +560,24 @@ pub struct PullResponse {
     #[serde(default)]
     pub removals: Vec<RemovedEntry>,
     pub next_cursor: Option<u64>,
+    /// This device was away longer than the server keeps removal records, so
+    /// `removals` may leave some out. See `SyncClient::full_pull_locked`.
+    #[serde(default)]
+    pub removals_incomplete: bool,
+}
+
+/// What discovery and `GET /account` say about the server. Discovery has no plan.
+#[derive(Debug, Deserialize)]
+pub struct ServerInfo {
+    #[serde(default)]
+    pub settings: serde_json::Map<String, serde_json::Value>,
+    #[serde(default)]
+    pub plan: Option<crate::sync::types::PlanInfo>,
+}
+
+#[derive(Debug, Serialize)]
+struct ReceiptsBody<'a> {
+    receipts: &'a [crate::sync::trace::Receipt],
 }
 
 #[derive(Debug, Serialize)]
@@ -512,7 +641,7 @@ pub struct CreateSpaceResponse {
 }
 
 /// One member of a space; `identity_pubkey` is null until they register keys.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct SpaceMemberOut {
     pub user_id: String,
     #[serde(default)]
@@ -527,6 +656,9 @@ pub struct SpaceMemberOut {
     /// Whether this member already holds a wrapped keyring.
     #[serde(default)]
     pub has_space_key: bool,
+    /// The newest v3 Space Key this member was sent.
+    #[serde(default)]
+    pub ring_key_number: u32,
     /// Presence snapshot from the server: true when any of this member's
     /// devices is connected.
     #[serde(default)]
@@ -534,7 +666,7 @@ pub struct SpaceMemberOut {
 }
 
 /// Full space record (`GET /spaces` / `GET /spaces/{id}`).
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct SpaceOut {
     pub id: String,
     pub owner_id: String,
@@ -565,6 +697,12 @@ pub struct SpaceOut {
     /// destroyed the owner's own recovery copy.
     #[serde(default)]
     pub rekey_requested_at: Option<u64>,
+    /// v3: the current Space Key and signed member list. 0 before the space has
+    /// moved.
+    #[serde(default)]
+    pub key_number: u32,
+    #[serde(default)]
+    pub list_revision: u64,
     #[serde(default = "default_true")]
     pub share_history: bool,
     /// The owner's choice of tile; None means the client picks one.
@@ -606,8 +744,12 @@ pub struct CommentOut {
     pub entry_type: String,
     pub author_id: String,
     pub encrypted_body: String,
+    #[serde(default)]
     pub wrapped_key: String,
     pub created_at: i64,
+    /// 3 for a comment the vault opens; left out by an older server.
+    #[serde(default)]
+    pub format: Option<u8>,
 }
 
 /// One entry's tally, for the chips on the feed.
@@ -676,6 +818,9 @@ pub struct ApproveJoinRequest {
     /// the approval still stands and they wait for a key the way a member does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wrapped_space_keys: Option<String>,
+    /// The same for a v3 space.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub admission: Option<wire::AdmitIn>,
 }
 
 // ── Space key distribution ──────────────────────────────────────────────
@@ -714,6 +859,10 @@ pub struct InviteOut {
     /// screen needs it, and key material stays in Rust.
     #[serde(default, skip_serializing)]
     pub invitee_identity_pubkey: Option<String>,
+    /// Whom to look up and approve in a v3 space. Set for the inviter only, once
+    /// the invitee has a v3 identity.
+    #[serde(default, skip_serializing)]
+    pub invitee_user_id: Option<String>,
     /// Whether a wrapped keyring is already attached to this invite.
     #[serde(default, skip_serializing)]
     pub has_space_key: bool,
@@ -826,6 +975,17 @@ pub struct SyncHttpClient {
     /// device row was revoked from another device, and the session must end
     /// rather than be refreshed.
     revoked_hook: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Called on every 403 `account_suspended`, and with a message when syncing
+    /// has to stop for another reason. The session stays: the server
+    /// may restore the account, and nothing here is wrong with it.
+    suspended_hook: Mutex<Option<SuspendedHook>>,
+    /// This account uses v3, so rows in format 3 are asked for.
+    pub reads_signed: AtomicBool,
+    /// Puts this session's pushes into requests. Here rather than on
+    /// `SyncClient`, so one account's items never travel with another's token.
+    courier: crate::sync::courier::Courier,
+    /// This server does not confirm an uploaded file when a push names it.
+    pub confirm_first: std::sync::atomic::AtomicBool,
     /// Serialises token refresh.
     ///
     /// GoTrue rotates the refresh token on every use and revokes the whole
@@ -940,6 +1100,10 @@ impl SyncHttpClient {
             refresh_token: Mutex::new(None),
             umk_proof: Mutex::new(None),
             revoked_hook: Mutex::new(None),
+            suspended_hook: Mutex::new(None),
+            reads_signed: AtomicBool::new(false),
+            courier: Default::default(),
+            confirm_first: Default::default(),
             device_id: Mutex::new(None),
             user_id: Mutex::new(None),
             refresh_lock: tokio::sync::Mutex::new(()),
@@ -1025,7 +1189,8 @@ impl SyncHttpClient {
         let mut rb = self
             .inner
             .request(method, self.url(path))
-            .header("Authorization", auth);
+            .header("Authorization", auth)
+            .header("X-App-Version", env!("CARGO_PKG_VERSION"));
         let device_id = self.device_id.lock().clone();
         if let Some(device_id) = device_id {
             rb = rb.header("X-Device-Id", device_id);
@@ -1057,6 +1222,27 @@ impl SyncHttpClient {
     /// Register what to run when the server reports this device revoked.
     pub fn set_revoked_hook(&self, hook: Arc<dyn Fn() + Send + Sync>) {
         *self.revoked_hook.lock() = Some(hook);
+    }
+
+    /// Register what to run when the server reports the account suspended, or
+    /// when syncing has to stop for the reason given.
+    pub fn set_suspended_hook(&self, hook: SuspendedHook) {
+        *self.suspended_hook.lock() = Some(hook);
+    }
+
+    fn fire_suspended(&self) {
+        let hook = self.suspended_hook.lock().clone();
+        if let Some(hook) = hook {
+            hook(None);
+        }
+    }
+
+    /// Stop syncing and show `message`.
+    pub fn stop(&self, message: &'static str) {
+        let hook = self.suspended_hook.lock().clone();
+        if let Some(hook) = hook {
+            hook(Some(message));
+        }
     }
 
     fn fire_revoked(&self) {
@@ -1226,9 +1412,12 @@ impl SyncHttpClient {
                 // A timeout, a 429 or a 5xx from the refresh grant says nothing
                 // about the credential, and stamping 401 on them made the
                 // restore path call the session dead and stop retrying.
-                self.refresh_access_token().await.map_err(|e| ApiError {
-                    status: e.status,
-                    message: e.message,
+                self.refresh_access_token().await.map_err(|e| {
+                    if e.is_banned() {
+                        self.fire_suspended();
+                        return ApiError { status: Some(403), message: SUSPENDED_MESSAGE.into() };
+                    }
+                    ApiError { status: e.status, message: e.message }
                 })?;
                 refreshed = true;
                 continue;
@@ -1247,9 +1436,18 @@ impl SyncHttpClient {
             }
             if !resp.status().is_success() {
                 let body = resp.text().await.unwrap_or_default();
+                let detail = error_detail(code, &body);
+                if code == 403 && detail == "account_suspended" {
+                    self.fire_suspended();
+                    return Err(ApiError { status: Some(403), message: SUSPENDED_MESSAGE.into() });
+                }
+                if code == 426 {
+                    self.stop(TOO_OLD_MESSAGE);
+                    return Err(ApiError { status: Some(code), message: TOO_OLD_MESSAGE.into() });
+                }
                 return Err(ApiError {
                     status: Some(code),
-                    message: format!("{tag} {code}: {}", error_detail(code, &body)),
+                    message: format!("{tag} {code}: {detail}"),
                 });
             }
             return Ok(resp);
@@ -1403,14 +1601,28 @@ impl SyncHttpClient {
 
     // ── Sync push / pull ──────────────────────────────────────────
 
+    /// Push one item, together with whatever else is waiting to go.
+    pub async fn push_batched(
+        self: &Arc<Self>,
+        req: PushEntryRequest,
+        max_items: usize,
+    ) -> crate::sync::courier::Verdict {
+        self.courier
+            .send(req, max_items, |batch| {
+                let http = Arc::clone(self);
+                async move { http.push_entries(&batch).await }
+            })
+            .await
+    }
+
     /// Keeps the status rather than flattening it: a push that is refused for
     /// its body must not be queued for retry, and only the status says which
     /// kind of failure this was. See [`ApiError::is_permanent_rejection`].
     pub async fn push_entries(
         &self,
-        entries: Vec<PushEntryRequest>,
+        entries: &[PushEntryRequest],
     ) -> Result<PushResult, ApiError> {
-        let body = PushBody { entries: &entries };
+        let body = PushBody { entries };
         self.get_json_classified("push", || {
             Ok(self
                 .authed(Method::POST, "/api/v1/sync/push")?
@@ -1424,9 +1636,21 @@ impl SyncHttpClient {
         after_ts: Option<u64>,
         limit: u32,
     ) -> Result<PullResponse, String> {
+        self.pull(after_ts, limit, self.reads_signed.load(Ordering::Relaxed)).await
+    }
+
+    /// Every row of the account, also in a format this app may not open.
+    pub async fn pull_any_format(&self, after_ts: Option<u64>, limit: u32) -> Result<PullResponse, String> {
+        self.pull(after_ts, limit, true).await
+    }
+
+    async fn pull(&self, after_ts: Option<u64>, limit: u32, signed: bool) -> Result<PullResponse, String> {
         let mut path = format!("/api/v1/sync/pull?limit={limit}");
         if let Some(ts) = after_ts {
             path.push_str(&format!("&after_ts={ts}"));
+        }
+        if signed {
+            path.push_str("&max_format=3");
         }
         self.get_json("pull", || self.authed(Method::GET, &path)).await
     }
@@ -1455,6 +1679,35 @@ impl SyncHttpClient {
             Err(e) if e.status == Some(404) => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    /// The server's public settings, from the discovery route. Needs no session.
+    pub async fn server_settings(&self) -> Result<ServerInfo, ApiError> {
+        let path = crate::sync::developer::DISCOVERY_PATH;
+        self.get_json_classified("discovery", || Ok(self.inner.request(Method::GET, self.url(path)))).await
+    }
+
+    /// The plan, and the settings with this account's own limits applied.
+    /// `Ok(None)` from a server without the route.
+    pub async fn account(&self) -> Result<Option<ServerInfo>, ApiError> {
+        match self
+            .get_json_classified("account", || self.authed(Method::GET, "/api/v1/account"))
+            .await
+        {
+            Ok(info) => Ok(Some(info)),
+            Err(e) if e.status == Some(404) => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Report how received items ended here.
+    pub async fn send_receipts(&self, receipts: &[crate::sync::trace::Receipt]) -> Result<(), String> {
+        self.get_ok("receipts", false, || {
+            Ok(self
+                .authed(Method::POST, "/api/v1/sync/receipts")?
+                .json(&ReceiptsBody { receipts }))
+        })
+        .await
     }
 
     // Note: there is no dedicated delete route. Deletions are propagated as
@@ -1577,8 +1830,9 @@ impl SyncHttpClient {
         space_id: &str,
         request_id: &str,
         wrapped_space_keys: Option<String>,
-    ) -> Result<(), String> {
-        self.get_ok("approve join request", false, || {
+        admission: Option<wire::AdmitIn>,
+    ) -> Result<(), ApiError> {
+        self.get_ok_classified("approve join request", false, || {
             Ok(self
                 .authed(
                     Method::POST,
@@ -1586,6 +1840,7 @@ impl SyncHttpClient {
                 )?
                 .json(&ApproveJoinRequest {
                     wrapped_space_keys: wrapped_space_keys.clone(),
+                    admission: admission.clone(),
                 }))
         })
         .await
@@ -1697,14 +1952,36 @@ impl SyncHttpClient {
         .await
     }
 
+    // ── v3 keys ───────────────────────────────────────────────────
+
+    /// `GET` one of the v3 routes.
+    pub async fn get_route<T: serde::de::DeserializeOwned>(&self, path: &str) -> Result<T, ApiError> {
+        self.get_json_classified("keys", || self.authed(Method::GET, path)).await
+    }
+
+    /// Send `body` to one of the v3 routes that answer with nothing of use.
+    pub async fn send_route(&self, method: Method, path: &str, body: &impl Serialize) -> Result<(), ApiError> {
+        self.get_ok_classified("keys", false, || {
+            Ok(self.authed_with_proof(method.clone(), path)?.json(body))
+        })
+        .await
+    }
+
+    pub async fn lookup_identities(&self, body: &wire::LookupRequest) -> Result<Vec<wire::BundleOut>, ApiError> {
+        self.get_json_classified("keys", || {
+            Ok(self.authed(Method::POST, "/api/v1/identities/lookup")?.json(body))
+        })
+        .await
+    }
+
     // ── Space comments ────────────────────────────────────────────
 
     pub async fn add_space_comment(
         &self,
         space_id: &str,
-        req: &CreateCommentRequest,
-    ) -> Result<CommentOut, String> {
-        self.get_json("add comment", || {
+        req: &impl Serialize,
+    ) -> Result<CommentOut, ApiError> {
+        self.get_json_classified("add comment", || {
             Ok(self
                 .authed(
                     Method::POST,
@@ -1819,11 +2096,11 @@ impl SyncHttpClient {
         .await
     }
 
-    pub async fn confirm_blob_upload(&self, blob_key: &str) -> Result<(), String> {
+    pub async fn confirm_blob_upload(&self, blob_key: &str) -> Result<(), ApiError> {
         let body = BlobConfirmRequest {
             blob_key: blob_key.to_string(),
         };
-        self.get_ok("blob confirm", false, || {
+        self.get_ok_classified("blob confirm", false, || {
             Ok(self
                 .authed(Method::POST, "/api/v1/blobs/confirm-upload")?
                 .json(&body))
@@ -2032,8 +2309,8 @@ impl SyncHttpClient {
     /// Classified so the caller can tell "already answered" (409) from a real
     /// failure: the invite is settled either way, and only the second is worth
     /// putting in front of the user.
-    pub async fn accept_invite(&self, invite_id: &str) -> Result<JoinSpaceResponse, ApiError> {
-        self.get_json_classified("accept invite", || {
+    pub async fn accept_invite(&self, invite_id: &str) -> Result<(), ApiError> {
+        self.get_ok_classified("accept invite", false, || {
             Ok(self
                 .authed(Method::POST, &format!("/api/v1/invites/{invite_id}/accept"))?
                 .json(&serde_json::json!({})))
