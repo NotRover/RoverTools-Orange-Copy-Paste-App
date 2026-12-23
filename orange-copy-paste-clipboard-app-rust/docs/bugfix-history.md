@@ -1850,3 +1850,37 @@ request names the key, so a member cannot store the old one after the owner repl
 
 **Invariant to keep**: **a key a member can use is never taken away before its replacement is
 there.**
+
+## #47 - The account move never finished
+
+**Symptom.** After signed sharing was turned on, an account with rows from the first versions
+kept moving. The app read the whole account again after every pull. No item was harmed.
+Affects 0.7.0.
+
+**Cause.** Those rows have ids like `161`, from before ids were UUIDs. Format 3 cannot hold
+such an id, so the move counted them as items that have to wait, and it ends only when none do.
+
+**Fix.** `old_rows` in `account_move.rs` leaves them out and counts them with the rows nobody
+can open. Every pull already refuses them.
+
+**How a regression is caught.** `a_row_with_an_old_number_for_an_id_does_not_hold_up_the_move`
+in `account_move.rs`.
+
+**Invariant to keep**: **an item may only make the move wait for something that can still
+happen.**
+
+## #48 - The app went on saying storage was full after room was made
+
+**Symptom.** On an account with full storage, the move stopped at the pictures and files. New
+pictures were refused with "Cloud storage is full" although there was room again. Affects 0.7.0.
+
+**Cause.** After a refusal the app remembers that nothing is left and stops asking the server.
+Moving a small picture frees its old file, but the move did not clear that memory.
+
+**Fix.** `account_move.rs` forgets the figure at the start of every walk and after each moved row
+that had a file. It walks again while something moved, since that may have made room.
+
+**How a regression is caught.** `live_account_move` in `signed_sync_live_tests.rs` moves an
+account whose pictures nearly fill its storage.
+
+**Invariant to keep**: **whatever frees storage also clears the remembered figure.**

@@ -33,6 +33,17 @@ enum Moved {
     Unreadable,
 }
 
+/// This account's rows still in format 2, and how many of them have an id from
+/// before ids were UUIDs. Every device refuses those (`is_canonical_uuid`), and
+/// format 3 cannot hold them, so waiting for them would never end.
+fn old_rows<'a>(entries: &'a [PulledEntry], me: &Option<String>) -> (Vec<&'a PulledEntry>, usize) {
+    let (rows, odd): (Vec<_>, Vec<_>) = entries
+        .iter()
+        .filter(|e| e.format != Some(3) && e.user_id == *me)
+        .partition(|e| is_canonical_uuid(&e.client_id));
+    (rows, odd.len())
+}
+
 impl SyncClient {
     /// Go on moving the account, away from the caller. Runs after every pull
     /// until the account has moved.
@@ -62,6 +73,7 @@ impl SyncClient {
         let joined = self.joined.lock().clone().ok_or("the spaces are not known yet")?;
         loop {
             let (mut moved, mut later, mut unreadable) = (0, 0, 0);
+            self.invalidate_blob_budget();
             let mut cursor = None;
             loop {
                 if self.quitting.load(Ordering::SeqCst) || self.halted().is_some() {
@@ -69,8 +81,8 @@ impl SyncClient {
                 }
                 let page = http.pull_entries(cursor, 500).await?;
                 let me = self.self_user_id();
-                let old: Vec<&PulledEntry> =
-                    page.entries.iter().filter(|e| e.format != Some(3) && e.user_id == me).collect();
+                let (old, odd) = old_rows(&page.entries, &me);
+                unreadable += odd;
                 for some in old.chunks(AT_ONCE) {
                     for outcome in join_all(some.iter().map(|e| self.move_row(signed, &http, &joined, e))).await {
                         match outcome {
@@ -86,6 +98,10 @@ impl SyncClient {
                 }
             }
             if later > 0 {
+                // What moved may have made room for a file that did not fit.
+                if moved > 0 {
+                    continue;
+                }
                 return Ok(later);
             }
             // Only a walk that found nothing to move says that all have moved.
@@ -145,6 +161,11 @@ impl SyncClient {
             Verdict::Accepted(_) => {
                 unused.disarm();
                 signed.record_pushed(&key, &entry);
+                if e.blob_key.is_some() {
+                    // The old file no longer counts, so ask the server again how
+                    // much room there is. A nearly full account moves this way.
+                    self.invalidate_blob_budget();
+                }
                 Moved::Yes
             }
             Verdict::Conflict(c) => {
@@ -175,5 +196,26 @@ impl SyncClient {
         })?;
         let file = crypto::decrypt_bytes(&cek, &sealed, &e.client_id).map_err(|_| Moved::Unreadable)?;
         Ok((content, metadata, Some(file)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_row_with_an_old_number_for_an_id_does_not_hold_up_the_move() {
+        let row = |id: &str, user: &str, format: u32| -> PulledEntry {
+            serde_json::from_value(serde_json::json!({
+                "id": "s", "client_id": id, "entry_type": "clipboard", "user_id": user,
+                "device_id": "d", "encrypted_content": "", "created_at": 1, "updated_at": 1,
+                "deleted_at": 2, "server_ts": 3, "format": format,
+            }))
+            .unwrap()
+        };
+        let id = "6d55789b-ac58-41f1-91f0-e2134ffc104d";
+        let page = [row("161", "me", 2), row(id, "me", 2), row(id, "me", 3), row("7", "somebody", 2)];
+        let (old, odd) = old_rows(&page, &Some("me".into()));
+        assert_eq!((old.len(), old[0].client_id.as_str(), odd), (1, id, 1));
     }
 }
