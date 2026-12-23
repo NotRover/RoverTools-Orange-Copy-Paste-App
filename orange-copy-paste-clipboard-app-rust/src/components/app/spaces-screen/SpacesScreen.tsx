@@ -37,6 +37,7 @@ import {
 import { UserAvatar } from "../../UserAvatar";
 import { EntryTypePill, TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import Topbar, { SortDropdown, LayoutSegment } from "../topbar/Topbar";
+import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   CheckIcon,
   MultiSelectIcon,
@@ -2211,6 +2212,9 @@ const cache: {
 
 const SELECTED_KEY = "spaces-selected";
 
+/** Longest the screen stays hidden waiting for its local reads. */
+const READY_MAX_MS = 400;
+
 // ── Resizable side panels ─────────────────────────────────────────────
 
 /** Both panels resize within a range rather than freely: the feed in the
@@ -2285,6 +2289,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const spacesRef = useRef<Space[]>(spaces);
   spacesRef.current = spaces;
   const [loaded, setLoaded] = useState(cache.loaded);
+  // Hidden until what this device already knows has been read. Those answers come
+  // back one by one, and each would move what is on screen.
+  const [ready, setReady] = useState(false);
   const screenRef = useRef<HTMLDivElement>(null);
   const [listWidth, setListWidth] = useState(() => readWidth(LIST_PANE));
   const [rulesWidth, setRulesWidth] = useState(() => readWidth(RULES_PANE));
@@ -2374,6 +2381,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   // before the feed paints. Another space's feed starts at the top: a
   // notification can switch spaces and close the item in one go.
   const feedScrollRef = useRef<HTMLDivElement>(null);
+  useCardCorners(feedScrollRef);
   const feedScroll = useRef<{ spaceId: string | null; top: number } | null>(
     null,
   );
@@ -2817,62 +2825,62 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   // and invites arrive over REST, not the socket, so nothing on screen updates
   // itself while the window is in the background - which is why leaving the
   // screen and coming back used to be the only way to see a change.
+  //
+  // Resolves once the reads that stay on this device are in.
   const reloadAll = useCallback(() => {
     reloadSpaces();
-    refreshShares();
     refreshInvites();
-    invoke<Record<string, SendFilter>>("space_get_send_filters")
+    const filters = invoke<Record<string, SendFilter>>("space_get_send_filters")
       .then(setSendFilters)
       .catch(() => {});
-    invoke<{ user_id: string } | null>("sync_get_user")
+    const user = invoke<{ user_id: string } | null>("sync_get_user")
       .then((u) => setSelfUserId(u?.user_id ?? null))
       .catch(() => setSelfUserId(null));
+    return Promise.all([refreshShares(), filters, user]);
   }, [reloadSpaces, refreshShares, refreshInvites]);
-
-  useEffect(() => {
-    // First visit of the launch: the local list lands in one call, while
-    // spaces_list goes to the server and recovers keyrings on the way.
-    if (!cache.loaded) {
-      invoke<Space[]>("spaces_cached")
-        .then((list) => {
-          if (list.length > 0)
-            setSpaces((cur) => (cur.length > 0 ? cur : list));
-        })
-        .catch(() => {});
-    }
-    reloadAll();
-  }, [syncConnected, reloadAll]);
-
-  useWindowRefocus(reloadAll, NETWORK_REFOCUS_MS);
 
   // Auto-copy and the placeholder toggle are per device, so both are read from
   // local settings per space.
+  const settingsRead = useRef(0);
+  const readSpaceSettings = useCallback(async (list: Space[]) => {
+    const read = ++settingsRead.current;
+    const get = (key: string) =>
+      invoke<boolean | null>("get_setting", { key }).catch(() => null);
+    const rows = await Promise.all(
+      list.map(async ({ id }) => {
+        const [copy, removed] = await Promise.all([
+          get(`space_autocopy:${id}`),
+          get(`space_show_removed:${id}`),
+        ]);
+        return { id, copy: copy === true, removed: removed !== false };
+      }),
+    );
+    if (read !== settingsRead.current) return;
+    setAutocopy(Object.fromEntries(rows.map((r) => [r.id, r.copy])));
+    setShowRemoved(Object.fromEntries(rows.map((r) => [r.id, r.removed])));
+  }, []);
+
   useEffect(() => {
-    let cancelled = false;
-    Promise.all(
-      spaces.map((s) =>
-        invoke<boolean | null>("get_setting", { key: `space_autocopy:${s.id}` })
-          .then((v) => [s.id, v === true] as const)
-          .catch(() => [s.id, false] as const),
-      ),
-    ).then((pairs) => {
-      if (!cancelled) setAutocopy(Object.fromEntries(pairs));
-    });
-    Promise.all(
-      spaces.map((s) =>
-        invoke<boolean | null>("get_setting", {
-          key: `space_show_removed:${s.id}`,
-        })
-          .then((v) => [s.id, v !== false] as const)
-          .catch(() => [s.id, true] as const),
-      ),
-    ).then((pairs) => {
-      if (!cancelled) setShowRemoved(Object.fromEntries(pairs));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [spaces]);
+    // The local list lands in one call, while spaces_list goes to the server
+    // and recovers keyrings on the way.
+    const known = invoke<Space[]>("spaces_cached")
+      .then((list) => {
+        if (list.length === 0) return;
+        setSpaces(list);
+        return readSpaceSettings(list);
+      })
+      .catch(() => {});
+    void Promise.race([
+      Promise.all([known, reloadAll()]),
+      new Promise((done) => setTimeout(done, READY_MAX_MS)),
+    ]).then(() => setReady(true));
+  }, [syncConnected, reloadAll, readSpaceSettings]);
+
+  useWindowRefocus(reloadAll, NETWORK_REFOCUS_MS);
+
+  useEffect(() => {
+    void readSpaceSettings(spaces);
+  }, [spaces, readSpaceSettings]);
 
   // Where an item went lives outside the item model, so it needs its own
   // refresh whenever something is pushed or merged.
@@ -3905,7 +3913,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
 
   return (
     <div
-      className={`sp-screen${dragging ? " sp-screen--dragging" : ""}`}
+      className={`sp-screen${dragging ? " sp-screen--dragging" : ""}${ready ? "" : " sp-screen--waiting"}`}
       ref={screenRef}
     >
       <div className="sp-feed-panel">

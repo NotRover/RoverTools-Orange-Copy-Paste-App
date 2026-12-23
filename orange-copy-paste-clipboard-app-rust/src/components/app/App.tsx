@@ -1,5 +1,11 @@
 import { sharedNow, startClock } from "../../clock";
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import ReactDOM from "react-dom/client";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
@@ -65,7 +71,18 @@ import {
   WindowCloseIcon,
   WarningIcon,
 } from "../icons";
+import { switchTheme } from "./switchTheme";
 import "./App.css";
+
+/** The screen's name, centred in the title bar. */
+const SCREEN_TITLES: Record<AppScreen, string> = {
+  clipboard: "Clipboard",
+  notes: "Notes",
+  spaces: "Spaces",
+  shortcuts: "Shortcuts",
+  account: "Account",
+  settings: "Settings",
+};
 import { installWebviewGuards } from "../../webview-guards";
 import { isClipboardLayout } from "./topbar/Topbar";
 import { isSortMode } from "./sort-options";
@@ -339,8 +356,9 @@ const App: React.FC = () => {
   });
 
   // Keep document.documentElement in sync so portals (e.g. CardMenu) also
-  // inherit the correct CSS variables.
-  useEffect(() => {
+  // inherit the correct CSS variables. Before the paint: a frame with the two
+  // apart mixes both themes.
+  useLayoutEffect(() => {
     document.documentElement.setAttribute("data-theme", theme);
   }, [theme]);
 
@@ -349,7 +367,7 @@ const App: React.FC = () => {
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     const handler = (e: MediaQueryListEvent) => {
       if (localStorage.getItem("sc-theme")) return; // user has a manual preference
-      setTheme(e.matches ? "dark" : "light");
+      switchTheme(() => setTheme(e.matches ? "dark" : "light"));
     };
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
@@ -358,11 +376,13 @@ const App: React.FC = () => {
   // Per device, on purpose: a look is chosen for the screen in front of you,
   // so it is not a roaming key and no settings round follows it.
   const toggleTheme = useCallback(() => {
-    setTheme((t) => {
-      const next = t === "dark" ? "light" : "dark";
-      localStorage.setItem("sc-theme", next);
-      return next;
-    });
+    switchTheme(() =>
+      setTheme((t) => {
+        const next = t === "dark" ? "light" : "dark";
+        localStorage.setItem("sc-theme", next);
+        return next;
+      }),
+    );
   }, []);
 
   useEffect(() => {
@@ -1470,16 +1490,6 @@ const App: React.FC = () => {
     [notes],
   );
 
-  const syncPill =
-    syncConnected === true
-      ? { label: "Sync connected", modifier: "connected" }
-      : syncConnected === false
-        ? { label: "Sync offline", modifier: "offline" }
-        : { label: "Sync inactive", modifier: "inactive" };
-  const syncPillLabel = syncPill.label;
-  const syncPillClass = `sync-pill sync-pill--${syncPill.modifier}`;
-
-  // Richer status for the sidebar cloud icon.
   const syncState: SyncIndicator =
     syncConnected === null
       ? "signedOut"
@@ -1552,13 +1562,9 @@ const App: React.FC = () => {
       <div className="main-frame">
         <div className="titlebar" data-tauri-drag-region>
           <span className="titlebar-title">Orange Copy Paste</span>
-          {/* The Spaces screen's heading, centred on the window in place of a
-              header row of its own. */}
-          {screen === "spaces" && (
-            <span className="titlebar-center">
-              <span className="titlebar-heading">Spaces</span>
-            </span>
-          )}
+          <span className="titlebar-center">
+            <span className="titlebar-heading">{SCREEN_TITLES[screen]}</span>
+          </span>
           <WindowControls />
         </div>
 
@@ -1695,16 +1701,6 @@ const App: React.FC = () => {
               htmlCount={htmlCount}
               total={entries.length}
             />
-          )}
-          {screen !== "spaces" && screen !== "account" && (
-            <div
-              className={syncPillClass}
-              data-tooltip={syncPillLabel}
-              data-tooltip-pos="top"
-            >
-              <span className="sync-pill-dot" />
-              <span className="sync-pill-text">{syncPillLabel}</span>
-            </div>
           )}
         </div>
 

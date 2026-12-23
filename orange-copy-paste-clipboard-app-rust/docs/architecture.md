@@ -2133,6 +2133,15 @@ The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6"
 - **Only nearby cards are mounted**: see "Windowed card lists" below. A "You're all caught up" footer closes the list.
 - **Memoized cards**: `EntryCard` (and `NoteCard`) are wrapped in `React.memo`, so typing in search or toggling selection does not re-render the whole list.
 
+#### Image zoom (`common/ZoomImage.tsx`)
+
+The clipboard and Spaces viewers show an image with `ZoomImage`. Click zooms in on that spot
+and back out, and the wheel or a pinch zooms by degrees. A zoomed image follows the mouse, so
+the panel does not scroll. The viewer holds the zoom level, which the toolbar and Ctrl with
++, - and 0 also set. The position lives in `ZoomImage` and never goes through React state. The image is only ever
+scaled, because one laid out at its zoomed size does not fit in the webview's graphics memory
+and parts of it stay blank. An image over 9 megapixels shows a smaller copy until it is zoomed.
+
 #### Windowed card lists (`common/VirtualColumns.tsx`)
 
 The clipboard history and the Spaces feed mount only the cards within 800 px of the visible
@@ -2159,7 +2168,10 @@ list still mounts every card.
   slows down. Cards have no entrance animation, which would replay at every mount.
 - **Scrollbar** (`scrollPill.ts`): one pixel of it can be hundreds of pixels of list, so the
   cards glide to a dragged scrollbar. The visible thumb is drawn by the app and eases into
-  place. The webview's own is transparent on these lists and still takes the clicks.
+  place. The webview's own is transparent on these lists and still takes the clicks. The
+  rail shows while the bar is hovered or dragged. Other scrollbars get theirs from `App.css`.
+- **Leaving at the top** (`useCardCorners.ts`, also used by Notes): a card that scrolls out
+  keeps rounded corners where it is cut, just below the top bar.
 
 `reuseEntries()` keeps the entry objects already held when a re-read of the history finds
 them unchanged, so a window refocus does not redraw the list.

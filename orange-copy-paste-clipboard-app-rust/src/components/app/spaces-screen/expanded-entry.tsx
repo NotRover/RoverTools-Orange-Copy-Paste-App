@@ -35,6 +35,7 @@ import {
   ToolbarZoom,
   stepZoom,
 } from "../view-toolbar/ViewToolbar";
+import { ZoomImage } from "../../common/ZoomImage";
 import {
   useMissingFiles,
 } from "../../../hooks/useFileMeta";
@@ -122,42 +123,11 @@ const HtmlBody: React.FC<{
   );
 };
 
-/**
- * A picture at a chosen size.
- *
- * `zoom` is a multiple of the file's own pixels, so 100% really is one image
- * pixel per screen pixel. `null` means fit the window, which is a different
- * kind of answer and so is not a number on the same scale.
- */
-const ImageBody: React.FC<{
-  src: string;
-  alt: string;
-  caption: string;
+const FileBody: React.FC<{
+  paths: string[];
   zoom: number | null;
-}> = ({ src, alt, caption, zoom }) => {
-  const [natural, setNatural] = useState<number | null>(null);
-  return (
-    <div className="cv-media">
-      <img
-        src={src}
-        alt={alt}
-        className={`cv-media-img${zoom === null ? "" : " cv-media-img--zoomed"}`}
-        onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
-        style={
-          zoom !== null && natural
-            ? { width: `${Math.round(natural * zoom)}px` }
-            : undefined
-        }
-      />
-      <p className="cv-media-caption">{caption}</p>
-    </div>
-  );
-};
-
-const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
-  paths,
-  zoom,
-}) => {
+  onZoom: (zoom: number | null) => void;
+}> = ({ paths, zoom, onZoom }) => {
   const missing = useMissingFiles(paths);
   const single = paths.length === 1 ? paths[0] : null;
 
@@ -169,11 +139,12 @@ const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
   ) {
     if (isImageFile(single)) {
       return (
-        <ImageBody
+        <ZoomImage
           src={convertFileSrc(single)}
           alt={fileNameFromPath(single)}
           caption={fileNameFromPath(single)}
           zoom={zoom}
+          onZoom={onZoom}
         />
       );
     }
@@ -211,6 +182,7 @@ export interface EntryView {
   zoomOut: () => void;
   zoomReset: () => void;
   imageZoom: number | null;
+  setImageZoom: (zoom: number | null) => void;
   textZoom: number;
 }
 
@@ -288,6 +260,7 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
     zoomReset: () =>
       zoomKind === "image" ? setImageZoom(null) : setTextZoom(1),
     imageZoom,
+    setImageZoom,
     textZoom,
   };
 }
@@ -350,15 +323,20 @@ export const EntryBody: React.FC<{
       />
     )}
     {entry.type === "image" && (
-      <ImageBody
+      <ZoomImage
         src={resolveImageSrc(entry.content, convertFileSrc)}
         alt={imageDisplayName(entry)}
         caption={imageDisplayName(entry)}
         zoom={view.imageZoom}
+        onZoom={view.setImageZoom}
       />
     )}
     {entry.type === "file" && (
-      <FileBody paths={view.paths} zoom={view.imageZoom} />
+      <FileBody
+        paths={view.paths}
+        zoom={view.imageZoom}
+        onZoom={view.setImageZoom}
+      />
     )}
   </>
 );

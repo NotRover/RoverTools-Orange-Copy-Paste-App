@@ -159,9 +159,10 @@ export function stepZoom(
   from: number,
   dir: 1 | -1,
 ): number {
-  const i = steps.indexOf(from);
-  if (i === -1) return dir === 1 ? steps[steps.length - 1] : steps[0];
-  return steps[Math.min(steps.length - 1, Math.max(0, i + dir))];
+  // `from` can lie between two stops: the mouse zooms by degrees.
+  return dir === 1
+    ? (steps.find((s) => s > from) ?? from)
+    : (steps.filter((s) => s < from).pop() ?? from);
 }
 
 /**

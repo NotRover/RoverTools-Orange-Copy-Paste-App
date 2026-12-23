@@ -93,8 +93,9 @@
   /* Reserve a matching gutter on both edges so the scrollbar doesn't make the
      right side heavier than the left — keeps card gaps symmetric. */
   scrollbar-gutter: stable both-edges;
-  /* Inset the whole scroll area (incl. the scrollbar) from the window edges. */
-  margin: 0 8px;
+  /* Inset the whole scroll area (incl. the scrollbar) from the window edges,
+     and by the top bar's own spacing from the bar. */
+  margin: 6px 8px 0;
 }
 
 .ns-viewport--fading {
@@ -102,7 +103,7 @@
 }
 
 .ns-grid {
-  padding: 14px;
+  padding: 8px 14px 14px;
   columns: 2;
   column-gap: 10px;
 }

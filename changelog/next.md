@@ -29,6 +29,13 @@ This release is about memory and scrolling. Browsing a long history no longer ma
 ### Improved
 - Scrolling through a long history keeps memory about level. The app now holds only the cards near the part you are looking at, and lets go of the rest.
 - Dragging the scrollbar is smoother in a long history. The list glides along with it instead of jumping, and the scrollbar stays under the pointer. Its handle is also longer, so it is easier to grab.
+- Scrollbars show a rail while you point at them or drag them, so you can see how far they go.
+- The sync status label in the bottom corner is gone. The cloud icon in the sidebar shows the same status.
+- Cards keep their rounded corners as they scroll up to the top bar.
+- Zooming into an image follows your mouse. Click a spot to zoom in on it, then move the mouse to look around, with no scrollbars. Click again to zoom back out. The mouse wheel and a trackpad pinch also zoom, at the point you are on.
+- The Spaces screen opens complete. Cards no longer jump as it loads.
+- The title bar names the screen you are on.
+- Switching between the light and dark theme is one smooth fade. Parts of the window no longer flash or change at different speeds.
 - Scrolling fast shows cards instead of an empty list, and cards on screen stay in place as others load. An image shows a blurred preview until it has loaded.
 - Cards show small copies of your images instead of the full-size files. The app makes them in the background after it starts. Opening an item still shows the original.
 - On Windows, the app asks for less memory while it is hidden in the tray.

@@ -89,6 +89,10 @@
   opacity: 1;
 }
 
+.sp-screen--waiting {
+  visibility: hidden;
+}
+
 /* Held down: the pointer owns the drag, so nothing else should react to it. */
 .sp-screen--dragging * {
   pointer-events: none;
@@ -630,7 +634,7 @@
   /* Reserve a gutter on both edges and inset the scroll area from the window,
      so the bar sits off the edge like the clipboard and notes viewports. */
   scrollbar-gutter: stable both-edges;
-  margin: 0 8px;
+  margin: 6px 8px 0;
 }
 
 /* Empty + error states inside scroll retain comfortable padding */
@@ -1146,7 +1150,7 @@
 
 .sp-timeline-wrap {
   min-height: 100%;
-  padding: 10px 0 14px;
+  padding: 4px 0 14px;
 }
 
 .sp-timeline-groups {

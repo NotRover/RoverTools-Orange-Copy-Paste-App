@@ -22,8 +22,9 @@
   /* Reserve a matching gutter on both edges so the scrollbar doesn't make the
      right side heavier than the left — keeps card gaps symmetric. */
   scrollbar-gutter: stable both-edges;
-  /* Inset the whole scroll area (incl. the scrollbar) from the window edges. */
-  margin: 0 8px;
+  /* Inset the whole scroll area (incl. the scrollbar) from the window edges,
+     and by the top bar's own spacing from the bar. */
+  margin: 6px 8px 0;
 }
 
 .layout-viewport--fading {
@@ -37,7 +38,7 @@
   display: flex;
   flex-direction: row;
   min-height: 100%;
-  padding: 10px 0 14px;
+  padding: 4px 0 14px;
 }
 
 /* Groups column */

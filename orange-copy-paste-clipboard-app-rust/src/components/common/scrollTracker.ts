@@ -103,8 +103,8 @@ class ScrollTracker {
     this.steady = this.box.querySelector(".steady");
     this.view = this.box.querySelector(".steady-view");
     this.content = this.box.querySelector(".steady-content");
-    const pill = this.box.querySelector<HTMLElement>(".steady-pill");
-    this.pill = pill && new ScrollPill(this.box, pill);
+    const rail = this.box.querySelector<HTMLElement>(".steady-rail");
+    this.pill = rail && new ScrollPill(this.box, rail);
     this.last = this.box.scrollTop;
     this.fit();
     // The window's size, and anything that pushes a block up or down.
@@ -268,7 +268,7 @@ class ScrollTracker {
     const inner = this.box.getBoundingClientRect().left + this.box.clientLeft;
     if (e.clientX < inner + this.box.clientWidth) return;
     this.held = true;
-    if (this.pill) this.pill.held = true;
+    this.pill?.hold(true);
     this.pin(true);
     // A press on a scrollbar does not always report its release, so the first
     // move without a button counts as one.
@@ -284,7 +284,7 @@ class ScrollTracker {
   private readonly release = () => {
     if (!this.held) return;
     this.held = false;
-    if (this.pill) this.pill.held = false;
+    this.pill?.hold(false);
     window.removeEventListener("pointerup", this.release);
     window.removeEventListener("pointermove", this.onPointerMove);
     window.removeEventListener("blur", this.release);

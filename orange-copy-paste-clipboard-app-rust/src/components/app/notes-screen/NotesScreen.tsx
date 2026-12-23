@@ -15,6 +15,7 @@ import Topbar, {
   GroupsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
+import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   NotesIcon,
   PlusIcon,
@@ -173,6 +174,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   // scrollTop would land on a different note. Instead keep the card at the top
   // of the list and how far below the top edge it sat, and put it back there.
   const viewportRef = useRef<HTMLDivElement>(null);
+  useCardCorners(viewportRef);
   const scrollAnchor = useRef<{ el: Element; offset: number } | null>(null);
   const captureScrollAnchor = useCallback(() => {
     const vp = viewportRef.current;

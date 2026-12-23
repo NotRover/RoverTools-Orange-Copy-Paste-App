@@ -66,6 +66,8 @@ import {
   SecretPill,
   SecretTitle,
 } from "../../../entry-types/SecretContent";
+import { ZoomImage } from "../../../common/ZoomImage";
+import { stepZoom } from "../../view-toolbar/ViewToolbar";
 import "../entry-card/EntryCard.css";
 import "./EntryViewer.css";
 
@@ -76,13 +78,6 @@ const COPIED_FEEDBACK_MS = 1600;
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 /** Text is read, not inspected, so it stops well short of the image range. */
 const TEXT_ZOOM_STEPS = [0.8, 0.9, 1, 1.15, 1.3, 1.5, 1.75, 2];
-
-/** The next stop above or below `from`, or `from` itself at either end. */
-function stepZoom(steps: number[], from: number, dir: 1 | -1): number {
-  const i = steps.indexOf(from);
-  if (i === -1) return dir === 1 ? steps[steps.length - 1] : steps[0];
-  return steps[Math.min(steps.length - 1, Math.max(0, i + dir))];
-}
 
 /** What the toolbar says about the entry, to the right of the type pill. */
 function entryFacts(entry: ClipboardEntry): string[] {
@@ -157,42 +152,11 @@ const HtmlBody: React.FC<{
   );
 };
 
-/**
- * A picture at a chosen size.
- *
- * `zoom` is a multiple of the file's own pixels, so 100% really is one image
- * pixel per screen pixel. `null` means fit the window, which is a different
- * kind of answer and so is not a number on the same scale.
- */
-const ImageBody: React.FC<{
-  src: string;
-  alt: string;
-  caption: string;
+const FileBody: React.FC<{
+  paths: string[];
   zoom: number | null;
-}> = ({ src, alt, caption, zoom }) => {
-  const [natural, setNatural] = useState<number | null>(null);
-  return (
-    <div className="cv-media">
-      <img
-        src={src}
-        alt={alt}
-        className={`cv-media-img${zoom === null ? "" : " cv-media-img--zoomed"}`}
-        onLoad={(e) => setNatural(e.currentTarget.naturalWidth)}
-        style={
-          zoom !== null && natural
-            ? { width: `${Math.round(natural * zoom)}px` }
-            : undefined
-        }
-      />
-      <p className="cv-media-caption">{caption}</p>
-    </div>
-  );
-};
-
-const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
-  paths,
-  zoom,
-}) => {
+  onZoom: (zoom: number | null) => void;
+}> = ({ paths, zoom, onZoom }) => {
   const missing = useMissingFiles(paths);
   const single = paths.length === 1 ? paths[0] : null;
 
@@ -204,11 +168,12 @@ const FileBody: React.FC<{ paths: string[]; zoom: number | null }> = ({
   ) {
     if (isImageFile(single)) {
       return (
-        <ImageBody
+        <ZoomImage
           src={convertFileSrc(single)}
           alt={fileNameFromPath(single)}
           caption={fileNameFromPath(single)}
           zoom={zoom}
+          onZoom={onZoom}
         />
       );
     }
@@ -427,6 +392,10 @@ const EntryViewer: React.FC<{
           : 0.5
         : stepZoom(ZOOM_STEPS, z, dir),
     );
+  };
+  const zoomByMouse = (zoom: number | null) => {
+    setImageStepped(zoom !== null);
+    setImageZoom(zoom);
   };
   const zoomIn = () =>
     zoomKind === "image"
@@ -667,15 +636,16 @@ const EntryViewer: React.FC<{
           <HtmlBody content={entry.content} source={alt} scale={textZoom} />
         )}
         {entry.type === "image" && (
-          <ImageBody
+          <ZoomImage
             src={resolveImageSrc(entry.content, convertFileSrc)}
             alt={imageDisplayName(entry)}
             caption={imageDisplayName(entry)}
             zoom={imageZoom}
+            onZoom={zoomByMouse}
           />
         )}
         {entry.type === "file" && (
-          <FileBody paths={paths} zoom={imageZoom} />
+          <FileBody paths={paths} zoom={imageZoom} onZoom={zoomByMouse} />
         )}
       </div>
 

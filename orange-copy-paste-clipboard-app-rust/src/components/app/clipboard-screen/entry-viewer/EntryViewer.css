@@ -427,21 +427,18 @@
 /* An image body is given the whole panel: chrome comes off, and the picture is
    the thing the screen exists for. */
 .cv-scroll--media {
-  padding: 10px 10px 14px;
+  margin: 0;
+  padding: 0 0 10px;
+  scrollbar-gutter: auto;
   display: flex;
-  /* Zoomed in, the picture is wider than the panel, so this one scrolls both
-     ways. The base rule clips horizontally, which would have made everything
-     past 100% unreachable. */
-  overflow: auto;
+  /* A picture is moved by the mouse and not by scrolling (ZoomImage.tsx). */
+  overflow: hidden;
 }
 
-/* `safe` centring: centred while the picture fits, and pinned to the start once
-   it does not. Plain `center` pushes the overflow past the scroll origin, and
-   the top-left corner of a zoomed image becomes unreachable. */
 .cv-scroll--media .cv-media {
   flex: 1;
-  justify-content: safe center;
-  align-items: safe center;
+  padding: 10px 10px 0;
+  justify-content: center;
   min-height: 0;
   min-width: 0;
 }
@@ -454,11 +451,6 @@
   min-height: 0;
 }
 
-.cv-scroll--media .cv-media-img--zoomed {
-  flex: none;
-  min-height: auto;
-}
-
 .cv-media-img {
   max-width: 100%;
   max-height: 100%;
@@ -466,15 +458,6 @@
   border-radius: var(--radius-xs);
   border: 1px solid var(--border);
   background: var(--surface);
-}
-
-/* Zoomed: the width is set inline from the file's own pixels, so every ceiling
-   has to come off or the picture would be scaled back down to fit. */
-.cv-media-img--zoomed {
-  max-width: none;
-  max-height: none;
-  height: auto;
-  object-fit: fill;
 }
 
 .cv-media-caption {

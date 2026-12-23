@@ -384,3 +384,21 @@
   background: var(--accent);
   color: #fff;
 }
+
+/* A card that scrolls out of the list keeps rounded corners where it is cut: these
+   cover its square ones, and useCardCorners.ts says where they are. Held in place
+   by `sticky`, and takes up no height. */
+.layout-viewport::before,
+.sp-feed-scroll::before,
+.ns-viewport::before {
+  content: "";
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex-shrink: 0;
+  height: var(--radius);
+  margin-bottom: calc(-1 * var(--radius));
+  background: var(--card-corners, none);
+  pointer-events: none;
+}

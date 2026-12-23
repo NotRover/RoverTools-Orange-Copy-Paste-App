@@ -19,6 +19,8 @@ export const SteadyScroll: React.FC<{
         <div className={`steady-content ${className}`}>{children}</div>
       </div>
     </div>
-    <div className="steady-pill" aria-hidden="true" hidden />
+    <div className="steady-rail" aria-hidden="true" hidden>
+      <div className="steady-pill" />
+    </div>
   </>
 );

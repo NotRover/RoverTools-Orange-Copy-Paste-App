@@ -8,6 +8,7 @@
   --sidebar-bg: #111111;
   --border: #272727;
   --border-light: #333333;
+  --sb-rail: #171717;
   --text: #f0f0f0;
   --text-secondary: #a0a0a0;
   --text-muted: #606060;
@@ -40,6 +41,7 @@
   --sidebar-bg: #e8e8e8;
   --border: #dcdcdc;
   --border-light: #c8c8c8;
+  --sb-rail: #dcdcdc;
   --text: #111111;
   --text-secondary: #555555;
   --text-muted: #909090;
@@ -53,6 +55,20 @@
   --success: #16a34a;
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* The theme changes as one picture (switchTheme.ts), not each control at the pace
+   of its own hover transition. */
+[data-theme-switching],
+[data-theme-switching] *,
+[data-theme-switching] *::before,
+[data-theme-switching] *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.22s;
 }
 
 * {
@@ -90,6 +106,22 @@
   background: transparent;
 }
 
+/* The rail shows only while the bar is in use. Both states count the thumb as
+   part of the track, and `:active` lasts for a drag that leaves the bar. */
+*::-webkit-scrollbar-track {
+  border-radius: 999px;
+}
+
+/* Also keeps the thumb off the ends. scrollPill.ts has the same number. */
+*::-webkit-scrollbar-track:vertical {
+  margin-block: 8px;
+}
+
+*::-webkit-scrollbar-track:hover,
+*::-webkit-scrollbar-track:active {
+  background-color: var(--sb-rail);
+}
+
 *::-webkit-scrollbar-thumb {
   background-color: var(--border-light);
   border-radius: 999px;
@@ -100,7 +132,8 @@
 /* `background-color`, never the `background` shorthand: the shorthand resets
    `background-clip` to border-box, so the thumb paints over its own
    transparent border and appears to grow by twice the inset on hover. */
-*::-webkit-scrollbar-thumb:hover {
+*::-webkit-scrollbar-thumb:hover,
+*::-webkit-scrollbar-thumb:active {
   background-color: var(--text-muted, var(--text-secondary));
 }
 
@@ -188,10 +221,12 @@ textarea {
   user-select: none;
 }
 
+/* Set like the app name on the left, one shade stronger. */
 .titlebar-heading {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  color: var(--text);
+  letter-spacing: 0.3px;
+  color: var(--text-secondary);
 }
 
 /*  Topbar window controls */
@@ -240,77 +275,18 @@ textarea {
   color: #fff;
 }
 
-/* ── Bottom pill row (StatusPill + SyncPill side-by-side) ── */
+/* ── Bottom corner (StatusPill) ── */
 
 .bottom-pill-row {
   position: absolute;
   bottom: 10px;
-  right: 18px;
+  /* In line with the cards, clear of the scrollbar rail. */
+  right: 34px;
   z-index: 10;
   display: flex;
   align-items: center;
   gap: 6px;
   pointer-events: none;
-}
-
-/* The open note editor gets the corner to itself.
-   The pill floats over whatever screen is up, and the editor puts its caret
-   position in exactly that corner - so the two sat on top of each other. Keyed
-   off the class the notes screen already sets when a note is open, rather than
-   a flag threaded up to the app shell, because a second source for the same
-   fact is a second thing that can be wrong. */
-.app:has(.notes-screen-root--editing) .bottom-pill-row {
-  display: none;
-}
-
-/* ── Cloud sync status pill ── */
-
-.sync-pill {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 11px;
-  border-radius: 7.5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  font-size: 10.5px;
-  letter-spacing: 0.2px;
-  pointer-events: none;
-  user-select: none;
-}
-
-.sync-pill-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
-.sync-pill-text {
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
-.sync-pill--connected .sync-pill-dot {
-  background: #22c55e;
-  box-shadow: 0 0 4px 1px rgba(34, 197, 94, 0.5);
-}
-
-.sync-pill--connected .sync-pill-text {
-  color: #22c55e;
-}
-
-.sync-pill--offline .sync-pill-dot {
-  background: #f59e0b;
-}
-
-.sync-pill--offline .sync-pill-text {
-  color: #f59e0b;
-}
-
-.sync-pill--inactive .sync-pill-dot {
-  background: var(--text-muted);
 }
 
 /*  Main frame  */

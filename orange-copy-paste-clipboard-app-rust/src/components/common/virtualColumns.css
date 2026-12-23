@@ -44,25 +44,41 @@
   will-change: transform;
 }
 
-/* The scrollbar's thumb as scrollPill.ts draws it, in place of the webview's
-   own. Same look as the shared bars in App.css. */
-.steady-pill {
+/* The scrollbar's rail and thumb as scrollPill.ts draws them, in place of the
+   webview's own. Same look as the shared bars in App.css. */
+.steady-rail {
   position: fixed;
-  width: calc(var(--sb-size, 12px) - 2 * var(--sb-inset, 2px));
-  margin-left: calc(var(--sb-inset, 2px) - var(--sb-size, 12px) / 2);
+  width: var(--sb-size, 12px);
+  margin-left: calc(var(--sb-size, 12px) / -2);
   border-radius: 999px;
-  background-color: var(--border-light);
-  transition: background-color 0.15s ease;
-  will-change: transform;
+  transition: background-color 0.3s ease-in-out;
   pointer-events: none;
 }
 
-.steady-pill--near {
+.steady-rail--on {
+  background-color: var(--sb-rail);
+}
+
+.steady-pill {
+  margin: 0 var(--sb-inset, 2px);
+  border-radius: 999px;
+  background-color: var(--border-light);
+  transition: background-color 0.3s ease-in-out;
+  will-change: transform;
+}
+
+.steady-pill--on {
   background-color: var(--text-muted, var(--text-secondary));
 }
 
 [data-pill]::-webkit-scrollbar-thumb,
-[data-pill]::-webkit-scrollbar-thumb:hover {
+[data-pill]::-webkit-scrollbar-thumb:hover,
+[data-pill]::-webkit-scrollbar-thumb:active {
   min-height: 40px;
+  background-color: transparent;
+}
+
+[data-pill]::-webkit-scrollbar-track:hover,
+[data-pill]::-webkit-scrollbar-track:active {
   background-color: transparent;
 }
