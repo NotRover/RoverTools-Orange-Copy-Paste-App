@@ -200,6 +200,9 @@ impl WsListener {
         // stayed silent until the user brought the window back and the refocus
         // handler ran. Manual mode is left alone: it flushes only on Sync now.
         if let Some(sync) = self.sync_client() {
+            // Preferences sync in every mode: a change made here or elsewhere
+            // during the gap has no other trigger to bring it across.
+            sync.schedule_settings_sync();
             tokio::runtime::Handle::current().spawn(async move {
                 sync.reconcile_spaces().await;
                 if sync.sync_mode() != crate::sync::types::SyncMode::Manual {
@@ -377,6 +380,7 @@ impl WsListener {
                             by_author,
                             removed_by.map(str::to_string),
                         );
+                        sync.note_synced();
                     }
                 }
             }

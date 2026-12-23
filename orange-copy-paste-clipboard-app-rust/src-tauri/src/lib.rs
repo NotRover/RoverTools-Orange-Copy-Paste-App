@@ -1126,7 +1126,6 @@ pub fn run() {
             crate::sync::commands::sync_set_mode,
             crate::sync::commands::sync_get_mode,
             crate::sync::commands::sync_get_quota,
-            crate::sync::commands::sync_ping,
             crate::sync::commands::sync_list_devices,
             crate::sync::commands::sync_revoke_device,
             crate::sync::commands::sync_list_invites,

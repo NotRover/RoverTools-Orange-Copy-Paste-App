@@ -1332,9 +1332,8 @@ All cryptography runs here. Nothing outside this module touches raw key material
 | `sync_login`           | `(email, password, device_name) -> Result<SyncUser>` | Sign in via **Supabase Auth**; `POST /auth/bootstrap` (derive UMK from `kdf_salt`); `POST /auth/devices` (register the device under the machine's own name, `device_name` only when the OS has none); cache the Supabase session. A silent restore registers again the same way, so a row's name and app version follow the machine |
 | `sync_logout`          | `() -> ()`                                           | Sign out of Supabase; clear UMK; optionally deactivate the device                        |
 | `sync_get_user`        | `() -> Option<SyncUser>`                             | Returns cached login info if authenticated                                               |
-| `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at }`                   |
+| `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at }`. `last_synced_at` moves when an item is sent or received, or a pull completes; a failed pull leaves it alone |
 | `sync_now`             | `() -> ()`                                           | Flush the queue, pull the delta, then sweep if a restore is due                          |
-| `sync_ping`            | `() -> Option<u64>`                                  | Warm round trip to the public health route on the shared pool, faster of two; `None` if no answer |
 | `sync_reconnect`       | `() -> ()`                                           | Restart the live socket now instead of waiting out the backoff; the result arrives as `sync:status-changed` |
 | `sync_restore_from_cloud` | `() -> RestoreOutcome`                            | Flush the queue, then sweep the whole account for rows missing here (Restore from cloud) |
 | `sync_set_enabled`     | `(enabled: bool) -> ()`                              | Toggle sync; persists to `settings.json`                                                 |
@@ -1688,7 +1687,8 @@ back while it still matches the base. React drops a layout, sort or theme value 
 not know (from a newer build) and reports it through `sync_settings_refused`, so the next
 round does not read this device's value as a change and push it over.
 
-**Triggers:** sign-in and session restore (`start_ws_listener`), the `settings:updated`
+**Triggers:** sign-in and session restore (`start_ws_listener`), every socket connect
+(a change made on either side while it was down), the `settings:updated`
 socket event (including the echo of this device's own push), `set_setting` for a
 roaming key, a send-filter change, and a user edit to a `ROAMING_STORAGE` key, which
 React reports right after the write through `scheduleSettingsSync` in `types.ts` (the
@@ -2315,7 +2315,7 @@ Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
 
 | Component           | Purpose                                                                                                                                                                                   |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Sidebar`           | Navigation (6 screens: clipboard, notes, spaces, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state the Spaces button's cloud icon shows. Hover shows a card from `sync_get_status`, `sync_ping` (this device's round trip), `sync_list_devices` (other devices' `rtt_ms`, timed by the server) and `sync_get_quota` (the last two reused for 60 s, the ping for 15 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
+| `Sidebar`           | Navigation (6 screens: clipboard, notes, spaces, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state the Spaces button's cloud icon shows. Hover shows a card from `sync_get_status`, `sync_list_devices` (every device's `rtt_ms`, this one's included, timed by the server) and `sync_get_quota` (the last two reused for 60 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
 | `OfflineBar`        | Amber strip under the title bar, only while signed in and `sync:status-changed` says disconnected for more than 4 s. Shows `pending_count`; Retry calls `sync_reconnect` (restarts the socket, skipping the backoff); dismissed until the state changes. |
 | `StatusPill`        | "N text - M img - K files - X total" summary bar.                                                                                                                                         |
 | `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Groups, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). |

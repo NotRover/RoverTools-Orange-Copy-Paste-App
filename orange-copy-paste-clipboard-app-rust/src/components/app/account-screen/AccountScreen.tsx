@@ -805,7 +805,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const afterSync = async () => {
     const s = await invoke<SyncStatusInfo>("sync_get_status");
     setSyncStatus(s);
-    setLastSynced(Date.now());
+    if (s.last_synced_at) setLastSynced(s.last_synced_at);
     refreshQuota();
     refreshCloudCount(true);
   };

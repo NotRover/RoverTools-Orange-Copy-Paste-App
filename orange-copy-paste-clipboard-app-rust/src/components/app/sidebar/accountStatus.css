@@ -104,7 +104,15 @@
 .sbacct-pop-names {
   display: flex;
   flex-direction: column;
+  flex: 1;
   min-width: 0;
+}
+
+/* The name, with the last sync right after it. */
+.sbacct-pop-name-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .sbacct-pop-name {
@@ -203,18 +211,22 @@
 .sbacct-dev-dot--syncing { background: #3b82f6; }
 .sbacct-dev-dot--offline { background: #f59e0b; }
 
-.sbacct-dev-tag {
-  margin-left: 6px;
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-/* The line under this device: state, last sync, what is waiting. Indented
-   to the name, past the dot. */
+/* A line under the devices, indented to the names. */
 .sbacct-dev-sub {
   margin: -2px 0 2px 13px;
   font-size: 11.5px;
   color: var(--text-muted);
+}
+
+/* A fact about syncing: an icon, with a figure if it has one. */
+.sbacct-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 .sbacct-dev-dot.is-online {
@@ -229,6 +241,10 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.sbacct-dev-name--this {
+  font-weight: 600;
 }
 
 .sbacct-dev-seen {

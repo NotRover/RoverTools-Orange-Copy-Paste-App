@@ -131,6 +131,35 @@ pub(crate) enum MergeSource<'a> {
     Sweep(&'a HashSet<String>),
 }
 
+/// One merged batch for the app log: where it came from, what kind of rows and
+/// which devices sent them. Ids only, never content.
+fn batch_summary(
+    entries: &[crate::sync::client::PulledEntry],
+    known: usize,
+    src: &MergeSource<'_>,
+) -> String {
+    let from = match src {
+        MergeSource::Pull => "pull",
+        MergeSource::Live => "live",
+        MergeSource::Sweep(_) => "sweep",
+    };
+    let removed = entries.iter().filter(|e| e.deleted_at.is_some()).count();
+    let mut devices: Vec<&str> =
+        entries.iter().map(|e| e.device_id.as_deref().unwrap_or("unknown")).collect();
+    devices.sort_unstable();
+    devices.dedup();
+    let mut out = format!(
+        "{from} batch: {} rows, {known} already known, {removed} removals, from {}",
+        entries.len(),
+        devices.join(", ")
+    );
+    // Live rows come one at a time; the id shows one item arriving repeatedly.
+    if let [e] = entries {
+        out.push_str(&format!(", {} {}", e.entry_type, e.client_id));
+    }
+    out
+}
+
 struct PushCtx {
     http: Option<Arc<SyncHttpClient>>,
     queue: Arc<Mutex<PendingQueue>>,
@@ -621,6 +650,9 @@ pub struct SyncClient {
     /// The launch's restore check was skipped because its flush failed. The
     /// next flush that succeeds runs it.
     restore_check_missed: std::sync::atomic::AtomicBool,
+    /// When the last flush and pull ended, whether or not it got through. Only
+    /// spaces out catch-ups; `status.last_synced_at` is what the user sees.
+    last_pull_at: std::sync::atomic::AtomicU64,
     /// Counts settings rounds. A snapshot carries the count it was taken at,
     /// so a round that waited behind another can tell its values are older
     /// than what that round landed. See `commands::sync_settings`.
@@ -870,6 +902,7 @@ impl SyncClient {
             pending_work,
             quitting: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             restore_check_missed: std::sync::atomic::AtomicBool::new(false),
+            last_pull_at: std::sync::atomic::AtomicU64::new(0),
             settings_round,
             id_map,
             sync_state,
@@ -2867,7 +2900,9 @@ impl SyncClient {
                             id_map.lock().remove_entry(&map_key);
                         }
                         queue.lock().remove_delete(type_str, &client_id);
-                        status.lock().pending_count = queue.lock().len();
+                        let mut status = status.lock();
+                        status.pending_count = queue.lock().len();
+                        status.last_synced_at = Some(now_ms());
                     }
                     // The op is already queued, so the next flush retries it.
                     Err(e) => log::warn!(target: "sync", "tombstone push failed: {e}"),
@@ -2915,6 +2950,19 @@ impl SyncClient {
         let mut notes_changed = false;
         // Keys with a removal queued or in flight, read once and only if needed.
         let mut removing: Option<HashSet<String>> = None;
+
+        // Read before the merge writes the rows: a batch of only known rows is
+        // edits or items sent again, not new ones.
+        let known = {
+            let id_map = self.id_map.lock();
+            entries
+                .iter()
+                .filter(|e| {
+                    let kind = if e.entry_type == "note" { "note" } else { "clipboard" };
+                    id_map.get_server_id(&format!("{kind}:{}", e.client_id)).is_some()
+                })
+                .count()
+        };
 
         for e in entries {
             // The id becomes a path under app data when a blob lands (see
@@ -3365,6 +3413,12 @@ impl SyncClient {
             state.notes.lock().sort_recent();
             let _ = self.app.emit("sync:notes-merged", serde_json::Value::Null);
         }
+        if clip_changed || notes_changed {
+            log::info!(target: "sync", "merged {}", batch_summary(entries, known, &src));
+            if live {
+                self.note_synced();
+            }
+        }
         out
     }
 
@@ -3565,6 +3619,8 @@ impl SyncClient {
         // Delta pull
         let after_ts = self.sync_state.lock().data.last_server_ts;
         let mut cursor = after_ts;
+        // Only a pull that reached the end counts as synced.
+        let mut caught_up = false;
         loop {
             // The cursor only moves past a page that landed, so stopping here
             // loses nothing: the next launch pulls from the same point.
@@ -3613,6 +3669,7 @@ impl SyncClient {
                         let _ = http.advance_cursor(ts).await;
                     }
                     if pull.next_cursor.is_none() {
+                        caught_up = true;
                         break;
                     }
                     cursor = pull.next_cursor;
@@ -3624,12 +3681,22 @@ impl SyncClient {
             }
         }
 
-        {
-            let mut status = self.status.lock();
-            status.pending_count = self.pending_queue.lock().len();
-            status.last_synced_at = Some(now_ms());
+        self.status.lock().pending_count = self.pending_queue.lock().len();
+        self.last_pull_at.store(now_ms(), Ordering::SeqCst);
+        if caught_up {
+            self.note_synced();
         }
         Ok(())
+    }
+
+    /// Something really went to or came from the server just now.
+    pub(crate) fn note_synced(&self) {
+        self.status.lock().last_synced_at = Some(now_ms());
+    }
+
+    /// When the last flush and pull ended, 0 before the first.
+    pub fn last_pull_at(&self) -> u64 {
+        self.last_pull_at.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     /// Keys a restore must not bring back: queued work (a Delete above all)
@@ -4576,6 +4643,7 @@ impl SyncClient {
                 },
             );
             drop(id_map);
+            log::info!(target: "sync", "merged a space removal: {key}, kept here");
             // Ours and not us: a space owner took it down. The Spaces feed
             // shows a placeholder where it was, but only while the user happens
             // to be looking at that space - this is what tells them otherwise.
@@ -4623,6 +4691,7 @@ impl SyncClient {
             id_map.remove_entry(&key);
         }
 
+        log::info!(target: "sync", "merged a space removal: {key}");
         // Emitted even when nothing local changed: the Spaces feed still gains
         // a placeholder row, and it refreshes off these two events.
         if entry_type == "note" {
@@ -5992,6 +6061,7 @@ impl SyncClient {
             .map(|d| d.join("images"));
         let id_map = Arc::clone(&self.id_map);
         let in_flight = Arc::clone(&self.in_flight);
+        let status = Arc::clone(&self.status);
         let started = Instant::now();
         let removed = Arc::clone(&self.removed_this_run);
 
@@ -6068,8 +6138,10 @@ impl SyncClient {
             let owner = meta.owner_id.as_deref();
             record_row(&id_map, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner);
             let _ = state.history.lock().upsert_synced(merged);
+            status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
             state.history.lock().sort_recent();
+            log::info!(target: "sync", "merged a downloaded image: {key}");
             let _ = app.emit("sync:history-merged", serde_json::Value::Null);
         });
     }
@@ -6098,6 +6170,7 @@ impl SyncClient {
             .map(|d| d.join("received-files"));
         let id_map = Arc::clone(&self.id_map);
         let in_flight = Arc::clone(&self.in_flight);
+        let status = Arc::clone(&self.status);
         let started = Instant::now();
         let removed = Arc::clone(&self.removed_this_run);
 
@@ -6196,8 +6269,10 @@ impl SyncClient {
             let owner = meta.owner_id.as_deref();
             record_row(&id_map, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner);
             let _ = state.history.lock().upsert_synced(merged);
+            status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
             state.history.lock().sort_recent();
+            log::info!(target: "sync", "merged downloaded files: {key}");
             let _ = app.emit("sync:history-merged", serde_json::Value::Null);
         });
     }
@@ -7251,6 +7326,7 @@ async fn push_entry_task(
                 if let Some(r) = result.accepted.into_iter().find(|r| r.client_id == client_id) {
                     // The row owns the blob now.
                     blob_guard.disarm();
+                    ctx.status.lock().last_synced_at = Some(now_ms());
                     supersede_queued_delete(&ctx.app, &ctx.queue, entry_type, &client_id);
                     if entry_type == "note" {
                         ctx.id_map

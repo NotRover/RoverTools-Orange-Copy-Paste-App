@@ -2,7 +2,11 @@ import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconUserCircle } from "@tabler/icons-react";
+import {
+  IconCloudUp,
+  IconHistory,
+  IconUserCircle,
+} from "@tabler/icons-react";
 import { formatBytes, timeAgo } from "../../../types";
 import type { SyncDevice, SyncIndicator, SyncQuota, SyncStatusInfo, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
@@ -18,15 +22,13 @@ const OPEN_DELAY_MS = 250;
 const CLOSE_DELAY_MS = 200;
 /** Devices and usage ask the server; one read serves hovers this close. */
 const SERVER_FRESH_MS = 60_000;
-/** The round trip is re-measured at most this often. */
-const PING_FRESH_MS = 15_000;
 /** Other devices listed by name before "and N more". */
 const MAX_DEVICES = 3;
 
 /** The round trip, judged. Thresholds are for a feel of the link, not a
- *  promise: under 150 ms nothing in the app waits visibly on the server. */
+ *  promise: under 250 ms nothing in the app waits visibly on the server. */
 function pingQuality(ms: number): "good" | "fair" | "slow" {
-  if (ms < 150) return "good";
+  if (ms < 250) return "good";
   if (ms < 400) return "fair";
   return "slow";
 }
@@ -89,6 +91,31 @@ function since(ms: number): string {
   return `${Math.floor(h / 24)} d ago`;
 }
 
+/** The same, to go beside an icon: "now", "55s", "5m". */
+function sinceShort(ms: number): string {
+  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
+  if (s < 30) return "now";
+  if (s < 60) return `${s}s`;
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
+  return `${Math.floor(s / 86_400)}d`;
+}
+
+/** One fact about syncing: an icon, a figure if it has one, and the words
+ *  in its tooltip. */
+function Fact({ icon: Icon, words, children }: {
+  icon: typeof IconCloudUp;
+  words: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <span className="sbacct-fact" role="img" aria-label={words} title={words}>
+      <Icon size={13} />
+      {children}
+    </span>
+  );
+}
+
 interface Props {
   signedIn: boolean;
   syncState: SyncIndicator;
@@ -103,9 +130,6 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   const [status, setStatus] = useState<SyncStatusInfo | null>(null);
   const [devices, setDevices] = useState<SyncDevice[] | null>(null);
   const [quota, setQuota] = useState<SyncQuota | null>(null);
-  /** `undefined` not measured yet, `null` no answer. */
-  const [ping, setPing] = useState<number | null | undefined>(undefined);
-  const pingAt = useRef(0);
   const [retrying, setRetrying] = useState(false);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -144,7 +168,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   }, []);
 
   // The details are read when the card opens and while it stays open; what
-  // asks the server (devices, usage, the round trip) reuses a recent read.
+  // asks the server (devices, usage) reuses a recent read.
   const refresh = useCallback(() => {
     invoke<SyncStatusInfo>("sync_get_status")
       .then(setStatus)
@@ -161,12 +185,6 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
       };
       invoke<SyncDevice[]>("sync_list_devices").then(setDevices).catch(retryNext);
       invoke<SyncQuota>("sync_get_quota").then(setQuota).catch(retryNext);
-    }
-    if (Date.now() - pingAt.current > PING_FRESH_MS) {
-      pingAt.current = Date.now();
-      invoke<number | null>("sync_ping")
-        .then(setPing)
-        .catch(() => setPing(null));
     }
     const t = setInterval(refresh, 5000);
     return () => clearInterval(t);
@@ -213,9 +231,14 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
     .filter((d) => !d.is_current)
     .sort((a, b) => Number(b.online) - Number(a.online) || b.last_seen_at - a.last_seen_at);
   const shownDevices = others.slice(0, MAX_DEVICES);
-  const showPing = syncState !== "offline" && typeof ping === "number";
-  const thisName = devices?.find((d) => d.is_current)?.device_name || "This device";
-  const synced = status?.last_synced_at ? `synced ${since(status.last_synced_at)}` : "not synced yet";
+  const thisDevice = devices?.find((d) => d.is_current);
+  const thisName = thisDevice?.device_name || "This device";
+  // The server's figure, as for the other devices. A request timed from here
+  // also counts the server's own work, so it read about twice as slow.
+  const ping = syncState === "offline" ? null : thisDevice?.rtt_ms;
+  const lastSynced = status?.last_synced_at;
+  const syncedWords = lastSynced ? `Synced ${since(lastSynced)}` : "Not synced yet";
+  const waiting = status?.pending_count ?? 0;
 
   const retry = () => {
     setRetrying(true);
@@ -267,31 +290,45 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                 glyphSize={16}
               />
               <div className="sbacct-pop-names">
-                <span className="sbacct-pop-name">{name}</span>
+                <div className="sbacct-pop-name-row">
+                  <span className="sbacct-pop-name">{name}</span>
+                  <Fact icon={IconHistory} words={syncedWords}>
+                    {lastSynced ? sinceShort(lastSynced) : "-"}
+                  </Fact>
+                </div>
                 {user?.email && user.email !== name && (
                   <span className="sbacct-pop-email">{user.email}</span>
                 )}
               </div>
             </div>
 
-            {/* One list: this device first, carrying the connection, then the
-                others, online first. */}
+            {/* One list: this device first, then the others, online first. This
+                one's dot is the connection. */}
             <div className="sbacct-pop-section">
               <span className="sbacct-pop-heading">Devices</span>
               <div className="sbacct-dev">
-                <span className={`sbacct-dev-dot sbacct-dev-dot--${syncState}`} />
-                <span className="sbacct-dev-name">
+                <span
+                  className={`sbacct-dev-dot sbacct-dev-dot--${syncState}`}
+                  role="img"
+                  aria-label={retrying ? "Reconnecting" : label}
+                  title={retrying ? "Reconnecting" : label}
+                />
+                <span className="sbacct-dev-name sbacct-dev-name--this" title={`${thisName} (this device)`}>
                   {thisName}
-                  <span className="sbacct-dev-tag">this device</span>
                 </span>
-                {showPing && <PingBadge ms={ping} title="This device's round trip to the sync server" />}
+                {waiting > 0 && (
+                  <Fact icon={IconCloudUp} words={`${waiting} change${waiting === 1 ? "" : "s"} waiting to upload`}>
+                    {waiting}
+                  </Fact>
+                )}
+                {/* A problem is spelled out, in place of the signal. */}
+                {syncState === "offline" && (
+                  <span className="sbacct-dev-seen">{retrying ? "Reconnecting..." : label}</span>
+                )}
+                {ping != null && (
+                  <PingBadge ms={ping} title="This device's round trip to the sync server, last measured by the server" />
+                )}
               </div>
-              <span className="sbacct-dev-sub">
-                {retrying ? "Reconnecting..." : `${label}, ${synced}`}
-                {status && status.pending_count > 0
-                  ? `. ${status.pending_count} change${status.pending_count === 1 ? "" : "s"} waiting to upload`
-                  : ""}
-              </span>
               {devices && others.length === 0 && (
                 <span className="sbacct-dev-sub">Sign in on another device to sync with it.</span>
               )}
