@@ -5,6 +5,20 @@ per-release files in [`changelog/`](changelog/) by
 `.github/scripts/gen-changelog.sh` on each release. Do not edit by hand; edit the
 source file in `changelog/` instead.
 
+## 0.7.1 (patch, stable) - 2026-12-23
+
+This release fixes two sync problems from 0.7.0. Versions before 0.7.0 no longer sync, so update every computer you use.
+
+### Fixed
+- New pictures and files are no longer refused as "Cloud storage is full" after the 0.7.0 update has freed up room.
+- Older synced pictures and files finish updating for 0.7.0, even when your cloud storage is nearly full.
+- Items you deleted in the app's first versions no longer make the app read your whole account again after every sync.
+
+### Internal
+- The account move to signed sharing skips rows with ids from before UUIDs and asks for the free storage again as it goes (bugs #47 and #48 in docs/bugfix-history.md).
+
+---
+
 ## 0.7.0 (minor, stable) - 2026-12-23
 
 Update every computer you use: this release rebuilds how sync works, and older versions of the app will soon stop syncing until you update them.
