@@ -325,6 +325,12 @@ impl World {
         self.rt.block_on(self.admin.call(reqwest::Method::PUT, &path, body));
     }
 
+    /// The limits of the plan every account has.
+    fn storage(&self, limits: serde_json::Value) {
+        let body = json!({ "name": "Free", "limits": limits, "reason": "live test" });
+        self.rt.block_on(self.admin.call(reqwest::Method::PUT, "/plans/free", body));
+    }
+
     fn account(&self, who: &str) -> String {
         let email = format!("{who}-{}@example.com", uuid::Uuid::new_v4());
         self.rt.block_on(self.auth.sign_up(&email, "a test password")).unwrap();
@@ -633,11 +639,16 @@ fn live_account_move() {
     let bytes: Vec<u8> = (0..90_000u32).map(|i| (i % 253) as u8).collect();
     let large = author.image(&bytes, &[&one]);
     let answer = owner.write("by the owner", &[&one]);
+    // Together nearly all the storage there is, set below: one fits beside them.
+    let full: Vec<String> = (0..4u32)
+        .map(|n| author.image(&(0..180_000u32).map(|i| (i % 241 + n) as u8).collect::<Vec<_>>(), &[]))
+        .collect();
     until("the first items are there", || {
         [&in_one, &in_both, &gone].iter().all(|k| owner.text(k).is_some())
             && other.text(&in_both).is_some()
             && [&private, &mine_only, &answer].iter().all(|k| second.text(k).is_some())
             && [&small, &large].iter().all(|k| owner.picture(k).is_some())
+            && full.iter().all(|k| second.picture(k).is_some())
     });
     author.state().notes.lock().delete(&id_of(&gone));
     author.sync().delete_entries(EntryType::Notes, vec![(id_of(&gone), None)]);
@@ -653,6 +664,7 @@ fn live_account_move() {
     for d in [&author, &second] {
         d.state().notes.lock().delete(&id_of(&mine_only)); // lost, not deleted
     }
+    world.storage(json!({ "default_blob_quota_bytes": 1024 * 1024 }));
     world.set("v3_enabled", json!(true));
     author.wire.lose_answer.store(true, Ordering::SeqCst);
     author.launch(rt);
@@ -667,6 +679,10 @@ fn live_account_move() {
     until("the rest of them move", || {
         let rows = rows(rt, &author);
         [&private, &mine_only, &gone].iter().all(|k| rows[&id_of(k)].0 == 3)
+    });
+    until("the pictures of a nearly full account move", || {
+        let rows = rows(rt, &author);
+        full.iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     let now = rows(rt, &author);
     assert!([&in_one, &in_both, &small, &large].iter().all(|k| now[&id_of(k)].0 == 2), "{now:?}");
@@ -733,6 +749,7 @@ fn live_account_move() {
     until("both owners get a new item", || [&owner, &other].iter().all(|d| d.text(&last).is_some()));
     step("nothing was lost or doubled");
 
+    world.storage(json!({}));
     world.set("v3_enabled", serde_json::Value::Null);
     for d in [owner, author, other, second, fresh] {
         d.close();
