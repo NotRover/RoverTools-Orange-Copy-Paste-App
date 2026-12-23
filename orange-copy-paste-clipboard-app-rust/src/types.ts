@@ -28,7 +28,7 @@ export interface ClipboardEntry {
    */
   secret?: SecretHint;
   // Sync state is not part of the entry: Rust keeps it in id_map.json and the
-  // pending queue. Read it with useEntrySyncStates().
+  // outbox. Read it with useEntrySyncStates().
 }
 
 /** Matches the Rust `clipboard::secret::SecretHint`: what a window may know
@@ -83,6 +83,24 @@ export interface SpaceMember {
   has_space_key: boolean;
   /** Presence snapshot; WS events keep it fresh. */
   online: boolean;
+  /** How far this member's identity is confirmed. Absent for yourself, and
+   * while the account does not use signed sharing. */
+  security?: MemberSecurityState;
+}
+
+export type MemberSecurityState =
+  | "none"
+  | "unverified"
+  | "verified"
+  | "changed"
+  | "disputed";
+
+/** A member's security code, as `person_security` returns it. */
+export interface PersonSecurity {
+  state: MemberSecurityState;
+  /** The new code while `state` is "changed". */
+  code: string | null;
+  checked_at: number | null;
 }
 
 /** One shared space — the only sharing primitive. */
@@ -197,6 +215,14 @@ export interface DeletedMarker {
    *  `by_author` for the wording, because it can be compared with your own id
    *  instead of being a relation computed somewhere upstream. */
   removed_by: string | null;
+  /** Other spaces the item left, each with its own remover. The fields above
+   *  are about `space_ids` only. */
+  earlier?: {
+    space_id: string;
+    deleted_at: number;
+    by_author: boolean;
+    removed_by: string | null;
+  }[];
 }
 
 /** Per-space send filter: which of my entries auto-flow into the space.
@@ -287,10 +313,12 @@ export interface AppNotification {
   data: Record<string, string>;
 }
 
-/** One entry sync refused to send, with the reason to show the user. */
+/** One entry the server would not take, with the reason to show the user. */
 interface SkippedEntry {
   client_id: string;
   label: string;
+  /** Stable name for the reason, e.g. "account_full". */
+  code: string;
   reason: string;
   at: number;
 }
@@ -378,6 +406,21 @@ export interface SyncStatusInfo {
   /** Most recent skips, newest first. */
   skipped: SkippedEntry[];
   last_synced_at?: number;
+  /** Why syncing stopped, ready to show, when it is not a suspension. */
+  stopped?: string;
+  /** The server has suspended this account. Nothing is sent or fetched. */
+  suspended: boolean;
+  /** Null until the server says, and on a server without plans. */
+  plan: SyncPlan | null;
+}
+
+export interface SyncPlan {
+  key: string;
+  name: string;
+  /** When the paid period ends or ended, ms since epoch. */
+  until: number | null;
+  /** The paid period is over and its limits still hold for a while. */
+  in_grace: boolean;
 }
 
 export interface SyncDevice {

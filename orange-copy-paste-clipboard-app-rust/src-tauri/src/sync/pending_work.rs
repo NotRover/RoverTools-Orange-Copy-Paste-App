@@ -1,15 +1,15 @@
 //! Write-ahead record of sync work that has started and not finished.
 //!
-//! An entry is named here, in the `sync_work` table, before its upload or
-//! blob download starts, and leaves only when that work is done: the server
-//! accepted the upload, the download landed and its id_map row is written, or
-//! the op was settled or durably re-queued. The exit flush keeps every entry
+//! An entry is named here, in the `sync_work` table, before its blob download
+//! starts, and leaves only when the download landed and its id_map row is
+//! written. The exit flush keeps every entry
 //! this record names, so a quit, crash or forced shutdown in the middle of a
 //! transfer does not let Keep history off drop the entry the transfer was
 //! for. The next launch re-drives whatever is left over.
 //!
-//! Separate from the queue on purpose: queue ops carry ciphertext and replay
-//! rules, and this record holds only keys and which way the work runs.
+//! Uploads are not recorded here any more: an outbox row stays until the server
+//! has answered, which says the same thing. The kind is still read, because an
+//! install that upgrades may have uploads left in the table.
 
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -109,9 +109,9 @@ impl PendingWork {
         self.change(key, kind, true);
     }
 
-    /// One task for `key` ended. Unless `keep`, the key leaves the record when
-    /// no other task for it is running.
-    fn finish(&mut self, key: &str, kind: WorkKind, keep: bool) {
+    /// One task for `key` ended. The key leaves the record when no other task
+    /// for it is running.
+    fn finish(&mut self, key: &str, kind: WorkKind) {
         if self.closed {
             return;
         }
@@ -122,9 +122,7 @@ impl PendingWork {
         });
         if left == 0 {
             self.active.remove(&slot);
-            if !keep {
-                self.change(key, kind, false);
-            }
+            self.change(key, kind, false);
         }
     }
 
@@ -208,26 +206,19 @@ pub struct WorkGuard {
     work: std::sync::Arc<parking_lot::Mutex<PendingWork>>,
     key: String,
     kind: WorkKind,
-    keep: bool,
 }
 
 impl WorkGuard {
     /// Name `key` in the record and return the guard that clears it.
     pub fn begin(work: &std::sync::Arc<parking_lot::Mutex<PendingWork>>, key: String, kind: WorkKind) -> Self {
         work.lock().begin(&key, kind);
-        Self { work: work.clone(), key, kind, keep: false }
-    }
-
-    /// End the task without doing the work: the record stays for the next
-    /// launch.
-    pub fn defer(mut self) {
-        self.keep = true;
+        Self { work: work.clone(), key, kind }
     }
 }
 
 impl Drop for WorkGuard {
     fn drop(&mut self) {
-        self.work.lock().finish(&self.key, self.kind, self.keep);
+        self.work.lock().finish(&self.key, self.kind);
     }
 }
 
@@ -263,13 +254,13 @@ mod tests {
         assert!(work.lock().keys().is_empty());
     }
 
-    /// The runtime drops unfinished tasks at shutdown, and a task that stops
-    /// for a quit defers: neither may clear what it never finished.
+    /// The runtime drops unfinished tasks at shutdown, and work due during a
+    /// quit never starts: neither may clear what was never finished.
     #[test]
     fn closed_or_deferred_work_stays_for_the_next_launch() {
         let (db, work) = shared();
         let dropped = WorkGuard::begin(&work, "clipboard:a".into(), WorkKind::Download);
-        WorkGuard::begin(&work, "clipboard:b".into(), WorkKind::Upload).defer();
+        work.lock().defer("clipboard:b", WorkKind::Upload);
         work.lock().close();
         drop(dropped);
         let next = PendingWork::load(db);

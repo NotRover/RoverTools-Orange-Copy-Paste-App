@@ -61,7 +61,7 @@ A user copies text/images/files (or writes notes) on one device and sees them on
 - **Client** captures the clipboard, stores history + notes locally, holds all key material, and does all encryption/decryption. The Rust side owns the crypto and sync engine; React is the UI.
 - **Backend** is a stateless relay + store: it verifies Supabase JWTs (never signs), persists ciphertext, fans out changes over WebSocket, and brokers blob storage. It is the **source of truth for the wire contract**.
 
-**Core sync flow:** client authenticates with Supabase → bootstraps the account → unwraps the User Master Key → registers a device → pushes and pulls encrypted entries, last-write-wins → receives live updates over a WebSocket. Deletes travel as tombstones.
+**Core sync flow:** client authenticates with Supabase → bootstraps the account → unwraps the User Master Key → registers a device → pushes and pulls encrypted entries, merging an item that two devices changed → receives live updates over a WebSocket. Deletes travel as tombstones.
 
 **Sharing:** one primitive, the **Space** - persistent, live, any number of members, and a user can be in several at once. Each space has a random **Space Key** (kept as a keyring, newest first) distributed to members via X25519 key wrapping.
 
@@ -92,25 +92,28 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `runtime/hotkeys.rs` — global shortcuts. `runtime/popup_windows.rs` — popup create/position/clamp/hide.
 - `runtime/platform/windows.rs` — Windows key simulation, cursor/monitor, popup placement.
 - `clipboard/commands.rs`, `clipboard/history.rs` — clipboard handlers; history model, dedupe, persistence, image externalization. Entry ids are **UUIDv4** (double as the cross-device `client_id`).
-- `notes/commands.rs`, `notes/store.rs` — notes handlers; MessagePack persistence (`notes.bin`).
+- `notes/commands.rs`, `notes/store.rs` — notes handlers and note model.
+- `storage/` — the SQLite database (`app.db`): schema steps, import of the old MessagePack files, encryption at rest.
 - `state/app_state.rs` — shared app state, dirty flags, `sync_client` handle.
 - **`sync/`** — the cloud-sync engine:
   - `mod.rs` — `SyncClient` orchestrator (auth, push/pull, merge, group-key handling, blob upload/download).
   - `crypto.rs` — password-derived key unwrap, AES-256-GCM content, X25519 device/identity keys, key wrap, SHA-256, keychain.
   - `client.rs` — async HTTP client for the backend API (auth, sync, groups, sharing, blobs).
   - `supabase.rs` — Supabase GoTrue (login/signup/refresh). `ws_listener.rs` — WebSocket receive + dispatch.
-  - `commands.rs` — Tauri commands. `config.rs`, `id_map.rs`, `pending_queue.rs`, `sync_state.rs`, `types.rs`.
+  - `outbox.rs` — what still has to be sent, one row per item. `courier.rs` — sends it in batches. `conflict.rs` — merges two devices' changes. `trace.rs` — trace ids and receipts. `limits.rs` — settings from the server. `tls.rs` — TLS setup.
+  - `signed_sync.rs` — signed sharing (encryption format 3): requests and saved rows. `vault/` — its decisions. `signed_objects/` — its bytes (`FORMAT.md`). `account_move.rs` — moves old items to it.
+  - `commands.rs` — Tauri commands. `config.rs`, `id_map.rs`, `sync_state.rs`, `types.rs`.
 
 ### Backend (`orange-copy-paste-clipboard-backend/src/`)
-- `main.py` — app composition, router mounting, OpenAPI tags. `version.py` — single source for API/service versions + prefixes.
+- `main.py` — app composition, router mounting, OpenAPI tags. `version.py` — single source for API/service versions + prefixes. `api/v1.py` — every router in API v1.
 - `dependencies.py` — JWT verification + `X-Device-Id` extraction. `middleware.py` — security headers + `X-API-Version`. `database.py`, `redis_client.py`, `config.py`, `limiter.py`, `background.py`, `email.py`, `supabase_admin.py`.
 - `realtime.py` — WebSocket endpoint, in-process hub, Redis pub/sub fan-out, presence.
 - `auth/` — profiles, devices, public-key registration, bootstrap; Supabase token verification (`tokens.py`).
-- `sync/` — push/pull/cursor, last-write-wins service. `settings/` — encrypted settings blob.
+- `sync/` — push/pull/cursor; the write rules are one database function (`sql.py`). `user_settings/` — encrypted settings blob.
 - `spaces/` — spaces, invites, and space-key distribution.
-- `blobs/` — presigned upload/download (`s3.py`), quota. `admin/` — internal stats/ops.
+- `blobs/` — presigned upload/download (`s3.py`), quota. `admin/` — named admins, audit log, user management, ops. `accounts/` — plans and account limits. `tracing/` — action log and delivery receipts. `operating_settings.py` — limits and switches, changeable without a deploy. `keys/` — account identities and pins. `signed_objects.py` — checks signed items and lists; `spaces/member_lists.py` stores the lists.
 - `announcements/` — server-authored messages to users. `web/` — human-facing HTML pages (`templates/`).
-- `migrations/versions/` — Alembic, currently through `0021`. Which of them a given database has actually seen is a separate question — see the deploy-never-migrates note above. `tests/` — pytest, one module per domain (`test_auth`, `test_sync`, `test_blobs`, `test_spaces_invites`, `test_announcements`, `test_web`, and others).
+- `migrations/versions/` — Alembic, currently through `0025`. Which of them a given database has actually seen is a separate question — see the deploy-never-migrates note above. `tests/` — pytest, one module per domain (`test_auth`, `test_sync`, `test_blobs`, `test_spaces_invites`, `test_announcements`, `test_web`, and others).
 
 ## Cross-System Contract
 
@@ -158,6 +161,13 @@ What you need before you have read any of it — shapes and prohibitions, no val
 - **Never write the section sign (U+00A7).** Reference a section by number or name instead: "section 7.4", "sections 5.1-5.6", "the Cross-System Invariants section". Unlike the copy rules below, this one covers everything you write: markdown docs, code comments, commit messages, PR bodies, and chat replies.
 - **Every doc and every user-facing string follows [`docs/writing-docs.md`](docs/writing-docs.md). This is mandatory, in all three repos, and has no exceptions.** That covers READMEs, website pages, reference docs, design records, in-app text, emails, web pages and release notes. Before writing, decide which kind of page it is (tutorial, how-to, reference, explanation). Before calling the work done, run its "Checklist before merging a doc change" and fix every failure. If a rule there conflicts with the task, stop and ask; don't quietly skip it. The backend and website repos follow the same file rather than keeping their own copy.
 
+**Everywhere — code layout**
+- **Follow the layout that is already there.** Before adding a folder or file, look at how its neighbours are split and named, and do the same.
+- **Name folders and files for what they hold, never for a project phase or a format version** (`keys/`, not `v3/`). The one exception is the backend's API files, which carry the API version: `router_v1.py`, `schemas_v1.py`, and a `_v2` file beside them for a breaking change. The full rule is in the backend's `CLAUDE.md`.
+- **A new version of anything says what it changes from the one before**, at the top of its file and in its reference doc: an API version, an encryption format, a file or database format.
+- **Two things never share nearly the same name.** If a reader has to open both to tell them apart, rename one.
+- **Write the simplest code that does the job.** One algorithm, one path, one place for each rule. Use a maintained library before writing your own, above all for crypto.
+
 **Client — the Rust/React boundary**
 - Rust owns state, persistence, and **all** crypto; React is UI. Never reimplement encryption, key handling, or merge logic in TypeScript.
 - Frontend → Rust: `invoke<T>("command_name", { camelCaseArgs })` from `@tauri-apps/api/core`. Commands are snake_case and domain-prefixed (`spaces_list`, `space_set_send_filter`, `get_setting`); register new ones in `lib.rs`.
@@ -177,6 +187,7 @@ Covers every string a user reads: labels, buttons, empty states, toasts, errors,
 
 **Backend**
 - Routers stay thin: HTTP concerns in the route, logic in the domain service. Versions and route prefixes come from `src/version.py` — never hardcode `/api/v1`.
+- Every wire change adds a line to `changelog/<SERVICE_VERSION>.md` in the backend, in the same commit. What raises the version is in that folder's `README.md`.
 - Device-scoped routes go through the shared JWT + `X-Device-Id` dependencies in `dependencies.py`; don't re-parse tokens per route.
 
 ## Commands

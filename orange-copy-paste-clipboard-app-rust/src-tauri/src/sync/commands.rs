@@ -14,8 +14,8 @@ use crate::sync::client::{CreateSpaceRequest, JoinSpaceRequest};
 use crate::sync::config::SyncConfig;
 use crate::sync::crypto;
 use crate::sync::types::{
-    EntryType, SendFilter, Space, SpaceComment, SpaceCommentCount, SyncDevice, SyncMode,
-    SyncQuota, SyncStatusInfo, SyncUser,
+    EntryType, PersonSecurity, SendFilter, Space, SpaceComment, SpaceCommentCount, SyncDevice,
+    SyncMode, SyncQuota, SyncStatusInfo, SyncUser,
 };
 use crate::sync::SyncClient;
 
@@ -52,10 +52,11 @@ pub(crate) fn get_or_create_client_with(
         return Ok(existing);
     }
     let client = Arc::new(SyncClient::new(app.clone(), config)?);
-    // Both loops need the Arc (they hold a Weak), so they start here rather
+    // The loops need the Arc (they hold a Weak), so they start here rather
     // than inside `new`.
     client.spawn_background_pull_loop();
     client.spawn_reminder_loop();
+    client.spawn_receipt_loop();
     *guard = Some(Arc::clone(&client));
     Ok(client)
 }
@@ -397,7 +398,7 @@ pub fn sync_get_status(state: State<'_, AppState>) -> SyncStatusInfo {
         .unwrap_or_default()
 }
 
-/// Per-entry sync state (`"synced"` | `"pending"`), keyed `"clipboard:{id}"` /
+/// Per-entry sync state (`"synced"` | `"pending"` | `"refused"`), keyed `"clipboard:{id}"` /
 /// `"note:{id}"`.  Entry cards read the cloud badge from this: the state is
 /// sync bookkeeping and is deliberately not persisted in the entry itself.
 #[tauri::command]
@@ -518,8 +519,8 @@ pub fn sync_get_remote_entries(state: State<'_, AppState>) -> Vec<String> {
         .unwrap_or_default()
 }
 
-/// Dismiss the list of skipped entries once the user has read it.  Skips are a
-/// report on past pushes, not a queue — nothing is retried or lost by clearing.
+/// Dismiss the list of refused entries once the user has read it.  They stay
+/// marked as not synced; clearing neither sends nor deletes anything.
 #[tauri::command]
 pub fn sync_clear_skipped(state: State<'_, AppState>) {
     if let Some(sync) = state.sync_client.lock().as_ref() {
@@ -527,47 +528,11 @@ pub fn sync_clear_skipped(state: State<'_, AppState>) {
     }
 }
 
-/// Push the skipped entries again. A skip is a dead end - nothing queues it -
-/// so an entry that failed for a reason since fixed (an expired session, a
-/// rejected blob upload) needs this to ever reach the server. Returns how many
-/// entries were found and re-pushed; the ones that fail again record a fresh
-/// skip, which is why the old list is dropped first.
+/// Send the refused entries again. Nothing else does: a refusal is final until
+/// the user asks, or changes the item. Returns how many were sent.
 #[tauri::command]
 pub fn sync_retry_skipped(state: State<'_, AppState>) -> Result<usize, String> {
-    let sync = sync_client(&state)?;
-    let skipped = sync.skipped();
-    sync.clear_skipped();
-    // The user may have freed space since these were refused.
-    sync.invalidate_blob_budget();
-
-    let mut retried = 0;
-    for skip in skipped {
-        let entry = state
-            .history
-            .lock()
-            .all()
-            .iter()
-            .find(|e| e.id == skip.client_id)
-            .cloned();
-        if let Some(entry) = entry {
-            sync.on_manual_push_clipboard_entry(entry);
-            retried += 1;
-            continue;
-        }
-        let note = state
-            .notes
-            .lock()
-            .all()
-            .iter()
-            .find(|n| n.id == skip.client_id)
-            .cloned();
-        if let Some(note) = note {
-            sync.on_manual_push_note(note);
-            retried += 1;
-        }
-        // Neither: the entry was deleted after it was skipped. Nothing to do.
-    }
-    Ok(retried)
+    Ok(sync_client(&state)?.retry_refused())
 }
 
 /// Whether a bulk upload may send this key.
@@ -578,12 +543,14 @@ pub fn sync_retry_skipped(state: State<'_, AppState>) -> Result<usize, String> {
 /// account for an entry someone else wrote - see `docs/permissions.md`. The
 /// push guard would refuse it, but the key would still be counted and the
 /// progress bar would wait forever for something that is never going to send.
+///
+/// A refused entry is sent again: asking for an upload is asking for a retry.
 fn sendable(
     key: &str,
     known: &std::collections::HashMap<String, &'static str>,
     received: &std::collections::HashSet<String>,
 ) -> bool {
-    !known.contains_key(key) && !received.contains(key)
+    known.get(key).is_none_or(|s| *s == "refused") && !received.contains(key)
 }
 
 /// Push every local item the server has never seen. Sync only ever picks up
@@ -936,8 +903,6 @@ pub fn sync_bulk_progress(keys: Vec<String>, state: State<'_, AppState>) -> Bulk
         return BulkProgressOut { settled: 0, present: 0, failed: 0, in_flight: 0 };
     };
     let states = sync.entry_states();
-    let refused: std::collections::HashSet<String> =
-        sync.skipped().into_iter().map(|s| s.client_id).collect();
     let settled = keys
         .iter()
         .filter(|k| states.get(*k).is_some_and(|s| *s == "synced"))
@@ -945,10 +910,7 @@ pub fn sync_bulk_progress(keys: Vec<String>, state: State<'_, AppState>) -> Bulk
     let present = keys.iter().filter(|k| states.contains_key(*k)).count();
     let failed = keys
         .iter()
-        .filter(|k| {
-            k.split_once(':')
-                .is_some_and(|(_, id)| refused.contains(id))
-        })
+        .filter(|k| states.get(*k).is_some_and(|s| *s == "refused"))
         .count();
     BulkProgressOut {
         settled,
@@ -961,8 +923,10 @@ pub fn sync_bulk_progress(keys: Vec<String>, state: State<'_, AppState>) -> Bulk
 /// Reconnect the live connection now instead of waiting out the backoff.
 /// The result arrives as `sync:status-changed`, like any other connect.
 #[tauri::command]
-pub fn sync_reconnect(state: State<'_, AppState>) -> Result<(), String> {
-    if sync_client(&state)?.reconnect_now() {
+pub async fn sync_reconnect(state: State<'_, AppState>) -> Result<(), String> {
+    let sync = sync_client(&state)?;
+    sync.check_suspension().await;
+    if sync.reconnect_now() {
         Ok(())
     } else {
         Err("You're signed out.".into())
@@ -972,6 +936,7 @@ pub fn sync_reconnect(state: State<'_, AppState>) -> Result<(), String> {
 #[tauri::command]
 pub async fn sync_now(state: State<'_, AppState>) -> Result<(), String> {
     let sync = sync_client(&state)?;
+    sync.check_suspension().await;
     sync.flush_and_pull().await?;
     sync.restore_if_owed().await;
     Ok(())
@@ -1005,7 +970,7 @@ pub async fn sync_catch_up(state: State<'_, AppState>) -> Result<(), String> {
     let Some(sync) = state.sync_client.lock().clone() else {
         return Ok(());
     };
-    if sync.current_user().is_none() {
+    if sync.current_user().is_none() || sync.is_suspended() {
         return Ok(());
     }
     // Not `last_synced_at`: one item arriving live says nothing about the rest.
@@ -1075,6 +1040,23 @@ pub async fn spaces_list(state: State<'_, AppState>) -> Result<Vec<Space>, Strin
     Ok(sync.reconcile_spaces().await)
 }
 
+/// The code to compare with a member, and whether it was compared.
+#[tauri::command]
+pub fn person_security(user_id: String, state: State<'_, AppState>) -> Result<PersonSecurity, String> {
+    sync_client(&state)?.person_security(&user_id)
+}
+
+/// The user compared `code` with this person and it matched.
+#[tauri::command]
+pub async fn person_security_confirm(
+    user_id: String,
+    code: String,
+    state: State<'_, AppState>,
+) -> Result<PersonSecurity, String> {
+    let sync = sync_client(&state)?;
+    sync.confirm_person(&user_id, &code).await
+}
+
 /// The cached space list — no network, no key work.  Presence events only move
 /// a dot, so the UI re-reads this instead of paying for a reconcile.
 #[tauri::command]
@@ -1101,6 +1083,9 @@ pub async fn space_create(
             share_history,
         })
         .await?;
+    if let Some(signed) = sync.signed() {
+        signed.first_settings(&created.space_id, false, share_history);
+    }
     // Mint and distribute the Space Key now, so the first entry shared into
     // this space encrypts under it instead of silently staying personal.
     sync.reconcile_spaces().await;
@@ -1272,6 +1257,9 @@ pub async fn space_set_members_can_approve(
 ) -> Result<(), String> {
     let (sync, http) = sync_http(&state)?;
     http.set_members_can_approve(&space_id, allowed).await?;
+    if let Some(signed) = sync.signed() {
+        signed.choose_settings(&space_id, |s| s.members_can_approve = allowed);
+    }
     let sync2 = Arc::clone(&sync);
     tauri::async_runtime::spawn(async move {
         sync2.reconcile_spaces().await;
@@ -1317,9 +1305,10 @@ pub async fn space_leave(space_id: String, state: State<'_, AppState>) -> Result
 }
 
 /// Set which spaces an entry is shared into — the explicit share gesture.
-/// The recorded list is authoritative from here on (filters no longer apply
-/// to this entry), and the entry is re-pushed so the new envelope reaches the
-/// server: added spaces gain a wrapped key, removed ones lose theirs.
+/// The choice stands until the user changes it (send rules never touch it), and
+/// the entry is pushed again so the new envelope reaches the server. A space
+/// whose key has not arrived is not refused: the share waits and goes out when
+/// the key lands. Refusing would stop the user for a wait they cannot shorten.
 /// Un-sharing is best-effort like all revocation — members who already pulled
 /// the entry keep what they saw.
 #[tauri::command]
@@ -1333,51 +1322,15 @@ pub fn space_set_entry_shares(
         return Err(format!("unknown entry type: {entry_type}"));
     }
     let sync = sync_client(&state)?;
-    // A space whose key has not arrived yet is *queued*, not refused. The record
-    // written below is the queue: `share_targets` drops a keyless space on the way
-    // out, so nothing unreadable is ever pushed, and `flush_pending_shares` sends
-    // the entry again the moment the key lands. Refusing here (which is what this
-    // did) stopped the user for a wait they cannot shorten.
-    let key = format!("{entry_type}:{entry_id}");
-    // Spaces this gesture takes the entry out of. Each one keeps a placeholder,
-    // so the feed there says the item was pulled back rather than losing the
-    // row without a word.
-    let dropped: Vec<String> = {
-        let mut id_map = sync.id_map.lock();
-        let dropped: Vec<String> = id_map
-            .shares_for(&key)
-            .into_iter()
-            .filter(|s| !space_ids.contains(s))
-            .collect();
-        id_map.set_entry_shares(&key, &space_ids);
-        dropped
-    };
-    if !dropped.is_empty() {
-        sync.mark_unshared(&key, dropped);
-    }
-
-    // Re-push with the new share set (the push path reads the record above).
-    if entry_type == "note" {
-        let note = state
-            .notes
-            .lock()
-            .all()
-            .iter()
-            .find(|n| n.id == entry_id)
-            .cloned()
-            .ok_or("note not found")?;
-        sync.on_update_note(note);
+    let found = if entry_type == "note" {
+        state.notes.lock().find(&entry_id).is_some()
     } else {
-        let entry = state
-            .history
-            .lock()
-            .all()
-            .iter()
-            .find(|e| e.id == entry_id)
-            .cloned()
-            .ok_or("entry not found")?;
-        sync.on_update_clipboard_entry(entry);
+        state.history.lock().find(&entry_id).is_some()
+    };
+    if !found {
+        return Err(format!("{entry_type} not found"));
     }
+    sync.choose_shares(&format!("{entry_type}:{entry_id}"), &space_ids);
     Ok(())
 }
 
@@ -1516,8 +1469,12 @@ pub async fn space_remove_member(
     member_user_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (_sync, http) = sync_http(&state)?;
-    http.remove_space_member(&space_id, &member_user_id).await
+    let (sync, http) = sync_http(&state)?;
+    http.remove_space_member(&space_id, &member_user_id).await?;
+    if let Some(signed) = sync.signed() {
+        signed.disallow(&space_id, &member_user_id);
+    }
+    Ok(())
 }
 
 /// Take a shared entry down from a space. The space owner can do this to any
@@ -1531,17 +1488,8 @@ pub async fn space_remove_entry(
     entry_type: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let (sync, http) = sync_http(&state)?;
-    // Both paths run through here, so "did the author do this" is whether the
-    // entry is ours - not simply true because we are the one clicking.
-    let by_author = !sync.is_remote_entry(&entry_type, &client_id);
-    // Whoever the entry belongs to, this account is the one taking it out, and
-    // that is what the placeholder says.
-    let removed_by = sync.current_user().map(|u| u.user_id);
-    http.remove_space_entry(&space_id, &client_id, &entry_type)
-        .await?;
-    sync.drop_space_entry(&space_id, &client_id, &entry_type, by_author, removed_by);
-    Ok(())
+    let sync = sync_client(&state)?;
+    sync.remove_space_entry(&space_id, &client_id, &entry_type).await
 }
 
 // ── Space comments ───────────────────────────────────────────────────
@@ -1622,6 +1570,9 @@ pub async fn space_set_share_history(
 ) -> Result<Vec<Space>, String> {
     let (sync, http) = sync_http(&state)?;
     http.set_share_history(&space_id, share_history).await?;
+    if let Some(signed) = sync.signed() {
+        signed.choose_settings(&space_id, |s| s.share_history = share_history);
+    }
     Ok(sync.reconcile_spaces().await)
 }
 
@@ -1992,7 +1943,21 @@ pub async fn sync_settings(
         return Ok(());
     };
 
-    let pulled = match http.pull_settings().await {
+    let signed = sync.signed();
+    let pulled = match &signed {
+        Some(signed) => signed.pull_settings().await.map(|p| p.map(|plain| (Some(plain), 0))),
+        None => Ok(None),
+    };
+    // Also before an account that is moving has stored them in the new format.
+    let from_old = matches!(pulled, Ok(None)) && signed.as_ref().is_none_or(|s| !s.has_moved());
+    let pulled = match from_old {
+        false => pulled,
+        true => http
+            .pull_settings()
+            .await
+            .map(|p| p.map(|p| (crypto::decrypt(&umk, &p.encrypted_blob, "settings").ok(), p.updated_at))),
+    };
+    let pulled = match pulled {
         Ok(p) => p,
         Err(e) => {
             log::warn!(target: "sync", "settings pull failed: {e}");
@@ -2003,12 +1968,11 @@ pub async fn sync_settings(
         None => (crate::settings_file::Map::new(), 0),
         // A blob this PC cannot read must not be pushed over: it may be the
         // only copy of the account's settings.
-        Some(p) => {
-            let map = crypto::decrypt(&umk, &p.encrypted_blob, "settings")
-                .ok()
+        Some((plain, updated_at)) => {
+            let map = plain
                 .and_then(|plain| serde_json::from_str::<crate::settings_file::Map>(&plain).ok())
                 .ok_or("settings blob unreadable")?;
-            (map, p.updated_at)
+            (map, updated_at)
         }
     };
 
@@ -2050,36 +2014,51 @@ pub async fn sync_settings(
         sync.set_settings_base(base);
     }
 
-    if merged != server {
+    if merged != server || (from_old && signed.is_some()) {
         let blob = serde_json::Value::Object(merged.clone()).to_string();
-        let encrypted = crypto::encrypt(&umk, &blob, "settings")
-            .map_err(|e| format!("encrypt settings: {e}"))?;
-        // Compared against other devices' settings pushes, so it goes in the
-        // shared frame (see `crate::clock`). It must also beat the blob it was
-        // merged from when this clock reads behind that one.
-        let updated_at = crate::clock::now_ms().max(server_ts + 1);
-        let resp = match http
-            .push_settings(crate::sync::client::SettingsPushRequest {
-                encrypted_blob: encrypted,
-                updated_at,
-                // The pulled blob's own stamp, so the server stores this
-                // push only over the blob it was merged from.
-                base_updated_at: Some(server_ts),
-            })
-            .await
-        {
-            Ok(r) => r,
-            Err(e) => {
-                log::warn!(target: "sync", "settings push failed: {e}");
+        // See the end of this block for what `false` means.
+        if let Some(signed) = &signed {
+            match signed.push_settings(&blob).await {
+                Ok(true) => {}
+                Ok(false) => {
+                    sync.schedule_settings_sync();
+                    return Ok(());
+                }
+                Err(e) => {
+                    log::warn!(target: "sync", "settings push failed: {e}");
+                    return Ok(());
+                }
+            }
+        } else {
+            let encrypted = crypto::encrypt(&umk, &blob, "settings")
+                .map_err(|e| format!("encrypt settings: {e}"))?;
+            // Compared against other devices' settings pushes, so it goes in the
+            // shared frame (see `crate::clock`). It must also beat the blob it was
+            // merged from when this clock reads behind that one.
+            let updated_at = crate::clock::now_ms().max(server_ts + 1);
+            let resp = match http
+                .push_settings(crate::sync::client::SettingsPushRequest {
+                    encrypted_blob: encrypted,
+                    updated_at,
+                    // The pulled blob's own stamp, so the server stores this
+                    // push only over the blob it was merged from.
+                    base_updated_at: Some(server_ts),
+                })
+                .await
+            {
+                Ok(r) => r,
+                Err(e) => {
+                    log::warn!(target: "sync", "settings push failed: {e}");
+                    return Ok(());
+                }
+            };
+            // Another device pushed between the pull and this push, and nothing
+            // was stored. Merge again against its blob. The base keeps this PC's
+            // changes counting, and already holds what the apply above gave it.
+            if resp.winner == "server" {
+                sync.schedule_settings_sync();
                 return Ok(());
             }
-        };
-        // Another device pushed between the pull and this push, and nothing
-        // was stored. Merge again against its blob. The base keeps this PC's
-        // changes counting, and already holds what the apply above gave it.
-        if resp.winner == "server" {
-            sync.schedule_settings_sync();
-            return Ok(());
         }
     }
 

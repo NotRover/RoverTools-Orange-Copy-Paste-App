@@ -149,7 +149,7 @@ pub fn history(
 ///
 /// Returns whether any of the files was there.
 pub fn sync_records(app_data: &Path, db: &Arc<Db>) -> bool {
-    use crate::sync::{id_map::IdMap, pending_queue::PendingQueue, pending_work::PendingWork, sync_state::SyncStateStore};
+    use crate::sync::{id_map::IdMap, outbox::Outbox, pending_work::PendingWork, sync_state::SyncStateStore};
 
     let mut found = false;
     let id_map = app_data.join("id_map.json");
@@ -167,7 +167,7 @@ pub fn sync_records(app_data: &Path, db: &Arc<Db>) -> bool {
     let inflight = queue.with_extension("inflight.json");
     if queue.exists() || inflight.exists() {
         found = true;
-        match PendingQueue::import_files(db, &queue) {
+        match Outbox::import_files(db, &queue) {
             Ok(n) => {
                 retire(&queue);
                 retire(&inflight);

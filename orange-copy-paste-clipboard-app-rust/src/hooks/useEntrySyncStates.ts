@@ -4,13 +4,25 @@ import { listen } from "@tauri-apps/api/event";
 import { usePendingRemovals } from "./pendingRemoval";
 import { coalesce } from "../types";
 
-export type EntrySyncState = "synced" | "pending";
+/** `refused`: the server would not take the item's last change. It stays that
+ *  way until the user retries it or changes the item. */
+export type EntrySyncState = "synced" | "pending" | "refused";
+
+/** Tooltip on the refused badge, the same on every card. */
+export const REFUSED_HINT = "Not synced. Choose Upload to cloud to try again.";
+
+/** Whether an item counts as uploaded or on its way. A refused one does not, so
+ *  its menu offers the upload again. */
+export function isInCloud(state: unknown): boolean {
+  return state === "synced" || state === "pending";
+}
 
 /** Events after which an entry's sync state may have changed. */
 const REFRESH_ON = [
   "sync:entry-synced",
   "sync:note-synced",
   "sync:entry-queued",
+  "sync:entry-skipped",
   "sync:history-merged",
   "sync:notes-merged",
   "sync:status-changed",
@@ -20,7 +32,7 @@ const REFRESH_ON = [
  * Per-entry sync state, keyed `"clipboard:{id}"` / `"note:{id}"`.
  *
  * This lives outside the entry model on purpose: it is sync bookkeeping owned
- * by Rust (id_map.json + the pending queue), not something persisted with the
+ * by Rust (the id map and the outbox), not something persisted with the
  * entry. The entry model carries no sync-state field of its own, so the card's
  * cloud badge derives its state here rather than from the entry.
  */

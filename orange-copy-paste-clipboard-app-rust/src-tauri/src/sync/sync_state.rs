@@ -62,12 +62,6 @@ pub struct SyncState {
     /// once from the server's removal records, then this stays true.
     #[serde(default)]
     pub placeholders_repaired: bool,
-    /// SHA-256 (hex) of each normalized address this install has signed into
-    /// with the split credential, or whose envelope it has opened in the split
-    /// format. Once an address is here the raw password is never offered to
-    /// Supabase for it again; see `SyncClient::perform_login`.
-    #[serde(default)]
-    pub auth_v2_seen: Vec<String>,
     /// Whether this device owes itself a restore sweep: set by every sign-in,
     /// by a blob download from a pull or live row that did not land, and by a
     /// space row that arrived before its key. Cleared once a sweep finishes.
@@ -84,14 +78,23 @@ pub struct SyncState {
     /// `None` until the first sync, which therefore takes the account's values.
     #[serde(default)]
     pub settings_base: Option<serde_json::Map<String, serde_json::Value>>,
+    /// The server's limits as last read, for a launch that starts offline.
+    #[serde(default)]
+    pub limits: crate::sync::limits::Limits,
+    /// The server no longer had every removal record for the time this device
+    /// was away. Cleared once the account was read from the start in full.
+    #[serde(default)]
+    pub full_pull_owed: bool,
+    /// When that last happened.
+    #[serde(default)]
+    pub full_pull_at: u64,
 }
 
-/// The address as it is recorded: hashed, so the state file names no account.
-fn auth_v2_tag(email: &str) -> String {
-    use sha2::{Digest, Sha256};
-    let digest = Sha256::digest(email.trim().to_lowercase().as_bytes());
-    digest.iter().map(|b| format!("{b:02x}")).collect()
-}
+/// The server keeps removal records for 90 days. A device that read the account
+/// in full more recently than that has missed none it cannot still ask for,
+/// even though a quiet account's cursor stays old and the server keeps saying
+/// so.
+const FULL_PULL_GOOD_FOR_MS: u64 = 80 * 24 * 60 * 60 * 1000;
 
 pub struct SyncStateStore {
     pub data: SyncState,
@@ -166,9 +169,18 @@ impl SyncStateStore {
     /// Rewind the pull cursor so the next sync re-reads the account from the
     /// start. Only for the one-shot authorship rebuild - ordinary syncing must
     /// never do this.
-    pub fn rewind_for_authorship_repair(&mut self) {
+    pub fn rewind_for_authorship_repair(&mut self, now: u64) {
+        self.owe_if_long_away(now);
         self.data.last_server_ts = None;
         self.data.authorship_repaired = true;
+        self.save();
+    }
+
+    /// Read the account from the start with the next pull. For the v3 vault,
+    /// which knows nothing about the items here when it is new.
+    pub fn rewind(&mut self, now: u64) {
+        self.owe_if_long_away(now);
+        self.data.last_server_ts = None;
         self.save();
     }
 
@@ -193,22 +205,6 @@ impl SyncStateStore {
     /// Record that the user has been told they can read a space. Returns false
     /// when they were already told, which is what suppresses the row on the next
     /// launch.
-    /// Record that `email` is known to be on the split credential. Returns
-    /// false when it already was.
-    pub fn mark_auth_v2_seen(&mut self, email: &str) -> bool {
-        let tag = auth_v2_tag(email);
-        if self.data.auth_v2_seen.contains(&tag) {
-            return false;
-        }
-        self.data.auth_v2_seen.push(tag);
-        self.save();
-        true
-    }
-
-    pub fn auth_v2_seen(&self, email: &str) -> bool {
-        self.data.auth_v2_seen.contains(&auth_v2_tag(email))
-    }
-
     pub fn mark_space_announced(&mut self, space_id: &str) -> bool {
         if self.data.spaces_announced.iter().any(|s| s == space_id) {
             return false;
@@ -237,6 +233,38 @@ impl SyncStateStore {
     pub fn set_restore_owed(&mut self, owed: bool) {
         if self.data.restore_owed != owed {
             self.data.restore_owed = owed;
+            self.save();
+        }
+    }
+
+    /// A device whose cursor is this old may have missed deletions the server has
+    /// forgotten since. Asked here as well as there, so it is known before
+    /// anything is sent.
+    pub fn owe_if_long_away(&mut self, now: u64) {
+        if self.data.last_server_ts.is_some_and(|ts| now.saturating_sub(ts) > FULL_PULL_GOOD_FOR_MS) {
+            self.owe_full_pull(now);
+        }
+    }
+
+    /// The server could not vouch for its list of removals.
+    pub fn owe_full_pull(&mut self, now: u64) {
+        let at = self.data.full_pull_at;
+        let recent = at <= now && now - at < FULL_PULL_GOOD_FOR_MS;
+        if !self.data.full_pull_owed && !recent {
+            self.data.full_pull_owed = true;
+            self.save();
+        }
+    }
+
+    pub fn full_pull_done(&mut self, now: u64) {
+        self.data.full_pull_owed = false;
+        self.data.full_pull_at = now;
+        self.save();
+    }
+
+    pub fn set_limits(&mut self, limits: crate::sync::limits::Limits) {
+        if self.data.limits != limits {
+            self.data.limits = limits;
             self.save();
         }
     }
@@ -282,6 +310,8 @@ impl SyncStateStore {
         self.data.history_backfilled.clear();
         self.data.restore_mark = (0, 0);
         self.data.settings_base = None;
+        self.data.full_pull_owed = false;
+        self.data.full_pull_at = 0;
         self.save();
     }
 
@@ -362,6 +392,22 @@ mod tests {
         assert_eq!(SyncStateStore::load(db).data.restore_mark, (0, 0));
     }
 
+    /// An account nothing was added to for months would otherwise be read in
+    /// full on every pull.
+    #[test]
+    fn a_full_pull_is_owed_once_per_absence() {
+        const DAY: u64 = 24 * 60 * 60 * 1000;
+        let db = Db::open_in_memory();
+        let mut store = SyncStateStore::load(Arc::clone(&db));
+        store.owe_full_pull(1000 * DAY);
+        assert!(SyncStateStore::load(Arc::clone(&db)).data.full_pull_owed);
+        store.full_pull_done(1000 * DAY);
+        store.owe_full_pull(1050 * DAY);
+        assert!(!SyncStateStore::load(db).data.full_pull_owed);
+        store.owe_full_pull(1095 * DAY);
+        assert!(store.data.full_pull_owed);
+    }
+
     #[test]
     fn a_new_account_clears_the_settings_base() {
         let db = Db::open_in_memory();
@@ -399,5 +445,30 @@ mod tests {
         std::fs::write(&path, br#"{"last_server_ts":7,"device_id":"d","user_id":"u"}"#).unwrap();
         assert!(SyncStateStore::import_file(&db, &path).unwrap());
         assert_eq!(SyncStateStore::load(db).data.last_server_ts, Some(7));
+    }
+
+    #[test]
+    fn a_long_absence_owes_one_full_read_also_when_the_cursor_is_rewound() {
+        const DAY: u64 = 24 * 60 * 60 * 1000;
+        let now = 1_000 * DAY;
+        let at = |cursor: Option<u64>| {
+            let mut store = SyncStateStore::load(Db::open_in_memory());
+            store.data.last_server_ts = cursor;
+            store
+        };
+        for (cursor, owed) in [(None, false), (Some(now - 79 * DAY), false), (Some(now - 81 * DAY), true)] {
+            let mut store = at(cursor);
+            store.owe_if_long_away(now);
+            assert_eq!(store.data.full_pull_owed, owed, "{cursor:?}");
+        }
+        let mut store = at(Some(now - 81 * DAY));
+        store.rewind(now);
+        assert!(store.data.full_pull_owed && store.data.last_server_ts.is_none());
+
+        // An account where nothing changes keeps an old cursor on a device in daily use.
+        let mut quiet = at(Some(now - 200 * DAY));
+        quiet.full_pull_done(now - 10 * DAY);
+        quiet.owe_if_long_away(now);
+        assert!(!quiet.data.full_pull_owed);
     }
 }

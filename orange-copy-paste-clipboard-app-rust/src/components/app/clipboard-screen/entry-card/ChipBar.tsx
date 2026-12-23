@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import type { ClipboardEntry } from "../../../../types";
-import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
 import { deriveDisplayKind, groupColor } from "../../../../types";
@@ -19,7 +19,7 @@ import {
   TYPE_LABELS,
 } from "../../../entry-types/EntryTypePill";
 import { ExpandIcon, CheckIcon, ClipboardIcon, KeyIcon } from "../../../icons";
-import { IconCloudCheck, IconCloudUp, IconShare, IconShieldCheck } from "@tabler/icons-react";
+import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare, IconShieldCheck } from "@tabler/icons-react";
 
 const CHIP_GAP_PX = 4;
 
@@ -437,6 +437,14 @@ const ChipBar: React.FC<ChipBarProps> = ({
             data-tooltip="Waiting to upload"
           >
             <IconCloudUp size={14} stroke={2.5} />
+          </span>
+        )}
+        {syncState === "refused" && (
+          <span
+            className="card-sync-icon card-sync-icon--refused"
+            data-tooltip={REFUSED_HINT}
+          >
+            <IconCloudOff size={14} stroke={2.5} />
           </span>
         )}
         {entry.encrypted && (

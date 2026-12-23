@@ -23,7 +23,7 @@ flowchart TB
         popupwin["Popup Windows<br/>copy / paste"]:::proc
         appstate[["AppState<br/>History (Mutex), suppress_flag"]]:::state
         ipc{{"Tauri IPC Bridge"}}:::bridge
-        sync["SyncClient, background runtime<br/>HTTP push/pull, WebSocket,<br/>crypto (AES, X25519), offline queue"]:::proc
+        sync["SyncClient, background runtime<br/>HTTP push/pull, WebSocket,<br/>crypto (AES, X25519), outbox"]:::proc
     end
 
     subgraph views["Webview windows — React"]
@@ -140,10 +140,19 @@ src-tauri/
 │   │   ├── ws_listener.rs      # WebSocket connection, event dispatch to Tauri event system
 │   │   ├── tls.rs              # TLS for the sync server: public roots, or a pinned certificate
 │   │   ├── developer.rs        # Developer options: backend profile, connection test, status
-│   │   ├── pending_queue.rs    # sync_queue table: ops waiting to be pushed
-│   │   ├── pending_work.rs     # sync_work table: uploads and downloads under way
+│   │   ├── outbox.rs           # sync_outbox table: items the server still has to hear about
+│   │   ├── courier.rs          # Puts waiting pushes into requests
+│   │   ├── conflict.rs         # Merges two devices' changes to one item
+│   │   ├── trace.rs            # Trace log lines and the queue of receipts
+│   │   ├── catalogue.json      # Copy of the backend's src/tracing/catalogue.json, checked by a test
+│   │   ├── limits.rs           # Limits the server sends, held to the app's own ranges
+│   │   ├── pending_work.rs     # sync_work table: downloads under way
 │   │   ├── id_map.rs           # client_id -> server_id map (sync_entries table)
 │   │   ├── sync_state.rs       # Connection/status state shared with the UI; the durable part in kv
+│   │   ├── signed_sync.rs      # Signed sharing: requests and saved rows around vault/
+│   │   ├── account_move.rs     # Moves an account's items from format 2 to format 3
+│   │   ├── vault/              # Every decision about signed items, members and identities. No network, no disk
+│   │   ├── signed_objects/     # The bytes of format 3: signing, checking, wrapping. See its FORMAT.md
 │   │   ├── crypto.rs           # password split (Argon2id + HKDF), UMK envelope, AES-256-GCM, X25519
 │   │   ├── types.rs            # Wire types mirrored from the backend contract
 │   │   ├── commands.rs         # Tauri commands: sync_login, sync_logout, sync_now, etc.
@@ -277,10 +286,9 @@ records it.
 **Running sync work** (`drain_sync_work`). A quit or restart also waits for uploads and
 blob downloads that are already running:
 
-- `SyncClient::begin_quit` first, so nothing new starts. A push or download that comes
-  due after it, or a push still waiting for its slot, is written to the pending-work
-  record instead (section 4.6). A queue flush needs no wait: ops it took are in the
-  queue's in-flight file, which the next launch replays.
+- `SyncClient::begin_quit` first, so nothing new starts. A download that comes due after
+  it is written to the pending-work record (section 4.6). A push that comes due, or is
+  still waiting for its slot, keeps its outbox row, which the next launch sends.
 - Nothing running: no wait, no window change.
 - Otherwise the main window hides at once and the app's own toast reads "Finishing
   sync". The note under it says the app will close, or restart, in a few seconds. The
@@ -352,7 +360,7 @@ exempt.
   - `drop_oversized` on load, which prunes a history file written before the cap existed.
 - **A refused capture always shows the app's own toast,** whatever the notification
   preferences say.
-- **The cap sits well above the sync limit** (`MAX_INLINE_SYNC_BYTES` in `sync/mod.rs`).
+- **The cap sits well above the sync limit** (`Limits::inline_bytes` in `sync/limits.rs`).
   An entry between the two is kept locally and marked local-only.
 
 **Why:**
@@ -372,7 +380,7 @@ happens (section 7.1), so the database always holds everything in memory, whatev
 | `keep_history` (per device) | What the exit does |
 |---|---|
 | On (the default) | Nothing. Every entry stays. |
-| Off | `prune_unkept_on_exit` (`lib.rs`) drops every entry that is not pinned or Saved and that this device's sync records do not name: `SyncClient::keep_keys`, or with no client the same tables read directly (`keep_keys_in_db`). That is the id map's rows, shares waiting for a space key and items received from a space (`IdMap::keep_keys`), queued ops including those a flush holds, pushes in flight, and the pending-work record. A record that will not read keeps everything. |
+| Off | `prune_unkept_on_exit` (`lib.rs`) drops every entry that is not pinned or Saved and that this device's sync records do not name: `SyncClient::keep_keys`, or with no client the same tables read directly (`keep_keys_in_db`). That is the id map's rows, shares waiting for a space key and items received from a space (`IdMap::keep_keys`), outbox rows except refusals the user dismissed, pushes in flight, and the pending-work record. A record that will not read keeps everything. |
 
 - **Nothing caps the entry count.** `MAX_TEXT_BYTES` bounds a single entry (above).
 - **Turning Keep history back on loses nothing.** The table holds every entry already;
@@ -419,7 +427,7 @@ ClipboardEntry {
 }
 ```
 
-> **Sync note:** per-entry sync state is *not* stored on the entry. It lives in the id map and the pending queue (both in `app.db`), and the UI reads it via the `sync_get_entry_states` command (`useEntrySyncStates()`), gated by the `show_sync_badges` setting.
+> **Sync note:** per-entry sync state is *not* stored on the entry. It lives in the id map and the outbox (both in `app.db`), and the UI reads it via the `sync_get_entry_states` command (`useEntrySyncStates()`), gated by the `show_sync_badges` setting.
 
 **`ClipboardHistory`** is a `Vec<ClipboardEntry>` with most-recent-first ordering:
 
@@ -463,10 +471,11 @@ ClipboardEntry {
 | `pin_entry`                | `(id) -> bool`                 | Pin entry (max 10), auto-save to disk                                                                |
 | `unpin_entry`              | `(id) -> bool`                 | Unpin entry, auto-save to disk                                                                       |
 | `copy_entry`               | `(id) -> bool`                 | Write entry to OS clipboard, set suppress flag, update active clipboard ID, show copy notification   |
+| `open_external_url` | `(url) -> Result<()>` | Open a link in the default browser or mail app. Web and mail links only, and none that point back at this computer |
 | `copy_entries`            | `(ids) -> bool`               | Copy a multi-entry selection as one clipboard payload (text block or one file drop) |
 | `paste_entry`              | `(id) -> bool`                 | Write to clipboard, hide popup, simulate Ctrl+V, update active clipboard ID, show paste notification |
 | `get_active_clipboard_ids` | `() -> Vec<String>`            | Return IDs of the entries currently in the OS clipboard (one, or a bulk copy's whole batch)          |
-| `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; emits `clipboard:entry-updated` too when the Secret tag came or went |
+| `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; from the copy popup, on the entry it opened for, the send rules run once more; emits `clipboard:entry-updated` too when the Secret tag came or went |
 | `entry_set_secret`         | `(id, secret) -> Result<ClipboardEntry, String>` | Add or remove the Secret tag (text and HTML only); returns the entry as a window may see it |
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
 | `secret_search`            | `(query) -> Result<Vec<String>, String>` | Ids of secrets whose hidden text contains `query`, ignoring case; an empty query matches none. Ids only, never text: `useSecretMatches` feeds them to the clipboard filter and the paste popup |
@@ -498,6 +507,7 @@ copy/paste popups do not re-read the file. See `src-tauri/src/clipboard/commands
 | `create_note`            | `() -> Note`                   | Create a new blank note         |
 | `update_note`            | `(id, title, content) -> bool` | Update note content/title       |
 | `delete_note`            | `(id) -> bool`                 | Delete a note by ID             |
+| `open_note_attachment` | `(sub, filename, reveal) -> Result<()>` | Open a note's file or image, or show it in its folder. `sub` is `images` or `files` |
 | `pin_note`               | `(id) -> bool`                 | Pin a note                      |
 | `unpin_note`             | `(id) -> bool`                 | Unpin a note                    |
 | `set_note_groups`        | `(id, groups) -> bool`         | Replace note groups             |
@@ -619,7 +629,7 @@ entry's encrypted metadata and the server never learns which entries are secrets
   is never kept. A refused copy is remembered by hash (`LAST_REFUSED`), so Wayland's
   read-every-cycle does not re-check it every 220 ms. A repeat copy that comes in
   marked makes the moved entry a secret (`capture`); nothing unmarks one but the user.
-- **Never shared by a rule.** `share_targets` gives a secret no send-filter targets; a
+- **Never shared by a rule.** `apply_send_rules` leaves a secret alone; a
   share the user made by hand still goes out, after the UI's confirmation.
 - **Sealed on disk** whatever encryption at rest says (section 7.1).
 
@@ -667,7 +677,7 @@ around the first match when it falls past the 160-character preview.
 
 Notes are sorted by `updated_at` descending. A new note gets a UUIDv4 id. On load, a legacy numeric id counter is still advanced past any numeric ids in the file.
 
-As with clipboard entries, per-note sync state is not a field on the note. It lives in the id map and the pending queue, and the UI reads it through `sync_get_entry_states` (`useEntrySyncStates()`).
+As with clipboard entries, per-note sync state is not a field on the note. It lives in the id map and the outbox, and the UI reads it through `sync_get_entry_states` (`useEntrySyncStates()`).
 
 #### Persistence Behavior
 
@@ -725,7 +735,7 @@ addressed to a person.
 | A space became readable (its key arrived) | `space_activity` | `SyncClient::note_space_readable`, in `reconcile_spaces`. Gated on `SyncState::spaces_announced` - the keyring is memory-only, so the in-memory map cannot tell "just gained access" from "just launched". See bug #16. |
 | A join request this user made was approved | `space_activity` | `SyncClient::note_join_approved`, off `space:join_decided`. A decline raises nothing loud - the row stops showing as pending. |
 | A space owner removed something this user shared there | `space_activity` | `SyncClient::note_entry_taken_down`, in `drop_space_entry` |
-| Sync refused to send an item | `sync_warning` | `record_skip` |
+| The server refused an item | `sync_warning` | `note_refusal` |
 | Items sitting in the manual-mode queue | `reminder` | `remind_manual_queue_waiting`, on the reminder sweep |
 | Blob storage past 90% | `reminder` | `remind_storage_nearly_full`, on the reminder sweep |
 | The server said something | `announcement` (or whatever `kind` it names) | `SyncClient::pull_announcements` from `GET /api/v1/announcements`, and the `announcement:new` socket event |
@@ -741,7 +751,7 @@ Four rules the sources follow:
   distinct occurrence, so its id carries `now_ms()`. Everything else is keyed on
   the thing it is about (`invite-answered:<id>`, `space-removed:<space>:<type>:<client_id>`)
   so a replayed event cannot report it twice.
-- **Bursts collapse to one row.** `record_skip` can fire hundreds of times in a
+- **Bursts collapse to one row.** `note_refusal` can fire hundreds of times in a
   single push, so it uses `raise_rolling` on the fixed id `sync-skipped`. The one
   row carries the count and goes back to unread whenever the count moves.
   `clear_skipped` dismisses it; otherwise the centre would keep quoting a number
@@ -749,7 +759,7 @@ Four rules the sources follow:
 - **A row always lands; the sound and toast are gated** (`AlertGate` in
   `notifications/mod.rs`). Nothing alerts for the first 20 seconds after launch
   (`mark_started` in setup), and one id may alert at most once per 30 seconds.
-  **Why:** startup replays the world (queue flush, reminder sweep, invite
+  **Why:** startup replays the world (outbox flush, reminder sweep, invite
   reconcile), and the rolling `sync-skipped` row moves once per refused item, so
   a launch with ten refused images opened with ten cues and ten toasts. The row
   still goes unread, so the badge carries what the gate kept quiet.
@@ -1031,11 +1041,12 @@ The sync module runs entirely in a dedicated background Tokio runtime, separate 
 - `on_update_clipboard_entry(entry)` / `on_update_note(note)` - called from the
   pin, group and edit commands
 - `delete_entries(entry_type, items)` - reached from the delete commands through
-  `forward_deletes`; writes the tombstones to the queue before sending them (see
-  Deletes under `pending_queue.rs`)
+  `forward_deletes`; writes the deletions to the outbox before sending them (see
+  Deletes under `outbox.rs`)
+- `choose_shares(key, space_ids)` - the user picked an item's spaces
 - `on_manual_push_clipboard_entry(entry)` / `on_manual_push_note(note)` - "Upload to
   cloud" on a picked item, which goes out even in manual mode
-- `flush_and_pull()` - flush the offline queue, then pull the delta (`sync_now`)
+- `flush_and_pull()` - flush the outbox, then pull the delta (`sync_now`)
 - `restore_sweep()` / `restore_if_owed()` - walk the whole account for rows missing
   here (see Restore sweep below)
 - `schedule_settings_sync()` - debounce one settings round (see Settings Sync below)
@@ -1047,7 +1058,7 @@ On startup, when sync is enabled and a Supabase session can be restored:
    `kdf_salt`, unwrap the UMK) and register the device (obtain `device_id`).
 2. Open the WebSocket connection. Opening it schedules a settings round, which
    pulls before it pushes.
-3. Flush the sync queue, then pull the delta after `last_server_ts`, page by
+3. Flush the outbox, then pull the delta after `last_server_ts`, page by
    page (`flush_and_pull`), decrypting and merging remote entries into the local
    store.
 4. Sweep the whole account if a restore is due (`restore_if_owed`).
@@ -1089,7 +1100,7 @@ good. The restore sweep is the way back.
   It never touches a local copy and never moves the cursor. It is the only merge that
   lifts the same-device skip, and only for rows missing here: a row this device wrote
   and then lost is exactly what it is for.
-- **What it leaves out** (`sweep_admits`): keys with queued work or a push in flight,
+- **What it leaves out** (`sweep_admits`): keys due in the outbox or with a push in flight,
   taken once before the walk, and keys removed during this run (`removed_this_run`,
   recorded when the removal starts). Tombstones and `local_only` markers apply as in
   any merge. A restored row is never pushed back.
@@ -1099,7 +1110,7 @@ good. The restore sweep is the way back.
 | Startup and sign-in | `trigger_initial_sync` -> `restore_if_owed`. `finalize_session` owes one sweep on every sign-in (`restore_owed` in the sync state). If that launch's flush fails, the next `flush_and_pull` that succeeds runs the check (`restore_check_missed`). In Manual mode the launch makes no flush, so the check waits for Sync now. |
 | Sync now | `sync_now` -> `restore_if_owed`, in every mode |
 | A space key arrives | The key path runs `restore_sweep`. In Manual mode it only sets `restore_owed`. |
-| Restore from cloud (Account screen) | `sync_restore_from_cloud`: flushes the queue, then sweeps whatever is owed |
+| Restore from cloud (Account screen) | `sync_restore_from_cloud`: flushes the outbox, then sweeps whatever is owed |
 
 `restore_if_owed` sweeps only when `restore_due`: a sweep is owed, or either count rose
 past `restore_mark`, the counts the last sweep left:
@@ -1157,6 +1168,9 @@ On each received message, dispatches to:
 | `sync:entry`                       | Unwrap the CEK (`personal` under UMK, else a carried space id through that space's keyring) -> decrypt -> insert or update in history/notes -> emit `sync:history-merged` or `sync:notes-merged`. Personal entries are skipped in manual mode; space entries always apply, and may auto-copy. Deletes arrive as tombstones on this event. |
 | `device:online` / `device:offline` | Update sync status indicator via Tauri event                                                                                                                  |
 | `space:membership_changed`         | Refresh spaces, emit `space:membership-changed`; an owner whose members lost their keys mints a new space key and redistributes                                |
+| `sync:catch_up`                    | Flush and pull after a random wait of up to 2 s; nothing in manual mode |
+| `config:changed`                   | Read the server's settings and the plan again after a random wait of up to 5 s (see `limits.rs` below) |
+| `account:closed`                   | Stop syncing (see Suspended accounts below) |
 | `space:rekey`                      | Reconcile: adopt the ring the server holds for us (checked against `key_fingerprint`), prepend a newly minted key if we own the space and one is owed, and wrap for any member who lacks one |
 | `ping`                             | Respond with `pong`; this refreshes the device's presence TTL server-side                                                                                     |
 
@@ -1165,84 +1179,184 @@ The table lists the main events. The full dispatch, including `user:presence`,
 `space:join_requested`, `space:join_decided`, `invite:received`, `invite:updated` and
 `announcement:new`, is the `match` in `ws_listener.rs`.
 
-On a dropped connection the listener reconnects after 5s, doubling the wait up to 60s.
+On a dropped connection the listener reconnects after about half a second, doubling the
+wait up to 60s, each wait shortened at random by up to half (`Backoff`). The wait starts over
+only after a connection that lasted 30s. **Why:** every device loses the same server at
+the same moment, and a server that takes connections and drops them would be asked again
+at once by all of them. Each new connection reads the server's settings, then flushes and
+pulls (no flush or pull in manual mode).
 
-#### `pending_queue.rs` - Offline Queue
+A socket refused with 4401 gives no reason. The listener then makes one HTTP request, whose
+answer says whether the token was stale, the device revoked or the account suspended.
 
-The `sync_queue` table in `app.db` stores an ordered list of operations waiting to be pushed, one JSON op per row:
+#### `outbox.rs` - What Still Has to Reach the Server
 
-```jsonc
-[
-  { "op": "push",       "entry_json": "<serialized encrypted push request>", "entry_type": "clipboard" },
-  { "op": "delete",     "client_id": "3f2a9c1e-7b4d-4e8a-9c2f-1d6b5e0a8f47", "entry_type": "clipboard" },
-  { "op": "update",     "entry_json": "<serialized encrypted push request>", "entry_type": "note" },
-  { "op": "push_local", "client_id": "b81e4d02-5c9a-4f3e-a716-2e9d0c4b7a13", "entry_type": "clipboard" }
-]
-```
+The `sync_outbox` table in `app.db` holds one row per entry key, and only intent: this
+item needs sending (`upsert`), or this item needs deleting (`delete`).
 
-On reconnect, the queue is flushed in order before the delta pull, so local-device
-ordering holds under last-write-wins (LWW) conflict resolution.
+| Column | Meaning |
+|---|---|
+| `key` | `clipboard:{id}` or `note:{id}` |
+| `action` | `upsert` or `delete`. The newest change decides |
+| `created_at` | When the oldest change still waiting was made. The flush goes in this order |
+| `touched_at` | When the newest change was made. The `updated_at` a push carries |
+| `trace_id` | Names the newest change in the logs and on every device it reaches. A resend keeps it |
+| `refused`, `refused_at` | The reason code and time, once the server will never take it |
+| `dismissed` | The user cleared this refusal from the list |
 
-**Op payloads.** `push`/`update` carry the finished ciphertext, ready to POST.
-`push_local` carries only an id. It is for the one push that cannot be
-pre-encrypted and parked:
+**Content, spaces and keys are read at send time** (`push_item`). **Why:** the queue used
+to hold finished ciphertext, so a retry sent old content to an old list of spaces.
 
-- It covers a blob-backed entry whose upload could not reach the server (an
-  image, or a file entry's ZIP archive). The blob has to go up before the entry
-  can, so there is nothing to serialize while offline.
-- The flush re-reads the local entry and re-runs the whole push, blob included.
-- Only a *retryable* blob failure queues one. A genuine refusal (over the 5 MB
-  limit, or the account out of room) is still a recorded skip.
-- **Why:** without it, an image or file copied offline was reported "not sent" and
-  dropped, so it never synced even once the connection came back.
+**Sending.** `queue_push` writes the row, then `send` starts one task per key
+(`send_entry`):
 
-**In-flight ops.** A flush marks its ops in flight (`inflight = 1`) rather than
-deleting their rows first:
+1. The task reads the row's version (`rev`) and pushes the item as it is now. It waits
+   first if 6 images or files are already uploading, or if about 16 MB of items are
+   ready to go.
+2. The answer clears the row only if `rev` is unchanged. An item edited meanwhile has a
+   newer one, so the same task sends it again.
+3. When nothing is due, the task gives up its claim on the key with the outbox locked, so
+   a change made right after starts a task of its own.
 
-- `drain` marks them before emptying the queue.
-- `settle` requeues whatever did not send, and only then deletes the rows.
-- `load` puts leftover in-flight rows back at the front.
-- Between the two, `pending_keys` still names the drained ops, so the exit prune and
-  the card badges treat them as queued.
+**Requests** (`courier.rs`). An item that comes alone is sent at once. Items that arrive while
+requests are out collect, and the next request takes up to `push_batch` of them, under
+7 MB. A 422 undoes a whole request on the server, so its items are then sent one at a
+time and a bad one holds back only itself.
 
-**Why:** the extra write covers an asymmetry between op kinds.
+**Uploads** are not confirmed, because a push that names a file confirms it. When a server
+answers `invalid_blob`, the app confirms that file and pushes again. If that works, it
+confirms every upload for the rest of the session.
 
-- A lost `Push` or `Update` is recovered. The server deduplicates by `client_id`,
-  and the entry is still on this device to send again.
-- A lost `Delete` is not. The tombstone is the only record that the user deleted
-  anything, so dropping it leaves the row on the server and the next pull hands
-  the entry back.
+Nothing is marked in the table while a push runs. A process that dies mid-push sends the
+row again. If that first push had landed, the server answers `stale_update`; with no
+server id on record the item goes out once more with a new time, which returns the id.
 
-**Permanent rejections.** `settle` requeues what *could* not send, which is not
-the same as what *will* not:
+| The push ends in | The row |
+|---|---|
+| Accepted, or a stale update | Goes |
+| `newer_version` | Stays or goes, after a merge (see `conflict.rs` below) |
+| Server unreachable, 5xx, 401, 403, signed out | Stays, for the next flush |
+| A space it is shared in has no key here yet | Stays until the key arrives (see Spaces below) |
+| 400, 413, 422, a refusing conflict, or a local limit | Stays, refused |
+| The item is not on this device any more | Goes |
 
-- A 400, 413 or 422 (`ApiError::is_permanent_rejection`) means the server read
-  the body and will refuse it identically on every later flush. The op is dropped
-  and recorded as a skip the user can read, instead of being retried forever.
-- The list is deliberately short. A 401 or 403 is equally non-transient, but says
-  the session is wrong rather than the payload. Dropping a queued entry for one of
-  those would be data loss nobody asked for.
-- Push size is also checked locally before a send (`refuses_inline_size`), so the
-  ordinary oversized case never reaches this path or the network.
+A 401 or 403 is not a refusal: it says the session is wrong, not the payload.
+
+**Refused rows** (`Refusal`) keep a stable code. They are not sent again on their own: only
+**Try again** on the Account screen, "Upload to cloud", or a new change makes one due.
+Size limits are checked before a send, so an oversized item never reaches the network.
+The server's own text is never stored.
 
 **Deletes are written ahead, and stay deleted.**
 
-- `delete_entries` queues every tombstone with one write (`push_many`) before sending
-  any, so a crash between the local removal and the send leaves the Delete on disk.
-- A landed tombstone leaves the queue in memory only (`remove_delete`). The fan-out
-  writes the queue once when its last answer is in (`BatchAnswer`), so a large Clear
-  all is not quadratic in disk writes.
-- A Delete that replays is a repeat tombstone, harmless unless the entry was uploaded
-  again meanwhile. An accepted push therefore drops any Delete still queued for its
-  entry (`supersede_delete`), but only while the entry is still here: a removal made
-  while the push was in the air is the newer one.
+- `delete_entries` writes every deletion in one transaction before sending any, so a crash
+  between the local removal and the send leaves it on disk. The local copy is gone by
+  then, so this row is the only record of what the user asked for.
+- The tombstone names the spaces the item is shared in, read from the id map as it is
+  sent. The id map row goes once it lands.
+- Uploading an item again before its tombstone went out turns the row into an `upsert`.
+  It stays out of its spaces, because the removal took it out of them.
 - With sync off, `forward_deletes` writes a `local_only` marker for each item this
   device knows is in the cloud (`IdMap::mark_removed_offline`), one write per call. No
   tombstone is sent: queued with no client, it would replay under whichever account
   signs in next. The item stays on the server and on other devices, and the marker keeps
   it off this one.
-- A merged live row for a key with a queued or in-flight removal is skipped, and a sweep
+- A merged live row for a key with a deletion in the outbox is skipped, and a sweep
   re-checks `removed_this_run` before inserting.
+
+**A different account signing in empties the outbox.** A row names an item on this device,
+so left behind it would send one account's items to another.
+
+**Upgrading.** Schema step 3 turns each `sync_queue` op into a row and drops that table.
+The last op for an item decides. The ciphertext is discarded, since the item is still here
+to read again.
+
+#### `conflict.rs` - Two Devices Change One Item
+
+`sync_entries.base` records each item as this device and the server last agreed on it: its
+`server_ts`, its spaces, its pin, and a keyed hash of its text, title, label and groups.
+Hashes, because encryption at rest does not cover the sync tables. A push sends that
+`server_ts` as `base_ts`.
+
+When another device changed the item since, the server answers `newer_version` with its
+copy. `merge_pulled` takes that copy the same way it takes one from a pull, and
+`merge_change` puts the two changes together:
+
+| Changed | Result |
+|---|---|
+| A pin, a title or a label on one side, or groups on either | The change stands |
+| A label on both sides | This device's label |
+| A note's text or title on both sides | Both are kept. The note takes the server's text, and this device's text becomes a new note, "(conflicting copy)", outside every space |
+| Spaces | Spaces added on either side stay, and removals on either side hold (`fold_shares`) |
+| A note edited here and deleted there | The note stays and is sent again |
+| Anything else deleted there | It goes |
+
+What is left of this device's change is pushed again, at most 3 times in a row. After
+that it waits for the next flush. An edit made in manual mode is in no queue, and is
+merged the same way without being sent. `sync:note-split` moves an open editor to the copy.
+
+An item that has not synced since this record was added has no base. Its next push is
+judged by its time, as before.
+
+#### `trace.rs` - Following One Action
+
+Each change gets a random id, stored in the outbox and sent with the push. The device logs
+`captured`, `queued` and `sent` under the `trace` target. Every other device logs `applied`,
+`skipped` or `rejected`, and queues a receipt for the server.
+
+- A line holds ids, a code and a time. It has no field for content, a label, a file name or
+  an error's text.
+- Receipts go out every `receipt_seconds`, up to 200 at once, from a loop of their own. The
+  queue holds 1000 and drops the oldest. A batch that fails is dropped.
+- A copy held back in manual mode is logged as `captured` and never sent.
+- Removals learned from a pull leave no receipt: the server's removal records carry no trace
+  id.
+
+Names come from `sync/catalogue.json`. A test compares it with the backend's file when both
+repos are checked out.
+
+#### `limits.rs` - Limits From the Server
+
+After each connection, and on `config:changed`, the app reads `GET /account`, or the settings
+in discovery when the server has no such route. The last answer is kept in the sync
+state for a launch that starts offline.
+
+| Setting | Default | Range the app accepts |
+|---|---|---|
+| `max_entry_bytes` | 512 KB | 64 KB to 2 MB |
+| `max_blob_bytes` | 5 MB | 256 KB to 5 MB |
+| `push_batch` | 50 | 1 to 200 |
+| `receipt_seconds` | 2 | 1 to 60 |
+
+**Why the range:** a faulty server can make the app send less, never read and encrypt
+without end.
+
+#### Suspended accounts
+
+A 403 `account_suspended`, a refused token refresh for a banned user, or `account:closed`
+stops the socket, sends and pulls (`SyncClient::suspend`). The session, the local items and
+the outbox stay, and `SyncStatusInfo.suspended` tells the UI. The app asks again every 30
+minutes, and when the user presses Refresh or Retry. Once the server answers, syncing goes on.
+
+#### After a long absence
+
+The server keeps its records of removals and deletions for a limited time. A device whose
+cursor is more than 80 days old therefore reads the whole account from the start
+(`full_pull_locked`) **before it sends anything**. So does one whose pull answers
+`removals_incomplete`, for a device with a wrong clock. Then it drops what was synced and
+did not come back:
+
+- Items other people shared, but only for spaces the account is still in.
+- The user's own items: they were deleted on another device (`drop_deleted`). An item that
+  never synced stays.
+- A note whose text changed here since stays under a new id, and is sent if it was waiting.
+  **Why:** the other devices know the old id as deleted, at a version this device never saw,
+  and signed sharing would refuse the note.
+
+Nothing is dropped unless every page arrived. The user's own items also stay when the server
+returns nothing at all from this account, because then it has lost the account and this
+device may hold the only copy. A device that has done this waits 80 days before the next one,
+because a quiet account's cursor stays old.
 
 **One flush at a time.** `flush_and_pull` is serialised on its own lock. Its
 triggers are manual Sync now, login, a socket reconnect, the background tick and a
@@ -1255,40 +1369,31 @@ while it is minimized to the tray, where the window never refocuses:
 
 - **Every WebSocket reconnect** runs a flush + delta pull in the listener, as well
   as its spaces reconcile. The socket only carries what arrives after it comes
-  up. The flush + pull recovers a push that queued during the gap, and an entry
+  up. The flush + pull recovers a push that waited during the gap, and an entry
   another device sent while this one was down.
 - **The 5-minute background loop** runs in realtime mode. It is a single delta pull
   from `last_server_ts`. It returns nothing
-  when the socket already kept up, but flushes a stuck queue that no socket event
+  when the socket already kept up, but flushes an outbox that no socket event
   happened to trigger.
 - **Manual mode** is the only one held back: it flushes solely on Sync now.
 
 #### `pending_work.rs` - Work Under Way
 
-The `sync_work` table in `app.db` names every entry key with an upload or a blob
-download that has started and not finished, one row per `(key, kind)`:
+The `sync_work` table in `app.db` names every entry key with a blob download that has
+started and not finished. Uploads need no record: the outbox row stays until the server
+answers.
 
-```jsonc
-{ "upload": ["clipboard:3f2a9c1e-7b4d-4e8a-9c2f-1d6b5e0a8f47"], "download": ["note:b81e4d02-5c9a-4f3e-a716-2e9d0c4b7a13"] }
-```
-
-- **Recorded** in `spawn_push_clipboard_entry` and `spawn_push_note` after their skip
-  checks, and in `merge_pulled` before a blob download starts. Every change is written
+- **Recorded** in `merge_pulled` before a blob download starts. Every change is written
   to the table at once, so it never names finished work or misses started work.
-- **Cleared** when the task ends (`WorkGuard`): after the server's answer is recorded, the
-  push is queued, the download lands and its id_map row is written, or the work is
-  refused. Two tasks for one key clear it only when both end. A push whose slot comes
-  after a quit began defers instead: the record stays.
+- **Cleared** when the task ends (`WorkGuard`), after the download lands and its id_map row
+  is written. Two tasks for one key clear it only when both end.
 - **Kept** when the process ends first. `SyncClient`'s `Drop` closes the store before the
   runtime drops its tasks, so their guards leave the records alone.
 - **Re-driven** after each `flush_and_pull` that succeeds, so a delete another device
-  made meanwhile has landed first and a re-sent upload never undoes it. An upload goes
-  out as the user's own push, an entry no longer here is forgotten, and a download
-  becomes a restore owed. In Manual mode that waits for Sync now.
+  made meanwhile has landed first. A download becomes a restore owed. An `upload` row left
+  by an older build moves to the outbox if its entry is still here. In Manual mode that
+  waits for Sync now.
 - **Reset** with the id map when a different account signs in.
-
-It is separate from the queue because queue ops carry ciphertext and replay rules;
-this table holds only keys.
 
 **A record that will not read.** The four sync tables share `app.db` with the stores.
 A read that fails is logged and answers `None`, which
@@ -1297,9 +1402,57 @@ exit. A database that will not open at all is replaced by an in-memory one for t
 session (section 7.1), so every record starts empty, and the next launch on the real
 file starts from what it held.
 
+#### `signed_sync.rs` - Signed Sharing
+
+Signed sharing is encryption format 3. Content is still AES-256-GCM with a random key per
+item. What it adds is a signature on every item, share, removal and member list, so the app
+checks who did something instead of believing the server. What changes from format 2 is in
+the backend's `docs/architecture.md`, section 7.6. The bytes are in
+`signed_objects/FORMAT.md`.
+
+It runs only while the server's `v3_enabled` setting is on. Without it, `SyncClient::signed`
+is `None` and everything syncs in format 2.
+
+| Part | Job |
+|---|---|
+| `signed_objects/` | Builds and checks the signed bytes |
+| `vault/` | Decides what to accept: identities, pins, member lists, versions. Never touches the network or the disk |
+| `signed_sync.rs` | Sends the requests, and saves what the vault says in `sync_vault` |
+| `account_move.rs` | Moves an account's old items |
+
+**Order of saving.** An item is stored first and the vault's changes right after it, before
+the cursor moves or the outbox row goes. A crash in between makes the same row come again.
+
+**When syncing stops.** If the server returns another identity for this account, or security
+data older than this device has seen, syncing halts with a message. Local items stay.
+
+**Moving an account.** `move_account` starts after a pull and is repeated until nothing old is
+left:
+
+1. `Db::back_up` copies the database to `app-backup.db`.
+2. The owner's app publishes a first member list for each space it owns. It takes the
+   existing members from the server's list, because nothing better exists for them.
+3. Each of the account's own old rows is opened from the server's copy, sealed as format 3
+   and pushed. No progress is saved. The server is asked again which rows are old.
+4. The app stores the account marker. From then on every device refuses this account's old
+   rows, and the server refuses new ones.
+
+An item in a space whose owner has not updated yet waits, and goes on syncing the old way.
+Comments written before the move stay in format 2.
+
+`app-backup.db` is deleted 14 days after the move, or at once when encryption at rest is
+turned on. Until then it can hold items that were deleted since.
+
+**Security codes.** The app remembers a person's identity the first time it sees it. It asks
+again at the start and then once an hour. If the server names another one, that person gets no
+keys, and `note_changed_codes` raises a `security-code:` notification once per new code.
+`person_security` returns the 60 digits both people compare. `person_security_confirm` takes
+the code that was on screen and refuses it if it has changed since.
+
 #### `crypto.rs` - Encryption Primitives
 
-All cryptography runs here. Nothing outside this module touches raw key material.
+The primitives of format 2, and the password, recovery and device envelopes, which format 3
+keeps. Raw key material stays in this module, `signed_objects/` and `vault/`.
 
 | Function                                                | Description                                             |
 | ------------------------------------------------------- | ------------------------------------------------------- |
@@ -1332,10 +1485,10 @@ All cryptography runs here. Nothing outside this module touches raw key material
 | `sync_login`           | `(email, password, device_name) -> Result<SyncUser>` | Sign in via **Supabase Auth**; `POST /auth/bootstrap` (derive UMK from `kdf_salt`); `POST /auth/devices` (register the device under the machine's own name, `device_name` only when the OS has none); cache the Supabase session. A silent restore registers again the same way, so a row's name and app version follow the machine |
 | `sync_logout`          | `() -> ()`                                           | Sign out of Supabase; clear UMK; optionally deactivate the device                        |
 | `sync_get_user`        | `() -> Option<SyncUser>`                             | Returns cached login info if authenticated                                               |
-| `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at }`. `last_synced_at` moves when an item is sent or received, or a pull completes; a failed pull leaves it alone |
-| `sync_now`             | `() -> ()`                                           | Flush the queue, pull the delta, then sweep if a restore is due                          |
+| `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at, suspended, plan }`. `last_synced_at` moves when an item is sent or received, or a pull completes; a failed pull leaves it alone. `skipped` lists refused outbox rows, each with a stable `code` and the sentence for it |
+| `sync_now`             | `() -> ()`                                           | Flush the outbox, pull the delta, then sweep if a restore is due                          |
 | `sync_reconnect`       | `() -> ()`                                           | Restart the live socket now instead of waiting out the backoff; the result arrives as `sync:status-changed` |
-| `sync_restore_from_cloud` | `() -> RestoreOutcome`                            | Flush the queue, then sweep the whole account for rows missing here (Restore from cloud) |
+| `sync_restore_from_cloud` | `() -> RestoreOutcome`                            | Flush the outbox, then sweep the whole account for rows missing here (Restore from cloud) |
 | `sync_set_enabled`     | `(enabled: bool) -> ()`                              | Toggle sync; persists to `settings.json`                                                 |
 | `sync_set_mode`        | `(mode: String) -> ()`                               | Cloud sync mode for this device, `realtime` or `manual`; persists to `settings.json`     |
 | `sync_get_mode`        | `() -> String`                                       | Current cloud sync mode                                                                  |
@@ -1363,12 +1516,12 @@ _Auth and session:_
 | `sync_cancel_password_reset` | Drop the held reset session when the panel closes |
 | `sync_restore_session` | Whether a session is coming back, from local state (see above) |
 
-_Skipped and unsynced items:_
+_Refused and unsynced items:_
 
 | Command | Purpose |
 | --- | --- |
-| `sync_clear_skipped` | Dismiss the skipped-entries list |
-| `sync_retry_skipped` | Re-push everything previously skipped |
+| `sync_clear_skipped` | Dismiss the list of refused items. They keep their badge |
+| `sync_retry_skipped` | Send every listed refused item again, and every refused deletion |
 | `sync_preview_unsynced` | Measure a bulk upload (count, image bytes, free space) first |
 | `sync_push_unsynced` | Push every local item the server has never seen |
 | `sync_push_entries` | Push the named items, pushed before or not |
@@ -1428,11 +1581,11 @@ _Devices and addressed invites:_
 | `spaces_cached`           | `() -> Vec<Space>`                                                | The cached list, no network. What presence ticks and the share menu read                                                  |
 | `space_create`            | `(name: String, share_history: Option<bool>) -> Result<Space>`     | Create a space, mint its first key, register the wrapped key for yourself                                                 |
 | `space_join`              | `(invite_code: String) -> Result<()>`                             | Join by code (pasted links and casing are tolerated); the owner wraps a key for you on its next reconcile                 |
-| `space_leave`             | `(space_id: String) -> Result<()>`                                | Leave; the server clears the remaining members' wrapped keys so the owner rekeys                                          |
+| `space_leave`             | `(space_id: String) -> Result<()>`                                | Leave; the server asks the owner's app for a new space key                                                                |
 | `space_delete`            | `(space_id: String) -> Result<()>`                                | Owner only; deletes the space for everyone                                                                               |
 | `space_remove_member`     | `(space_id: String, member_user_id: String) -> Result<()>`         | Owner only; removal triggers the rekey path                                                                              |
-| `space_set_entry_shares`  | `(entry_id: String, entry_type: String, space_ids: Vec<String>) -> Result<()>` | The explicit share gesture. Re-pushes the entry with the CEK wrapped for exactly these spaces                |
-| `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Space ids per item, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
+| `space_set_entry_shares`  | `(entry_id: String, entry_type: String, space_ids: Vec<String>) -> Result<()>` | The explicit share gesture: records a state per space, then pushes the entry with the CEK wrapped for exactly these spaces |
+| `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Space ids per item, shared or waiting for a key, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
 | `sync_get_remote_entries` | `() -> Vec<String>`                                               | Same keys, for items another member wrote (their CEK unwrapped through a space keyring, never `"personal"`) - the direction glyph on space rows |
 | `space_set_autocopy`      | `(space_id: String, enabled: bool) -> Result<()>`                 | Per-space, per-device: write incoming space entries to the clipboard                                                      |
 | `space_set_send_filter`   | `(space_id: String, filter: SendFilter) -> Result<()>`            | What of yours flows into that space automatically; stored in the synced settings blob                                    |
@@ -1443,6 +1596,8 @@ _Devices and addressed invites:_
 | Command | Purpose |
 | --- | --- |
 | `space_join_requests` | People waiting to be let into a space (for approvers) |
+| `person_security` | The code to compare with a member, and whether it was compared |
+| `person_security_confirm` | The user compared that code and it matched |
 | `space_my_join_requests` | Spaces this user asked to join and is waiting on |
 | `space_approve_join` | Let somebody in; the space key rides with the approval |
 | `space_decline_join` | Turn a join request down |
@@ -1465,10 +1620,10 @@ single `blob_key`/`blob_size` columns carry any number of files and folders. Thi
 reuses the image blob path (`upload_files_blob` mirrors `upload_image_blob`); the
 crypto, quota, retry and skip handling are identical.
 
-**Push** (`spawn_push_clipboard_entry`, the `File` arm):
+**Push** (`push_item`, `upload_files_blob`):
 
 1. Sum the entry's input bytes, **recursing into folders** (a folder path's own
-   metadata length is not its contents). Over 5 MB -> recorded skip, no upload.
+   metadata length is not its contents). Over 5 MB -> refused, no upload.
 2. `zip_paths_to_bytes` packs each newline-separated path into one in-memory ZIP,
    preserving top-level names (disambiguated `name (2)` on a basename clash) and any
    folder structure. Empty/unreadable entries are skipped.
@@ -1478,9 +1633,9 @@ crypto, quota, retry and skip handling are identical.
 4. Inline `encrypted_content` is a tiny descriptor, `{"archive":"zip"}` (the ZIP is
    self-describing); `blob_key`/`blob_size` point at the object.
 
-A *retryable* upload failure (server unreachable) queues a `push_local` and lights
-the amber "waiting to upload" badge, as for an image. A genuine refusal (over 5 MB,
-or the account out of room) is a recorded skip. Not signed in -> skip.
+When the server cannot be reached, or nobody is signed in, the outbox row stays and the
+card keeps the amber "waiting to upload" badge, as for an image. A refusal (over 5 MB, or
+the account out of room) is recorded on the row.
 
 **Receive** (`spawn_blob_files_merge`, mirroring `spawn_blob_image_merge`):
 
@@ -1519,17 +1674,35 @@ failure means "try the next key", so no epoch tracking is needed. The exact on-w
 shape of the wrapped-key map and the routing array is the wire contract:
 `orange-copy-paste-clipboard-backend/docs/architecture.md`.
 
-**Where an entry goes** is the union of two sources, evaluated on push:
+**Where an entry goes** is a state per space, kept in the id map
+(`sync_entries.shares`, for example `{"<space id>": "waiting"}`):
 
-1. **Explicit shares** - the spaces the user picked from the card menu or bulk bar,
-   recorded in the id map (`sync_entries.shares`). Authoritative for entries already
-   pushed.
-2. **Send-filter matches** - every space whose
+| State | Meaning | On a push |
+|---|---|---|
+| `shared` | Shared there | Sent there. With no key here yet, the whole push waits |
+| `waiting` | Shared there, but the space's key has not arrived | That space is left out |
+| `removed` | Taken out | Not sent there |
+| none | Nobody decided | Not sent there |
+
+Two things set a state:
+
+1. **The user**, from the card menu or bulk bar (`choose_shares`). This always wins.
+2. **Send filters** - every space whose
    `SendFilter { enabled, kinds, groups, content }` matches, each evaluated
-   independently. The default is `enabled: false`, so nothing flows automatically
-   until the user turns it on. Filters live in the encrypted settings blob, so they
-   roam between devices and the server never sees them. Editing a filter affects
-   future entries only; history is never mass-shared retroactively.
+   independently (`apply_send_rules`). They run once, when an item is created on this
+   device, and only if it has no state yet. An edit, an upload of an older item or a
+   change to a filter shares nothing. The default is `enabled: false`. Filters live in
+   the encrypted settings blob, so they roam between devices and the server never sees
+   them. A `groups` filter sees only the groups the item has when it is created.
+
+A push that leaves out a space the server has the item in withdraws it from that space.
+That is why a `shared` space with no key holds the push back (`plan_shares`): keys are in
+memory only, so just after a launch no space has one. A space this account has left is the
+exception; it is left out and its state dropped.
+
+A list stored by an older build becomes `shared` when the server has the item and
+`waiting` when it does not. An empty list could mean "un-shared" or "never decided", so it
+becomes no state: nothing is newly shared.
 
 No matches means personal-only: one wrap, no `space_ids`. Local group tags do not imply
 sharing; they are only filter inputs.
@@ -1549,8 +1722,8 @@ member who lacks one, whichever member's app is running. Three pieces make it sa
   nothing. A refusal emits `space:key-rejected` and is not retried - waiting cannot turn a
   wrong key into the right one; the owner removing whoever sent it rekeys the space.
 - **Minting stays the owner's**, so exactly one account decides what the current key is. A
-  non-owner also sits out a pending rekey rather than handing over a ring about to be
-  replaced.
+  member hands the current key over also while a new one is owed. The request names the
+  key, and the server drops it if the owner has replaced that key meanwhile.
 
 **Why:** handing over used to be the owner's job alone. A member who joined while the
 owner's app was closed could neither read the space nor write to it until the owner's app
@@ -1565,23 +1738,23 @@ already holds the key in memory and could pass it on by other means.
   by then.
 - Best-effort: the invite is valid without it, and the ordinary path still covers them.
 
-**Rekey.** A member being removed (or leaving) clears the other members' wraps and sets
-`spaces.rekey_requested_at`; the owner's next reconcile prepends a fresh key and
-redistributes.
+**Rekey.** A member being removed (or leaving) sets `spaces.rekey_requested_at`; the
+owner's next reconcile prepends a fresh key and redistributes. The other members keep their
+wraps of the current key until then, so a restart does not cost them the space.
 
 - Older keys stay in the ring, so old entries stay readable.
-- The *owner's* wrap is deliberately left alone - see bug #13.
+- The *owner's* wrap is never dropped - see bug #13.
 - Revocation is best-effort: the removed member keeps whatever it already pulled, and never
   receives the new key.
 
-**Sharing into a space with no key is queued, not refused.**
+**Sharing into a space with no key waits, and is not refused.**
 
-1. `space_set_entry_shares` records the intent whichever way.
-2. `share_targets` drops a keyless space on the way out, so nothing unreadable is pushed.
-3. `flush_pending_shares` re-pushes those entries when `space:key-received` fires.
+1. `space_set_entry_shares` records the space as `waiting`.
+2. `plan_shares` leaves a waiting space out, so nothing unreadable is pushed.
+3. When the key is first held in this run, `flush_pending_shares` queues every item waiting
+   for that space. An accepted push turns `waiting` into `shared`.
 
-The id map row *is* the queue, so it survives a restart and there is no second
-store to keep consistent. The UI shows it as a dimmed share chip and a "waiting" row in the
+The state is in the id map row, so the wait survives a restart. The UI shows it as a dimmed share chip and a "waiting" row in the
 share menus.
 
 **Four things reach the notification centre, not only a toast.** **Why:** a toast fired
@@ -1740,6 +1913,8 @@ CGNAT `100.64/10` (Tailscale), IPv6 unique-local and link-local, `localhost`, a 
 name, or a name under `.local`, `.lan`, `.home`, `.internal` or `.home.arpa`. Anything else is
 logged and the compiled-in value is used instead. The Developer commands apply the same rule
 before writing, so a rejected URL never reaches the file.
+
+**Key exchange** (`tls.rs`). Every TLS connection offers X25519MLKEM768 first, and still offers plain X25519 and TLS 1.2 to older servers. `install_default_provider` sets this for the whole process as the app starts.
 
 **Certificate pinning** (`tls.rs`). With `server_cert_sha256` set, the HTTP client and the
 WebSocket for `sync_server_url` are built on one `rustls` config whose verifier accepts a
@@ -2000,9 +2175,11 @@ summarizes the emitted events; the code is authoritative.
 | `sync:session-restored` / `sync:restore-gave-up` | `sync/mod.rs` | Outcome of a background session restore |
 | `sync:oauth-ready` | `sync/mod.rs` | The OAuth handshake landed; a password is needed |
 | `sync:history-merged` / `sync:notes-merged` | `sync/mod.rs` | Pulled/merged entries; the UI re-fetches |
-| `sync:entry-queued` | `sync/mod.rs` | A push was queued offline |
+| `sync:note-split` | `sync/mod.rs` | `{ id, copy_id }`: a note rewritten on two devices; this device's text is now in the copy |
+| `sync:account-changed` | `sync/mod.rs` | The plan or the server's limits were read again |
+| `sync:entry-queued` | `sync/mod.rs` | An item's sync state changed: it was put in the outbox, or a push for it ended |
 | `storage:encryption-changed` | `storage/commands.rs` | Encryption at rest was turned on or off (payload: the new state); the UI re-fetches history for the badges |
-| `sync:entry-skipped` | `sync/mod.rs` | A push was refused (size or quota) |
+| `sync:entry-skipped` | `sync/mod.rs` | A change was refused. Payload `{ client_id, label, code, reason }` |
 | `sync:entry-synced` / `sync:note-synced` | `sync/mod.rs` | A push was acknowledged by the server |
 | `sync:collect-settings` | `sync/mod.rs` | Ask React to hand down its `localStorage` settings. Payload `{ round }`, passed back to `sync_settings` |
 | `sync:settings` | `sync/commands.rs` | The `localStorage` keys a settings round took from the account |
@@ -2202,7 +2379,8 @@ Renders a single `ClipboardEntry` with type-specific previews:
 **Cloud sync indicator**: Each card can show a small cloud icon. It is *not* a field on the entry: the `sync_get_entry_states` command (`useEntrySyncStates()`) supplies the per-entry state, and the `show_sync_badges` setting gates the badge:
 
 - Filled cloud - synced (a server id is mapped for this entry and it is up to date)
-- Outline cloud - pending (queued in the pending queue, not yet acknowledged)
+- Outline cloud - pending (in the outbox, not yet acknowledged)
+- Red crossed cloud - refused (the server will not take the last change). The menu offers "Upload to cloud", which tries again
 - No icon - local-only (sync disabled, badges off, or entry predates sync enrollment)
 
 #### Settings Screen (`SettingsScreen.tsx`)
@@ -2266,7 +2444,9 @@ The selected space's header opens **Space settings**:
   default, so nothing flows without an explicit choice; the header badge shows how many
   rules are active.
 - **Members** - owner badge, `waiting for key` for members the owner has not wrapped a key
-  for yet, online dot, remove (owner only, which triggers the rekey).
+  for yet, online dot, remove (owner only, which triggers the rekey). With signed sharing on,
+  a **Security code** button opens `MemberSecurity.tsx` under the row. It reads **Verified**
+  after a comparison and **Code changed** when there is something to confirm.
 - **Invite** - invite code with copy code / copy link, and invite by email.
 - **Leave** or **Delete** (armed two-click).
 
@@ -2357,19 +2537,24 @@ flowchart TB
 ```
 capture_clipboard_change() → history.push(entry)
          │
-         └──► SyncClient.on_new_clipboard_entry(entry)   [background runtime]
+         └──► SyncClient.on_new_clipboard_entry(entry)
                     │
+                    ├─ apply_send_rules: record a state for each matching space
+                    ├─ write the outbox row
+                    │
+                    └──► send_entry(key)   [background runtime, one task per key]
+                    │
+                    ├─ read the item, its spaces and their keys as they are now
                     ├─ cek = crypto::random_key()
                     ├─ crypto::encrypt(cek, content, aad=client_id)
                     ├─ crypto::encrypt(cek, metadata_json, aad=client_id)
                     ├─ wrap cek under UMK ("personal") and under each target space key
-                    ├─ space_ids = explicit shares ∪ matching send filters
                     │
                     ├─ online? ──► push to server (see wire contract)
-                    │              on success: write the id map row, set sync_status=Synced
+                    │              accepted: write the id map row, clear the outbox row
+                    │              refused:  keep the row with its reason code
                     │
-                    └─ offline? ─► append to the sync queue
-                                  sync_status stays Pending
+                    └─ offline? ─► the row stays, and the next flush sends it
 ```
 
 ### 6.3 Cloud Sync - Pull (Server -> Local)
@@ -2465,9 +2650,10 @@ a newer file than the build knows is refused rather than guessed at.
 | `notes` | One note: `id, title, content, created_at, updated_at, pinned, groups` (JSON), `enc` | `NoteStore` |
 | `notifications` | One feed row: `id, created_at, read`, and the whole record as `data` (JSON) | `NotificationStore` |
 | `sync_entries` | The id map, one row per entry key: `server_id, shares, remote, owner, arrival, unpushed, deleted_marker` | `IdMap` |
-| `sync_queue` | One queued op per row, in order (`seq`), with `inflight` | `PendingQueue` |
-| `sync_work` | One `(key, kind)` per upload or download under way | `PendingWork` |
+| `sync_outbox` | One item the server still has to hear about per row: `key, action, created_at, touched_at, refused, refused_at, dismissed` | `Outbox` |
+| `sync_work` | One `(key, kind)` per download under way | `PendingWork` |
 | `kv` | `sync_state`: the sync state as JSON | `SyncStateStore` |
+| `sync_vault` | What signed sharing remembers: pins, member lists, item versions. Empty while it is off. Holds no key in the clear | `SignedSync` |
 
 **Encryption at rest** (`storage/cipher.rs`, off by default). With the setting
 `encrypt_at_rest` on, `entries.content`, `entries.label`, `notes.title` and
@@ -2558,6 +2744,7 @@ is left alone. After that, `{app_data}` holds exactly:
 | Entry | What |
 | --- | --- |
 | `app.db`, `app.db-wal`, `app.db-shm` | The database and SQLite's write-ahead log and shared memory (section 7.1) |
+| `app-backup.db` | A copy from before the account moved to format 3. Deleted after 14 days (section 4.6) |
 | `images/` | Clipboard image files |
 | `thumbs/` | Card-sized copies of those images. Safe to delete; made again on demand |
 | `received-files/` | Files extracted from synced file entries |
@@ -2566,7 +2753,7 @@ is left alone. After that, `{app_data}` holds exactly:
 | `settings.json` | App preferences |
 | `window-state.json` | Main window geometry |
 
-**Sync note**: the sync tables are not safe to clear by hand. The queue holds deletes
+**Sync note**: the sync tables are not safe to clear by hand. The outbox holds deletes
 the server has not had yet, and the id map holds the markers that keep items deleted
 while signed out off this device; without them those items come back. Losing the sync
 state causes a full re-pull from the server on the next startup.
@@ -2675,15 +2862,15 @@ The **promises** are the workspace root `docs/architecture.md` (Cross-Component 
 | 2   | **Sync is always optional**                    | App boots and operates fully without `SyncClient` initialized. `sync_client: None` is a valid steady state.                                                           |
 | 3   | **Server never sees plaintext**                | `crypto::encrypt` must be called before any data leaves the process. The `client.rs` HTTP methods only accept pre-encrypted `SyncEntry` structs.                      |
 | 4   | **UMK never leaves the device**                | The UMK (from `unwrap_umk`) is stored only in `SyncClient`'s memory field. Never written to any file, log, or IPC response. Cleared on `sync_logout()` or app exit.         |
-| 5   | **Tombstones always propagate**                | The delete commands go through `forward_deletes`. With a client, `delete_entries` writes every Delete to the sync queue before sending, offline included; with sync off, `IdMap::mark_removed_offline` writes a `local_only` marker. No merge or restore sweep may bring back a key that is queued, in flight, marked, or removed this run. |
+| 5   | **Tombstones always propagate**                | The delete commands go through `forward_deletes`. With a client, `delete_entries` writes every Delete to the outbox before sending, offline included; with sync off, `IdMap::mark_removed_offline` writes a `local_only` marker. No merge or restore sweep may bring back a key that is due in the outbox, in flight, marked, or removed this run. |
 | 6   | **Capture pipeline is untouched**              | `clipboard_watcher.rs` and `hotkeys.rs` must not have sync logic. The `on_new_clipboard_entry` call happens after `history.push()`, as a post-commit side-effect.               |
 | 7   | **Suppress flag is respected**                 | `SyncClient.on_new_clipboard_entry` must only be called when a genuine new entry is inserted, not on suppress-skipped polls.                                                    |
 
 | 8   | **Sync runtime never blocks the main runtime** | `SyncClient` work runs in its dedicated background Tokio runtime. Entry points such as `on_new_clipboard_entry` are synchronous and spawn onto it through the stored `handle` - never `block_on` from the Tauri runtime. |
 | 9   | **Cursor advances only on confirmed merge**    | `POST /sync/cursor` is sent only after the pulled entry is successfully decrypted and inserted into the local store, whose insert writes the row before it returns. |
 | 10  | **ID mapping must survive restarts**           | The id map row is written synchronously after each successful push response. A crash between push and write is recoverable - the server deduplicates by `client_id`.   |
-| 11  | **Sharing is always opt-in**                   | An entry gets a `space_id` only from an explicit share or an enabled send filter that matches it. Send filters default to off, and local group tags never share by themselves. |
-| 12  | **File/video sync is size-gated**              | `kind: 'file'` entries exceeding 5 MB total must never be pushed. Emit `sync:entry-skipped` to the UI; do not silently drop.                                           |
+| 11  | **Sharing is always opt-in**                   | An entry gets a `space_id` only from an explicit share or an enabled send filter that matched it as it was created here. A filter never overrides a decision already recorded. Send filters default to off, and local group tags never share by themselves. |
+| 12  | **File/video sync is size-gated**              | `kind: 'file'` entries exceeding 5 MB total must never be pushed. Refuse the outbox row and emit `sync:entry-skipped`; do not silently drop.                                           |
 | 13  | **A space key is never lost while entries reference it** | Space keyrings keep every key we have held, newest first, and are recovered from the server-side wrapped keyring on reconnect. A rekey prepends; it never replaces. |
 | 14  | **Settings blob is encrypted**                 | `crypto::encrypt(UMK, settings_json)` must be called before `PUT /settings`. Never send plaintext preferences over the network.                                       |
 | 15  | **Device-specific settings are never synced**  | `sync_enabled`, `sync_server_url`, `sync_mode`, `space_autocopy:*`, autostart, and window geometry never enter the blob: `sync_settings` keeps only `ROAMING_JSON_KEYS` from `settings.json`, and passes `NO_LONGER_ROAMING` through as the account has them, never applying them. |

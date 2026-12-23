@@ -25,6 +25,10 @@ significant_drop_in_scrutinee = "warn"
 # thread. Currently zero occurrences in the async sync engine — keep it that way.
 await_holding_lock = "deny"
 
+[features]
+# Builds src/sync/v3_live_tests.rs, which links the whole app into the test binary.
+live-tests = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -90,22 +94,31 @@ tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"
 # Async WebSocket client (rustls TLS with bundled WebPKI certificate roots)
 tokio-tungstenite = { version = "0.24", default-features = false, features = ["rustls-tls-webpki-roots", "connect"] }
 # The TLS config both of the above use for the sync server, so a pinned
-# certificate (sync/tls.rs) applies to HTTP and WebSocket alike. Same provider
-# (ring) as reqwest and tokio-tungstenite already pull in.
-rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
+# certificate (sync/tls.rs) applies to HTTP and WebSocket alike. aws-lc-rs is the
+# provider in use: it has the X25519MLKEM768 key exchange, and ring does not.
+# ring stays because reqwest and tokio-tungstenite pull it in anyway.
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "prefer-post-quantum", "ring", "std", "tls12", "logging"] }
 webpki-roots = "1.0"
 # Futures utilities (Stream/Sink combinators for the WS listener)
 futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
 # Argon2id — User Master Key derivation
 argon2 = "0.5"
 # AES-256-GCM — symmetric content encryption
-aes-gcm = "0.10"
+aes-gcm = { version = "0.10", features = ["zeroize"] }
 # SHA-256 — blob checksum for the upload contract
 sha2 = "0.11"
 # HKDF-SHA256 — splits the stretched password into the Supabase credential and the KEK
 hkdf = "0.13"
 # X25519 ECDH — multi-device key exchange and group key wrapping
 x25519-dalek = { version = "3", features = ["static_secrets"] }
+# Content format 3 (sync/v3): Ed25519 signatures and X-Wing, the X25519 + ML-KEM-768
+# key exchange. curve25519-dalek and ml-kem are used through those two; they are
+# named so the versions with their security fixes stay the minimum.
+ed25519-dalek = "3"
+x-wing = { version = "0.1.1", features = ["hazmat", "zeroize"] }
+curve25519-dalek = "5.1"
+ml-kem = "0.3.8"
+subtle = "2.6"
 # OS credential store (Windows Credential Manager / macOS Keychain / libsecret)
 keyring = "2"
 # Zeroize — scrub key material from memory on drop

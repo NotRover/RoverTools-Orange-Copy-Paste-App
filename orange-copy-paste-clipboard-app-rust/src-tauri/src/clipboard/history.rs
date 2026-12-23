@@ -36,7 +36,7 @@ use crate::storage::Db;
 /// toast, whatever the notification settings say, because the only other sign
 /// is the item's absence.
 ///
-/// Well above what the server will store (see `MAX_INLINE_SYNC_BYTES` in
+/// Well above what the server will store (see `Limits::inline_bytes` in
 /// `sync`), on purpose: what this app holds locally and what a row in the cloud
 /// may weigh are different questions, and history is useful without sync. An
 /// item between the two is kept and marked local-only.

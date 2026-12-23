@@ -565,6 +565,10 @@ button.card-type-chip:hover {
   color: #f59e0b;
 }
 
+.card-sync-icon--refused {
+  color: var(--danger);
+}
+
 /* Encrypted at rest. Beside the cloud badge: that one says where the entry
    went, this one says how it is kept here. */
 .card-sync-icon--encrypted {

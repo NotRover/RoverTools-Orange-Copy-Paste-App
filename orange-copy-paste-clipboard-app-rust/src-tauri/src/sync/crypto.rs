@@ -71,6 +71,22 @@ pub fn umk_proof(umk: &[u8; 32]) -> Zeroizing<String> {
     Zeroizing::new(B64.encode(out.as_ref()))
 }
 
+/// HKDF info prefix of [`merge_tag`].
+const MERGE_TAG_INFO: &[u8] = b"orange-copy-paste/merge-base/v1";
+
+/// A short hash of one field of one item that only the account's key can
+/// produce. Equal tags mean equal values, and nothing else can be read from
+/// one: without the key, a guess at the value cannot be checked against it.
+pub fn merge_tag(umk: &[u8; 32], id: &str, field: &str, value: &str) -> String {
+    let hk = Hkdf::<Sha256>::new(None, umk);
+    let mut out = [0u8; 8];
+    // Zero bytes keep the parts apart; the value goes last, so it may hold one.
+    let info: [&[u8]; 7] =
+        [MERGE_TAG_INFO, b"\0", id.as_bytes(), b"\0", field.as_bytes(), b"\0", value.as_bytes()];
+    hk.expand_multi_info(&info, &mut out).expect("8 bytes is a valid HKDF output length");
+    out.iter().map(|b| format!("{b:02x}")).collect()
+}
+
 /// The account password after one Argon2id pass, before it is split.
 ///
 /// Nothing derived from this may be used for two purposes: the split in

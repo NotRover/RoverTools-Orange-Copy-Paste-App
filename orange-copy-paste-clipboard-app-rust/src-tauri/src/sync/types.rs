@@ -66,6 +66,33 @@ pub struct SpaceMember {
     pub has_space_key: bool,
     /// Presence snapshot from the server; the UI keeps it fresh via WS events.
     pub online: bool,
+    /// How far their identity is confirmed. `None` for this account itself, and
+    /// without signed sharing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<Security>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Security {
+    /// They have published no identity yet.
+    None,
+    Unverified,
+    /// The user compared codes with them.
+    Verified,
+    /// The server names another identity than before. They get no keys.
+    Changed,
+    /// Two of the user's own devices know different identities.
+    Disputed,
+}
+
+/// What the screen for comparing codes shows.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PersonSecurity {
+    pub state: Security,
+    /// The code to compare: of the new identity when it changed.
+    pub code: Option<String>,
+    pub checked_at: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -214,15 +241,17 @@ pub struct SyncDevice {
 
 // ── Sync status info ────────────────────────────────────────────────
 
-/// One entry sync refused to send, and why.  The count alone told the user
-/// something was wrong without telling them what, so every skip records the
-/// entry it happened to and a reason short enough to show verbatim.
+/// One entry the server will not take, and why.  The count alone told the user
+/// something was wrong without telling them what, so each one names the entry
+/// it happened to and a reason short enough to show verbatim.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SkippedEntry {
     pub client_id: String,
     /// Short label for the entry ("Screenshot", a text preview, a file name).
     pub label: String,
-    /// User-facing explanation, e.g. "File is 12.4 MB - the limit is 5 MB".
+    /// Stable name for the reason. See [`crate::sync::outbox::Refusal`].
+    pub code: String,
+    /// The same reason as a sentence for the user.
     pub reason: String,
     pub at: u64,
 }
@@ -234,9 +263,31 @@ pub struct SyncStatusInfo {
     pub last_synced_at: Option<u64>,
     pub pending_count: usize,
     pub skipped_count: usize,
-    /// Most recent skips, newest first (capped — see `SKIPPED_HISTORY_LIMIT`).
+    /// Most recent refusals, newest first (capped — see `SKIPPED_HISTORY_LIMIT`).
     #[serde(default)]
     pub skipped: Vec<SkippedEntry>,
+    /// Why syncing stopped, for the user to read, when it is not a suspension.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
+    /// The server has suspended this account. Nothing is sent or fetched.
+    #[serde(default)]
+    pub suspended: bool,
+    /// The account's plan, from a server that has plans.
+    #[serde(default)]
+    pub plan: Option<PlanInfo>,
+}
+
+/// What the account is on, as `GET /account` says it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanInfo {
+    pub key: String,
+    pub name: String,
+    /// When the paid period ends or ended, ms since epoch.
+    #[serde(default)]
+    pub until: Option<u64>,
+    /// The paid period is over and its limits still hold for a while.
+    #[serde(default)]
+    pub in_grace: bool,
 }
 
 

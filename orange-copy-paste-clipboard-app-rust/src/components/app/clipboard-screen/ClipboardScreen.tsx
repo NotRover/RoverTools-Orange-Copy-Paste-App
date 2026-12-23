@@ -17,6 +17,7 @@ import {
 import { ActiveFilterStrip } from "./search-filter/FilterParts";
 import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
+  isInCloud,
   useEntrySyncStates,
   useSyncBadgesVisible,
 } from "../../../hooks/useEntrySyncStates";
@@ -511,7 +512,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               : (spaceId) =>
                   toggleEntrySpace(viewingEntry.id, spaceId)
           }
-          inCloud={!!entrySyncStates[`clipboard:${viewingEntry.id}`]}
+          inCloud={isInCloud(entrySyncStates[`clipboard:${viewingEntry.id}`])}
           onToggleCloud={
             remoteKeys.has(`clipboard:${viewingEntry.id}`)
               ? undefined
@@ -816,7 +817,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                                 ? undefined
                                 : toggleEntrySpace
                             }
-                            inCloud={!!entrySyncStates[`clipboard:${entry.id}`]}
+                            inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
                             onToggleCloud={
                               remoteKeys.has(`clipboard:${entry.id}`)
                                 ? undefined

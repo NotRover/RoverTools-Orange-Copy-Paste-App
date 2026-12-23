@@ -27,7 +27,7 @@ const EXPECTED_API_VERSION: &str = "v1";
 
 /// The discovery route the backend serves; see the backend's
 /// `docs/architecture.md`, section 5.10.
-const DISCOVERY_PATH: &str = "/.well-known/orange-copy-paste.json";
+pub(crate) const DISCOVERY_PATH: &str = "/.well-known/orange-copy-paste.json";
 
 const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 

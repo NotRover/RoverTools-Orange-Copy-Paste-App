@@ -53,10 +53,10 @@ alone, so it has no home in either doc. Preserve them across any change to eithe
 | 2 | **Sync is always optional.** The app is fully functional with no account, no network and no server. Nothing in the capture, search, paste or notes paths may block on it. |
 | 3 | **The server never sees plaintext or any key.** `encrypted_content` and `encrypted_metadata` are sealed on-device before any network call, and `wrapped_keys` / `wrapped_space_keys` stay opaque - the server holds no private key that could open either. |
 | 4 | **The UMK never leaves the device in the clear, and neither does the password.** In memory only, unwrapped at login from the password, the address and `kdf_salt`, cleared on lock or exit. The server holds only the wrapped envelope; Supabase holds only a separate login key derived from the password. |
-| 5 | **Tombstones always propagate and always win.** A `deleted_at` on a received entry is honoured; deletion beats a concurrent update. |
+| 5 | **Tombstones always propagate.** The server takes a deletion over any stored version, and a `deleted_at` on a received entry is honoured. One exception, on the client: a note edited here and not yet sent stays, and is sent again. The server forgets a tombstone once every device has seen it. A device away for longer reads the whole account before it sends anything, and drops what is no longer there. |
 | 6 | **The capture pipeline is untouched by sync.** The clipboard watcher and the suppress-flag flow are not modified by sync logic. Sync is a post-capture side effect. |
 | 7 | **Pins and groups sync both ways.** A pin or group change on one device reaches every other device holding that entry. |
-| 8 | **Removing a member rotates the Space Key.** Removal, or a member leaving, clears every remaining member's wrapped keyring and asks the owner's client for a new key. Rotation is best-effort by design - never document or present it as airtight. |
+| 8 | **Removing a member rotates the Space Key.** Removal, or a member leaving, asks the owner's client for a new key. The remaining members keep the current one until it arrives. Rotation is best-effort by design - never document or present it as airtight. With signed sharing on, the owner's app signs the new member list and the new key together. |
 | 9 | **The cursor advances only on confirmed receipt.** `POST /sync/cursor` is called after entries are decrypted and merged, never before. |
 | 10 | **The id mapping survives restarts.** Losing `client_id -> server_id` duplicates every entry on the next push. |
 | 11 | **Sharing is always opt-in.** No entry carries a space id unless the user shared it or that space's send filter is on and matches. Nothing enters a space by default. |
@@ -68,6 +68,9 @@ alone, so it has no home in either doc. Preserve them across any change to eithe
 | 17 | **Content is never encrypted under the UMK or a Space Key.** Every entry gets its own CEK; those keys only wrap it. A push whose envelope carries no `"personal"` wrap is unreadable by its own author. |
 | 18 | **Keyrings grow at the front and are never replaced.** A rekey prepends; dropping older keys makes every entry written under them permanently unreadable. |
 | 19 | **Tombstones keep their `space_ids`.** A delete must reach the same members the entry did, or their copies never disappear. |
+| 20 | **An edit names the version it started from.** The server refuses one made on an older version and returns its own copy; the client merges the two. Neither side drops a change without saying so. |
+| 21 | **A trace holds no content.** An action's id, origin, targets, result and timings may be logged and kept. Text, names, emails, keys and raw error text may not. The event catalogue both sides share lists the allowed fields. |
+| 22 | **Signed sharing trusts signatures, not the server.** With `v3_enabled` on, an item, share, removal or member list counts only if its signature fits the identity the app remembers for that person. The server checks too, to stop broken objects early, but the app never relies on it. A changed identity gets no keys until the user confirms it. |
 
 ## 4. The shape of a change
 

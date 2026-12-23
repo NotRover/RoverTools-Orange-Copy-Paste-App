@@ -3,7 +3,7 @@
 //!
 //! Connection lifecycle:
 //!   1. `connect()` is called after a successful login / token refresh.
-//!   2. On disconnect, reconnects with exponential backoff (5s → 10s → …max 60s).
+//!   2. On disconnect, reconnects with exponential backoff (under a second at first, up to 60s).
 //!      A server-side close is a disconnect like any other — backend restarts,
 //!      idle proxy timeouts and load-balancer recycles all arrive that way, so
 //!      only `disconnect()` ends the loop.
@@ -23,10 +23,15 @@ use tokio_tungstenite::{connect_async_tls_with_config, tungstenite::Message};
 use futures_util::{SinkExt, StreamExt};
 
 use crate::state::AppState;
-use crate::sync::client::{PulledEntry, SyncHttpClient};
+use crate::sync::client::{PulledEntry, RemovedEntry, SyncHttpClient};
 
-const INITIAL_BACKOFF_SECS: u64 = 5;
-const MAX_BACKOFF_SECS: u64 = 60;
+const FIRST_RETRY: Duration = Duration::from_millis(700);
+const MAX_RETRY: Duration = Duration::from_secs(60);
+
+/// How long a connection has to last before the next drop counts as a first
+/// one. A server that takes connections and closes them at once would otherwise
+/// be asked twice a second, by everybody.
+const STABLE_AFTER: Duration = Duration::from_secs(30);
 
 /// A half-open socket - laptop sleep, NAT recycle, a dropped link - never
 /// resolves its read future, so without a deadline the listener waits forever
@@ -39,6 +44,98 @@ const WS_AUTH_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Server close code: this account already holds every socket slot it gets.
 const WS_TOO_MANY: u16 = 4429;
+/// Server close code: the token or the device is not good for a socket.
+const WS_UNAUTHORIZED: u16 = 4401;
+
+pub(crate) type Socket =
+    tokio_tungstenite::WebSocketStream<tokio_tungstenite::MaybeTlsStream<tokio::net::TcpStream>>;
+
+/// How long to wait before each new connection.
+struct Backoff {
+    next: Duration,
+}
+
+impl Backoff {
+    fn new() -> Self {
+        Self { next: FIRST_RETRY }
+    }
+
+    /// The wait after a connection that lasted `lived`. `spread`, 0 to 1, puts
+    /// devices that all lost the same server at different points between half
+    /// of the wait and all of it.
+    fn after(&mut self, lived: Duration, too_many: bool, spread: f64) -> Duration {
+        if too_many {
+            self.next = MAX_RETRY;
+        } else if lived >= STABLE_AFTER {
+            self.next = FIRST_RETRY;
+        }
+        let wait = self.next.mul_f64(0.5 + spread / 2.0);
+        self.next = (self.next * 2).min(MAX_RETRY);
+        wait
+    }
+}
+
+/// Open the socket and sign in on it. Returns once the server said yes.
+pub(crate) async fn open(http: &SyncHttpClient) -> Result<Socket, String> {
+    let token = http.current_access_token().ok_or("no access token")?;
+    let device_id = http.device_id().ok_or("no device id")?;
+    let base = http
+        .base_url
+        // Strip http(s) scheme and replace with ws(s)
+        .replacen("https://", "wss://", 1)
+        .replacen("http://", "ws://", 1);
+    let endpoint = format!("{}/ws", base.trim_end_matches('/'));
+
+    let connector = crate::sync::tls::ws_connector(http.cert_pin);
+    let (mut socket, _) = connect_async_tls_with_config(&endpoint, None, false, connector)
+        .await
+        .map_err(|e| format!("ws connect: {e}"))?;
+
+    // The token goes in the first frame, not the URL. A query string is
+    // written to every access log between here and the server, and a
+    // bearer token in a log is a bearer token. The server answers
+    // `auth_ok` or closes; anything else within the deadline is a failed
+    // handshake and the loop reconnects.
+    let hello = serde_json::json!({
+        "type": "auth",
+        "token": token,
+        "device_id": device_id,
+        "app_version": env!("CARGO_PKG_VERSION"),
+        "max_format": if http.reads_signed.load(std::sync::atomic::Ordering::Relaxed) { 3 } else { 2 },
+    });
+    socket
+        .send(Message::Text(hello.to_string().into()))
+        .await
+        .map_err(|e| format!("ws auth send: {e}"))?;
+    let first = tokio::time::timeout(WS_AUTH_TIMEOUT, socket.next())
+        .await
+        .map_err(|_| "ws auth: no answer".to_string())?;
+    match first {
+        Some(Ok(Message::Text(text))) => {
+            let ok = serde_json::from_str::<serde_json::Value>(&text)
+                .ok()
+                .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|t| t == "auth_ok"))
+                .unwrap_or(false);
+            if !ok {
+                return Err("ws auth: refused".into());
+            }
+        }
+        Some(Ok(Message::Close(frame))) => {
+            let code = frame.map(|f| u16::from(f.code)).unwrap_or_default();
+            // 4429 is the per-user socket cap. Another window of this
+            // account holds the slots, so hammering the door does nothing;
+            // the reconnect loop reads this code and waits the full backoff.
+            return Err(format!("ws auth: closed ({code}){}", if code == WS_TOO_MANY { " too many sockets" } else { "" }));
+        }
+        Some(Ok(_)) => return Err("ws auth: unexpected frame".into()),
+        Some(Err(e)) => return Err(format!("ws auth: {e}")),
+        None => return Err("ws auth: socket ended".into()),
+    }
+    // Endpoint and device only: the token is a live bearer credential, and
+    // stdout here is a log file that outlives the session.
+    log::info!(target: "sync:ws", "connected to {endpoint} as device {device_id}");
+    Ok(socket)
+}
 
 // ── WS event payloads from server ────────────────────────────────────
 
@@ -82,108 +179,43 @@ impl WsListener {
     }
 
     async fn run_reconnect_loop(&self) {
-        let mut backoff = INITIAL_BACKOFF_SECS;
+        let mut backoff = Backoff::new();
         loop {
-            // `established` says the socket came up before it dropped, which is
-            // what the backoff is meant to measure — a live connection that the
-            // server later closed should retry promptly, not inherit the delay
-            // built up while the backend was unreachable.
-            let (established, err) = self.connect_once().await;
-            if established {
-                backoff = INITIAL_BACKOFF_SECS;
-            }
-            if err.contains("too many sockets") {
-                backoff = MAX_BACKOFF_SECS;
-            }
+            let (lived, err) = self.run_connection().await;
             self.set_connected(false);
-            log::warn!(target: "sync:ws", "disconnected: {err}; reconnecting in {backoff}s");
-            tokio::time::sleep(Duration::from_secs(backoff)).await;
-            if !established {
-                backoff = (backoff * 2).min(MAX_BACKOFF_SECS);
+            if err.contains(&format!("({WS_UNAUTHORIZED})")) {
+                // The socket has no words for why. An HTTP request does: it
+                // refreshes a stale token, or reports a revoked device or a
+                // suspended account through the client's hooks.
+                let _ = self.http.account().await;
             }
+            let wait = backoff.after(lived, err.contains("too many sockets"), crate::sync::spread());
+            log::warn!(target: "sync:ws", "disconnected: {err}; reconnecting in {} ms", wait.as_millis());
+            tokio::time::sleep(wait).await;
         }
     }
 
-    /// Run one connection to completion. Returns whether the socket was ever
-    /// established, plus why it ended — it never succeeds permanently, since
-    /// the only way out of the loop is `disconnect()` aborting the task.
-    async fn connect_once(&self) -> (bool, String) {
-        match self.run_connection().await {
-            Ok(reason) => (true, reason),
-            Err(e) => (false, e),
-        }
-    }
-
-    /// `Ok(reason)` means the socket connected and later ended for `reason`;
-    /// `Err` means it never came up.
-    async fn run_connection(&self) -> Result<String, String> {
+    /// Run one connection to completion: how long it lasted, zero when it never
+    /// came up, and why it ended. It never succeeds permanently, since the only
+    /// way out of the loop is `disconnect()` aborting the task.
+    async fn run_connection(&self) -> (Duration, String) {
         // The handshake carries the JWT, and this loop can be reconnecting
         // after the app sat idle past the token's lifetime. Without this the
         // reconnect would keep failing on an expired token, since nothing else
         // refreshes it while no HTTP request is going out.
         self.http.ensure_fresh_access_token().await;
-        let token = self
-            .http
-            .current_access_token()
-            .ok_or("no access token")?;
-        let device_id = self.http.device_id().ok_or("no device id")?;
+        let socket = match open(&self.http).await {
+            Ok(socket) => socket,
+            Err(e) => return (Duration::ZERO, e),
+        };
+        let up = std::time::Instant::now();
+        let why = self.listen(socket).await;
+        (up.elapsed(), why)
+    }
 
-        let base = self
-            .http
-            .base_url
-            // Strip http(s) scheme and replace with ws(s)
-            .replacen("https://", "wss://", 1)
-            .replacen("http://", "ws://", 1);
-        let endpoint = format!("{}/ws", base.trim_end_matches('/'));
-
-        let connector = crate::sync::tls::ws_connector(self.http.cert_pin);
-        let (ws_stream, _) = connect_async_tls_with_config(&endpoint, None, false, connector)
-            .await
-            .map_err(|e| format!("ws connect: {e}"))?;
-        let (mut write, mut read) = ws_stream.split();
-
-        // The token goes in the first frame, not the URL. A query string is
-        // written to every access log between here and the server, and a
-        // bearer token in a log is a bearer token. The server answers
-        // `auth_ok` or closes; anything else within the deadline is a failed
-        // handshake and the loop reconnects.
-        let hello = serde_json::json!({
-            "type": "auth",
-            "token": token,
-            "device_id": device_id,
-        });
-        write
-            .send(Message::Text(hello.to_string().into()))
-            .await
-            .map_err(|e| format!("ws auth send: {e}"))?;
-        let first = tokio::time::timeout(WS_AUTH_TIMEOUT, read.next())
-            .await
-            .map_err(|_| "ws auth: no answer".to_string())?;
-        match first {
-            Some(Ok(Message::Text(text))) => {
-                let ok = serde_json::from_str::<serde_json::Value>(&text)
-                    .ok()
-                    .and_then(|v| v.get("type").and_then(|t| t.as_str()).map(|t| t == "auth_ok"))
-                    .unwrap_or(false);
-                if !ok {
-                    return Err("ws auth: refused".into());
-                }
-            }
-            Some(Ok(Message::Close(frame))) => {
-                let code = frame.map(|f| u16::from(f.code)).unwrap_or_default();
-                // 4429 is the per-user socket cap. Another window of this
-                // account holds the slots, so hammering the door does nothing;
-                // the reconnect loop reads this code and waits the full backoff.
-                return Err(format!("ws auth: closed ({code}){}", if code == WS_TOO_MANY { " too many sockets" } else { "" }));
-            }
-            Some(Ok(_)) => return Err("ws auth: unexpected frame".into()),
-            Some(Err(e)) => return Err(format!("ws auth: {e}")),
-            None => return Err("ws auth: socket ended".into()),
-        }
-
-        // Endpoint and device only: the token is a live bearer credential, and
-        // stdout here is a log file that outlives the session.
-        log::info!(target: "sync:ws", "connected to {endpoint} as device {device_id}");
+    /// Handle everything that arrives until the connection ends. Returns why.
+    async fn listen(&self, socket: Socket) -> String {
+        let (mut write, mut read) = socket.split();
         self.set_connected(true);
 
         // Anything that happened while the socket was down was never delivered
@@ -204,6 +236,7 @@ impl WsListener {
             // during the gap has no other trigger to bring it across.
             sync.schedule_settings_sync();
             tokio::runtime::Handle::current().spawn(async move {
+                sync.refresh_server_info().await;
                 sync.reconcile_spaces().await;
                 if sync.sync_mode() != crate::sync::types::SyncMode::Manual {
                     if let Err(e) = sync.flush_and_pull().await {
@@ -218,10 +251,7 @@ impl WsListener {
                 Ok(Some(msg)) => msg,
                 Ok(None) => break,
                 Err(_) => {
-                    return Ok(format!(
-                        "no traffic for {}s",
-                        WS_IDLE_TIMEOUT.as_secs()
-                    ));
+                    return format!("no traffic for {}s", WS_IDLE_TIMEOUT.as_secs());
                 }
             };
             match next {
@@ -232,16 +262,16 @@ impl WsListener {
                     let _ = write.send(Message::Pong(data)).await;
                 }
                 Ok(Message::Close(_)) => {
-                    return Ok("server closed the socket".into());
+                    return "server closed the socket".into();
                 }
                 Err(e) => {
-                    return Ok(format!("ws read: {e}"));
+                    return format!("ws read: {e}");
                 }
                 _ => {}
             }
         }
 
-        Ok("ws stream ended".into())
+        "ws stream ended".into()
     }
 
     /// Publish connection state to both the status snapshot (`sync_get_status`)
@@ -292,18 +322,32 @@ impl WsListener {
             "sync:entry" => {
                 if let Ok(entry) = serde_json::from_value::<PulledEntry>(msg.payload.clone()) {
                     if let Some(sync) = self.sync_client() {
+                        let waited = sync.rows_waiting();
                         sync.merge_pulled(
                             std::slice::from_ref(&entry),
                             crate::sync::MergeSource::Live,
                         );
+                        if sync.rows_waiting() > waited {
+                            // Its author or its space's key is not known here yet.
+                            sync.handle_space_rekey();
+                        }
                     }
                 }
             }
             // The account's settings changed (possibly by this device's own
             // push): sync them, which pulls first.
-            "settings:updated" => {
+            "settings:updated" | "keys:settings_changed" => {
                 if let Some(sync) = self.sync_client() {
                     sync.schedule_settings_sync();
+                }
+            }
+            "keys:pins_changed" => {
+                if let Some(signed) = self.sync_client().and_then(|s| s.signed()) {
+                    tokio::runtime::Handle::current().spawn(async move {
+                        if let Err(e) = signed.sync_pins(true).await {
+                            log::warn!(target: "sync:ws", "pins: {e}");
+                        }
+                    });
                 }
             }
             "device:online" => {
@@ -343,9 +387,27 @@ impl WsListener {
                     }
                 }
             }
+            // The server's live channel may have missed something.
+            "sync:catch_up" => {
+                if let Some(sync) = self.sync_client() {
+                    sync.catch_up_soon();
+                }
+            }
+            "config:changed" => {
+                if let Some(sync) = self.sync_client() {
+                    sync.refresh_server_info_soon();
+                }
+            }
+            // The socket is closed next. Stopping here is what keeps the
+            // reconnect loop from asking a closed account's server for more.
+            "account:closed" => {
+                if let Some(sync) = self.sync_client() {
+                    sync.suspend();
+                }
+            }
             // The owner persisted a fresh wrapped keyring for us — reconcile
             // recovers it (Rust owns the identity key), then tells the UI.
-            "space:rekey" => {
+            "space:rekey" | "space:chain_changed" => {
                 if let Some(sync) = self.sync_client() {
                     sync.handle_space_rekey();
                 }
@@ -355,32 +417,17 @@ impl WsListener {
             // holding a copy hears about it.
             "space:entry_removed" => {
                 if let Some(sync) = self.sync_client() {
-                    let p = &msg.payload;
-                    if let (Some(space_id), Some(client_id)) = (
-                        p.get("space_id").and_then(|v| v.as_str()),
-                        p.get("client_id").and_then(|v| v.as_str()),
-                    ) {
-                        let entry_type = p
-                            .get("entry_type")
-                            .and_then(|v| v.as_str())
-                            .unwrap_or("clipboard");
-                        // Who did it decides what the placeholder says. Older
-                        // servers omit `removed_by`; treating that as "not the
-                        // author" keeps their behaviour unchanged.
-                        let author_id = p.get("author_id").and_then(|v| v.as_str());
-                        let removed_by = p.get("removed_by").and_then(|v| v.as_str());
-                        let by_author = match (author_id, removed_by) {
-                            (Some(a), Some(r)) => a == r,
-                            _ => false,
-                        };
-                        sync.drop_space_entry(
-                            space_id,
-                            client_id,
-                            entry_type,
-                            by_author,
-                            removed_by.map(str::to_string),
-                        );
+                    // Who did it decides what the placeholder says. Older
+                    // servers omit `removed_by`; treating that as "not the
+                    // author" keeps their behaviour unchanged.
+                    if let Ok(removal) = serde_json::from_value::<RemovedEntry>(msg.payload.clone()) {
+                        let waited = sync.rows_waiting();
+                        let trace_id = msg.payload.get("trace_id").and_then(|v| v.as_str());
+                        sync.take_removals(std::slice::from_ref(&removal), trace_id);
                         sync.note_synced();
+                        if sync.rows_waiting() > waited {
+                            sync.handle_space_rekey();
+                        }
                     }
                 }
             }
@@ -396,16 +443,20 @@ impl WsListener {
                     } else if let Ok(row) =
                         serde_json::from_value::<crate::sync::client::CommentOut>(p.clone())
                     {
-                        // A comment we cannot open is one written under a key
-                        // this member never received. Dropping it is the same
-                        // outcome as never having been sent it.
-                        if let Some(comment) = sync.decrypt_comment(&row) {
-                            let _ = self.app.emit("space:comment-added", &comment);
-                            // The event only fills a thread that is already
-                            // open, so this is the only thing that reaches
-                            // someone who is not looking at the space.
-                            sync.note_comment(&comment);
-                        }
+                        let app = self.app.clone();
+                        // Its author may have to be looked up first.
+                        tokio::runtime::Handle::current().spawn(async move {
+                            // A comment we cannot open is one written under a key
+                            // this member never received. Dropping it is the same
+                            // outcome as never having been sent it.
+                            if let Some(comment) = sync.decrypt_comment(&row).await {
+                                let _ = app.emit("space:comment-added", &comment);
+                                // The event only fills a thread that is already
+                                // open, so this is the only thing that reaches
+                                // someone who is not looking at the space.
+                                sync.note_comment(&comment);
+                            }
+                        });
                     }
                 }
             }
@@ -441,6 +492,9 @@ impl WsListener {
             // one that catches up at sign-in stay a single mechanism.
             "space:history_opened" => {
                 if let Some(sync) = self.sync_client() {
+                    if let (Some(signed), Some(id)) = (sync.signed(), msg.payload.get("space_id").and_then(|v| v.as_str())) {
+                        signed.history_opened(id);
+                    }
                     tokio::runtime::Handle::current().spawn(async move {
                         sync.reconcile_spaces().await;
                     });
@@ -573,5 +627,28 @@ impl WsListener {
             }
             other => log::warn!(target: "sync:ws", "unknown event: {other}"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_short_connection_does_not_make_the_next_retry_quick_again() {
+        let mut b = Backoff::new();
+        let short = Duration::from_secs(2);
+        let waits: Vec<u128> = (0..9).map(|_| b.after(short, false, 1.0).as_millis()).collect();
+        assert_eq!(waits, [700, 1400, 2800, 5600, 11200, 22400, 44800, 60000, 60000]);
+        assert_eq!(b.after(STABLE_AFTER, false, 1.0), FIRST_RETRY);
+        assert_eq!(b.after(Duration::ZERO, true, 1.0), MAX_RETRY);
+    }
+
+    #[test]
+    fn retries_are_spread_out() {
+        let first = |spread| Backoff::new().after(Duration::ZERO, false, spread).as_millis();
+        assert_eq!((first(0.0), first(1.0)), (350, 700));
+        let random: std::collections::HashSet<u128> = (0..20).map(|_| first(crate::sync::spread())).collect();
+        assert!(random.len() > 5);
     }
 }

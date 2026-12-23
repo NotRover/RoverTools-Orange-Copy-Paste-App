@@ -1,3 +1,4 @@
+import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import type { Note, Space } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
@@ -225,7 +226,7 @@ export function useNotesFilter(
       if (cloud?.signedIn) {
         const key = `note:${n.id}`;
         if (skip !== "cloud" && cloudFilter !== "any") {
-          if (!!cloud.syncStates[key] !== (cloudFilter === "in")) return false;
+          if (isInCloud(cloud.syncStates[key]) !== (cloudFilter === "in")) return false;
         }
         if (skip !== "share" && shareFilter !== "any") {
           const shared = (cloud.shares[key]?.length ?? 0) > 0;
@@ -305,8 +306,8 @@ export function useNotesFilter(
       others: cloud
         ? pool("owner").filter((n) => cloud.remoteKeys.has(key(n))).length
         : 0,
-      inCloud: cloudPool.filter((n) => !!cloud?.syncStates[key(n)]).length,
-      localOnly: cloudPool.filter((n) => !cloud?.syncStates[key(n)]).length,
+      inCloud: cloudPool.filter((n) => isInCloud(cloud?.syncStates[key(n)])).length,
+      localOnly: cloudPool.filter((n) => !isInCloud(cloud?.syncStates[key(n)])).length,
       shared: sharePool.filter((n) => (cloud?.shares[key(n)]?.length ?? 0) > 0)
         .length,
       notShared: sharePool.filter(

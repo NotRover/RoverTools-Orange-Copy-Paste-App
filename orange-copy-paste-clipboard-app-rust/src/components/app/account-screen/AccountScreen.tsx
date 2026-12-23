@@ -53,6 +53,7 @@ import {
   WindowsIcon,
 } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
+import { haltedText } from "../offline-bar/OfflineBar";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import { useEntrySyncStates } from "../../../hooks/useEntrySyncStates";
 import {
@@ -363,6 +364,30 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
       .catch(() => {});
     refreshQuota();
   }, NETWORK_REFOCUS_MS);
+
+  // The plan, and a suspension, can change while this screen is open. Read on
+  // mount too: a suspended account may have no session yet to load with.
+  useEffect(() => {
+    let cancelled = false;
+    const unlisteners: Array<() => void> = [];
+    const read = () =>
+      invoke<SyncStatusInfo>("sync_get_status")
+        .then((s) => {
+          if (!cancelled) setSyncStatus(s);
+        })
+        .catch(() => {});
+    read();
+    for (const event of ["sync:account-changed", "sync:status-changed"]) {
+      listen(event, read).then((fn) => {
+        if (cancelled) fn();
+        else unlisteners.push(fn);
+      });
+    }
+    return () => {
+      cancelled = true;
+      unlisteners.forEach((fn) => fn());
+    };
+  }, []);
 
   // ── Silent session restore (fired by App on startup) ────────────
   useEffect(() => {
@@ -895,8 +920,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
     return `${Math.floor(hrs / 24)}d ago`;
   };
 
+  const accountPlan = syncStatus?.plan;
   const status = !syncStatus
     ? { kind: "checking", label: "Checking..." }
+    : syncStatus.stopped
+    ? { kind: "offline", label: "Stopped" }
+    : syncStatus.suspended
+    ? { kind: "offline", label: "Suspended" }
     : // Connected and holding is still holding. Manual mode would otherwise
       // read "Synced" over a queue it is deliberately not sending.
       syncMode === "manual" && syncStatus.pending_count > 0
@@ -1100,7 +1130,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
         acc.waiting += 1;
         if (isNote) acc.waitingNotes += 1;
         else acc.waitingClipboard += 1;
-      } else {
+      } else if (state === "synced") {
         if (isNote) acc.notes += 1;
         else acc.clipboard += 1;
       }
@@ -1121,7 +1151,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
     syncStatus && syncStatus.pending_count > 0 && status.kind !== "pending"
       ? `${syncStatus.pending_count} change${syncStatus.pending_count === 1 ? "" : "s"} waiting to upload`
       : null;
-  // Entries sync refused to send. The count alone said nothing about which
+  // Entries the server would not take. The count alone said nothing about which
   // items or why, so it opens a list carrying the reason for each.
   const skipped = syncStatus?.skipped ?? [];
   const skippedCount = syncStatus?.skipped_count ?? 0;
@@ -1248,9 +1278,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
     setUnpushing(false);
   };
 
-  // A skip is never queued, so these items only ever reach the server if the
-  // user asks again. Retrying clears the list; anything that fails records a
-  // fresh skip, which lands back here a moment later.
+  // A refused item is not sent again on its own, only when the user asks here or
+  // changes it. Retrying clears the list; anything refused again lands back
+  // here a moment later.
   const [retrying, setRetrying] = useState(false);
   const handleRetrySkipped = async () => {
     setRetrying(true);
@@ -1557,10 +1587,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
               <div className="auth-brand-badge">
                 <IconCloudUp size={20} />
               </div>
-              <h3 className="auth-title">Reconnecting to your account</h3>
+              <h3 className="auth-title">
+                {syncStatus?.stopped
+                  ? "Sync stopped"
+                  : syncStatus?.suspended
+                  ? "Account suspended"
+                  : "Reconnecting to your account"}
+              </h3>
               <p className="auth-subtitle">
-                You are still signed in. This device is waiting for the server
-                and will pick up where it left off.
+                {haltedText(syncStatus) ??
+                  "You are still signed in. This device is waiting for the server and will pick up where it left off."}
               </p>
             </div>
             <button
@@ -1901,6 +1937,17 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   <span className="acct-id-email">
                     {syncUser.email || syncUser.display_name || "Your account"}
                   </span>
+                  {haltedText(syncStatus) && (
+                    <span className="acct-id-note acct-id-note--warn">
+                      {haltedText(syncStatus)}
+                    </span>
+                  )}
+                  {accountPlan?.in_grace && (
+                    <span className="acct-id-note acct-id-note--warn">
+                      Your {accountPlan.name} plan has ended. Its limits still apply
+                      for now.
+                    </span>
+                  )}
                   <span
                     className={`acct-id-status acct-id-status--${status.kind}`}
                   >
@@ -1955,6 +2002,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     Last sync {formatLastSynced(lastSynced)}
                   </span>
                 )}
+                {accountPlan && accountPlan.key !== "free" && (
+                  <span className="acct-id-fact">{accountPlan.name} plan</span>
+                )}
                 {devices.length > 0 && (
                   <span className="acct-id-fact">
                     {syncStatus?.connected
@@ -2004,13 +2054,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             {/* What sync refused to send, and why */}
             {showSkipped && skippedCount > 0 && (
               <div className="acct-skipped">
-                {skipped.length === 0 ? (
-                  <span className="acct-skipped-empty">
-                    {skippedCount} item{skippedCount === 1 ? "" : "s"}{" "}
-                    {skippedCount === 1 ? "was" : "were"} skipped before this app was restarted. The details are gone.
-                  </span>
-                ) : (
-                  skippedGroups.map(([reason, items]) => (
+                {skippedGroups.map(([reason, items]) => (
                     <div key={reason} className="acct-skipped-row">
                       <IconAlertCircle size={13} className="acct-skipped-icon" />
                       <span className="acct-skipped-text">
@@ -2033,8 +2077,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         )}
                       </span>
                     </div>
-                  ))
-                )}
+                ))}
                 <div className="acct-skipped-actions">
                   <button
                     type="button"
