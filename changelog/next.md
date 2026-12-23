@@ -24,28 +24,35 @@
   set fails a real release on purpose.
 -->
 
-This release makes sync and spaces more reliable. Edits made on two devices no longer overwrite each other, and changes made offline arrive as you left them.
+This release rebuilds how the app syncs. Edits made on two computers no longer overwrite each other, changes made offline arrive as you left them, and anything that could not sync says why. Install it on every computer you use, because a coming change to sharing in spaces needs this version.
+
+### New
+- Items that did not sync are marked. A crossed-out cloud shows on the card, and opening the item shows "Not synced". Choose Upload to cloud to try again.
+- The Account screen lists every item that did not sync, grouped by reason, such as "Cloud storage is full" or "Too big to sync". The list is still there after a restart, and Try again sends the items again. Before, some of these changes were lost without a message.
+- When you edit the text of one note on two computers before they sync, you keep both texts. The note keeps the version that reached the cloud first. Yours is saved as a new note with "(conflicting copy)" after its title, outside every space. If the note is open at that moment, the editor moves to your copy, so you can keep typing.
+- If syncing has to stop, the app tells you the reason, for example that this version is too old for the server or that the account is suspended. Your items stay on this computer.
+- The Account screen shows your plan if you are on a paid one.
 
 ### Improved
-- The app reconnects in about a second after a short network drop. It used to wait at least five.
-- Many changes at once upload faster, because they travel together instead of one by one.
-- Connections to the server now use a key exchange designed to withstand future quantum computers, when the server supports it.
-- The Account screen shows your plan if you are on a paid one.
+- After a short network drop, the app reconnects in about a second. It used to wait at least five. If the server stays away, the app waits longer between tries, up to about a minute.
+- A backlog uploads faster. Changes made offline, or a large history, now travel up to 50 at a time instead of one by one.
+- An open note shows changes from your other computers as they arrive. Before, the editor kept the old text, and your next edit put it back over the new one.
+- The send rules in a space are easier to predict. A rule looks at each item once, when it is created. Editing, pinning or grouping an item later never shares it, and the rules screen now says so.
+- Connections to the server use a key exchange designed to withstand future quantum computers, when the server supports it.
 - Your password never leaves your computer, not even for an account from an old version. If you have not signed in for a long time and your password is refused, use Forgot? and your recovery code to set a new one.
+- The app now tells the server when an item from another device arrives, so we can find out why something did not sync. This records which device, when, how long it took and the reason for a failure. It never includes what you copied. The history is kept for 14 days, and the part about receiving devices for 3.
 
 ### Fixed
-- Editing the same note on two devices no longer loses text. If both changed the text, the note keeps the version that reached the cloud first and yours is saved as a new note named "(conflicting copy)". A pin on one device and a group on the other are both kept.
+- Pinning an item on one computer and adding it to a group on another keeps both changes. Before, the later one won.
 - A note you edited stays if another device deleted it before your edit synced.
-- An open note shows changes from your other devices as they arrive. Before, your next edit put the old text back.
-- Each space now remembers who took an item out of it. Before, an owner removing an item from one space could remove it from your other shared spaces too, and the line left in its place could be wrong or go missing.
-- After months offline, items you deleted on another device, or other people removed from a space, disappear from this device too. Anything you wrote here and had not synced stays.
-- When someone leaves a space, everyone else can still read it after a restart, and new members can join it, even while the owner is offline. Before, they had to wait for the owner's app to open.
-- A group you pick in the copy popup counts for a space's rules. A group you add later still does not share the item, and the rules screen now says so.
-- An item you take out of a space stays out. Send rules now look at an item once, when it is created on this device, so editing or pinning it later never shares it.
-- Items shared to a space before its key arrives are sent once the key is there, even if you restarted the app in between.
-- An item the server refuses is marked on its card, and the Account screen says why. The list is still there after a restart, and Try again sends the items again. Before, some of these changes were lost without a message.
-- Changes made offline go out as they are when you reconnect. An item you shared and then took out again while offline is no longer published first.
 - Pinning, grouping or sharing a note that is already synced now reaches your other devices.
+- Changes made offline go out as they are when you reconnect. An item you shared and then took out again while offline is no longer published first.
+- After months offline, items you deleted on another device disappear from this one too, and so do items other people removed from a space. Notes you edited here and had not synced are kept.
+- An item you take out of a space stays out. Before, editing or pinning it later could share it again.
+- Items you share before a space's key reaches your computer are sent once the key arrives, even if you restart the app in between.
+- When someone leaves a space, everyone else can still read it after a restart, and new members can join it, even while the owner is offline. Before, they had to wait for the owner's app to open.
+- When an owner takes an item out of one space, it stays in your other shared spaces. Each space also remembers who took the item out, so the line left in its place names the right person.
+- A group you pick in the copy popup counts for a space's rules.
 
 ### Internal
 - Signed sharing (encryption format 3) is in the app and off until the server's `v3_enabled` setting is on: signed items and member lists, security codes, and the move of existing accounts.
