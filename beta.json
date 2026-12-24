@@ -1,19 +1,19 @@
 {
-  "version": "0.7.1",
-  "notes": "This release fixes two sync problems from 0.7.0. Versions before 0.7.0 no longer sync, so update every computer you use.\n\n### Fixed\n- New pictures and files are no longer refused as \"Cloud storage is full\" after the 0.7.0 update has freed up room.\n- Older synced pictures and files finish updating for 0.7.0, even when your cloud storage is nearly full.\n- Items you deleted in the app's first versions no longer make the app read your whole account again after every sync.",
-  "pub_date": "2026-12-23T20:29:42Z",
+  "version": "0.8.0",
+  "notes": "Spaces are now called groups, and the old groups are now labels. Labels can also have their own icon and color.\n\n### New\n- Give a label an icon and a color from the label manager, or keep a plain dot. The icon shows everywhere the label does.\n- Share an item from its menu through a searchable list of your groups, each shown with its icon and members.\n- Messages from the Orange Copy Paste team show in a bar at the top, and open in full when you click them.\n- Click a device on the Account screen to see its details.\n\n### Improved\n- Spaces are now called groups, and what used to be called groups are now labels, so each name says what it does. Your spaces, groups and items carry over unchanged.\n- Your group list shows as soon as the app opens, without waiting for sign-in to finish.\n- The Groups button in the sidebar shows two people, with a dot for sync status: green when synced, blue while syncing, amber when offline.\n- Create and Join on the Groups screen have clearer icons, and Create uses a deeper orange.\n\n### Fixed\n- Signing out now removes this device from your account, and the Account screen updates its device list on its own.",
+  "pub_date": "2026-12-24T09:12:35Z",
   "platforms": {
     "windows-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTUp2SmtRdFRNeFhGRWpZZTh0QWh3SmVoTUpETklZeUFPV0ZnVmZtN3d0d2hnYXNrRERXbTVDWGZ4QXNsVTZtemc5UDIzSi9ld3lFNFJmckwvVEtYSnd3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3MjU4CWZpbGU6T3JhbmdlIENvcHkgUGFzdGVfMC43LjFfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuNy4xCmk4SXF4U2pzY2d3MzkyM2ZKYmM1WEpUS0IwQVUwZi9qcDArUi9oQklVQ05zdDI1SFcvZ3VyRy93OVpLU3dGZ0N6MUNaMVNES3VNZHBKSUtVVTh6eEJRPT0K",
-      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.7.1/RoverTools_0.7.1_x64-setup.exe"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTUhkL21ZeG5mZ1RQRHV4dHJud29Sc0J1eDNaYzY4NFVYem1yckFSTUdjRERSNmtLR2k1azhUMTE4RU80dExRSDVQUzV5YkZmQnVBWXJ3MEVadTdUUGc0PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTAzMDY1CWZpbGU6T3JhbmdlIENvcHkgUGFzdGVfMC44LjBfeDY0LXNldHVwLmV4ZQl2ZXJzaW9uOjAuOC4wCnNTZERyT2R1Y3hkVERzbGFiYXBDT2wxc3NUZVhkSUVSeURKdmoxUmw2RjB6d3dCNVJNNGFPSHNJbXpHVnF3Mm5raUlVYlhtQUtHTjR4N1hTQzJaQUJ3PT0K",
+      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.8.0/RoverTools_0.8.0_x64-setup.exe"
     },
     "linux-x86_64-deb": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTUtBQUsxVWI3SmhkT2J1ejJuMmE4SkF4MVRnODhlS00rZHNBUEZBQ2pyU1gxdGdnZkdJN0FKSExweXpZdXZmMjJHaTVjQ1JYOTIyUTZGa1FNNnUzR0FZPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3NTczCWZpbGU6T3JhbmdlIENvcHkgUGFzdGVfMC43LjFfYW1kNjQuZGViCXZlcnNpb246MC43LjEKeE9ZaWI1R1ZKeDlST0ViODZMa3VBNERTOTluWmg3cHRPSUI1LzVWVzRIb3pNUldZb0thMWdSL3EyWllZQTRKODcxcWh6ZHpoZ1k5OFJkeFYrK2dIRGc9PQo=",
-      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.7.1/RoverTools_0.7.1_amd64.deb"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTUxlb05CT3FCR2Y5N1hXb2tsVnRDNG9PZEs2K0lIVUV2T1BnQ2FsU2Q5SUpsYnJwc3kxTVVrYnV6WCtnbS9BYlc1UDVpakN5bVdSVWtETTBIOEo5NkEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTAyOTYwCWZpbGU6T3JhbmdlIENvcHkgUGFzdGVfMC44LjBfYW1kNjQuZGViCXZlcnNpb246MC44LjAKTkZUbnpnK2kwbWxkSjJVZm5rLzBTYnVKWG9GMitZZ0lJcnNzcTV2dXR5ZmYyVjlQM3VUSWNHMzQvSmhFNldNVDNGdXFNcTJQczZOelZUcFVuclBoREE9PQo=",
+      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.8.0/RoverTools_0.8.0_amd64.deb"
     },
     "darwin-x86_64": {
-      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTU56QjdDRENhZm1vNWl1OEhBZVRBaXVxZ0ZkOGlmaWhTd29oaG15UXkxS2tzdy80K3FlcnNNWkFXdEtqaXFqRm1LUDhSTHk0MzhtZmpLdkVIb1ladkFrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MDU3NzU2CWZpbGU6T3JhbmdlIENvcHkgUGFzdGUuYXBwLnRhci5negl2ZXJzaW9uOjAuNy4xCkFYbWpOL2szYVAzb25QOTVnM01salNkc2NxMlpmbitOVkorNkVIdVMxZUQ5aGJZUXp0Wnk3NldVMnNoNCtjbGVia2lTUVpRUXdJYlNhSEhGZnlnbEFnPT0K",
-      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.7.1/RoverTools_0.7.1_x64.app.tar.gz"
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcVpIT282TGRZTU9zQTNuUGRMUXBSemVndTdodnhRam42VlYvMmN6WVNrZ1V4NEhsRzdvMzFCSHBRWTIrRkUzR05rV3FvcWZTeXd0NXAvSHREdWdVVjlCY0h4UCt5bVFNPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4MTAzMDQ3CWZpbGU6T3JhbmdlIENvcHkgUGFzdGUuYXBwLnRhci5negl2ZXJzaW9uOjAuOC4wCjVCeUFYT0htOCsyY3JNYUlWbm9ZaElMVk5JZlUveWEycHE3ZG9WMHp5R3J5STNkTlVaMXM3ZU9QcjlQLzdKNVc1WUszQ0dIZ2dNUVY3TENDQXRPSkJBPT0K",
+      "url": "https://github.com/NotRover/RoverTools-Orange-Copy-Paste-App/releases/download/v0.8.0/RoverTools_0.8.0_x64.app.tar.gz"
     }
   }
 }
