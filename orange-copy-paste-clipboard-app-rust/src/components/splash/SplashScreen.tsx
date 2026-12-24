@@ -61,7 +61,7 @@ const TIPS: { token: string; text: string; popup?: "copy" | "paste" }[] = [
   { token: "1-9",          text: "pastes that slot in the popup" },
   { token: "Type",         text: "in the popup to search" },
   { token: "Right-click",  text: "a card for more actions" },
-  { token: "Groups",       text: "tag clips to find them fast" },
+  { token: "Labels",       text: "tag clips to find them fast" },
 ];
 
 function pickTip() {

@@ -8,6 +8,7 @@
 
 use tauri::{Emitter, Manager, State};
 
+use crate::notifications::store::ANNOUNCEMENT_PREFIX;
 use crate::notifications::{Notification, NotificationKind};
 use crate::state::AppState;
 
@@ -59,6 +60,24 @@ pub fn notifications_clear_read(app: tauri::AppHandle) {
     commit(&app, changed);
 }
 
+/// The picture of a notice, as a data URL.
+#[tauri::command]
+pub async fn notifications_image(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    use base64::Engine;
+    let (sync, mime) = {
+        let state = app.state::<AppState>();
+        let sync = state.sync_client.lock().clone();
+        let mime = state.notifications.lock().all().iter().find(|n| n.id == id).and_then(|n| n.data.get("image").cloned());
+        (sync, mime)
+    };
+    let http = sync.and_then(|s| s.http()).ok_or("Not signed in.")?;
+    let mime = mime
+        .filter(|m| matches!(m.as_str(), "image/png" | "image/jpeg" | "image/webp"))
+        .ok_or("This notice has no picture.")?;
+    let bytes = http.announcement_image(id.trim_start_matches(ANNOUNCEMENT_PREFIX)).await?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
+}
+
 /// Bring the feed in line with the server.
 ///
 /// Two sources, both of which only the server can answer for: announcements it
@@ -97,19 +116,19 @@ pub async fn notifications_refresh(app: tauri::AppHandle) -> Result<(), String> 
                 "pending" => {
                     let mut n = Notification::new(
                         id,
-                        NotificationKind::SpaceInvite,
+                        NotificationKind::GroupInvite,
                         format!(
                             "{} invited you to \"{}\"",
-                            invite.inviter_name, invite.space_name
+                            invite.inviter_name, invite.group_name
                         ),
                     )
                     .with_body(format!(
                         "Join to get what is shared in \"{}\", or decline to clear this.",
-                        invite.space_name
+                        invite.group_name
                     ))
                     .with_data("invite_id", invite.id.clone())
-                    .with_data("space_id", invite.space_id.clone())
-                    .with_data("space_name", invite.space_name.clone());
+                    .with_data("group_id", invite.group_id.clone())
+                    .with_data("group_name", invite.group_name.clone());
                     // Invites arrive with the server's own timestamp, so a
                     // catch-up after days offline files them under the day they
                     // were sent rather than bunching them all under "Today".

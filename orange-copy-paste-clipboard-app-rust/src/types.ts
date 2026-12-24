@@ -13,17 +13,17 @@ export interface ClipboardEntry {
   timestamp: number;
   /** Whether this entry is pinned and persists across restarts. */
   pinned: boolean;
-  /** User-defined group tags assigned to this entry. */
-  groups: string[];
+  /** User-defined label tags assigned to this entry. */
+  labels: string[];
   /** Optional display label (e.g. "Image Mar 17, 2:45 PM" for clipboard images). */
-  label?: string;
+  name?: string;
   /**
    * Whether the row on this PC's disk is encrypted (Settings > Data). Set by
    * Rust from the write that stored it; absent means false.
    */
   encrypted?: boolean;
   /**
-   * Set when the entry is a secret (the reserved "Secret" group). Rust then
+   * Set when the entry is a secret (the reserved "Secret" label). Rust then
    * sends `content` empty; the text comes only from `entry_reveal`.
    */
   secret?: SecretHint;
@@ -51,11 +51,11 @@ export interface Note {
   /** Unix epoch in milliseconds. */
   updated_at: number;
   pinned: boolean;
-  /** User-defined group tags (shared with clipboard groups). */
-  groups: string[];
+  /** User-defined label tags (shared with clipboard labels). */
+  labels: string[];
 }
 
-export type AppScreen = "clipboard" | "notes" | "spaces" | "shortcuts" | "account" | "settings";
+export type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
 export type AppTheme = "dark" | "light";
@@ -73,14 +73,14 @@ export interface SyncUser {
   avatar_url: string | null;
 }
 
-export interface SpaceMember {
+export interface GroupMember {
   user_id: string;
   display_name: string;
   /** Provider avatar URL (Google), or null — the UI falls back to initials. */
   avatar_url: string | null;
   role: string;
-  /** False until the owner has wrapped the Space Key for this member. */
-  has_space_key: boolean;
+  /** False until the owner has wrapped the Group Key for this member. */
+  has_group_key: boolean;
   /** Presence snapshot; WS events keep it fresh. */
   online: boolean;
   /** How far this member's identity is confirmed. Absent for yourself, and
@@ -103,29 +103,29 @@ export interface PersonSecurity {
   checked_at: number | null;
 }
 
-/** One shared space — the only sharing primitive. */
-export interface Space {
+/** One shared group — the only sharing primitive. */
+export interface Group {
   id: string;
   name: string;
   owner_id: string;
   is_owner: boolean;
-  /** Whether this device holds the Space Key. False right after joining, until
-   *  the owner's app hands it over. Nothing can be written to a space without
+  /** Whether this device holds the Group Key. False right after joining, until
+   *  the owner's app hands it over. Nothing can be written to a group without
    *  it - content is encrypted under that key - so the write controls are off
    *  while it is false, rather than accepting a share that would go nowhere. */
   has_key: boolean;
   /** Whether members who join later can read entries shared before they joined. */
   share_history: boolean;
-  /** The owner's choice of tile, as keys from SpaceAvatar's sets. Null means
+  /** The owner's choice of tile, as keys from GroupAvatar's sets. Null means
    *  the automatic pick from the id. */
   icon?: string | null;
   color?: string | null;
   member_count: number;
-  members: SpaceMember[];
+  members: GroupMember[];
   invite_code?: string;
   invite_expires_at?: number;
   /** The owner's approval policy: may any member let somebody in, or only the
-   *  owner? The one control the space has, and the owner's to set. */
+   *  owner? The one control the group has, and the owner's to set. */
   members_can_approve: boolean;
   /** Whether this account may approve, decided by the server from the policy
    *  and our role. Render the requests list on this and nothing else - the rule
@@ -136,41 +136,41 @@ export interface Space {
   pending_join_requests: number;
 }
 
-/** A space this account has asked to join and is still waiting on. Not a
- *  membership, so it is absent from `spaces_list` - which is exactly why it has
+/** A group this account has asked to join and is still waiting on. Not a
+ *  membership, so it is absent from `groups_list` - which is exactly why it has
  *  to be fetched and shown separately, or the wait looks like nothing
  *  happening. Mirrors `PendingJoin` in `src-tauri/src/sync/types.rs`. */
 export interface PendingJoin {
-  space_id: string;
-  space_name: string;
+  group_id: string;
+  group_name: string;
   created_at: number;
 }
 
-/** Somebody who pasted this space's code and is waiting to be let in. Mirrors
- *  `SpaceJoinRequest` in `src-tauri/src/sync/types.rs`.
+/** Somebody who pasted this group's code and is waiting to be let in. Mirrors
+ *  `GroupJoinRequest` in `src-tauri/src/sync/types.rs`.
  *
  *  A code and a join link are the same thing here: the link's only job is to
  *  hand the code to the app, so both produce one of these. */
-export interface SpaceJoinRequest {
+export interface GroupJoinRequest {
   id: string;
-  space_id: string;
-  space_name: string;
+  group_id: string;
+  group_name: string;
   user_id: string;
   display_name: string;
   avatar_url?: string | null;
   created_at: number;
   /** The requester's identity key. Passed back on approve so Rust can wrap the
-   *  Space Key for them in the same action - which is what makes an approval
+   *  Group Key for them in the same action - which is what makes an approval
    *  hand over access instead of merely granting it. */
   identity_pubkey?: string | null;
 }
 
-/** One comment on an entry shared into a space. Mirrors `SpaceComment` in
+/** One comment on an entry shared into a group. Mirrors `GroupComment` in
  *  `src-tauri/src/sync/types.rs`. The body arrives decrypted; the author is a
- *  bare id, resolved against `Space.members` for a name and picture. */
-export interface SpaceComment {
+ *  bare id, resolved against `Group.members` for a name and picture. */
+export interface GroupComment {
   id: string;
-  space_id: string;
+  group_id: string;
   client_id: string;
   entry_type: string;
   author_id: string;
@@ -184,7 +184,7 @@ export interface SpaceComment {
 }
 
 /** One entry's comment tally, for the chip on its card. */
-export interface SpaceCommentCount {
+export interface GroupCommentCount {
   client_id: string;
   entry_type: string;
   count: number;
@@ -192,20 +192,20 @@ export interface SpaceCommentCount {
   latest_at: number;
 }
 
-/** An item that was removed from a space. Mirrors `DeletedMarker` in
+/** An item that was removed from a group. Mirrors `DeletedMarker` in
  *  `src-tauri/src/sync/id_map.rs`. Kept after the content is gone so the feed
  *  can show that something was taken down instead of a row just vanishing. */
 export interface DeletedMarker {
-  space_ids: string[];
+  group_ids: string[];
   owner_id: string | null;
   deleted_at: number;
-  /** True when the author removed it, false when a space owner took it down. */
+  /** True when the author removed it, false when a group owner took it down. */
   by_author: boolean;
   /** Whether the local copy went with it. False means the item only left this
-   *  space and is still yours. */
+   *  group and is still yours. */
   content_gone: boolean;
   /** True when you removed your own copy of someone else's item. Nothing
-   *  changed in the space - it is still there for everyone else. */
+   *  changed in the group - it is still there for everyone else. */
   local_only: boolean;
   /** When the item itself was, so the placeholder sits where the item sat
    *  rather than in a date group of its own. Null on records written before
@@ -215,24 +215,24 @@ export interface DeletedMarker {
    *  `by_author` for the wording, because it can be compared with your own id
    *  instead of being a relation computed somewhere upstream. */
   removed_by: string | null;
-  /** Other spaces the item left, each with its own remover. The fields above
-   *  are about `space_ids` only. */
+  /** Other groups the item left, each with its own remover. The fields above
+   *  are about `group_ids` only. */
   earlier?: {
-    space_id: string;
+    group_id: string;
     deleted_at: number;
     by_author: boolean;
     removed_by: string | null;
   }[];
 }
 
-/** Per-space send filter: which of my entries auto-flow into the space.
+/** Per-group send filter: which of my entries auto-flow into the group.
  *  Absent or disabled = explicit shares only (the default). */
 export interface SendFilter {
   enabled: boolean;
   /** Entry kinds that flow; empty = all kinds. */
   kinds: string[];
-  /** Local group names that flow; empty = all groups. */
-  groups: string[];
+  /** Local label names that flow; empty = all labels. */
+  labels: string[];
   /** Which content flows automatically. */
   content: "clipboard" | "notes" | "both";
 }
@@ -242,8 +242,8 @@ export type SyncMode = "realtime" | "manual";
 
 export interface SyncInvite {
   id: string;
-  space_id: string;
-  space_name: string;
+  group_id: string;
+  group_name: string;
   inviter_id: string;
   inviter_name: string;
   invitee_email: string;
@@ -293,8 +293,8 @@ export interface RestoreOutcome {
 
 /** What raised a notification. Drives its icon and which chip it sits under. */
 export type NotificationKind =
-  | "space_invite"
-  | "space_activity"
+  | "group_invite"
+  | "group_activity"
   | "sync_warning"
   | "announcement"
   | "reminder";
@@ -309,7 +309,7 @@ export interface AppNotification {
   read: boolean;
   /** Set once the row can no longer be acted on, to the outcome in words. */
   resolved: string | null;
-  /** Kind-specific ids the actions need (invite_id, space_id, space_name). */
+  /** Kind-specific ids the actions need (invite_id, group_id, group_name). */
   data: Record<string, string>;
 }
 
@@ -448,9 +448,9 @@ export interface SyncConnection {
   configured: boolean;
 }
 
-// ── Group tag colors ────────────────────────────────────────────────
+// ── Label tag colors ────────────────────────────────────────────────
 
-export const GROUP_COLORS: { bg: string; fg: string }[] = [
+export const LABEL_COLORS: { bg: string; fg: string }[] = [
   { bg: "rgba(245, 158, 11, 0.12)", fg: "#f59e0b" }, // amber
   { bg: "rgba(239, 68, 68, 0.12)", fg: "#ef4444" }, // red
   { bg: "rgba(244, 63, 94, 0.12)", fg: "#f43f5e" }, // rose
@@ -464,12 +464,12 @@ export const GROUP_COLORS: { bg: string; fg: string }[] = [
   { bg: "rgba(236, 72, 153, 0.12)", fg: "#ec4899" }, // pink
 ];
 
-const GROUP_COLORS_STORAGE_KEY = "sc-group-colors";
+const LABEL_COLORS_STORAGE_KEY = "sc-label-colors";
 
-function readGroupColorMap(): Record<string, number> {
+function readLabelColorMap(): Record<string, number> {
   try {
     const raw = JSON.parse(
-      localStorage.getItem(GROUP_COLORS_STORAGE_KEY) ?? "{}",
+      localStorage.getItem(LABEL_COLORS_STORAGE_KEY) ?? "{}",
     ) as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       return {};
@@ -487,19 +487,19 @@ function readGroupColorMap(): Record<string, number> {
 }
 
 function normalizeColorIndex(index: number): number {
-  const paletteSize = GROUP_COLORS.length;
+  const paletteSize = LABEL_COLORS.length;
   if (paletteSize <= 0) return 0;
   const rounded = Math.trunc(index);
   return ((rounded % paletteSize) + paletteSize) % paletteSize;
 }
 
-export function groupColorIndex(name: string): number {
-  const map = readGroupColorMap();
+export function labelColorIndex(name: string): number {
+  const map = readLabelColorMap();
   if (Object.prototype.hasOwnProperty.call(map, name)) {
     return normalizeColorIndex(map[name]);
   }
 
-  const paletteSize = GROUP_COLORS.length;
+  const paletteSize = LABEL_COLORS.length;
   if (paletteSize <= 0) return 0;
 
   let hash = 0;
@@ -509,43 +509,43 @@ export function groupColorIndex(name: string): number {
   return Math.abs(hash) % paletteSize;
 }
 
-export function groupColor(name: string): { bg: string; fg: string } {
+export function labelColor(name: string): { bg: string; fg: string } {
   const fallback = { bg: "rgba(59, 130, 246, 0.12)", fg: "#3b82f6" };
-  return GROUP_COLORS[groupColorIndex(name)] ?? fallback;
+  return LABEL_COLORS[labelColorIndex(name)] ?? fallback;
 }
 
-export function setGroupColorIndex(name: string, index: number): void {
+export function setLabelColorIndex(name: string, index: number): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     map[name] = normalizeColorIndex(index);
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
   }
 }
 
-export function removeGroupColor(name: string): void {
+export function removeLabelColor(name: string): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     delete map[name];
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
   }
 }
 
-export function renameGroupColor(oldName: string, newName: string): void {
+export function renameLabelColor(oldName: string, newName: string): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     // Always preserve the resolved color — even if it was hash-based
     const idx = Object.prototype.hasOwnProperty.call(map, oldName)
       ? map[oldName]
-      : groupColorIndex(oldName);
+      : labelColorIndex(oldName);
     map[newName] = normalizeColorIndex(idx);
     delete map[oldName];
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
@@ -830,8 +830,8 @@ export function fileCount(entry: ClipboardEntry): number {
 /** Display name for a clipboard image entry, prefixed with its unique ID.
  *  Uses the persisted label when available, otherwise derives one from the timestamp. */
 export function imageDisplayName(entry: ClipboardEntry): string {
-  const name = entry.label
-    ? entry.label
+  const name = entry.name
+    ? entry.name
     : (() => {
         const d = new Date(entry.timestamp);
         const month = d.toLocaleString(undefined, { month: "short" });

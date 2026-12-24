@@ -14,6 +14,7 @@ pub mod cipher;
 pub mod commands;
 pub mod db;
 pub mod import;
+pub mod renames;
 pub mod schema;
 
 pub use db::Db;

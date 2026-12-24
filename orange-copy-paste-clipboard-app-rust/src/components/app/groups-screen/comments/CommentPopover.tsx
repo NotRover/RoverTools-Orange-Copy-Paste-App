@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { createPortal } from "react-dom";
 
-import type { SpaceMember } from "../../../../types";
+import type { GroupMember } from "../../../../types";
 import CommentThread from "./CommentThread";
 import "./CommentPopover.css";
 
@@ -37,7 +37,7 @@ interface Api {
 
 const Ctx = createContext<Api | null>(null);
 
-/** For the chips. Returns null outside a space, where there is nothing to open. */
+/** For the chips. Returns null outside a group, where there is nothing to open. */
 export function useCommentPopover(): Api | null {
   return useContext(Ctx);
 }
@@ -63,8 +63,8 @@ function place(anchor: DOMRect): React.CSSProperties {
 }
 
 export const CommentsProvider: React.FC<{
-  spaceId: string;
-  members: SpaceMember[];
+  groupId: string;
+  members: GroupMember[];
   selfUserId: string | null;
   isOwner: boolean;
   /** The feed's tallies are stale the moment a comment is written from here. */
@@ -79,7 +79,7 @@ export const CommentsProvider: React.FC<{
   ) => void;
   children: React.ReactNode;
 }> = ({
-  spaceId,
+  groupId,
   members,
   selfUserId,
   isOwner,
@@ -101,8 +101,8 @@ export const CommentsProvider: React.FC<{
     [],
   );
 
-  // Leaving the space, or switching entries under it, takes the panel with it.
-  useEffect(() => setTarget(null), [spaceId]);
+  // Leaving the group, or switching entries under it, takes the panel with it.
+  useEffect(() => setTarget(null), [groupId]);
 
   const close = useCallback(() => setTarget(null), []);
 
@@ -137,7 +137,7 @@ export const CommentsProvider: React.FC<{
           <Panel
             ref={panelRef}
             target={target}
-            spaceId={spaceId}
+            groupId={groupId}
             members={members}
             selfUserId={selfUserId}
             isOwner={isOwner}
@@ -155,8 +155,8 @@ const Panel = React.forwardRef<
   HTMLDivElement,
   {
     target: Target;
-    spaceId: string;
-    members: SpaceMember[];
+    groupId: string;
+    members: GroupMember[];
     selfUserId: string | null;
     isOwner: boolean;
     onCountChange: () => void;
@@ -171,7 +171,7 @@ const Panel = React.forwardRef<
   (
     {
       target,
-      spaceId,
+      groupId,
       members,
       selfUserId,
       isOwner,
@@ -229,7 +229,7 @@ const Panel = React.forwardRef<
       >
         <CommentThread
           key={`${target.entryType}:${target.clientId}`}
-          spaceId={spaceId}
+          groupId={groupId}
           clientId={target.clientId}
           entryType={target.entryType}
           members={members}

@@ -159,7 +159,7 @@ pub(crate) fn drain_for_restart(app: &tauri::AppHandle) {
 /// the entries nothing keeps, and their files.
 ///
 /// Everything else is already in the database, written as it changed. Saved
-/// entries stay. So do entries in the cloud or a space, queued, or with an
+/// entries stay. So do entries in the cloud or a group, queued, or with an
 /// upload or download under way, all of which this device's sync records name;
 /// the rest go, rows and files, unless the system clipboard still points at
 /// one of the files. A record that would not read keeps everything. A restart
@@ -181,7 +181,7 @@ pub(crate) fn prune_unkept_on_exit(app: &tauri::AppHandle) {
     };
     // The client, cloned out of the slot so the slot is not held across the
     // history lock. With sync off, this device's records in the database still
-    // name what is in the cloud or a space; read under the slot, so no client
+    // name what is in the cloud or a group; read under the slot, so no client
     // is built over these tables meanwhile.
     let (client, in_db) = {
         let slot = state.sync_client.lock();
@@ -277,7 +277,7 @@ fn migrate_legacy_app_data(app: &tauri::AppHandle) -> Option<(&'static str, Stri
 /// The profile is keyed by the identifier too, but it lives under local app
 /// data rather than `app_data_dir`, so the app-data copy never reached it and
 /// the rename reset every preference React keeps in `localStorage`: theme,
-/// layouts, sort orders, groups, filters, pane widths. `Local Storage` is the
+/// layouts, sort orders, labels, filters, pane widths. `Local Storage` is the
 /// only part that holds user data - the app keeps nothing in IndexedDB, cookies
 /// or caches - and the leveldb `LOCK` file is left behind; leveldb makes its own.
 ///
@@ -548,7 +548,17 @@ fn setup_runtime(
     // One read of settings.json for every flag below.
     let settings = settings_file.as_deref().and_then(|p| {
         match crate::settings_file::read_map(p) {
-            Ok(map) => Some(map),
+            // Keys from before 0.8.0 take their new names, here and in the file.
+            Ok(mut map) => {
+                if crate::storage::renames::settings(&mut map) {
+                    let written = serde_json::to_string_pretty(&map)
+                        .is_ok_and(|json| crate::health::write_atomic(p, json.as_bytes()).is_ok());
+                    if !written {
+                        log::warn!(target: "storage", "settings.json kept its old names: not written");
+                    }
+                }
+                Some(map)
+            }
             Err(crate::settings_file::ReadError::Absent) => None,
             Err(crate::settings_file::ReadError::Unreadable(e))
             | Err(crate::settings_file::ReadError::Malformed(e)) => {
@@ -756,7 +766,7 @@ fn setup_runtime(
 }
 
 /// Parse a `--trigger <action>` argument out of a process argv, returning the
-/// action string (`"copy"` / `"paste"`). Accepts both the space-separated
+/// action string (`"copy"` / `"paste"`). Accepts both the group-separated
 /// (`--trigger copy`) and `=`-joined (`--trigger=copy`) forms.
 ///
 /// This backs the Wayland popup fallback: users bind a compositor keybind to
@@ -773,7 +783,7 @@ fn parse_trigger_action(args: &[String]) -> Option<String> {
                 return Some(val.to_string());
             }
         } else if rest.is_empty() {
-            // Space-separated form: the value is the next argument.
+            // Group-separated form: the value is the next argument.
             if let Some(next) = it.next() {
                 return Some(next.clone());
             }
@@ -827,7 +837,7 @@ fn dispatch_deep_link(app: &tauri::AppHandle, url: &str) {
     }
     match parse_deep_link(url) {
         Some(DeepLink::Join(code)) => {
-            let _ = app.emit("spaces:join-code", serde_json::json!({ "code": code }));
+            let _ = app.emit("groups:join-code", serde_json::json!({ "code": code }));
         }
         Some(DeepLink::Reset(code)) => {
             let _ = app.emit("sync:password-reset", serde_json::json!({ "code": code }));
@@ -992,19 +1002,19 @@ pub fn run() {
             crate::clipboard::commands::stat_files,
             crate::clipboard::commands::get_setting,
             crate::clipboard::commands::set_setting,
-            crate::clipboard::commands::set_entry_groups,
+            crate::clipboard::commands::set_entry_labels,
             crate::clipboard::commands::entry_set_secret,
             crate::clipboard::commands::entry_reveal,
             crate::clipboard::commands::secret_search,
-            crate::clipboard::commands::entry_set_label,
+            crate::clipboard::commands::entry_set_name,
             crate::clipboard::commands::secret_formats_get,
             crate::clipboard::commands::secret_formats_set,
-            crate::clipboard::commands::purge_group_from_entries,
-            crate::clipboard::commands::rename_group_in_entries,
+            crate::clipboard::commands::purge_label_from_entries,
+            crate::clipboard::commands::rename_label_in_entries,
             crate::clipboard::commands::bulk_delete_entries,
             crate::clipboard::commands::bulk_pin_entries,
-            crate::clipboard::commands::bulk_add_group,
-            crate::clipboard::commands::bulk_remove_group,
+            crate::clipboard::commands::bulk_add_label,
+            crate::clipboard::commands::bulk_remove_label,
             crate::clipboard::commands::get_active_clipboard_ids,
             crate::runtime::hotkeys::hotkeys_get,
             crate::runtime::hotkeys::hotkeys_set_shortcut,
@@ -1033,16 +1043,16 @@ pub fn run() {
             crate::runtime::commands::close_splash,
             crate::runtime::commands::splash_set_updating,
             crate::runtime::commands::ui_screen_changed,
-            crate::runtime::commands::ui_space_changed,
+            crate::runtime::commands::ui_group_changed,
             crate::notes::commands::get_notes,
             crate::notes::commands::create_note,
             crate::notes::commands::update_note,
             crate::notes::commands::delete_note,
             crate::notes::commands::pin_note,
             crate::notes::commands::unpin_note,
-            crate::notes::commands::set_note_groups,
-            crate::notes::commands::purge_group_from_notes,
-            crate::notes::commands::rename_group_in_notes,
+            crate::notes::commands::set_note_labels,
+            crate::notes::commands::purge_label_from_notes,
+            crate::notes::commands::rename_label_in_notes,
             crate::notes::commands::save_note_image,
             crate::notes::commands::save_note_file,
             crate::notes::commands::open_note_attachment,
@@ -1050,6 +1060,7 @@ pub fn run() {
             crate::notes::commands::export_note_text,
             crate::notifications::commands::notifications_list,
             crate::notifications::commands::notifications_refresh,
+            crate::notifications::commands::notifications_image,
             crate::notifications::commands::notifications_mark_read,
             crate::notifications::commands::notifications_mark_all_read,
             crate::notifications::commands::notifications_dismiss,
@@ -1087,7 +1098,7 @@ pub fn run() {
             crate::sync::commands::sync_get_entry_arrivals,
             crate::sync::commands::clock_offset_ms,
             crate::sync::commands::sync_get_deleted_markers,
-            crate::sync::commands::space_clear_removed,
+            crate::sync::commands::group_clear_removed,
             crate::sync::commands::sync_get_entry_states,
             crate::sync::commands::sync_now,
             crate::sync::commands::sync_reconnect,
@@ -1106,32 +1117,32 @@ pub fn run() {
             crate::sync::commands::sync_schedule_settings,
             crate::sync::commands::sync_settings,
             crate::sync::commands::sync_settings_refused,
-            crate::sync::commands::spaces_list,
-            crate::sync::commands::spaces_cached,
-            crate::sync::commands::space_create,
-            crate::sync::commands::space_join,
-            crate::sync::commands::space_join_requests,
-            crate::sync::commands::space_my_join_requests,
-            crate::sync::commands::space_approve_join,
-            crate::sync::commands::space_decline_join,
-            crate::sync::commands::space_set_members_can_approve,
-            crate::sync::commands::space_invite_link,
-            crate::sync::commands::space_leave,
-            crate::sync::commands::space_delete,
-            crate::sync::commands::space_remove_member,
+            crate::sync::commands::groups_list,
+            crate::sync::commands::groups_cached,
+            crate::sync::commands::group_create,
+            crate::sync::commands::group_join,
+            crate::sync::commands::group_join_requests,
+            crate::sync::commands::group_my_join_requests,
+            crate::sync::commands::group_approve_join,
+            crate::sync::commands::group_decline_join,
+            crate::sync::commands::group_set_members_can_approve,
+            crate::sync::commands::group_invite_link,
+            crate::sync::commands::group_leave,
+            crate::sync::commands::group_delete,
+            crate::sync::commands::group_remove_member,
             crate::sync::commands::person_security,
             crate::sync::commands::person_security_confirm,
-            crate::sync::commands::space_remove_entry,
-            crate::sync::commands::space_set_entry_shares,
-            crate::sync::commands::space_set_autocopy,
-            crate::sync::commands::space_set_share_history,
-            crate::sync::commands::space_set_appearance,
-            crate::sync::commands::space_comment_add,
-            crate::sync::commands::space_comments_list,
-            crate::sync::commands::space_comment_counts,
-            crate::sync::commands::space_comment_delete,
-            crate::sync::commands::space_set_send_filter,
-            crate::sync::commands::space_get_send_filters,
+            crate::sync::commands::group_remove_entry,
+            crate::sync::commands::group_set_entry_shares,
+            crate::sync::commands::group_set_autocopy,
+            crate::sync::commands::group_set_share_history,
+            crate::sync::commands::group_set_appearance,
+            crate::sync::commands::group_comment_add,
+            crate::sync::commands::group_comments_list,
+            crate::sync::commands::group_comment_counts,
+            crate::sync::commands::group_comment_delete,
+            crate::sync::commands::group_set_send_filter,
+            crate::sync::commands::group_get_send_filters,
             crate::sync::commands::sync_set_mode,
             crate::sync::commands::sync_get_mode,
             crate::sync::commands::sync_get_quota,

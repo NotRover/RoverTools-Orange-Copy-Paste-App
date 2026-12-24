@@ -3,7 +3,7 @@
  *
  * Toasts used to be per-flag state inside App, which meant only App could raise
  * one. Screens doing background work - uploading to the cloud, sharing into a
- * space - had nothing to say when the work finished or failed, so an action
+ * group - had nothing to say when the work finished or failed, so an action
  * that worked looked identical to one that did nothing. This is the smallest
  * thing that fixes that: a DOM event any screen can fire and App renders.
  */
@@ -73,7 +73,7 @@ export function dismissToast(key?: string): void {
 /**
  * Hold a destructive action behind an Undo toast, then run it.
  *
- * Deleting a space, removing a member or revoking an invite are all one click
+ * Deleting a group, removing a member or revoking an invite are all one click
  * away and none of them can be reversed once the server has them, so the grace
  * period is the undo: nothing is sent until the toast runs out.
  *

@@ -8,6 +8,8 @@ changelog entry, not history.
 **Not here:** how the system works. Describe only the mechanism the bug turned on, and
 link the rest: `docs/architecture.md` for client internals,
 `orange-copy-paste-clipboard-backend/docs/architecture.md` for anything on the wire.
+**Names:** entries up to #50 use the names of their time. Their "spaces" are now groups,
+and their "groups" are now labels.
 
 ---
 
@@ -1884,3 +1886,40 @@ that had a file. It walks again while something moved, since that may have made 
 account whose pictures nearly fill its storage.
 
 **Invariant to keep**: **whatever frees storage also clears the remembered figure.**
+
+## #49 - Signing out and back in listed the computer twice
+
+**Symptom.** After signing out and in again, the Devices list showed this computer twice: one
+row offline for good and one online.
+
+**Cause.** The server knows a device by its public key. Signing out deletes the private half from
+the keychain, but the row stayed on the server. The next sign-in made a new key, so the server
+added a second row.
+
+**Fix.** `sign_out` in `sync/mod.rs` removes this device's row before it forgets the session. It
+waits five seconds at most. If the server cannot be reached the row stays, and can be removed
+from another device or after the next sign-in.
+
+**How a regression is caught.** `live_signing_out_removes_the_device` in
+`signed_sync_live_tests.rs`.
+
+**Invariant to keep**: **a device key and its row on the server go together.**
+
+## #50 - The Account screen kept showing an old device list
+
+**Symptom.** A device removed or signed in elsewhere did not change the Devices list. The refresh
+button did not help either; leaving the screen and coming back did. The storage bar, the last sync
+time and a sign-out made from another device lagged in the same way.
+
+**Cause.** The server announces `device:revoked` to every device, but the app only acted on its
+own. Each place that reloaded the screen had its own list of what to read, and the refresh button's
+list left the devices out.
+
+**Fix.** `ws_listener.rs` emits `sync:devices-changed`. `AccountScreen.tsx` has one
+`refreshAccount`, used by every reload, and one `clearAccount`, used by every way out of the
+account. It listens for the sync and sign-out events.
+
+**How a regression is caught.** By hand: with the Account screen open, remove a device and sign one
+in from another computer.
+
+**Invariant to keep**: **every reload of the Account screen reads all of it.**

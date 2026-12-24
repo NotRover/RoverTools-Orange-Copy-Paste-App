@@ -1,7 +1,7 @@
 /**
  * The full view of one clipboard entry.
  *
- * Replaces the grid rather than floating over it, the same way the Spaces
+ * Replaces the grid rather than floating over it, the same way the Groups
  * screen shows an item, so the whole window is available for reading. Cards
  * carry a fixed short preview and nothing else - this is the only place an
  * entry is shown whole, which is why it can afford real typography, a source
@@ -16,7 +16,7 @@ import React, {
   useState,
 } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Space } from "../../../../types";
+import type { ClipboardEntry, Group } from "../../../../types";
 import {
   deriveDisplayKind,
   fileNameFromPath,
@@ -27,10 +27,13 @@ import {
   isVideoFile,
   resolveImageSrc,
 } from "../../../../types";
-import { groupColor } from "../../../../types";
+import { labelColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
+import { MemberFaces } from "../../groups-screen/MemberFaces";
+import { groupLook } from "../../groups-screen/GroupAvatar";
+import { useGroupPeople } from "../../../../hooks/useGroupPeople";
 import OwnerChip from "../entry-card/OwnerChip";
 import CardMenu from "../../card-menu/CardMenu";
 import {
@@ -50,7 +53,6 @@ import {
   IconCloudOff,
   IconCloudUp,
   IconDots,
-  IconShare,
   IconZoomIn,
   IconZoomOut,
 } from "@tabler/icons-react";
@@ -199,21 +201,20 @@ const EntryViewer: React.FC<{
   isInClipboard?: boolean;
   /** Cloud badge state, when the badges are switched on. */
   syncState?: EntrySyncState;
-  /** Set only when the entry arrived from another member of a space. */
+  /** Set only when the entry arrived from another member of a group. */
   owner?: EntryOwner;
-  /** Spaces this entry is shared into, by name. */
-  sharedSpaceNames?: string[];
-  /** Of those, the ones still waiting on a key. */
-  waitingSpaceNames?: string[];
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
-  onSetGroups?: (id: string, groups: string[]) => void;
-  availableGroups?: string[];
-  /** Spaces this account belongs to, for the share submenu. */
-  spaces?: Space[];
+  onSetLabels?: (id: string, labels: string[]) => void;
+  /** Add a new label to the list. */
+  onAddLabel?: (name: string) => void;
+  availableLabels?: string[];
+  /** Groups this account belongs to, for the share submenu and the chips. */
+  groups?: Group[];
   signedIn?: boolean;
-  itemSpaceIds?: string[];
-  onToggleSpace?: (spaceId: string) => void;
+  /** Groups this entry is shared into. */
+  itemGroupIds?: string[];
+  onToggleGroup?: (groupId: string) => void;
   /** Whether a copy of this entry exists on the server. */
   inCloud?: boolean;
   onToggleCloud?: (upload: boolean) => void;
@@ -224,19 +225,19 @@ const EntryViewer: React.FC<{
   isInClipboard = false,
   syncState,
   owner,
-  sharedSpaceNames = [],
-  waitingSpaceNames = [],
   onDelete,
   onPin,
-  onSetGroups,
-  availableGroups = [],
-  spaces,
+  onSetLabels,
+  onAddLabel,
+  availableLabels = [],
+  groups,
   signedIn,
-  itemSpaceIds,
-  onToggleSpace,
+  itemGroupIds,
+  onToggleGroup,
   inCloud,
   onToggleCloud,
 }) => {
+  const people = useGroupPeople(!!signedIn && !!itemGroupIds?.length);
   const [copied, setCopied] = useState(false);
   const [renaming, setRenaming] = useState(false);
   // Rich text gets a source view, plain text a wrap switch, images an
@@ -256,10 +257,10 @@ const EntryViewer: React.FC<{
   const relTime = useRelativeTime(entry.timestamp, `clipboard:${entry.id}`);
   const facts = entryFacts(entry);
   const paths = entry.type === "file" ? filePaths(entry.content) : [];
-  // "Saved" is a group in the data and a star in the UI, so it is shown as the
+  // "Saved" is a label in the data and a star in the UI, so it is shown as the
   // star and kept out of the chips - the same split the card makes.
-  const isSaved = entry.groups.includes("Saved");
-  const displayGroups = entry.groups.filter(
+  const isSaved = entry.labels.includes("Saved");
+  const displayLabels = entry.labels.filter(
     (g) => g !== "Saved" && g !== "Secret",
   );
   // The overflow menu is the card's own CardMenu, anchored under the button
@@ -580,30 +581,45 @@ const EntryViewer: React.FC<{
           </span>
         )}
         {owner && <OwnerChip owner={owner} />}
-        {displayGroups.map((g) => {
-          const gc = groupColor(g);
+        {displayLabels.map((g) => {
+          const gc = labelColor(g);
           return (
             <span
               key={g}
-              className="card-type-chip card-type-chip--group"
+              className="card-type-chip card-type-chip--label"
               style={{ background: gc.bg, color: gc.fg }}
             >
-              <span className="card-group-dot" />
+              <span className="card-label-dot" />
               <span className="card-type-label">{g}</span>
             </span>
           );
         })}
-        {sharedSpaceNames.map((name) => (
-          <span
-            key={name}
-            className={`card-type-chip cv-chip--shared${waitingSpaceNames.includes(name) ? " cv-chip--waiting" : ""}`}
-          >
-            <IconShare size={9} />
-            <span className="card-type-label">
-              {waitingSpaceNames.includes(name) ? `${name} (no key yet)` : name}
+        {itemGroupIds?.map((id) => {
+          const group = groups?.find((s) => s.id === id);
+          const look = groupLook(id, group?.icon, group?.color);
+          const name = group?.name ?? "a group";
+          const waiting = group && !group.has_key;
+          return (
+            <span
+              key={id}
+              className={`card-type-chip ${waiting ? "cv-chip--waiting" : "group-tint"}`}
+              style={{ "--group-hue": look.color.fill } as React.CSSProperties}
+              data-tooltip={waiting ? `Waiting for the key to group: ${name}` : `Shared to group: ${name}`}
+            >
+              <look.icon.Icon size={12} />
+              <span className="card-type-label">
+                {waiting ? `${name} (no key yet)` : name}
+              </span>
+              {people && group && (
+                <MemberFaces
+                  members={people.members.get(id) ?? []}
+                  selfUserId={people.me}
+                  memberCount={group.member_count}
+                />
+              )}
             </span>
-          </span>
-        ))}
+          );
+        })}
         {syncState === "synced" && (
           <span className="card-type-chip cv-chip--synced">
             <IconCloudCheck size={10} />
@@ -683,29 +699,30 @@ const EntryViewer: React.FC<{
         onDelete={() => onDelete(entry.id)}
         onPin={(shouldPin) => void onPin(entry.id, shouldPin)}
         onToggleSave={() => {
-          if (!onSetGroups) return;
-          onSetGroups(
+          if (!onSetLabels) return;
+          onSetLabels(
             entry.id,
             isSaved
-              ? entry.groups.filter((g) => g !== "Saved")
-              : [...entry.groups, "Saved"],
+              ? entry.labels.filter((g) => g !== "Saved")
+              : [...entry.labels, "Saved"],
           );
         }}
-        availableGroups={availableGroups}
-        entryGroups={entry.groups}
-        onToggleGroup={(group) => {
-          if (!onSetGroups) return;
-          onSetGroups(
+        availableLabels={availableLabels}
+        entryLabels={entry.labels}
+        onAddLabel={onAddLabel}
+        onToggleLabel={(label) => {
+          if (!onSetLabels) return;
+          onSetLabels(
             entry.id,
-            entry.groups.includes(group)
-              ? entry.groups.filter((g) => g !== group)
-              : [...entry.groups, group],
+            entry.labels.includes(label)
+              ? entry.labels.filter((g) => g !== label)
+              : [...entry.labels, label],
           );
         }}
-        spaces={spaces}
+        groups={groups}
         signedIn={signedIn}
-        itemSpaceIds={itemSpaceIds}
-        onToggleSpace={onToggleSpace}
+        itemGroupIds={itemGroupIds}
+        onToggleGroup={onToggleGroup}
         inCloud={inCloud}
         onToggleCloud={onToggleCloud}
       />

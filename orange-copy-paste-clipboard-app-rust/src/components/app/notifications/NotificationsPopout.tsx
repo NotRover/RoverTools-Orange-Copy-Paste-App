@@ -13,6 +13,7 @@ import { BellIcon } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import type { AppNotification, NotificationKind } from "../../../types";
+import { isNotice } from "../notices/notice";
 import "./NotificationsPopout.css";
 
 interface NotificationsPopoutProps {
@@ -24,9 +25,11 @@ interface NotificationsPopoutProps {
   onClose: () => void;
   /** Re-read the feed after an action changed it. */
   onRefresh: () => void;
-  /** Take the user to the space this notification is about. With an id, open
-   *  that specific space; without one, just show the Spaces screen. */
-  onOpenSpaces: (spaceId?: string) => void;
+  /** Take the user to the group this notification is about. With an id, open
+   *  that specific group; without one, just show the Groups screen. */
+  onOpenGroups: (groupId?: string) => void;
+  /** Show a message from the server in full. */
+  onOpenNotice: (notice: AppNotification) => void;
   /** Answering an invite needs an account. Signed out, say so instead of
       offering buttons whose only outcome is an error. */
   signedIn: boolean;
@@ -34,8 +37,8 @@ interface NotificationsPopoutProps {
 
 /** Chip label per category, in the order they are offered. */
 const CHIPS: Array<{ key: string; label: string; kinds: NotificationKind[] }> = [
-  { key: "invites", label: "Invites", kinds: ["space_invite"] },
-  { key: "spaces", label: "Spaces", kinds: ["space_activity"] },
+  { key: "invites", label: "Invites", kinds: ["group_invite"] },
+  { key: "groups", label: "Groups", kinds: ["group_activity"] },
   { key: "sync", label: "Sync", kinds: ["sync_warning"] },
   { key: "news", label: "News", kinds: ["announcement"] },
   { key: "reminders", label: "Reminders", kinds: ["reminder"] },
@@ -82,9 +85,9 @@ function relativeTime(ms: number): string {
 
 function glyphFor(kind: NotificationKind) {
   switch (kind) {
-    case "space_invite":
+    case "group_invite":
       return { icon: <IconUsers size={15} />, tone: "accent" };
-    case "space_activity":
+    case "group_activity":
       return { icon: <IconCircleCheck size={15} />, tone: "good" };
     case "sync_warning":
       return { icon: <IconAlertCircle size={15} />, tone: "warn" };
@@ -102,7 +105,8 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   items,
   onClose,
   onRefresh,
-  onOpenSpaces,
+  onOpenGroups,
+  onOpenNotice,
   signedIn,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -215,7 +219,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
 
   // Day headers, computed from the already-sorted feed so a group break is just
   // a change of label between neighbours.
-  const groups = useMemo(() => {
+  const labels = useMemo(() => {
     const out: Array<{ label: string; rows: AppNotification[] }> = [];
     for (const n of visible) {
       const label = dayLabel(n.created_at);
@@ -238,7 +242,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       });
       await invoke("notifications_refresh").catch(() => {});
       onRefresh();
-      if (accept) onOpenSpaces();
+      if (accept) onOpenGroups();
     } catch {
       // The server said no - a refresh shows why (revoked, expired, already
       // answered elsewhere) rather than this guessing at the reason.
@@ -252,22 +256,22 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   // A "somebody asked to join" knock, unlike an invite, is the owner/approver
   // deciding for someone else. It carries a request_id (not an invite_id) and
   // is answered with the approve/decline commands. Approving without the
-  // requester's key still lets them in - the space key reaches them on the
+  // requester's key still lets them in - the group key reaches them on the
   // reconcile the command kicks off. The command also resolves this knock, so
   // the row loses its buttons here once it is answered.
   const answerJoinRequest = async (n: AppNotification, accept: boolean) => {
-    const spaceId = n.data.space_id;
+    const groupId = n.data.group_id;
     const requestId = n.data.request_id;
-    if (!spaceId || !requestId || busy.includes(n.id)) return;
+    if (!groupId || !requestId || busy.includes(n.id)) return;
     setBusy((b) => [...b, n.id]);
     try {
       if (accept) {
-        await invoke("space_approve_join", {
-          spaceId,
+        await invoke("group_approve_join", {
+          groupId,
           requestId,
         });
       } else {
-        await invoke("space_decline_join", { spaceId, requestId });
+        await invoke("group_decline_join", { groupId, requestId });
       }
     } catch {
       // A refusal (already answered, request withdrawn) still leaves the feed
@@ -357,43 +361,50 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       )}
 
       <div className="ntf-list">
-        {groups.length === 0 && (
+        {labels.length === 0 && (
           <div className="ntf-empty">
             <BellIcon size={26} />
             <p className="ntf-empty-title">You are all caught up</p>
             <p className="ntf-empty-body">
-              Space invites and sync warnings show up here.
+              Group invites and sync warnings show up here.
             </p>
           </div>
         )}
 
-        {groups.map((g) => (
+        {labels.map((g) => (
           <div key={g.label}>
             <div className="ntf-day">{g.label}</div>
             {g.rows.map((n) => {
               const glyph = glyphFor(n.kind);
-              const actionable = n.kind === "space_invite" && !n.resolved;
-              // Two shapes share the space_invite kind: an invite sent to this
+              const actionable = n.kind === "group_invite" && !n.resolved;
+              // Two shapes share the group_invite kind: an invite sent to this
               // user (invite_id, "Join") and a request from someone else this
               // user may approve (request_id, "Accept").
               const isJoinRequest = actionable && !!n.data.request_id;
-              // A row about a space opens it, unless it is still asking a
+              // A notice opens in full. A row about a group opens it, unless it is still asking a
               // question - answering an invite must not be a side effect of
               // trying to read it.
-              const linked = !actionable && !!n.data.space_id;
+              const open = isNotice(n)
+                ? () => {
+                    onClose();
+                    onOpenNotice(n);
+                  }
+                : !actionable && n.data.group_id
+                  ? () => onOpenGroups(n.data.group_id)
+                  : undefined;
               return (
                 <div
                   key={n.id}
-                  className={`ntf-row${n.read ? "" : " unread"}${linked ? " ntf-row--link" : ""}`}
-                  role={linked ? "button" : undefined}
-                  tabIndex={linked ? 0 : undefined}
-                  onClick={linked ? () => onOpenSpaces(n.data.space_id) : undefined}
+                  className={`ntf-row${n.read ? "" : " unread"}${open ? " ntf-row--link" : ""}`}
+                  role={open ? "button" : undefined}
+                  tabIndex={open ? 0 : undefined}
+                  onClick={open}
                   onKeyDown={
-                    linked
+                    open
                       ? (e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            onOpenSpaces(n.data.space_id);
+                            open();
                           }
                         }
                       : undefined

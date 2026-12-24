@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { coalesce, type Space } from "../types";
+import { coalesce, type Group } from "../types";
 
 /** Who an entry came from, resolved to something showable on a card. */
 export interface EntryOwner {
@@ -24,13 +24,13 @@ const REFRESH_ON = [
  * Who sent each entry, keyed `"clipboard:{id}"` / `"note:{id}"`.
  *
  * Only entries received from another member appear - your own are absent, which
- * is what makes a present value mean "this came from someone else". The Spaces
+ * is what makes a present value mean "this came from someone else". The Groups
  * feed had this all along; the clipboard and notes screens showed the same
  * items with no hint of where they came from, so an entry you never copied
  * looked like one of your own.
  *
  * The id is resolved here rather than in the card: names and avatars live on
- * the space member lists, and a card has no idea which space an entry arrived
+ * the group member lists, and a card has no idea which group an entry arrived
  * through - it may have arrived through several.
  */
 export function useEntryOwners(): Record<string, EntryOwner> {
@@ -39,15 +39,15 @@ export function useEntryOwners(): Record<string, EntryOwner> {
   const refresh = useCallback(() => {
     Promise.all([
       invoke<Record<string, string>>("sync_get_entry_owners"),
-      invoke<Space[]>("spaces_list"),
+      invoke<Group[]>("groups_list"),
       invoke<string[]>("sync_get_remote_entries"),
     ])
-      .then(([byEntry, spaces, remoteKeys]) => {
-        // One directory across every space: the same person can be in more than
+      .then(([byEntry, groups, remoteKeys]) => {
+        // One directory across every group: the same person can be in more than
         // one, and the first name found is as good as any.
         const directory = new Map<string, EntryOwner>();
-        for (const space of spaces) {
-          for (const m of space.members) {
+        for (const group of groups) {
+          for (const m of group.members) {
             if (!directory.has(m.user_id)) {
               directory.set(m.user_id, {
                 user_id: m.user_id,
@@ -69,7 +69,7 @@ export function useEntryOwners(): Record<string, EntryOwner> {
         for (const [key, userId] of Object.entries(byEntry)) {
           next[key] = directory.get(userId) ?? {
             user_id: userId,
-            // Someone who has since left, or whose space is no longer listed.
+            // Someone who has since left, or whose group is no longer listed.
             // Still worth saying it was not you.
             display_name: "A member",
             avatar_url: null,

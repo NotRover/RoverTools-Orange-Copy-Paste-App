@@ -1,21 +1,21 @@
 import React from "react";
-import type { SpaceMember } from "../../../types";
+import type { GroupMember } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
-import { personHue } from "./SpaceAvatar";
+import { personHue } from "./GroupAvatar";
 import "./memberFaces.css";
 
 /** Most faces a pile shows; the rest become "+N". */
 const MAX_FACES = 3;
 
 /**
- * The other people in a space as a small stack of faces, online first, each
+ * The other people in a group as a small stack of faces, online first, each
  * with a green dot while they are online. You are left out: your own
  * presence is true everywhere and says nothing. The tooltip names everyone.
  */
 export const MemberFaces: React.FC<{
-  members: SpaceMember[];
+  members: GroupMember[];
   selfUserId: string | null | undefined;
-  /** Everyone in the space, counting members the list may not carry. */
+  /** Everyone in the group, counting members the list may not carry. */
   memberCount: number;
 }> = ({ members, selfUserId, memberCount }) => {
   const others = members
@@ -43,7 +43,7 @@ export const MemberFaces: React.FC<{
         <span
           key={m.user_id}
           className="mf-face"
-          style={{ "--space-hue": personHue(m.user_id) } as React.CSSProperties}
+          style={{ "--group-hue": personHue(m.user_id) } as React.CSSProperties}
         >
           <UserAvatar
             className="mf-pic"

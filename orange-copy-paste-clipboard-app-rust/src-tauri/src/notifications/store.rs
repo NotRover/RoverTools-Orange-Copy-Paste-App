@@ -19,15 +19,18 @@ const READ_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// Hard cap on stored notifications, applied after the age sweep.
 const MAX_STORED: usize = 500;
 
+/// Starts the id of every row the server wrote.
+pub const ANNOUNCEMENT_PREFIX: &str = "announcement:";
+
 /// What raised the notification. Drives the icon, the filter chip it lands
 /// under, and which actions the row offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationKind {
-    /// Someone invited this user to a space.
-    SpaceInvite,
-    /// Something happened inside a space they are already in.
-    SpaceActivity,
+    /// Someone invited this user to a group.
+    GroupInvite,
+    /// Something happened inside a group they are already in.
+    GroupActivity,
     /// Sync could not do something the user asked for.
     SyncWarning,
     /// A message written by the server: maintenance, an account notice.
@@ -46,8 +49,8 @@ impl NotificationKind {
     /// showing the message under a general heading beats not showing it.
     pub fn from_wire(kind: &str) -> Self {
         match kind {
-            "space_invite" => Self::SpaceInvite,
-            "space_activity" => Self::SpaceActivity,
+            "group_invite" => Self::GroupInvite,
+            "group_activity" => Self::GroupActivity,
             "sync_warning" => Self::SyncWarning,
             "reminder" => Self::Reminder,
             _ => Self::Announcement,
@@ -74,7 +77,7 @@ pub struct Notification {
     /// history and drops its buttons.
     #[serde(default)]
     pub resolved: Option<String>,
-    /// Kind-specific ids the UI needs to act (`invite_id`, `space_id`). Opaque
+    /// Kind-specific ids the UI needs to act (`invite_id`, `group_id`). Opaque
     /// to the store, which is what lets a new kind ship without touching it.
     #[serde(default)]
     pub data: BTreeMap<String, String>,
@@ -102,6 +105,27 @@ impl Notification {
     pub fn with_data(mut self, key: &str, value: impl Into<String>) -> Self {
         self.data.insert(key.to_string(), value.into());
         self
+    }
+}
+
+impl From<crate::sync::client::AnnouncementOut> for Notification {
+    /// `data` carries what makes a notice more than a line: `level`, `details`,
+    /// `image` and, added here, `expires_at`.
+    fn from(item: crate::sync::client::AnnouncementOut) -> Self {
+        let mut n = Self::new(
+            format!("{ANNOUNCEMENT_PREFIX}{}", item.id),
+            NotificationKind::from_wire(&item.kind),
+            item.title,
+        )
+        .with_body(item.body);
+        n.data = item.data;
+        if let Some(end) = item.expires_at {
+            n = n.with_data("expires_at", end.to_string());
+        }
+        // The server's own timestamp, so a device that was closed for a week
+        // files each message under the day it was sent.
+        n.created_at = item.created_at;
+        n
     }
 }
 
@@ -372,7 +396,7 @@ impl NotificationStore {
         !gone.is_empty()
     }
 
-    /// Forget the previous account's feed. Invites and space activity are
+    /// Forget the previous account's feed. Invites and group activity are
     /// addressed to a person, so signing in as someone else must not inherit
     /// them.
     pub fn reset(&mut self) {
@@ -460,9 +484,22 @@ mod tests {
     fn invite(id: &str) -> Notification {
         Notification::new(
             format!("invite:{id}"),
-            NotificationKind::SpaceInvite,
+            NotificationKind::GroupInvite,
             "Design team",
         )
+    }
+
+    #[test]
+    fn a_notice_arriving_twice_is_one_row_with_its_level_and_end() {
+        let wire = r###"{"id":"n1","kind":"announcement","title":"T","body":"B","created_at":5,
+            "expires_at":9,"data":{"level":"critical","details":"## D","image":"image/png"}}"###;
+        let read = || Notification::from(serde_json::from_str::<crate::sync::client::AnnouncementOut>(wire).unwrap());
+        let mut store = NotificationStore::new();
+        assert!(store.upsert(read()));
+        assert!(!store.upsert(read()));
+        let n = &store.all()[0];
+        assert_eq!((n.id.as_str(), n.created_at), ("announcement:n1", 5));
+        assert_eq!((n.data["level"].as_str(), n.data["expires_at"].as_str()), ("critical", "9"));
     }
 
     #[test]

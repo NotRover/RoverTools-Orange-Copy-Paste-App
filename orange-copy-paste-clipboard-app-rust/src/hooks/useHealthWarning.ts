@@ -12,7 +12,7 @@ import { listen } from "@tauri-apps/api/event";
  * - `stalled` — the thread that writes to disk stopped reporting in, which most
  *   likely means it is deadlocked.
  * - `unwritable` — that thread is running fine and the disk is refusing it: no
- *   space, a file lock, a permissions change under a running app.
+ *   group, a file lock, a permissions change under a running app.
  *
  * The last two clear themselves once saving works again; a restart does nothing
  * for either, so neither offers one.

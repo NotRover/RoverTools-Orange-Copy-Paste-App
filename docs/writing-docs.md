@@ -142,7 +142,7 @@ The rules:
 - **Keep a rhythm.** Tie each step's purpose to its action, so doing the tutorial feels
   like one continuous motion rather than a list of chores.
 - **Explain almost nothing.** At most one sentence, then a link: "We sign in first
-  because spaces belong to an account (see About spaces)." Explanation breaks the
+  because groups belong to an account (see About groups)." Explanation breaks the
   reader's focus at the moment they need it most.
 - **Stay concrete.** This action, this result, then the next one. Readers pick out the
   general pattern from concrete examples on their own.
@@ -164,7 +164,7 @@ A how-to is a recipe for a reader who knows what they want. Good how-tos are usu
 most-read pages, and the list of them tells people what the product can do.
 
 - **Start from a goal the reader has, not from a screen we built.** "How to share
-  clips with a teammate" answers a need. "Using the Spaces screen" walks the machinery
+  clips with a teammate" answers a need. "Using the Groups screen" walks the machinery
   through its motions and answers nothing. A how-to may cross several screens if the goal
   does.
 - **Skip what any competent reader knows.** "To save, click Save" is not guidance. Say
@@ -172,7 +172,7 @@ most-read pages, and the list of them tells people what the product can do.
 - **Title it as the task.**
   - Good: "How to share a clip with another person"
   - Weak: "Sharing clips"
-  - Bad: "Spaces", which could be about how, whether, or what
+  - Bad: "Groups", which could be about how, whether, or what
   Precise titles are also what people type into search.
 - **Keep the scope to one task.** "How to use sync" is a sphere of skill, not a task.
   "How to stop one device from syncing" is a task. Troubleshooting a specific problem is a
@@ -209,7 +209,7 @@ be exact. It is organized by the product, not by what the reader is trying to do
   the place to show off vocabulary or vary the style.
 - **Examples illustrate, not instruct.** A short example of a value, a command or an
   output. Once an example starts explaining why, it has turned into explanation.
-- **Every named concept gets an entry.** If a page says "space key" or "tombstone",
+- **Every named concept gets an entry.** If a page says "group key" or "tombstone",
   there has to be a findable reference entry that defines it, with a title that says it
   is reference. A concept used everywhere but defined only inside a page titled like a
   guide is effectively undefined.
@@ -272,14 +272,14 @@ and just as important as the others. Without it, readers' knowledge stays in fra
   code carries the page. For user docs, the equivalent is the exact button label, the
   exact shortcut, and exactly what appears on screen.
 - **Plausible data, never placeholders.** No `foo`, no lorem ipsum, no "Test entry 1".
-  Use realistic clipboard contents, note titles and space names. The reader should not
+  Use realistic clipboard contents, note titles and group names. The reader should not
   have to translate the example into their own world.
 - **Examples must work as written.** Test every command and code block. Where possible,
   build the example from something that runs, so the example and its screenshot come from
   the same source. Start with the simple example; add complex ones after.
 - **Scannable.** No section of prose longer than about half a screen. Break it with
   headings, lists, tables, code and callouts.
-- **Overview pages for groups of features.** Before a group of related pages, give one
+- **Overview pages for groups of features.** Before a set of related pages, give one
   page that names the concepts, defines the terms and helps the reader choose between
   them.
 - **A path forward.** End pages with what to read next.
@@ -291,7 +291,7 @@ and just as important as the others. Without it, readers' knowledge stays in fra
 ### Findability
 
 - **Say the words people search for.** Where a feature has a common other name, say it
-  once in prose ("Spaces, sometimes called shared clipboards"). The product itself uses
+  once in prose ("Groups, sometimes called shared clipboards"). The product itself uses
   **one canonical name** in the UI, in headings and in reference, and synonyms appear only
   as "also called" hints. Two names in the UI makes people wonder whether they are two
   things.
@@ -343,7 +343,7 @@ These are documentation too, and often the only docs a user reads.
 The No AI Slop rules in `CLAUDE.md` still apply. These rules add to them:
 
 - **Write from the reader's side.** Name what the reader sees and controls, not how the
-  system is built. Say "the Spaces screen", not "the spaces router".
+  system is built. Say "the Groups screen", not "the group router".
 - **Use the exact UI string.** When a page refers to a button or setting, use its label
   as it appears on screen, set in code style. If the UI changes, the docs change with it.
 - **Respect the reader.** Explain simple things without talking down. A reader should
@@ -414,7 +414,7 @@ Doc pages live in the website repo under `src/content/docs/docs/`.
 | READMEs | root of each repo | Front door only (section 4) |
 | Start here | `index.mdx`, `getting-started.mdx` | Overview, plus **the tutorial**: install, then the first capture and paste |
 | Using the app | `clipboard-history`, `quick-paste`, `notes`, `settings`, `shortcuts` | Feature pages that combine guide and reference sections (section 3). Shortcuts and Settings are pure reference that mirrors the UI |
-| Sync and sharing | `cloud-sync`, `spaces`, `security` | How-to guides for the tasks, reference for the limits, and an "About" explanation for security |
+| Sync and sharing | `cloud-sync`, `groups`, `security` | How-to guides for the tasks, reference for the limits, and an "About" explanation for security |
 | More | `linux`, `updates`, `faq` | How-to guides, and a FAQ that links to its answers rather than holding them |
 | Developers | `developers/` (Concepts, Guides, Reference, design records) | Concepts are explanation. Self-hosting and Contributing are how-to. Reference is the generated mirrors. Design records are explanation |
 | In-app help text, empty states, errors | app repo, `src/` | Section 4 and section 5, plus the `CLAUDE.md` copy rules |
@@ -427,7 +427,7 @@ Questions to ask when reviewing a section:
   blend?
 - Are the how-tos written around reader goals, with task-shaped titles?
 - Is there a findable reference definition for every concept a page leans on, such as
-  space, space key, device, sync mode, pinned, and tombstone?
+  group, group key, device, sync mode, pinned, and tombstone?
 - Does every step list give the exact UI label and show the expected result?
 - Does every error a user can see have a documented fix?
 - Are the screenshots current, and do they sit near the top of the page?

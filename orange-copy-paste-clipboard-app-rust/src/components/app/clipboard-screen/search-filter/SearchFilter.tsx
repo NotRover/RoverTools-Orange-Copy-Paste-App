@@ -1,6 +1,6 @@
 import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import type { ClipboardEntry, DisplayKind, Space } from "../../../../types";
+import type { ClipboardEntry, DisplayKind, Group } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
 import {
   deriveDisplayKind,
@@ -12,7 +12,7 @@ import {
   PinIcon as PinIconElement,
 } from "../../../entry-types/EntryTypePill";
 import { FilterIcon, SearchXIcon, SaveStarIcon, KeyIcon } from "../../../icons";
-import { SECRET_GROUP, secretTitle } from "../../../entry-types/SecretContent";
+import { SECRET_LABEL, secretTitle } from "../../../entry-types/SecretContent";
 import {
   CardDivider,
   ChipRow,
@@ -20,7 +20,7 @@ import {
   DateSection,
   FilterCardShell,
   FilterChip,
-  GroupChips,
+  LabelChips,
   OwnerChips,
   SectionLabel,
   TypeGrid,
@@ -46,9 +46,9 @@ const ALL_DISPLAY_KINDS: DisplayKind[] = [
   "folder",
 ];
 
-/** The group that backs the Saved quick filter. Shown alongside Pinned rather
- *  than in the group list, because it is a system tag, not one you made. */
-const SAVED_GROUP = "Saved";
+/** The label that backs the Saved quick filter. Shown alongside Pinned rather
+ *  than in the label list, because it is a system tag, not one you made. */
+const SAVED_LABEL = "Saved";
 const NO_HITS: ReadonlySet<string> = new Set();
 
 function entryText(entry: ClipboardEntry): string {
@@ -78,29 +78,29 @@ function queryMatcher(q: string): RegExp {
   return matcher;
 }
 
-/** Matches content and group names, so a word that is a filter in one place
+/** Matches content and label names, so a word that is a filter in one place
  *  is not invisible in the other. A secret also matches on its hidden text,
  *  which only Rust can check. */
 function matchesQuery(entry: ClipboardEntry, q: string, secretHits: ReadonlySet<string>): boolean {
   const re = queryMatcher(q);
   if (re.test(entryText(entry))) return true;
   if (entry.secret && secretHits.has(entry.id)) return true;
-  return (entry.groups ?? []).some((g) => re.test(g));
+  return (entry.labels ?? []).some((g) => re.test(g));
 }
 
 // Hook
 
-/** Cloud/space context the filters read. Supplied by the screen, which already
+/** Cloud/group context the filters read. Supplied by the screen, which already
  *  holds these for the cards, so the hook stays free of Tauri calls. */
 interface CloudFilterContext {
   /** Entry keys (`"clipboard:{id}"`) with a copy on the server. */
   syncStates: Record<string, unknown>;
-  /** Space ids per entry key. */
+  /** Group ids per entry key. */
   shares: Record<string, string[]>;
   /** Entry keys another member wrote. */
   remoteKeys: Set<string>;
-  /** Spaces this account belongs to, for the per-space rows. */
-  spaces: Space[];
+  /** Groups this account belongs to, for the per-group rows. */
+  groups: Group[];
   /** False when no account is signed in, which hides the whole section and
    *  the owner chips. Their saved choices then sit out of the list, the badge
    *  and the names, and apply again on sign-in. A session still restoring
@@ -117,7 +117,7 @@ interface SectionCounts {
   quick: number;
   kinds: number;
   cloud: number;
-  groups: number;
+  labels: number;
   date: number;
 }
 
@@ -125,8 +125,8 @@ interface SectionCounts {
  *  option's own dimension excluded. */
 interface OptionCounts {
   kinds: CountMap;
+  labels: CountMap;
   groups: CountMap;
-  spaces: CountMap;
   pinned: number;
   saved: number;
   secret: number;
@@ -146,8 +146,8 @@ type Dimension =
   | "kinds"
   | "cloud"
   | "share"
-  | "spaces"
   | "groups"
+  | "labels"
   | "owner"
   | "date";
 
@@ -166,14 +166,14 @@ interface SearchFilterState {
   setDateBefore: (v: string) => void;
   filtersOpen: boolean;
   setFiltersOpen: React.Dispatch<React.SetStateAction<boolean>>;
-  selectedFilterGroups: Set<string>;
-  toggleFilterGroup: (g: string) => void;
+  selectedFilterLabels: Set<string>;
+  toggleFilterLabel: (g: string) => void;
   cloudFilter: CloudFilter;
   setCloudFilter: React.Dispatch<React.SetStateAction<CloudFilter>>;
   shareFilter: ShareFilter;
   setShareFilter: React.Dispatch<React.SetStateAction<ShareFilter>>;
-  selectedSpaceIds: Set<string>;
-  toggleSpaceFilter: (id: string) => void;
+  selectedGroupIds: Set<string>;
+  toggleGroupFilter: (id: string) => void;
   ownerFilter: OwnerFilter;
   setOwnerFilter: React.Dispatch<React.SetStateAction<OwnerFilter>>;
   cloud: CloudFilterContext | null;
@@ -196,7 +196,7 @@ const FILTER_KEYS = [
   "sc-f-search",
   "sc-f-cloud",
   "sc-f-share",
-  "sc-f-spaces",
+  "sc-f-groups",
   "sc-f-received",
   "sc-f-owner",
   "sc-f-kinds",
@@ -204,7 +204,7 @@ const FILTER_KEYS = [
   "sc-f-date",
   "sc-f-date-after",
   "sc-f-date-before",
-  "sc-f-groups",
+  "sc-f-labels",
 ] as const;
 
 /** Point the clipboard screen at one set of kinds, for a caller that is about
@@ -256,7 +256,7 @@ export function useSearchFilter(
     "sc-f-share",
     "any",
   );
-  const [selectedSpaceIds, setSelectedSpaceIds] = useStickySet("sc-f-spaces");
+  const [selectedGroupIds, setSelectedGroupIds] = useStickySet("sc-f-groups");
   const [ownerFilter, setOwnerFilter] = useSticky<OwnerFilter>(
     "sc-f-owner",
     "any",
@@ -269,8 +269,8 @@ export function useSearchFilter(
   const [dateAfter, setDateAfter] = useSticky("sc-f-date-after", "");
   const [dateBefore, setDateBefore] = useSticky("sc-f-date-before", "");
   const [filtersOpen, setFiltersOpen] = useState(false);
-  const [selectedFilterGroups, setSelectedFilterGroups] =
-    useStickySet("sc-f-groups");
+  const [selectedFilterLabels, setSelectedFilterLabels] =
+    useStickySet("sc-f-labels");
   const filterRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
@@ -283,8 +283,8 @@ export function useSearchFilter(
     });
   }, []);
 
-  const toggleSpaceFilter = useCallback((id: string) => {
-    setSelectedSpaceIds((prev) => {
+  const toggleGroupFilter = useCallback((id: string) => {
+    setSelectedGroupIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -292,8 +292,8 @@ export function useSearchFilter(
     });
   }, []);
 
-  const toggleFilterGroup = useCallback((g: string) => {
-    setSelectedFilterGroups((prev) => {
+  const toggleFilterLabel = useCallback((g: string) => {
+    setSelectedFilterLabels((prev) => {
       const next = new Set(prev);
       if (next.has(g)) next.delete(g);
       else next.add(g);
@@ -301,16 +301,16 @@ export function useSearchFilter(
     });
   }, []);
 
-  const savedOnly = selectedFilterGroups.has(SAVED_GROUP);
-  const secretOnly = selectedFilterGroups.has(SECRET_GROUP);
+  const savedOnly = selectedFilterLabels.has(SAVED_LABEL);
+  const secretOnly = selectedFilterLabels.has(SECRET_LABEL);
 
-  /** Groups you made, without the system tag the Saved switch owns. */
-  const userGroups = useMemo(() => {
-    const next = new Set(selectedFilterGroups);
-    next.delete(SAVED_GROUP);
-    next.delete(SECRET_GROUP);
+  /** Labels you made, without the system tag the Saved switch owns. */
+  const userLabels = useMemo(() => {
+    const next = new Set(selectedFilterLabels);
+    next.delete(SAVED_LABEL);
+    next.delete(SECRET_LABEL);
     return next;
-  }, [selectedFilterGroups]);
+  }, [selectedFilterLabels]);
 
   const sectionCounts = useMemo<SectionCounts>(
     () => ({
@@ -323,9 +323,9 @@ export function useSearchFilter(
       cloud: cloud?.signedIn
         ? (cloudFilter !== "any" ? 1 : 0) +
           (shareFilter !== "any" ? 1 : 0) +
-          selectedSpaceIds.size
+          selectedGroupIds.size
         : 0,
-      groups: userGroups.size,
+      labels: userLabels.size,
       date: datePreset === "any" ? 0 : 1,
     }),
     [
@@ -337,8 +337,8 @@ export function useSearchFilter(
       cloud?.signedIn,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
-      userGroups,
+      selectedGroupIds,
+      userLabels,
       datePreset,
     ],
   );
@@ -354,10 +354,10 @@ export function useSearchFilter(
     setDatePreset("any");
     setDateAfter("");
     setDateBefore("");
-    setSelectedFilterGroups(new Set());
+    setSelectedFilterLabels(new Set());
     setCloudFilter("any");
     setShareFilter("any");
-    setSelectedSpaceIds(new Set());
+    setSelectedGroupIds(new Set());
     setOwnerFilter("any");
   }, []);
 
@@ -367,21 +367,21 @@ export function useSearchFilter(
   const passes = useCallback(
     (e: ClipboardEntry, skip: Dimension | null): boolean => {
       if (skip !== "pinned" && pinnedOnly && !e.pinned) return false;
-      if (skip !== "saved" && savedOnly && !e.groups?.includes(SAVED_GROUP))
+      if (skip !== "saved" && savedOnly && !e.labels?.includes(SAVED_LABEL))
         return false;
-      if (skip !== "secret" && secretOnly && !e.groups?.includes(SECRET_GROUP))
+      if (skip !== "secret" && secretOnly && !e.labels?.includes(SECRET_LABEL))
         return false;
       if (skip !== "kinds" && selectedKinds.size > 0) {
         if (!selectedKinds.has(deriveDisplayKind(e))) return false;
       }
-      if (skip !== "groups" && userGroups.size > 0) {
-        if (!e.groups?.some((g) => userGroups.has(g))) return false;
+      if (skip !== "labels" && userLabels.size > 0) {
+        if (!e.labels?.some((g) => userLabels.has(g))) return false;
       }
       if (skip !== "date") {
         const [from, to] = dateWindow(datePreset, dateAfter, dateBefore);
         if (e.timestamp < from || e.timestamp > to) return false;
       }
-      // Cloud and space state is Rust-owned bookkeeping keyed by entry id,
+      // Cloud and group state is Rust-owned bookkeeping keyed by entry id,
       // not fields on the entry, so it all resolves through the same key.
       // Signed out none of it applies; see `CloudFilterContext.signedIn`.
       if (cloud?.signedIn) {
@@ -393,9 +393,9 @@ export function useSearchFilter(
           const shared = (cloud.shares[key]?.length ?? 0) > 0;
           if (shared !== (shareFilter === "shared")) return false;
         }
-        if (skip !== "spaces" && selectedSpaceIds.size > 0) {
+        if (skip !== "groups" && selectedGroupIds.size > 0) {
           const ids = cloud.shares[key] ?? [];
-          if (!ids.some((id) => selectedSpaceIds.has(id))) return false;
+          if (!ids.some((id) => selectedGroupIds.has(id))) return false;
         }
         if (skip !== "owner" && ownerFilter !== "any") {
           // Present in `remoteKeys` means it arrived from someone else, so
@@ -413,14 +413,14 @@ export function useSearchFilter(
       savedOnly,
       secretOnly,
       selectedKinds,
-      userGroups,
+      userLabels,
       datePreset,
       dateAfter,
       dateBefore,
       cloud,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
+      selectedGroupIds,
       ownerFilter,
       searchQuery,
     ],
@@ -450,24 +450,24 @@ export function useSearchFilter(
     };
 
     const key = (e: ClipboardEntry) => `clipboard:${e.id}`;
-    const spaceIds = (cloud?.spaces ?? []).map((s) => s.id);
-    const groupNames = Array.from(
-      new Set(entries.flatMap((e) => e.groups ?? [])),
-    ).filter((g) => g !== SAVED_GROUP && g !== SECRET_GROUP);
+    const groupIds = (cloud?.groups ?? []).map((s) => s.id);
+    const labelNames = Array.from(
+      new Set(entries.flatMap((e) => e.labels ?? [])),
+    ).filter((g) => g !== SAVED_LABEL && g !== SECRET_LABEL);
 
     const cloudPool = cloud ? pool("cloud") : [];
     const sharePool = cloud ? pool("share") : [];
 
     return {
       kinds: tally(pool("kinds"), ALL_DISPLAY_KINDS, deriveDisplayKind),
-      groups: tally(pool("groups"), groupNames, (e) => e.groups ?? []),
-      spaces: tally(pool("spaces"), spaceIds, (e) =>
+      labels: tally(pool("labels"), labelNames, (e) => e.labels ?? []),
+      groups: tally(pool("groups"), groupIds, (e) =>
         cloud ? (cloud.shares[key(e)] ?? []) : [],
       ),
       pinned: pool("pinned").filter((e) => e.pinned).length,
-      saved: pool("saved").filter((e) => e.groups?.includes(SAVED_GROUP))
+      saved: pool("saved").filter((e) => e.labels?.includes(SAVED_LABEL))
         .length,
-      secret: pool("secret").filter((e) => e.groups?.includes(SECRET_GROUP))
+      secret: pool("secret").filter((e) => e.labels?.includes(SECRET_LABEL))
         .length,
       mine: cloud
         ? pool("owner").filter((e) => !cloud.remoteKeys.has(key(e))).length
@@ -503,13 +503,13 @@ export function useSearchFilter(
         out.push(cloudFilter === "in" ? "In cloud" : "Local only");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a space" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
       }
-      for (const s of cloud.spaces) {
-        if (selectedSpaceIds.has(s.id)) out.push(s.name);
+      for (const s of cloud.groups) {
+        if (selectedGroupIds.has(s.id)) out.push(s.name);
       }
     }
-    userGroups.forEach((g) => out.push(g));
+    userLabels.forEach((g) => out.push(g));
     if (datePreset === "today") out.push("Today");
     if (datePreset === "7d") out.push("Last 7 days");
     if (datePreset === "range") out.push("Date range");
@@ -523,8 +523,8 @@ export function useSearchFilter(
     cloud,
     cloudFilter,
     shareFilter,
-    selectedSpaceIds,
-    userGroups,
+    selectedGroupIds,
+    userLabels,
     datePreset,
   ]);
 
@@ -545,14 +545,14 @@ export function useSearchFilter(
     setDateBefore,
     filtersOpen,
     setFiltersOpen,
-    selectedFilterGroups,
-    toggleFilterGroup,
+    selectedFilterLabels,
+    toggleFilterLabel,
     cloudFilter,
     setCloudFilter,
     shareFilter,
     setShareFilter,
-    selectedSpaceIds,
-    toggleSpaceFilter,
+    selectedGroupIds,
+    toggleGroupFilter,
     ownerFilter,
     setOwnerFilter,
     cloud,
@@ -573,15 +573,15 @@ export function useSearchFilter(
 
 interface FilterDropdownProps {
   sf: SearchFilterState;
-  availableGroups: string[];
+  availableLabels: string[];
 }
 
 export const FilterDropdown: React.FC<FilterDropdownProps> = ({
   sf,
-  availableGroups,
+  availableLabels,
 }) => {
-  const groups = availableGroups.filter(
-    (g) => g !== SAVED_GROUP && g !== SECRET_GROUP,
+  const labels = availableLabels.filter(
+    (g) => g !== SAVED_LABEL && g !== SECRET_LABEL,
   );
 
   const dateSection = (
@@ -595,25 +595,25 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
     />
   );
 
-  const groupsSection = groups.length > 0 && (
+  const labelsSection = labels.length > 0 && (
     <div className="cs-card-section">
       <SectionLabel
-        name="Groups"
-        count={sf.sectionCounts.groups}
-        hint="any group"
+        name="Labels"
+        count={sf.sectionCounts.labels}
+        hint="any label"
       />
-      <GroupChips
-        groups={groups}
-        selected={sf.selectedFilterGroups}
-        onToggle={sf.toggleFilterGroup}
-        counts={sf.optionCounts.groups}
+      <LabelChips
+        labels={labels}
+        selected={sf.selectedFilterLabels}
+        onToggle={sf.toggleFilterLabel}
+        counts={sf.optionCounts.labels}
       />
     </div>
   );
 
   /* Only worth a second column when there is enough to put in it: signed out
-     with no groups, the card has nothing to move over. */
-  const splitColumns = !!sf.cloud?.signedIn || groups.length > 0;
+     with no labels, the card has nothing to move over. */
+  const splitColumns = !!sf.cloud?.signedIn || labels.length > 0;
 
   return (
     <div className="sort-dropdown" ref={sf.filterRef}>
@@ -641,31 +641,31 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
             splitColumns ? (
               <>
                 {/* Hidden entirely when signed out, where every answer is the
-                    same. The column then holds groups and date alone. */}
+                    same. The column then holds labels and date alone. */}
                 {sf.cloud?.signedIn && (
                   <CloudSection
-                    spaces={sf.cloud.spaces}
+                    groups={sf.cloud.groups}
                     cloudFilter={sf.cloudFilter}
                     setCloudFilter={sf.setCloudFilter}
                     shareFilter={sf.shareFilter}
                     setShareFilter={sf.setShareFilter}
-                    selectedSpaceIds={sf.selectedSpaceIds}
-                    toggleSpace={sf.toggleSpaceFilter}
+                    selectedGroupIds={sf.selectedGroupIds}
+                    toggleGroup={sf.toggleGroupFilter}
                     count={sf.sectionCounts.cloud}
                     counts={{
                       inCloud: sf.optionCounts.inCloud,
                       localOnly: sf.optionCounts.localOnly,
                       shared: sf.optionCounts.shared,
                       notShared: sf.optionCounts.notShared,
-                      spaces: sf.optionCounts.spaces,
+                      groups: sf.optionCounts.groups,
                     }}
                   />
                 )}
 
-                {groupsSection && (
+                {labelsSection && (
                   <>
                     <CardDivider />
-                    {groupsSection}
+                    {labelsSection}
                   </>
                 )}
               </>
@@ -686,16 +686,16 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
               />
               <FilterChip
                 label="Saved"
-                on={sf.selectedFilterGroups.has(SAVED_GROUP)}
-                onToggle={() => sf.toggleFilterGroup(SAVED_GROUP)}
+                on={sf.selectedFilterLabels.has(SAVED_LABEL)}
+                onToggle={() => sf.toggleFilterLabel(SAVED_LABEL)}
                 count={sf.optionCounts.saved}
                 color={{ bg: "rgba(34, 197, 94, 0.16)", fg: "#22c55e" }}
                 icon={<SaveStarIcon size={9} filled />}
               />
               <FilterChip
                 label="Secrets"
-                on={sf.selectedFilterGroups.has(SECRET_GROUP)}
-                onToggle={() => sf.toggleFilterGroup(SECRET_GROUP)}
+                on={sf.selectedFilterLabels.has(SECRET_LABEL)}
+                onToggle={() => sf.toggleFilterLabel(SECRET_LABEL)}
                 count={sf.optionCounts.secret}
                 color={{ bg: "rgba(217, 154, 30, 0.16)", fg: "#d99a1e" }}
                 icon={<KeyIcon size={9} strokeWidth={2.4} />}

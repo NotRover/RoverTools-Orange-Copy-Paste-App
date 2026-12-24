@@ -1,7 +1,7 @@
-//! The saved state: one row per person, space and item, so a change to one item
+//! The saved state: one row per person, group and item, so a change to one item
 //! writes one row.
 //!
-//! Rows hold signed and sealed bytes, ids, numbers and times. Never a Space Key,
+//! Rows hold signed and sealed bytes, ids, numbers and times. Never a Group Key,
 //! a content key or plaintext.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -9,13 +9,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 
 use super::super::signed_objects::{
-    AccountKeys, IdentityCode, ItemId, ItemMark, ItemRef, PinStore, SpaceId, UserId,
+    AccountKeys, IdentityCode, ItemId, ItemMark, ItemRef, PinStore, GroupId, UserId,
     VerifiedBundle,
 };
 use super::{
-    items::{Held, InSpace},
+    items::{Held, InGroup},
     people::{Bundle, Person},
-    spaces::{Departed, Space},
+    groups::{Departed, Group},
     wire::{
         entry_type_from, entry_type_text, from_base64, from_uuid, to_base64, to_uuid,
     },
@@ -53,7 +53,7 @@ pub(super) enum RowKey {
     Meta,
     Pins,
     Person(UserId),
-    Space(SpaceId),
+    Group(GroupId),
     Item(ItemRef, UserId),
 }
 
@@ -63,7 +63,7 @@ impl RowKey {
             Self::Meta => "meta".into(),
             Self::Pins => "pins".into(),
             Self::Person(u) => format!("person/{}", to_uuid(&u.0)),
-            Self::Space(s) => format!("space/{}", to_uuid(&s.0)),
+            Self::Group(s) => format!("group/{}", to_uuid(&s.0)),
             Self::Item(i, author) => format!(
                 "item/{}/{}/{}",
                 entry_type_text(i.entry_type),
@@ -79,7 +79,7 @@ impl RowKey {
             ("meta", None, ..) => Self::Meta,
             ("pins", None, ..) => Self::Pins,
             ("person", Some(u), None, _) => Self::Person(UserId(from_uuid(u)?)),
-            ("space", Some(s), None, _) => Self::Space(SpaceId(from_uuid(s)?)),
+            ("group", Some(s), None, _) => Self::Group(GroupId(from_uuid(s)?)),
             ("item", Some(t), Some(id), Some(author)) => Self::Item(
                 ItemRef { id: ItemId(from_uuid(id)?), entry_type: entry_type_from(t)? },
                 UserId(from_uuid(author)?),
@@ -125,7 +125,7 @@ struct PersonRow {
 }
 
 #[derive(Serialize, Deserialize)]
-struct SpaceRow {
+struct GroupRow {
     #[serde(deserialize_with = "present")]
     owner: Option<String>,
     #[serde(deserialize_with = "present")]
@@ -159,11 +159,11 @@ struct ItemRow {
     personal: String,
     #[serde(deserialize_with = "present")]
     blob_key: Option<String>,
-    spaces: BTreeMap<String, InSpaceRow>,
+    groups: BTreeMap<String, InGroupRow>,
 }
 
 #[derive(Serialize, Deserialize)]
-struct InSpaceRow {
+struct InGroupRow {
     share: String,
     seq: u64,
     key: u32,
@@ -216,7 +216,7 @@ impl Vault {
             pin_changes: 0,
             people: BTreeMap::new(),
             absent: BTreeSet::new(),
-            spaces: BTreeMap::new(),
+            groups: BTreeMap::new(),
             items: BTreeMap::new(),
             departures: 0,
             dirty: BTreeSet::new(),
@@ -261,8 +261,8 @@ impl Vault {
                         },
                     );
                 }
-                RowKey::Space(space) => {
-                    vault.spaces.insert(space, read_space(text)?);
+                RowKey::Group(group) => {
+                    vault.groups.insert(group, read_group(text)?);
                 }
                 RowKey::Item(item, author) => {
                     vault.items.insert((item, author), read_item(text)?);
@@ -270,9 +270,9 @@ impl Vault {
             }
         }
         // After the people: checking a list takes its owner's identity.
-        let spaces: Vec<_> = vault.spaces.keys().copied().collect();
-        for space in spaces {
-            vault.reopen_space(space);
+        let groups: Vec<_> = vault.groups.keys().copied().collect();
+        for group in groups {
+            vault.reopen_group(group);
         }
         Ok(vault)
     }
@@ -309,9 +309,9 @@ impl Vault {
                     disputed: p.disputed.map(|c| to_base64(&c.0)),
                 })?
             }
-            RowKey::Space(space) => {
-                let Some(s) = self.spaces.get(&space) else { return Ok(None) };
-                write(&space_row(s))?
+            RowKey::Group(group) => {
+                let Some(s) = self.groups.get(&group) else { return Ok(None) };
+                write(&group_row(s))?
             }
             RowKey::Item(item, author) => {
                 let Some(held) = self.items.get(&(item, author)) else { return Ok(None) };
@@ -321,8 +321,8 @@ impl Vault {
     }
 }
 
-fn space_row(s: &Space) -> SpaceRow {
-    SpaceRow {
+fn group_row(s: &Group) -> GroupRow {
+    GroupRow {
         owner: s.owner.map(|u| to_uuid(&u.0)),
         list: s.list.as_deref().map(to_base64),
         approvals: s.approvals.iter().map(|a| to_base64(a)).collect(),
@@ -341,9 +341,9 @@ fn space_row(s: &Space) -> SpaceRow {
     }
 }
 
-fn read_space(text: &str) -> Result<Space, VaultError> {
-    let row: SpaceRow = read(text)?;
-    Ok(Space {
+fn read_group(text: &str) -> Result<Group, VaultError> {
+    let row: GroupRow = read(text)?;
+    Ok(Group {
         owner: row.owner.as_deref().map(id).transpose()?.map(UserId),
         list: row.list.as_deref().map(bytes).transpose()?,
         approvals: row.approvals.iter().map(|a| bytes(a)).collect::<Result<_, _>>()?,
@@ -384,11 +384,11 @@ fn item_row(held: &Held) -> ItemRow {
         record: to_base64(&held.record),
         personal: to_base64(&held.personal),
         blob_key: held.blob_key.clone(),
-        spaces: held
-            .spaces
+        groups: held
+            .groups
             .iter()
             .map(|(s, i)| {
-                let row = InSpaceRow {
+                let row = InGroupRow {
                     share: to_base64(&i.share),
                     seq: i.seq,
                     key: i.key_number,
@@ -415,18 +415,18 @@ fn read_item(text: &str) -> Result<Held, VaultError> {
         record: bytes(&row.record)?,
         personal: bytes(&row.personal)?,
         blob_key: row.blob_key,
-        spaces: row
-            .spaces
+        groups: row
+            .groups
             .iter()
             .map(|(s, i)| {
-                let i = InSpace {
+                let i = InGroup {
                     share: bytes(&i.share)?,
                     seq: i.seq,
                     key_number: i.key,
                     removed: i.removed,
                     on_row: i.on_row,
                 };
-                Ok((SpaceId(id(s)?), i))
+                Ok((GroupId(id(s)?), i))
             })
             .collect::<Result<_, VaultError>>()?,
     })

@@ -1,9 +1,9 @@
-//! Comments on items in a space.
+//! Comments on items in a group.
 
 use zeroize::Zeroizing;
 
 use super::super::signed_objects::{
-    open_comment, peek_signer, seal_comment, CommentId, Error, ItemId, ItemRef, SpaceId, UserId,
+    open_comment, peek_signer, seal_comment, CommentId, Error, ItemId, ItemRef, GroupId, UserId,
     VerifiedItem,
 };
 use super::{
@@ -19,20 +19,20 @@ pub struct Comment {
     pub item: ItemRef,
     pub created_at_ms: u64,
     pub body: Zeroizing<Vec<u8>>,
-    /// The author is not in the space any more. They wrote this under a key they
+    /// The author is not in the group any more. They wrote this under a key they
     /// were given, but whether before leaving cannot be known.
     pub author_left: bool,
 }
 
 impl Vault {
-    /// Write a comment on an item in a space.
+    /// Write a comment on an item in a group.
     ///
     /// Keep the body until the server answers, and send the same one again when
     /// an answer is lost: 409 `comment_exists` then means it was stored. On 409
-    /// `stale_space_key`, read the space's chain and seal again.
+    /// `stale_group_key`, read the group's chain and seal again.
     pub fn seal_comment(
         &self,
-        space: SpaceId,
+        group: GroupId,
         author: UserId,
         item: ItemRef,
         id: CommentId,
@@ -40,7 +40,7 @@ impl Vault {
         body: &[u8],
     ) -> Result<CommentIn, VaultError> {
         let on = self.commented_item(author, item).ok_or(VaultError::UnknownItem)??;
-        let held = self.spaces.get(&space).ok_or(VaultError::UnknownSpace)?;
+        let held = self.groups.get(&group).ok_or(VaultError::UnknownGroup)?;
         let (state, ring) = held.ready(self.keys.identity())?;
         let sealed = seal_comment(&self.keys, state, ring, &on, id, now_ms, body)?;
         Ok(CommentIn {
@@ -52,16 +52,16 @@ impl Vault {
         })
     }
 
-    /// Check and open a comment, from a thread or from `space:comment`.
+    /// Check and open a comment, from a thread or from `group:comment`.
     ///
     /// With `unknown_author`, look the author up and try again; with
-    /// `key_missing`, read the space's chain first.
+    /// `key_missing`, read the group's chain first.
     pub fn open_comment(&self, c: &CommentOut) -> Result<Comment, Reason> {
         if c.format != 3 {
             return Err(Reason::OldFormat);
         }
         let mismatch = Reason::RecordMismatch;
-        let space = from_uuid(&c.space_id).map(SpaceId).ok_or(mismatch)?;
+        let group = from_uuid(&c.group_id).map(GroupId).ok_or(mismatch)?;
         let id = from_uuid(&c.id).map(CommentId).ok_or(mismatch)?;
         let item = ItemRef {
             id: from_uuid(&c.client_id).map(ItemId).ok_or(mismatch)?,
@@ -76,13 +76,13 @@ impl Vault {
         if author.code() != code {
             return Err(Reason::IdentityChanged);
         }
-        let held = self.spaces.get(&space).ok_or(Reason::KeyMissing)?;
+        let held = self.groups.get(&group).ok_or(Reason::KeyMissing)?;
         let (Some(state), Some(ring)) = (&held.state, &held.ring) else {
             return Err(Reason::KeyMissing);
         };
         let on = self
             .versions(item)
-            .filter(|(_, h)| h.shown && h.spaces.contains_key(&space))
+            .filter(|(_, h)| h.shown && h.groups.contains_key(&group))
             .find_map(|(a, _)| self.commented_item(a, item)?.ok())
             .ok_or(Reason::NotShared)?;
         let opened = open_comment(&bytes, &author, &on, state, ring)?;

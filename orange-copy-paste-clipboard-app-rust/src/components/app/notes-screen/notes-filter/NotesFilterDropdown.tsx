@@ -1,6 +1,6 @@
 import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import type { Note, Space } from "../../../../types";
+import type { Note, Group } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
 import { FilterIcon } from "../../../icons";
 import { PinIcon as PinIconElement } from "../../../entry-types/EntryTypePill";
@@ -11,7 +11,7 @@ import {
   DateSection,
   FilterCardShell,
   FilterChip,
-  GroupChips,
+  LabelChips,
   OwnerChips,
   SectionLabel,
   dateWindow,
@@ -28,17 +28,17 @@ import "../../clipboard-screen/search-filter/SearchFilter.css";
 
 /* Notes filter.
  *
- * Notes upload, sync and share to spaces exactly like clipboard entries - the
+ * Notes upload, sync and share to groups exactly like clipboard entries - the
  * note card already draws those badges - so they get the same sections. Type
  * is the only one that does not apply: a note has one. */
 
-/** Cloud/space context, same shape the clipboard screen builds. Keys here are
+/** Cloud/group context, same shape the clipboard screen builds. Keys here are
  *  `"note:{id}"`. */
 interface NotesCloudContext {
   syncStates: Record<string, unknown>;
   shares: Record<string, string[]>;
   remoteKeys: Set<string>;
-  spaces: Space[];
+  groups: Group[];
   signedIn: boolean;
 }
 
@@ -47,10 +47,10 @@ interface NotesCloudContext {
 const NOTES_FILTER_KEYS = [
   "ns-f-search",
   "ns-f-pinned",
-  "ns-f-groups",
+  "ns-f-labels",
   "ns-f-cloud",
   "ns-f-share",
-  "ns-f-spaces",
+  "ns-f-groups",
   "ns-f-owner",
   "ns-f-date",
   "ns-f-date-after",
@@ -78,19 +78,19 @@ export function showOnlyNotesCloud(
 }
 
 type Dimension =
-  "pinned" | "cloud" | "share" | "spaces" | "groups" | "owner" | "date";
+  "pinned" | "cloud" | "share" | "groups" | "labels" | "owner" | "date";
 
 interface NotesFilterState {
   pinnedOnly: boolean;
   setPinnedOnly: React.Dispatch<React.SetStateAction<boolean>>;
-  selectedGroups: Set<string>;
-  toggleGroup: (g: string) => void;
+  selectedLabels: Set<string>;
+  toggleLabel: (g: string) => void;
   cloudFilter: CloudFilter;
   setCloudFilter: React.Dispatch<React.SetStateAction<CloudFilter>>;
   shareFilter: ShareFilter;
   setShareFilter: React.Dispatch<React.SetStateAction<ShareFilter>>;
-  selectedSpaceIds: Set<string>;
-  toggleSpaceFilter: (id: string) => void;
+  selectedGroupIds: Set<string>;
+  toggleGroupFilter: (id: string) => void;
   ownerFilter: OwnerFilter;
   setOwnerFilter: React.Dispatch<React.SetStateAction<OwnerFilter>>;
   datePreset: DatePreset;
@@ -100,11 +100,11 @@ interface NotesFilterState {
   dateBefore: string;
   setDateBefore: (v: string) => void;
   cloud: NotesCloudContext | null;
-  sectionCounts: { quick: number; cloud: number; groups: number; date: number };
+  sectionCounts: { quick: number; cloud: number; labels: number; date: number };
   activeFilterCount: number;
   optionCounts: {
+    labels: CountMap;
     groups: CountMap;
-    spaces: CountMap;
     pinned: number;
     mine: number;
     others: number;
@@ -131,7 +131,7 @@ export function useNotesFilter(
   // Sticky for the same reason as the clipboard filters, and with the same
   // exception: the dropdown itself does not reopen on a return visit.
   const [pinnedOnly, setPinnedOnly] = useSticky("ns-f-pinned", false);
-  const [selectedGroups, setSelectedGroups] = useStickySet("ns-f-groups");
+  const [selectedLabels, setSelectedLabels] = useStickySet("ns-f-labels");
   const [cloudFilter, setCloudFilter] = useSticky<CloudFilter>(
     "ns-f-cloud",
     "any",
@@ -140,7 +140,7 @@ export function useNotesFilter(
     "ns-f-share",
     "any",
   );
-  const [selectedSpaceIds, setSelectedSpaceIds] = useStickySet("ns-f-spaces");
+  const [selectedGroupIds, setSelectedGroupIds] = useStickySet("ns-f-groups");
   const [ownerFilter, setOwnerFilter] = useSticky<OwnerFilter>(
     "ns-f-owner",
     "any",
@@ -151,8 +151,8 @@ export function useNotesFilter(
   const [filtersOpen, setFiltersOpen] = useState(false);
   const filterRef = useRef<HTMLDivElement>(null);
 
-  const toggleGroup = useCallback((g: string) => {
-    setSelectedGroups((prev) => {
+  const toggleLabel = useCallback((g: string) => {
+    setSelectedLabels((prev) => {
       const next = new Set(prev);
       if (next.has(g)) next.delete(g);
       else next.add(g);
@@ -160,8 +160,8 @@ export function useNotesFilter(
     });
   }, []);
 
-  const toggleSpaceFilter = useCallback((id: string) => {
-    setSelectedSpaceIds((prev) => {
+  const toggleGroupFilter = useCallback((id: string) => {
+    setSelectedGroupIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -177,9 +177,9 @@ export function useNotesFilter(
       cloud: cloud?.signedIn
         ? (cloudFilter !== "any" ? 1 : 0) +
           (shareFilter !== "any" ? 1 : 0) +
-          selectedSpaceIds.size
+          selectedGroupIds.size
         : 0,
-      groups: selectedGroups.size,
+      labels: selectedLabels.size,
       date: datePreset === "any" ? 0 : 1,
     }),
     [
@@ -188,8 +188,8 @@ export function useNotesFilter(
       cloud?.signedIn,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
-      selectedGroups,
+      selectedGroupIds,
+      selectedLabels,
       datePreset,
     ],
   );
@@ -201,10 +201,10 @@ export function useNotesFilter(
 
   const clearAll = useCallback(() => {
     setPinnedOnly(false);
-    setSelectedGroups(new Set());
+    setSelectedLabels(new Set());
     setCloudFilter("any");
     setShareFilter("any");
-    setSelectedSpaceIds(new Set());
+    setSelectedGroupIds(new Set());
     setOwnerFilter("any");
     setDatePreset("any");
     setDateAfter("");
@@ -214,8 +214,8 @@ export function useNotesFilter(
   const passes = useCallback(
     (n: Note, skip: Dimension | null): boolean => {
       if (skip !== "pinned" && pinnedOnly && !n.pinned) return false;
-      if (skip !== "groups" && selectedGroups.size > 0) {
-        if (!n.groups.some((g) => selectedGroups.has(g))) return false;
+      if (skip !== "labels" && selectedLabels.size > 0) {
+        if (!n.labels.some((g) => selectedLabels.has(g))) return false;
       }
       if (skip !== "date") {
         const [from, to] = dateWindow(datePreset, dateAfter, dateBefore);
@@ -232,9 +232,9 @@ export function useNotesFilter(
           const shared = (cloud.shares[key]?.length ?? 0) > 0;
           if (shared !== (shareFilter === "shared")) return false;
         }
-        if (skip !== "spaces" && selectedSpaceIds.size > 0) {
+        if (skip !== "groups" && selectedGroupIds.size > 0) {
           const ids = cloud.shares[key] ?? [];
-          if (!ids.some((id) => selectedSpaceIds.has(id))) return false;
+          if (!ids.some((id) => selectedGroupIds.has(id))) return false;
         }
         if (skip !== "owner" && ownerFilter !== "any") {
           // A key in `remoteKeys` arrived from someone else, so "mine" is its
@@ -248,21 +248,21 @@ export function useNotesFilter(
         const hit =
           n.title.toLowerCase().includes(q) ||
           stripHtml(n.content).toLowerCase().includes(q) ||
-          n.groups.some((g) => g.toLowerCase().includes(q));
+          n.labels.some((g) => g.toLowerCase().includes(q));
         if (!hit) return false;
       }
       return true;
     },
     [
       pinnedOnly,
-      selectedGroups,
+      selectedLabels,
       datePreset,
       dateAfter,
       dateBefore,
       cloud,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
+      selectedGroupIds,
       ownerFilter,
       search,
     ],
@@ -289,14 +289,14 @@ export function useNotesFilter(
       return out;
     };
 
-    const groupNames = Array.from(new Set(notes.flatMap((n) => n.groups)));
-    const spaceIds = (cloud?.spaces ?? []).map((s) => s.id);
+    const labelNames = Array.from(new Set(notes.flatMap((n) => n.labels)));
+    const groupIds = (cloud?.groups ?? []).map((s) => s.id);
     const cloudPool = cloud ? pool("cloud") : [];
     const sharePool = cloud ? pool("share") : [];
 
     return {
-      groups: tally(pool("groups"), groupNames, (n) => n.groups),
-      spaces: tally(pool("spaces"), spaceIds, (n) =>
+      labels: tally(pool("labels"), labelNames, (n) => n.labels),
+      groups: tally(pool("groups"), groupIds, (n) =>
         cloud ? (cloud.shares[key(n)] ?? []) : [],
       ),
       pinned: pool("pinned").filter((n) => n.pinned).length,
@@ -326,13 +326,13 @@ export function useNotesFilter(
         out.push(cloudFilter === "in" ? "In cloud" : "Local only");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a space" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
       }
-      for (const s of cloud.spaces) {
-        if (selectedSpaceIds.has(s.id)) out.push(s.name);
+      for (const s of cloud.groups) {
+        if (selectedGroupIds.has(s.id)) out.push(s.name);
       }
     }
-    selectedGroups.forEach((g) => out.push(g));
+    selectedLabels.forEach((g) => out.push(g));
     if (datePreset === "today") out.push("Today");
     if (datePreset === "7d") out.push("Last 7 days");
     if (datePreset === "range") out.push("Date range");
@@ -343,22 +343,22 @@ export function useNotesFilter(
     cloud,
     cloudFilter,
     shareFilter,
-    selectedSpaceIds,
-    selectedGroups,
+    selectedGroupIds,
+    selectedLabels,
     datePreset,
   ]);
 
   return {
     pinnedOnly,
     setPinnedOnly,
-    selectedGroups,
-    toggleGroup,
+    selectedLabels,
+    toggleLabel,
     cloudFilter,
     setCloudFilter,
     shareFilter,
     setShareFilter,
-    selectedSpaceIds,
-    toggleSpaceFilter,
+    selectedGroupIds,
+    toggleGroupFilter,
     ownerFilter,
     setOwnerFilter,
     datePreset,
@@ -386,12 +386,12 @@ export function useNotesFilter(
 
 interface NotesFilterDropdownProps {
   nf: NotesFilterState;
-  availableGroups: string[];
+  availableLabels: string[];
 }
 
 const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
   nf,
-  availableGroups,
+  availableLabels,
 }) => {
   const dateSection = (
     <DateSection
@@ -429,26 +429,26 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
           onClear={nf.clearAll}
           compact
           /* Cloud is the tall section, so it takes the second column on its own
-           with the short date row under it; the groups chips balance it in
+           with the short date row under it; the labels chips balance it in
            the first. Signed out there is no cloud, so it stays one column. */
           secondary={
             nf.cloud?.signedIn ? (
               <>
                 <CloudSection
-                  spaces={nf.cloud.spaces}
+                  groups={nf.cloud.groups}
                   cloudFilter={nf.cloudFilter}
                   setCloudFilter={nf.setCloudFilter}
                   shareFilter={nf.shareFilter}
                   setShareFilter={nf.setShareFilter}
-                  selectedSpaceIds={nf.selectedSpaceIds}
-                  toggleSpace={nf.toggleSpaceFilter}
+                  selectedGroupIds={nf.selectedGroupIds}
+                  toggleGroup={nf.toggleGroupFilter}
                   count={nf.sectionCounts.cloud}
                   counts={{
                     inCloud: nf.optionCounts.inCloud,
                     localOnly: nf.optionCounts.localOnly,
                     shared: nf.optionCounts.shared,
                     notShared: nf.optionCounts.notShared,
-                    spaces: nf.optionCounts.spaces,
+                    groups: nf.optionCounts.groups,
                   }}
                 />
 
@@ -481,20 +481,20 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
             </ChipRow>
           </div>
 
-          {availableGroups.length > 0 && (
+          {availableLabels.length > 0 && (
             <>
               <CardDivider />
               <div className="cs-card-section">
                 <SectionLabel
-                  name="Groups"
-                  count={nf.sectionCounts.groups}
-                  hint="any group"
+                  name="Labels"
+                  count={nf.sectionCounts.labels}
+                  hint="any label"
                 />
-                <GroupChips
-                  groups={availableGroups}
-                  selected={nf.selectedGroups}
-                  onToggle={nf.toggleGroup}
-                  counts={nf.optionCounts.groups}
+                <LabelChips
+                  labels={availableLabels}
+                  selected={nf.selectedLabels}
+                  onToggle={nf.toggleLabel}
+                  counts={nf.optionCounts.labels}
                 />
               </div>
             </>

@@ -21,7 +21,7 @@
 
 /* The title sits under the bar rather than in it. In the bar it competed with
    the controls for one row and set the bar's height by itself; here it has the
-   width to be a title, and the note's groups can sit beside it. */
+   width to be a title, and the note's labels can sit beside it. */
 .ns-title-row {
   display: flex;
   align-items: center;
@@ -71,7 +71,7 @@
 }
 
 /* Read-only here. Adding and removing is the popout card off the bar. */
-.ns-title-groups {
+.ns-title-labels {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -80,7 +80,7 @@
   overflow: hidden;
 }
 
-.ns-editor-group-chip {
+.ns-editor-label-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -93,7 +93,7 @@
   user-select: none;
 }
 
-.ns-title-groups-more {
+.ns-title-labels-more {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--text-muted);
@@ -142,14 +142,14 @@
   flex-wrap: nowrap;
   gap: 1px;
   /* Room for the group label, which is taken out of flow so the buttons keep
-     their own row. The clip group carries no label and pads to match. */
+     their own row. The clip label carries no label and pads to match. */
   position: relative;
   padding-top: 11px;
 }
 
 /* The label names the group in the muted grey, and takes the group's colour
    while the pointer is inside it - which is what teaches the colour code, so
-   after a while the colour carries the grouping on its own. */
+   after a while the colour carries the labelling on its own. */
 .ns-fmt-group::before {
   content: attr(data-label);
   position: absolute;
@@ -194,7 +194,7 @@
 }
 
 /* Toolbar icon colours.
-   One colour per group, so the bar's five groups are legible at a glance
+   One colour per label, so the bar's five labels are legible at a glance
    without counting divider lines:
 
      red     marks: bold, italic, underline, strikethrough, inline code
@@ -239,7 +239,7 @@
   --fmt-hue: var(--tone-insert);
 }
 /* The clipboard group takes the app accent rather than one of the five tones:
-   it is the group that reaches outside the note. */
+   it is the label that reaches outside the note. */
 .ns-fmt-group--clip {
   --fmt-hue: var(--accent);
 }
@@ -277,7 +277,7 @@
 
 /* Keeps the accent while hovered: `.ns-fmt-btn:hover` is two classes and
    would otherwise outrank the one-class active rule and repaint the icon in
-   its group hue. */
+   its label hue. */
 .ns-fmt-btn--active:hover {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 18%, var(--surface));
@@ -546,7 +546,7 @@
 /* ── Clipboard insert button ─────────────────────────────────────── */
 
 /* The one labelled control in the bar. It was a nineteenth icon in the same
-   box as Bold, last in the scan order and sharing the insert group's amber,
+   box as Bold, last in the scan order and sharing the insert label's amber,
    so it read as a third formatting control rather than the way into the
    clipboard. Outlined in the accent with its name on it, it is the only
    thing in the bar that looks like a door. */
@@ -666,9 +666,9 @@
   color: var(--text);
 }
 
-/* A user group wears the same dot chip as on the clipboard screen, so the
+/* A user label wears the same dot chip as on the clipboard screen, so the
    two lists name the same thing the same way. Pinned and Saved keep the
-   icon tile: they are the two groups with an icon of their own. */
+   icon tile: they are the two labels with an icon of their own. */
 .ns-ip-chip-wrap {
   flex: 1;
   min-width: 0;

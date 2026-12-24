@@ -112,7 +112,7 @@ fn note(umk: &[u8; 32], id: &str, v: &View, base_ts: Option<u64>) -> PushEntryRe
     let nowhere = SharePlan { to: Vec::new(), left: Vec::new() };
     req.wrapped_keys = wrap_for(umk, &nowhere, &cek).unwrap();
     req.encrypted_content = crypto::encrypt(&cek, &v.text, id).unwrap();
-    let meta = json!({ "title": v.title, "groups": v.groups, "pinned": v.pinned }).to_string();
+    let meta = json!({ "title": v.title, "labels": v.labels, "pinned": v.pinned }).to_string();
     req.encrypted_metadata = crypto::encrypt(&cek, &meta, id).unwrap();
     req.base_ts = base_ts;
     req.trace_id = Some(new_id());
@@ -224,7 +224,7 @@ async fn run(base: String, admin: Admin) {
     // One bad item in a batch.
     let bad = {
         let mut req = note(&umk, &new_id(), &view("x", false), None);
-        req.space_ids = vec![new_id()];
+        req.group_ids = vec![new_id()];
         req
     };
     let (good, bad) = tokio::join!(push(&a, note(&umk, &new_id(), &view("y", false), None)), push(&a, bad));
@@ -232,7 +232,7 @@ async fn run(base: String, admin: Admin) {
     assert!(matches!(bad, Sent::Refused(Refusal::NotAMember)));
     let batch = [note(&umk, &new_id(), &view("x", false), None), {
         let mut req = note(&umk, &new_id(), &view("x", false), None);
-        req.space_ids = vec![new_id()];
+        req.group_ids = vec![new_id()];
         req
     }];
     let err = a.push_entries(&batch).await.unwrap_err();
@@ -253,7 +253,7 @@ async fn run(base: String, admin: Admin) {
     let merged = old.combine(&umk, id, &mine, &view("from b", true));
     assert_eq!(merged.spare, Some(("List".into(), "from a".into())), "both texts survive");
     // A change to something else goes through on top of theirs.
-    let next = View { groups: vec!["Home".into()], ..view("from b", true) };
+    let next = View { labels: vec!["Home".into()], ..view("from b", true) };
     let after = accepted(push(&a, note(&umk, id, &next, Some(current.server_ts))).await);
     assert!(after > theirs_ts);
     step("base_ts conflict returned `current`, and the resend was accepted");

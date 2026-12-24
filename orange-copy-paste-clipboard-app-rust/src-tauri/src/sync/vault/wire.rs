@@ -1,7 +1,7 @@
 //! The server's JSON, field for field, and the text forms of ids and bytes.
 //!
 //! These mirror `src/keys/schemas_v1.py`, `src/sync/schemas_v1.py` and
-//! `src/spaces/schemas_v1.py` in the backend. Nothing in them is trusted.
+//! `src/groups/schemas_v1.py` in the backend. Nothing in them is trusted.
 
 use std::collections::BTreeMap;
 
@@ -128,7 +128,7 @@ pub struct AccountKeysOut {
     pub settings_revision: u64,
 }
 
-// -- Spaces ------------------------------------------------------------------
+// -- Groups ------------------------------------------------------------------
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RingWrapIn {
@@ -186,7 +186,7 @@ pub struct CommentIn {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CommentOut {
     pub id: String,
-    pub space_id: String,
+    pub group_id: String,
     pub client_id: String,
     pub entry_type: String,
     pub author_id: String,
@@ -215,7 +215,7 @@ pub struct PushEntry {
     pub deleted_at: Option<u64>,
     pub blob_key: Option<String>,
     pub blob_size: Option<u64>,
-    pub space_ids: Vec<String>,
+    pub group_ids: Vec<String>,
     pub wrapped_keys: String,
     /// Set by the app, along with `ms`. Neither is signed.
     pub trace_id: Option<String>,
@@ -239,7 +239,7 @@ pub struct SyncEntryOut {
     pub server_ts: u64,
     pub deleted_at: Option<u64>,
     pub pinned: bool,
-    pub space_ids: Vec<String>,
+    pub group_ids: Vec<String>,
     pub wrapped_keys: String,
     pub blob_key: Option<String>,
     pub blob_size: Option<u64>,
@@ -255,10 +255,10 @@ pub struct SyncEntryOut {
     pub shares: BTreeMap<String, String>,
 }
 
-/// From a pull, and the payload of `space:entry_removed`.
+/// From a pull, and the payload of `group:entry_removed`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RemovalOut {
-    pub space_id: String,
+    pub group_id: String,
     pub client_id: String,
     pub entry_type: String,
     #[serde(default)]

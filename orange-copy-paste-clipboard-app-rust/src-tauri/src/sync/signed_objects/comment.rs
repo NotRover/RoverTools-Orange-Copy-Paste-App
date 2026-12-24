@@ -1,4 +1,4 @@
-//! Comments that members of a space write on the items in it.
+//! Comments that members of a group write on the items in it.
 
 use zeroize::Zeroizing;
 
@@ -7,7 +7,7 @@ use super::{
     identity::{open_signed, SIGNATURE_LEN},
     labels,
     primitives::{derive_key, open, os_random, seal, Fill, SEAL_OVERHEAD},
-    AccountKeys, Error, KeyRing, SpaceId, SpaceState, TrustedIdentity, UserId, VerifiedItem,
+    AccountKeys, Error, KeyRing, GroupId, GroupState, TrustedIdentity, UserId, VerifiedItem,
 };
 
 /// Largest plaintext comment.
@@ -29,15 +29,15 @@ pub struct OpenedComment {
     pub key_number: u32,
     pub body: Zeroizing<Vec<u8>>,
     /// Whether the author is a member now. As with a share, a former member
-    /// still knows the old Space Keys: show their comment only if this device
+    /// still knows the old Group Keys: show their comment only if this device
     /// already had it.
     pub author_is_member: bool,
 }
 
-/// Write a comment on an item in a space, under the space's newest key.
+/// Write a comment on an item in a group, under the group's newest key.
 pub fn seal_comment(
     author: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     on: &VerifiedItem,
     id: CommentId,
@@ -50,7 +50,7 @@ pub fn seal_comment(
 #[allow(clippy::too_many_arguments)] // the public function plus the random source
 pub(super) fn seal_comment_with(
     author: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     on: &VerifiedItem,
     id: CommentId,
@@ -70,8 +70,8 @@ pub(super) fn seal_comment_with(
     if !ring.matches(state) {
         return Err(Error::KeyMismatch);
     }
-    let mut w = author.begin(kind::SPACE_COMMENT);
-    w.bytes(&state.space().0)
+    let mut w = author.begin(kind::GROUP_COMMENT);
+    w.bytes(&state.group().0)
         .u32(ring.number())
         .bytes(&id.0)
         .bytes(&on.context())
@@ -87,20 +87,20 @@ pub fn open_comment(
     bytes: &[u8],
     author: &TrustedIdentity,
     on: &VerifiedItem,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
 ) -> Result<OpenedComment, Error> {
     let (signed, mut r) =
-        open_signed(bytes, kind::SPACE_COMMENT, labels::SIG_COMMENT, MAX_LEN, author)?;
-    let space = SpaceId(r.array()?);
+        open_signed(bytes, kind::GROUP_COMMENT, labels::SIG_COMMENT, MAX_LEN, author)?;
+    let group = GroupId(r.array()?);
     let key_number = r.u32()?;
     let id = CommentId(r.array()?);
     let item: [u8; 65] = r.array()?;
     let created_at_ms = r.counter()?;
     let sealed = r.take(r.remaining())?;
 
-    if space != state.space() || space != ring.space() {
-        return Err(Error::WrongSpace);
+    if group != state.group() || group != ring.group() {
+        return Err(Error::WrongGroup);
     }
     if item != on.context() {
         return Err(Error::WrongItem);

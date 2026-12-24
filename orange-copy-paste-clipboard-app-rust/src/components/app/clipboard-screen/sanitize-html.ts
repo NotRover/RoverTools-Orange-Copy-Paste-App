@@ -5,7 +5,7 @@
  * untrusted: everything outside the allow-list below is stripped, including
  * every script vector. Links keep only http, https and mailto targets. Nothing
  * in the result loads from the network: a remote `img src` and any CSS `url()`
- * are dropped, so HTML shared into a space cannot work as a tracking pixel.
+ * are dropped, so HTML shared into a group cannot work as a tracking pixel.
  * Local image paths are rewritten to Tauri asset URLs so a fragment copied
  * from a document still shows its pictures.
  *

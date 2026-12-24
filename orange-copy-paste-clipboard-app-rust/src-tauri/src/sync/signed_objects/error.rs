@@ -53,8 +53,8 @@ errors! {
     Gap => "gap",
     /// The previous-list hash does not match.
     BrokenChain => "broken_chain",
-    /// The object belongs to another space.
-    WrongSpace => "wrong_space",
+    /// The object belongs to another group.
+    WrongGroup => "wrong_group",
     /// The object belongs to another item.
     WrongItem => "wrong_item",
     /// The object is for another account.
@@ -63,7 +63,7 @@ errors! {
     WrongKeyNumber => "wrong_key_number",
     /// The key number moved without a new key, or the key without the number.
     KeyNumberMismatch => "key_number_mismatch",
-    /// Someone was removed, but the Space Key stayed the same.
+    /// Someone was removed, but the Group Key stayed the same.
     RemovalNeedsNewKey => "removal_needs_new_key",
     /// The key is not the one the signed data commits to.
     KeyMismatch => "key_mismatch",
@@ -71,7 +71,7 @@ errors! {
     NotMember => "not_member",
     /// This member may not admit people.
     NotAllowedToApprove => "not_allowed_to_approve",
-    /// The Space Key for that number is not in the ring.
+    /// The Group Key for that number is not in the ring.
     MissingKey => "missing_key",
     /// Ciphertext differs from the one the author signed.
     ContentMismatch => "content_mismatch",

@@ -9,8 +9,8 @@ import "./secretContent.css";
  * only while the user is looking at it, and dropped again after. Copy and
  * paste go by id and never need it here. */
 
-/** The reserved group that marks an entry as a secret. */
-export const SECRET_GROUP = "Secret";
+/** The reserved label that marks an entry as a secret. */
+export const SECRET_LABEL = "Secret";
 
 /** Hold the button this long and it peeks instead of toggling. Long enough
  *  that an unhurried click (often 200-300 ms) still counts as a click: a
@@ -37,7 +37,7 @@ export const isSecret = (e: { secret?: SecretHint }): boolean => !!e.secret;
 /** What a secret is called where its text would be: the user's label, else
  *  the token format, else just "Secret". */
 export function secretTitle(e: ClipboardEntry): string {
-  return e.label?.trim() || e.secret?.token || "Secret";
+  return e.name?.trim() || e.secret?.token || "Secret";
 }
 
 /** Where a secret's text would be: redaction bars that say nothing about
@@ -95,7 +95,7 @@ export const SecretTitle: React.FC<{
     // The field opens holding the title as shown, so saving it untouched (a
     // kind like "Stripe test key" included) changes nothing.
     if (value === null || value.trim() === secretTitle(entry)) return;
-    invoke("entry_set_label", { id: entry.id, label: value }).catch((e) =>
+    invoke("entry_set_name", { id: entry.id, name: value }).catch((e) =>
       console.error("[secret] rename failed", e),
     );
   };

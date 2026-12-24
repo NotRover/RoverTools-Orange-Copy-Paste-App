@@ -295,7 +295,7 @@
   font-weight: 600;
 }
 
-/* Type chip for note groups (matches card-type-chip) */
+/* Type chip for note labels (matches card-type-chip) */
 .ns-chip {
   display: inline-flex;
   align-items: center;

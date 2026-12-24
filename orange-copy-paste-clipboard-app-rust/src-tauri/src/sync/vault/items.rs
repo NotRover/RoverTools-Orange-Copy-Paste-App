@@ -4,9 +4,9 @@
 use std::collections::BTreeMap;
 
 use super::super::signed_objects::{
-    seal_blob, seal_item, seal_tombstone, share_to_space, sign_own_removal, sign_space_removal,
+    seal_blob, seal_item, seal_tombstone, share_to_group, sign_own_removal, sign_group_removal,
     unwrap_personal, wrap_personal, BlobRef, ContentKey, Error, ItemDraft, ItemKind, ItemMark,
-    ItemRef, SpaceId, TombstoneDraft, UserId, VerifiedItem, VerifiedRemoval,
+    ItemRef, GroupId, TombstoneDraft, UserId, VerifiedItem, VerifiedRemoval,
     VerifiedShare,
 };
 use super::{
@@ -16,8 +16,8 @@ use super::{
     Vault, VaultError,
 };
 
-/// Most spaces the server takes on one item.
-const MAX_SPACES: usize = 32;
+/// Most groups the server takes on one item.
+const MAX_GROUPS: usize = 32;
 
 /// What this device remembers about one item by one author.
 #[derive(Default)]
@@ -36,29 +36,29 @@ pub(super) struct Held {
     /// The content key, sealed for this account. Own items only.
     pub personal: Vec<u8>,
     pub blob_key: Option<String>,
-    pub spaces: BTreeMap<SpaceId, InSpace>,
+    pub groups: BTreeMap<GroupId, InGroup>,
 }
 
 #[derive(Clone, Default)]
-pub(super) struct InSpace {
+pub(super) struct InGroup {
     pub share: Vec<u8>,
     /// Highest number of a share and of a removal seen. 0 means none.
     pub seq: u64,
     pub removed: u64,
     pub key_number: u32,
-    /// The server's row names this space.
+    /// The server's row names this group.
     pub on_row: bool,
 }
 
-impl InSpace {
+impl InGroup {
     pub fn live(&self) -> bool {
         self.on_row && self.seq > self.removed
     }
 }
 
 impl Held {
-    pub fn live_spaces(&self) -> Vec<SpaceId> {
-        self.spaces.iter().filter(|(_, i)| i.live()).map(|(s, _)| *s).collect()
+    pub fn live_groups(&self) -> Vec<GroupId> {
+        self.groups.iter().filter(|(_, i)| i.live()).map(|(s, _)| *s).collect()
     }
 }
 
@@ -97,12 +97,12 @@ pub struct Draft<'a> {
     pub content: &'a [u8],
     pub metadata: &'a [u8],
     pub file: FilePart<'a>,
-    /// Every space it should be in. Leaving one out takes the item out of it.
-    pub spaces: &'a [SpaceId],
+    /// Every group it should be in. Leaving one out takes the item out of it.
+    pub groups: &'a [GroupId],
     /// Content and metadata are exactly those of the version held, and only the
-    /// pin or the spaces differ. Say so only when certain: it lets a file item
+    /// pin or the groups differ. Say so only when certain: it lets a file item
     /// keep a key that someone who lost access knows.
-    pub only_pin_or_spaces: bool,
+    pub only_pin_or_groups: bool,
 }
 
 /// A deletion. The last three fields matter only for an item this device holds no
@@ -112,16 +112,16 @@ pub struct DeleteDraft<'a> {
     pub deleted_at_ms: u64,
     pub kind: ItemKind,
     pub created_at_ms: u64,
-    pub spaces: &'a [SpaceId],
+    pub groups: &'a [GroupId],
 }
 
 /// Ready to send, and to keep in the outbox until the server answers.
 #[derive(Clone, Debug)]
 pub struct SealedPush {
     pub entry: PushEntry,
-    /// Wanted spaces it does not go to yet, and why. Seal the item again when
+    /// Wanted groups it does not go to yet, and why. Seal the item again when
     /// their key arrives.
-    pub waiting: Vec<(SpaceId, Error)>,
+    pub waiting: Vec<(GroupId, Error)>,
 }
 
 impl Vault {
@@ -153,24 +153,24 @@ impl Vault {
         let mut going = Vec::new();
         let mut waiting = Vec::new();
         let mut not_ready = Vec::new();
-        for &space in draft.spaces {
-            if going.contains(&space) {
+        for &group in draft.groups {
+            if going.contains(&group) {
                 continue;
             }
-            match self.space_ready(space) {
-                Ok(()) => going.push(space),
-                Err(_) if held.spaces.get(&space).is_some_and(InSpace::live) => {
-                    going.push(space);
-                    not_ready.push(space);
+            match self.group_ready(group) {
+                Ok(()) => going.push(group),
+                Err(_) if held.groups.get(&group).is_some_and(InGroup::live) => {
+                    going.push(group);
+                    not_ready.push(group);
                 }
-                Err(e) => waiting.push((space, e)),
+                Err(e) => waiting.push((group, e)),
             }
         }
-        if going.len() > MAX_SPACES {
-            return Err(VaultError::TooManySpaces);
+        if going.len() > MAX_GROUPS {
+            return Err(VaultError::TooManyGroups);
         }
-        let leaving: Vec<SpaceId> = held
-            .spaces
+        let leaving: Vec<GroupId> = held
+            .groups
             .iter()
             .filter(|(s, i)| i.on_row && !going.contains(s))
             .map(|(s, _)| *s)
@@ -194,7 +194,7 @@ impl Vault {
                 let blob = previous.header().blob.ok_or(VaultError::NeedsFile)?;
                 let nobody_lost_it =
                     held.fresh_key && leaving.is_empty() && self.keys_still_current(held);
-                if !draft.only_pin_or_spaces && !nobody_lost_it {
+                if !draft.only_pin_or_groups && !nobody_lost_it {
                     return Err(VaultError::NeedsFile);
                 }
                 own = unwrap_personal(&self.keys, previous, &held.personal)?;
@@ -202,7 +202,7 @@ impl Vault {
             }
         };
         if !kept && !not_ready.is_empty() {
-            return Err(VaultError::SpaceNotReady(not_ready));
+            return Err(VaultError::GroupNotReady(not_ready));
         }
 
         let sealed = seal_item(
@@ -222,30 +222,30 @@ impl Vault {
         )?;
 
         let mut shares = BTreeMap::new();
-        for &space in &going {
-            let before = held.spaces.get(&space);
-            // A share stays good while the key does, and its Space Key may be an
+        for &group in &going {
+            let before = held.groups.get(&group);
+            // A share stays good while the key does, and its Group Key may be an
             // old one: those who joined since were not given it.
             let share = match before.filter(|i| kept && i.live()) {
                 Some(i) => i.share.clone(),
                 None => {
                     let known = before.map_or(0, |i| i.seq.max(i.removed));
                     let (state, ring) = self
-                        .spaces
-                        .get(&space)
-                        .ok_or(VaultError::UnknownSpace)?
+                        .groups
+                        .get(&group)
+                        .ok_or(VaultError::UnknownGroup)?
                         .ready(self.keys.identity())?;
-                    share_to_space(&self.keys, state, ring, draft.item, key, next_seq(known, now_ms))?
+                    share_to_group(&self.keys, state, ring, draft.item, key, next_seq(known, now_ms))?
                 }
             };
-            shares.insert(to_uuid(&space.0), to_base64(&share));
+            shares.insert(to_uuid(&group.0), to_base64(&share));
         }
         let mut removals = BTreeMap::new();
-        for space in leaving {
-            let known = held.spaces.get(&space).map_or(0, |i| i.seq.max(i.removed));
+        for group in leaving {
+            let known = held.groups.get(&group).map_or(0, |i| i.seq.max(i.removed));
             let removal =
-                sign_own_removal(&self.keys, space, draft.item, next_seq(known, now_ms), now_ms)?;
-            removals.insert(to_uuid(&space.0), to_base64(&removal));
+                sign_own_removal(&self.keys, group, draft.item, next_seq(known, now_ms), now_ms)?;
+            removals.insert(to_uuid(&group.0), to_base64(&removal));
         }
         let personal = wrap_personal(&self.keys, draft.item, key)?;
         Ok(SealedPush {
@@ -261,7 +261,7 @@ impl Vault {
                 deleted_at: None,
                 blob_key,
                 blob_size: blob.map(|b| b.size),
-                space_ids: going.iter().map(|s| to_uuid(&s.0)).collect(),
+                group_ids: going.iter().map(|s| to_uuid(&s.0)).collect(),
                 wrapped_keys: format!("{{\"personal\":\"{}\"}}", to_base64(&personal)),
                 trace_id: None,
                 ms: None,
@@ -274,7 +274,7 @@ impl Vault {
         })
     }
 
-    /// Delete an item everywhere. It stays addressed to its spaces, so their
+    /// Delete an item everywhere. It stays addressed to its groups, so their
     /// members receive the signed deletion.
     ///
     /// For an item somebody else wrote, this hides it on this account's own
@@ -288,10 +288,10 @@ impl Vault {
             }
             _ => None,
         };
-        let spaces: Vec<SpaceId> = match held {
-            Some(h) => h.spaces.iter().filter(|(_, i)| i.on_row).map(|(s, _)| *s).collect(),
+        let groups: Vec<GroupId> = match held {
+            Some(h) => h.groups.iter().filter(|(_, i)| i.on_row).map(|(s, _)| *s).collect(),
             None if hiding => Vec::new(),
-            None => draft.spaces.to_vec(),
+            None => draft.groups.to_vec(),
         };
         let kind = known.map_or(draft.kind, |h| h.kind);
         let created_at = known.map_or(draft.created_at_ms, |h| h.created_at_ms);
@@ -317,7 +317,7 @@ impl Vault {
             deleted_at: Some(draft.deleted_at_ms),
             blob_key: None,
             blob_size: None,
-            space_ids: spaces.iter().map(|s| to_uuid(&s.0)).collect(),
+            group_ids: groups.iter().map(|s| to_uuid(&s.0)).collect(),
             wrapped_keys: "{}".into(),
             trace_id: None,
             ms: None,
@@ -343,16 +343,16 @@ impl Vault {
         }
         let same_key = !held.record.is_empty()
             && VerifiedItem::verify(&held.record, &me).is_ok_and(|old| old.same_key(&verified));
-        // A new key went only to the spaces on this entry.
+        // A new key went only to the groups on this entry.
         held.fresh_key = !same_key || (held.fresh_key && entry.removals.is_empty());
-        for i in held.spaces.values_mut() {
+        for i in held.groups.values_mut() {
             i.on_row = false;
         }
-        for space in &entry.space_ids {
-            let id = SpaceId(from_uuid(space).ok_or(VaultError::BadText)?);
-            let i = held.spaces.entry(id).or_default();
+        for group in &entry.group_ids {
+            let id = GroupId(from_uuid(group).ok_or(VaultError::BadText)?);
+            let i = held.groups.entry(id).or_default();
             i.on_row = true;
-            if let Some(share) = entry.shares.get(space) {
+            if let Some(share) = entry.shares.get(group) {
                 let bytes = decode(share)?;
                 let share = VerifiedShare::verify(&bytes, &me)?;
                 i.seq = share.share_seq;
@@ -360,9 +360,9 @@ impl Vault {
                 i.share = bytes;
             }
         }
-        for (space, removal) in &entry.removals {
-            let id = SpaceId(from_uuid(space).ok_or(VaultError::BadText)?);
-            let i = held.spaces.entry(id).or_default();
+        for (group, removal) in &entry.removals {
+            let id = GroupId(from_uuid(group).ok_or(VaultError::BadText)?);
+            let i = held.groups.entry(id).or_default();
             let removal = VerifiedRemoval::verify_by_author(&decode(removal)?, &me)?;
             i.removed = i.removed.max(removal.share_seq);
             i.share.clear();
@@ -379,37 +379,37 @@ impl Vault {
         Ok(())
     }
 
-    /// Take somebody's item out of a space this account owns, or one's own out of
-    /// any space. After the server took it, pass the result to
+    /// Take somebody's item out of a group this account owns, or one's own out of
+    /// any group. After the server took it, pass the result to
     /// [`Vault::removal_sent`].
-    pub fn remove_from_space(
+    pub fn remove_from_group(
         &self,
-        space: SpaceId,
+        group: GroupId,
         author: UserId,
         item: ItemRef,
         now_ms: u64,
     ) -> Result<RemovalIn, VaultError> {
         let held = self.items.get(&(item, author)).ok_or(VaultError::UnknownItem)?;
-        let known = held.spaces.get(&space).map_or(0, |i| i.seq.max(i.removed));
+        let known = held.groups.get(&group).map_or(0, |i| i.seq.max(i.removed));
         let seq = next_seq(known, now_ms);
         let removal = if author == self.keys.user() {
-            sign_own_removal(&self.keys, space, item, seq, now_ms)?
+            sign_own_removal(&self.keys, group, item, seq, now_ms)?
         } else {
-            let state = self.spaces.get(&space).and_then(|s| s.state.as_ref());
+            let state = self.groups.get(&group).and_then(|s| s.state.as_ref());
             let code = self.signer(author)?.code();
-            let state = state.ok_or(VaultError::UnknownSpace)?;
-            sign_space_removal(&self.keys, state, (author, code), item, seq, now_ms)?
+            let state = state.ok_or(VaultError::UnknownGroup)?;
+            sign_group_removal(&self.keys, state, (author, code), item, seq, now_ms)?
         };
         Ok(RemovalIn { removal: to_base64(&removal) })
     }
 
-    /// Whether every space this item is in still uses the key it was shared
+    /// Whether every group this item is in still uses the key it was shared
     /// under. When it does not, someone who left may know the content key.
     fn keys_still_current(&self, held: &Held) -> bool {
-        held.spaces.iter().filter(|(_, i)| i.on_row).all(|(s, i)| {
+        held.groups.iter().filter(|(_, i)| i.on_row).all(|(s, i)| {
             i.live()
                 && self
-                    .spaces
+                    .groups
                     .get(s)
                     .and_then(|s| s.state.as_ref())
                     .is_some_and(|s| s.key_number() == i.key_number)

@@ -17,7 +17,7 @@ import {
   deriveDisplayKind,
   fileCount,
   fileNameFromPath,
-  groupColor,
+  labelColor,
   htmlPlainText,
   isImageFile as isImagePath,
   isUrl,
@@ -61,7 +61,7 @@ const WIDE_W = 540;
 
 // Height budget (logical px). The body flexes between the search bar and the
 // hint row; these figures decide how tall the *window* is asked to be so the
-// list shows as many rows as it has (up to a cap) without leaving dead space.
+// list shows as many rows as it has (up to a cap) without leaving dead group.
 // The native side shows the window at this size before React measures it, from
 // a copy of these: change `PASTE_*` in src-tauri/src/state/popup_state.rs too.
 const CHROME_H = 138; // header + search + hints + container/body padding
@@ -96,7 +96,7 @@ function entryText(entry: ClipboardEntry): string {
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "file")
     return getFilePaths(entry.content).map(fileNameFromPath).join(" ");
-  if (entry.type === "image") return entry.label ?? "image";
+  if (entry.type === "image") return entry.name ?? "image";
   return entry.content;
 }
 
@@ -383,7 +383,7 @@ const PastePopup: React.FC = () => {
   }, []);
 
   // Keyboard model — see the design's "empty field pastes" rule: while the
-  // search box is empty, digits paste the numbered rows and Space toggles the
+  // search box is empty, digits paste the numbered rows and Group toggles the
   // preview; once there's a query, those keys type into it instead.
   useEffect(() => {
     if (!visible) return;
@@ -509,7 +509,7 @@ const PastePopup: React.FC = () => {
                 <b>Hover</b> a row to pin, copy, or delete
               </li>
               <li>
-                <b>Space</b> shows or hides the preview
+                <b>Group</b> shows or hides the preview
               </li>
               <li>
                 <b>Hold Alt</b> to see a secret on the selected row
@@ -544,7 +544,7 @@ const PastePopup: React.FC = () => {
         </div>
         <button
           className={`paste-preview-toggle${previewOpen ? " is-open" : ""}`}
-          data-tip={previewOpen ? "Hide preview (Space)" : "Show preview (Space)"}
+          data-tip={previewOpen ? "Hide preview (Group)" : "Show preview (Group)"}
           onMouseDown={stop}
           onClick={togglePreview}
         >
@@ -806,7 +806,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
 
   const kindLabel = deriveDisplayKind(entry);
   // The size/count sits in a corner badge on the preview box, not in the pill
-  // row, so the row is only pills (type + Saved + groups).
+  // row, so the row is only pills (type + Saved + labels).
   let measure: string | null = null;
   const isLink = entry.type === "text" && isUrl(entry.content.trim());
   if (entry.secret) {
@@ -820,7 +820,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
     measure = dims;
   }
 
-  // One line of chips: the type pill leads, then Saved and the custom groups.
+  // One line of chips: the type pill leads, then Saved and the custom labels.
   // Only the first few are shown; the rest collapse into a "+N" whose tooltip
   // names them, so the row never wraps.
   const chips: { key: string; label: string; node: React.ReactNode }[] = [
@@ -831,7 +831,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
   if (isLink) {
     chips.push({ key: "link", label: "link", node: <span className="paste-preview-metabit">link</span> });
   }
-  if (entry.groups.includes("Saved")) {
+  if (entry.labels.includes("Saved")) {
     chips.push({
       key: "saved",
       label: "Saved",
@@ -843,15 +843,15 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
       ),
     });
   }
-  for (const g of entry.groups.filter((g) => g !== "Saved" && g !== "Secret")) {
-    const gc = groupColor(g);
+  for (const g of entry.labels.filter((g) => g !== "Saved" && g !== "Secret")) {
+    const gc = labelColor(g);
     chips.push({
       key: `g:${g}`,
       label: g,
       node: (
-        <span className="paste-preview-group" style={{ background: gc.bg, color: gc.fg }}>
-          <span className="paste-preview-group-dot" />
-          <span className="paste-preview-group-label">{g}</span>
+        <span className="paste-preview-label" style={{ background: gc.bg, color: gc.fg }}>
+          <span className="paste-preview-label-dot" />
+          <span className="paste-preview-label-label">{g}</span>
         </span>
       ),
     });

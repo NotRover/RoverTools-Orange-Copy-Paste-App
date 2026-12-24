@@ -14,8 +14,8 @@ import { useSyncExternalStore } from "react";
  * not always the same component: taking an item off the account happens in a
  * shared helper, and the badge it hides is drawn by a hook two screens use.
  *
- * Keys are namespaced by what they name, e.g. `space:{id}`,
- * `member:{spaceId}:{userId}`, `device:{id}`, `cloud:clipboard:{clientId}`.
+ * Keys are namespaced by what they name, e.g. `group:{id}`,
+ * `member:{groupId}:{userId}`, `device:{id}`, `cloud:clipboard:{clientId}`.
  */
 let snapshot: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();

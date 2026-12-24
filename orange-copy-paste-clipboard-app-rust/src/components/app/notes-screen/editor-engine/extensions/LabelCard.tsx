@@ -1,7 +1,7 @@
-// ── Tiptap node — Group card ────────────────────────────────────────────
-// Inline atom embedding a clipboard group as a card: header with the entry
+// ── Tiptap node — Label card ────────────────────────────────────────────
+// Inline atom embedding a clipboard label as a card: header with the entry
 // count, body with the newest entries as copyable rows. The inline
-// counterpart is the `groupRef` chip.
+// counterpart is the `labelRef` chip.
 
 import React from "react";
 import { Node, mergeAttributes } from "@tiptap/core";
@@ -9,41 +9,41 @@ import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tip
 import { useEmbedContext } from "../embed-context";
 import {
   AttachmentCard,
-  GroupBody,
-  groupInfo,
+  LabelBody,
+  labelInfo,
   removeAction,
   useCopyEntry,
 } from "./AttachmentCard";
 
-export function groupMeta(count: number): string {
+export function labelMeta(count: number): string {
   return `${count} ${count === 1 ? "entry" : "entries"}`;
 }
 
-const GroupCardView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
+const LabelCardView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
   const { entries } = useEmbedContext();
   const name = (node.attrs.name as string) ?? "";
-  const info = groupInfo(name, entries);
+  const info = labelInfo(name, entries);
   const [copied, copy] = useCopyEntry();
 
   return (
-    <NodeViewWrapper as="span" className="ee-embed" data-group-card={name} contentEditable={false}>
+    <NodeViewWrapper as="span" className="ee-embed" data-label-card={name} contentEditable={false}>
       <AttachmentCard
-        kind="group"
+        kind="label"
         icon={<info.Icon size={12} />}
         kindClassName={info.className}
         kindStyle={info.style}
         title={info.label}
-        meta={groupMeta(info.entries.length)}
+        meta={labelMeta(info.entries.length)}
         actions={[removeAction(deleteNode)]}
       >
-        <GroupBody info={info} onCopy={copy} copiedId={copied} />
+        <LabelBody info={info} onCopy={copy} copiedId={copied} />
       </AttachmentCard>
     </NodeViewWrapper>
   );
 };
 
-export const GroupCard = Node.create({
-  name: "groupCard",
+export const LabelCard = Node.create({
+  name: "labelCard",
   group: "inline",
   inline: true,
   atom: true,
@@ -57,14 +57,14 @@ export const GroupCard = Node.create({
     return {
       name: {
         default: "",
-        parseHTML: (el: HTMLElement) => el.getAttribute("data-group-card") ?? "",
-        renderHTML: (attrs) => ({ "data-group-card": attrs.name ?? "" }),
+        parseHTML: (el: HTMLElement) => el.getAttribute("data-label-card") ?? "",
+        renderHTML: (attrs) => ({ "data-label-card": attrs.name ?? "" }),
       },
     };
   },
 
   parseHTML() {
-    return [{ tag: "span[data-group-card]" }];
+    return [{ tag: "span[data-label-card]" }];
   },
 
   renderHTML({ HTMLAttributes }) {
@@ -72,6 +72,6 @@ export const GroupCard = Node.create({
   },
 
   addNodeView() {
-    return ReactNodeViewRenderer(GroupCardView);
+    return ReactNodeViewRenderer(LabelCardView);
   },
 });

@@ -10,17 +10,17 @@ use crate::notifications::NotificationStore;
 use crate::sync::SyncClient;
 
 /// What the user is currently looking at, reported by the frontend on
-/// navigation. Lets a space notification tell whether the user is already on
-/// that space (so a desktop toast would be noise) rather than only asking
+/// navigation. Lets a group notification tell whether the user is already on
+/// that group (so a desktop toast would be noise) rather than only asking
 /// whether the window has focus. See `runtime::os_notify`.
 #[derive(Default, Clone)]
 pub struct UiView {
-    /// The active screen id, matching the frontend's `AppScreen` ("spaces",
+    /// The active screen id, matching the frontend's `AppScreen` ("groups",
     /// "clipboard", ...). Empty until the frontend first reports.
     pub screen: String,
-    /// The space selected on the Spaces screen, if any. Kept even when the
-    /// screen is not "spaces"; readers must check `screen` first.
-    pub space_id: Option<String>,
+    /// The group selected on the Groups screen, if any. Kept even when the
+    /// screen is not "groups"; readers must check `screen` first.
+    pub group_id: Option<String>,
 }
 
 /// State managed by Tauri and injected into every command handler.
@@ -36,7 +36,7 @@ pub struct AppState {
     /// clipboard by `copy_entry` / `paste_entry`).
     pub suppress_next_capture: Arc<AtomicBool>,
     /// Cached mirror of the `keep_history` setting (default on). Read at exit:
-    /// when off, entries that are not saved and not in the cloud or a space
+    /// when off, entries that are not saved and not in the cloud or a group
     /// are dropped then.
     pub keep_history: Arc<AtomicBool>,
     /// When `true`, closing the main window hides it to the system tray
@@ -56,7 +56,7 @@ pub struct AppState {
     /// When `true`, show notifications for paste operations.
     pub notif_paste: Arc<AtomicBool>,
     /// When `true` (the default), every new clipboard entry is automatically
-    /// added to the "Saved" group so it persists across restarts.
+    /// added to the "Saved" label so it persists across restarts.
     pub autosave: Arc<AtomicBool>,
     /// When `true` (the default), copying content already in history moves
     /// that entry to the top instead of adding a second one.
@@ -72,14 +72,14 @@ pub struct AppState {
     pub active_clipboard_ids: Arc<Mutex<Vec<String>>>,
     /// Thread-safe notes store.
     pub notes: Arc<Mutex<NoteStore>>,
-    /// Notification centre feed - invites, space activity, reminders.
+    /// Notification centre feed - invites, group activity, reminders.
     pub notifications: Arc<Mutex<NotificationStore>>,
     /// Cloud sync client.  `None` when sync is disabled or the user is not
     /// logged in.  Wrapped in a Mutex so it can be initialized lazily during
     /// `setup_runtime` or when the user enables sync via `sync_set_enabled`.
     pub sync_client: Mutex<Option<Arc<SyncClient>>>,
-    /// What screen/space the user is currently viewing. Consulted by
-    /// `runtime::os_notify` so a comment on a space you are already reading does
+    /// What screen/group the user is currently viewing. Consulted by
+    /// `runtime::os_notify` so a comment on a group you are already reading does
     /// not also fire a desktop toast.
     pub ui_view: Arc<Mutex<UiView>>,
 }

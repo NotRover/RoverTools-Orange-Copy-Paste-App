@@ -19,7 +19,7 @@ const EST_W = 120;
 
 /**
  * Given the preferred position from data-tooltip-pos, pick the best actual
- * position based on how much viewport space is available on each side.
+ * position based on how much viewport group is available on each side.
  */
 function resolvePos(r: DOMRect, preferred: TipPos): TipPos {
   const vw = window.innerWidth;

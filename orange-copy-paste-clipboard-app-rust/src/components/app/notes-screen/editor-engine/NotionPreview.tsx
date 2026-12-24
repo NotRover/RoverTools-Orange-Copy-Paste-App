@@ -18,12 +18,12 @@ import {
   entryTitle,
   fileKindFromName,
   fileMeta,
-  groupInfo,
+  labelInfo,
   kindLabel,
 } from "./extensions/AttachmentCard";
 import { ClipChip } from "./extensions/ClipEmbed";
-import { GroupChip } from "./extensions/GroupRef";
-import { groupMeta } from "./extensions/GroupCard";
+import { LabelChip } from "./extensions/LabelRef";
+import { labelMeta } from "./extensions/LabelCard";
 import { imageWrapperStyle } from "./extensions/ImageView";
 import "./markdown.css";
 
@@ -61,7 +61,7 @@ function renderChildren(
 }
 
 /** Inline nodes whose rendering is block-level markup. */
-const CARD_NODES = new Set(["clipCard", "groupCard", "fileCard"]);
+const CARD_NODES = new Set(["clipCard", "labelCard", "fileCard"]);
 
 function renderNode(
   node: JSONContent,
@@ -182,10 +182,10 @@ function renderNode(
         </span>
       );
     }
-    case "groupRef":
+    case "labelRef":
       return (
         <span key={key} className="ee-chip-wrap">
-          <GroupChip name={(node.attrs?.name as string) ?? ""} entries={entries} />
+          <LabelChip name={(node.attrs?.name as string) ?? ""} entries={entries} />
         </span>
       );
     // Cards collapse to their compact form in a preview: header, no actions.
@@ -202,17 +202,17 @@ function renderNode(
         </span>
       );
     }
-    case "groupCard": {
-      const info = groupInfo((node.attrs?.name as string) ?? "", entries);
+    case "labelCard": {
+      const info = labelInfo((node.attrs?.name as string) ?? "", entries);
       return (
         <span key={key} className="ee-embed">
           <AttachmentCard
-            kind="group"
+            kind="label"
             icon={<info.Icon size={12} />}
             kindClassName={info.className}
             kindStyle={info.style}
             title={info.label}
-            meta={groupMeta(info.entries.length)}
+            meta={labelMeta(info.entries.length)}
             compact
           />
         </span>

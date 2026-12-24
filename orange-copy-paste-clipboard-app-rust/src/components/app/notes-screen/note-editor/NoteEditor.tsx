@@ -38,7 +38,7 @@ import {
 } from "@tabler/icons-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Note, ClipboardEntry } from "../../../../types";
-import { fileNameFromPath, groupColor } from "../../../../types";
+import { fileNameFromPath, labelColor } from "../../../../types";
 import { timeAgoFor } from "../../../../hooks/useRelativeTime";
 import {
   PaperclipIcon,
@@ -62,15 +62,15 @@ import {
   AttachmentCard,
   ClipChip,
   EntryBody,
-  GroupBody,
-  GroupChip,
+  LabelBody,
+  LabelChip,
   KindIcon,
-  type GroupInfo,
+  type LabelInfo,
   entryKind,
   entryMeta,
   entryTitle,
-  groupInfo,
-  groupMeta,
+  labelInfo,
+  labelMeta,
   imageAttachmentUrl,
   fileAttachmentUrl,
   noteToMarkdown,
@@ -86,7 +86,7 @@ import {
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
 // The note's own right-click menu, anchored under the bar's button rather
-// than at a cursor - the same thing the clipboard and Spaces reading panels
+// than at a cursor - the same thing the clipboard and Groups reading panels
 // do with theirs.
 import CardMenu from "../../card-menu/CardMenu";
 import ToolbarPopover from "./ToolbarPopover";
@@ -179,26 +179,28 @@ const otherForm = (form: EmbedForm): EmbedForm =>
 const EMBED_PAGE_FIRST = 60;
 const EMBED_PAGE_MORE = 80;
 
-/** Groups the app always has, above whatever the user made. */
-const SYSTEM_GROUPS: { name: string; label: string }[] = [
+/** Labels the app always has, above whatever the user made. */
+const SYSTEM_LABELS: { name: string; label: string }[] = [
   { name: "pinned", label: "Pinned" },
   { name: "Saved", label: "Saved" },
 ];
 
-/** One row of the picker list. Groups and clips share the list so a single
+/** One row of the picker list. Labels and clips share the list so a single
  *  search covers both; the old tabs hid whichever half you were not on. */
 type PickerRow =
   | { kind: "entry"; key: string; entry: ClipboardEntry }
-  | { kind: "group"; key: string; name: string; label: string };
+  | { kind: "label"; key: string; name: string; label: string };
 
 interface NoteEditorProps {
   note: Note;
   entries: ClipboardEntry[];
-  availableGroups: string[];
+  availableLabels: string[];
   onUpdate: (id: string, title: string, content: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pin: boolean) => void;
-  onSetGroups: (id: string, groups: string[]) => void;
+  onSetLabels: (id: string, labels: string[]) => void;
+  /** Add a new label to the list. */
+  onAddLabel: (name: string) => void;
   onBack: () => void;
   /** Whether the editor is filling the screen rather than sharing it with the
    *  list. Owned by the screen, which persists the choice. */
@@ -248,7 +250,7 @@ const EmbedPreview: React.FC<{
         {row.kind === "entry" ? (
           <ClipChip entry={row.entry} />
         ) : (
-          <GroupChip name={row.name} entries={entries} />
+          <LabelChip name={row.name} entries={entries} />
         )}
       </span>
     );
@@ -268,18 +270,18 @@ const EmbedPreview: React.FC<{
       </span>
     );
 
-  const info = groupInfo(row.name, entries);
+  const info = labelInfo(row.name, entries);
   return (
     <span className="ee-embed">
       <AttachmentCard
-        kind="group"
+        kind="label"
         icon={<info.Icon size={12} />}
         kindClassName={info.className}
         kindStyle={info.style}
         title={info.label}
-        meta={groupMeta(info.entries.length)}
+        meta={labelMeta(info.entries.length)}
       >
-        <GroupBody info={info} />
+        <LabelBody info={info} />
       </AttachmentCard>
     </span>
   );
@@ -303,11 +305,12 @@ const MenuItem: React.FC<{
 const NoteEditor: React.FC<NoteEditorProps> = ({
   note,
   entries,
-  availableGroups,
+  availableLabels,
   onUpdate,
   onDelete,
   onPin,
-  onSetGroups,
+  onSetLabels,
+  onAddLabel,
   onBack,
   fullscreen = false,
   onToggleFullscreen,
@@ -495,16 +498,16 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     [dispatch, closeMenu],
   );
 
-  // ── Group toggle ──────────────────────────────────────────────────────
+  // ── Label toggle ──────────────────────────────────────────────────────
 
-  const toggleGroup = useCallback(
-    (group: string) => {
-      const next = note.groups.includes(group)
-        ? note.groups.filter((g) => g !== group)
-        : [...note.groups, group];
-      onSetGroups(note.id, next);
+  const toggleLabel = useCallback(
+    (label: string) => {
+      const next = note.labels.includes(label)
+        ? note.labels.filter((g) => g !== label)
+        : [...note.labels, label];
+      onSetLabels(note.id, next);
     },
-    [note.id, note.groups, onSetGroups],
+    [note.id, note.labels, onSetLabels],
   );
 
   const menu = useToolbarMenu();
@@ -586,7 +589,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
       if (!row) return;
       if (row.kind === "entry")
         editorRef.current?.insertClipEmbed(row.entry.id, form);
-      else editorRef.current?.insertGroupEmbed(row.name, form);
+      else editorRef.current?.insertLabelEmbed(row.name, form);
       closeMenu();
     },
     [closeMenu],
@@ -656,23 +659,23 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const embedQuery = embedSearch.trim().toLowerCase();
 
-  const groupRows = useMemo<PickerRow[]>(() => {
+  const labelRows = useMemo<PickerRow[]>(() => {
     const all = [
-      ...SYSTEM_GROUPS,
-      ...availableGroups.map((name) => ({ name, label: name })),
+      ...SYSTEM_LABELS,
+      ...availableLabels.map((name) => ({ name, label: name })),
     ];
     return all
       .filter((g) => !embedQuery || g.label.toLowerCase().includes(embedQuery))
-      .map((g) => ({ kind: "group", key: `g:${g.name}`, ...g }));
-  }, [availableGroups, embedQuery]);
+      .map((g) => ({ kind: "label", key: `g:${g.name}`, ...g }));
+  }, [availableLabels, embedQuery]);
 
   /** Resolved once per list, not per row: each one scans every entry. */
-  const groupInfos = useMemo(() => {
-    const map = new Map<string, GroupInfo>();
-    for (const row of groupRows)
-      if (row.kind === "group") map.set(row.name, groupInfo(row.name, entries));
+  const labelInfos = useMemo(() => {
+    const map = new Map<string, LabelInfo>();
+    for (const row of labelRows)
+      if (row.kind === "label") map.set(row.name, labelInfo(row.name, entries));
     return map;
-  }, [groupRows, entries]);
+  }, [labelRows, entries]);
 
   // Every match, not a slice of them: the old picker cut the list at 50
   // without saying so, which made entries look lost. The rows are cheap and
@@ -683,20 +686,20 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
           const text = e.type === "html" ? stripHtml(e.content) : e.content;
           return (
             text.toLowerCase().includes(embedQuery) ||
-            (e.label ?? "").toLowerCase().includes(embedQuery)
+            (e.name ?? "").toLowerCase().includes(embedQuery)
           );
         })
       : entries;
     return list.map((entry) => ({ kind: "entry", key: `e:${entry.id}`, entry }));
   }, [entries, embedQuery]);
 
-  // Groups first: there are a handful of them and hundreds of clips, so the
+  // Labels first: there are a handful of them and hundreds of clips, so the
   // other order buries them under a scroll nobody makes. `pickerRows` is
   // every match - it is what the index maths and the preview run on -
   // while only `shownEntryRows` of it is in the DOM.
   const pickerRows = useMemo(
-    () => [...groupRows, ...entryRows],
-    [groupRows, entryRows],
+    () => [...labelRows, ...entryRows],
+    [labelRows, entryRows],
   );
 
   const shownEntryRows = useMemo(
@@ -720,14 +723,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   // With no query the newest clip is what you almost always want, so the
-  // default skips past the groups; a query means the best match is on top.
+  // default skips past the labels; a query means the best match is on top.
   const activeIndex = useMemo(() => {
     if (pickerRows.length === 0) return -1;
     const fallback = embedQuery
       ? 0
-      : Math.min(groupRows.length, pickerRows.length - 1);
+      : Math.min(labelRows.length, pickerRows.length - 1);
     return Math.min(embedIndex ?? fallback, pickerRows.length - 1);
-  }, [embedIndex, embedQuery, groupRows.length, pickerRows.length]);
+  }, [embedIndex, embedQuery, labelRows.length, pickerRows.length]);
 
   const activeRow = activeIndex < 0 ? undefined : pickerRows[activeIndex];
 
@@ -735,10 +738,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   // stopping at an edge the list does not really have.
   useEffect(() => {
     if (activeIndex < 0) return;
-    const needed = activeIndex - groupRows.length + 1;
+    const needed = activeIndex - labelRows.length + 1;
     if (needed > embedShown)
       setEmbedShown(Math.min(needed + EMBED_PAGE_MORE, entryRows.length));
-  }, [activeIndex, groupRows.length, embedShown, entryRows.length]);
+  }, [activeIndex, labelRows.length, embedShown, entryRows.length]);
 
   // Keyboard navigation has to keep the highlighted row on screen - and only
   // keyboard navigation, the way the paste popup does it: a hovered row has
@@ -825,7 +828,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     <div className="ns-editor-shell">
       <div className="ns-editor">
         {/* The bar. Same shape as an opened clipboard entry and an opened item
-            in a space: the way out, then what you are looking at, then what you
+            in a group: the way out, then what you are looking at, then what you
             can do with it. */}
         <ViewToolbar
           onBack={handleClose}
@@ -906,7 +909,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
               <span className="vt-sep" aria-hidden="true" />
 
-              {/* Pin, groups and delete live in here: the note's own
+              {/* Pin, labels and delete live in here: the note's own
                   right-click menu rather than a rebuilt copy of it. */}
               <ToolbarMoreButton menu={menu} />
             </>
@@ -921,7 +924,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
           />
         </ViewToolbar>
 
-        {/* Title, and the groups it is in. The chips only report: the menu
+        {/* Title, and the labels it is in. The chips only report: the menu
             above is where they are changed. */}
         <div className="ns-title-row">
           <input
@@ -933,14 +936,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             readOnly={readOnly}
             onChange={scheduleSave}
           />
-          {note.groups.length > 0 && (
-            <div className="ns-title-groups">
-              {note.groups.slice(0, 3).map((g) => {
-                const c = groupColor(g);
+          {note.labels.length > 0 && (
+            <div className="ns-title-labels">
+              {note.labels.slice(0, 3).map((g) => {
+                const c = labelColor(g);
                 return (
                   <span
                     key={g}
-                    className="ns-editor-group-chip"
+                    className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
                     <span className="ns-chip-dot" />
@@ -948,9 +951,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   </span>
                 );
               })}
-              {note.groups.length > 3 && (
-                <span className="ns-title-groups-more">
-                  +{note.groups.length - 3}
+              {note.labels.length > 3 && (
+                <span className="ns-title-labels-more">
+                  +{note.labels.length - 3}
                 </span>
               )}
             </div>
@@ -1299,7 +1302,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${openMenu === "embed" ? " ns-fmt-btn--active" : ""}`}
                   onClick={() => toggleMenu("embed")}
-                  data-tooltip="Insert a clipboard entry or a group"
+                  data-tooltip="Insert a clipboard entry or a label"
                   data-tooltip-pos="below"
                 >
                   <IconCards size={15} />
@@ -1312,7 +1315,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   <div className="ns-ip-search-row">
                     <input
                       className="ns-picker-input ns-ip-search"
-                      placeholder="Search clipboard and groups"
+                      placeholder="Search clipboard and labels"
                       value={embedSearch}
                       onChange={(e) => {
                         setEmbedSearch(e.target.value);
@@ -1334,7 +1337,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     className="ns-ip-list"
                     id="ns-ip-list"
                     role="listbox"
-                    aria-label="Clipboard entries and groups"
+                    aria-label="Clipboard entries and labels"
                     ref={embedListRef}
                     onScroll={onEmbedListScroll}
                   >
@@ -1346,12 +1349,12 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                       </div>
                     ) : (
                       <>
-                        {groupRows.length > 0 && (
-                          <div role="group" aria-label="Groups">
-                            <div className="ns-ip-section">Groups</div>
-                            {groupRows.map((row, i) => {
-                              if (row.kind !== "group") return null;
-                              const info = groupInfos.get(row.name);
+                        {labelRows.length > 0 && (
+                          <div role="group" aria-label="Labels">
+                            <div className="ns-ip-section">Labels</div>
+                            {labelRows.map((row, i) => {
+                              if (row.kind !== "label") return null;
+                              const info = labelInfos.get(row.name);
                               const idx = i;
                               return (
                                 <button
@@ -1373,7 +1376,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                 >
                                   {info && info.className ? (
                                     // Pinned and Saved keep their own icon,
-                                    // the way the group manager lists them.
+                                    // the way the label manager lists them.
                                     <>
                                       <span
                                         className={`ns-ip-tile ${info.className}`}
@@ -1385,17 +1388,17 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                       </span>
                                     </>
                                   ) : (
-                                    // A user group reads as the same dot chip
+                                    // A user label reads as the same dot chip
                                     // it has on the clipboard screen.
                                     <span className="ns-ip-chip-wrap">
                                       <span
                                         className="ns-ip-chip"
-                                        style={{ color: groupColor(row.name).fg }}
+                                        style={{ color: labelColor(row.name).fg }}
                                       >
                                         <span
                                           className="ns-ip-chip-dot"
                                           style={{
-                                            background: groupColor(row.name).fg,
+                                            background: labelColor(row.name).fg,
                                           }}
                                         />
                                         <span className="ns-ip-chip-name">
@@ -1422,7 +1425,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                             </div>
                             {shownEntryRows.map((row, i) => {
                               if (row.kind !== "entry") return null;
-                              const idx = groupRows.length + i;
+                              const idx = labelRows.length + i;
                               const kind = entryKind(row.entry);
                               return (
                                 <button
@@ -1581,9 +1584,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             onBack();
           }}
           onPin={(shouldPin) => onPin(note.id, shouldPin)}
-          availableGroups={availableGroups}
-          entryGroups={note.groups}
-          onToggleGroup={toggleGroup}
+          availableLabels={availableLabels}
+          entryLabels={note.labels}
+          onAddLabel={onAddLabel}
+          onToggleLabel={toggleLabel}
         />
       </div>
     </div>

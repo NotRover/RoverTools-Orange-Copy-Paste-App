@@ -20,7 +20,9 @@
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.35),
     0 1px 4px rgba(0, 0, 0, 0.2);
-  z-index: 100;
+  /* Above the menus and popovers: picking a row shows a toast while the menu
+     is still open. */
+  z-index: 1300;
   white-space: nowrap;
   overflow: hidden;
   min-width: 220px;

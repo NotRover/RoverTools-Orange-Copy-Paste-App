@@ -15,11 +15,11 @@ pub(super) mod kind {
     pub const ITEM: u8 = 5;
     pub const TOMBSTONE: u8 = 6;
     pub const PERSONAL_WRAP: u8 = 7;
-    pub const SPACE_SHARE: u8 = 8;
-    pub const SPACE_REMOVAL: u8 = 9;
+    pub const GROUP_SHARE: u8 = 8;
+    pub const GROUP_REMOVAL: u8 = 9;
     pub const PIN_STORE: u8 = 10;
     pub const ACCOUNT_MARKER: u8 = 11;
-    pub const SPACE_COMMENT: u8 = 12;
+    pub const GROUP_COMMENT: u8 = 12;
     pub const SETTINGS: u8 = 13;
 }
 

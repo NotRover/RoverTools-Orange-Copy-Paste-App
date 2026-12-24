@@ -33,7 +33,7 @@
 
 /* Timeline */
 
-/* Flex row: [groups] */
+/* Flex row: [labels] */
 .timeline-wrap {
   display: flex;
   flex-direction: row;
@@ -41,7 +41,7 @@
   padding: 4px 0 14px;
 }
 
-/* Groups column */
+/* Labels column */
 .timeline-groups {
   flex: 1;
   min-width: 0;
@@ -51,8 +51,8 @@
 }
 
 /* Each day section — draws a rail segment on the left with ::before.
-   The rail runs from the top of the group to the bottom, connecting
-   this dot to the next group's dot. The last group stops at its dot. */
+   The rail runs from the top of the label to the bottom, connecting
+   this dot to the next label's dot. The last label stops at its dot. */
 .timeline-group {
   display: flex;
   flex-direction: column;
@@ -69,7 +69,7 @@
   opacity: 0.6;
   pointer-events: none;
   /* By default start at the very top so the rail connects seamlessly
-     to the previous group's segment (no gap). */
+     to the previous label's segment (no gap). */
   top: 0;
   bottom: 0;
 }
@@ -80,7 +80,7 @@
 }
 
 /* Last group: rail fades out after the dot using a gradient.
-   Extends full height of the group so no fixed pixel value is needed — 
+   Extends full height of the label so no fixed pixel value is needed — 
    the gradient handles the visual terminus dynamically. */
 .timeline-group--last::before {
   bottom: 0;

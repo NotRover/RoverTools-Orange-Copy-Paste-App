@@ -566,9 +566,9 @@ export const SingleColumnIcon: React.FC<IconProps> = ({ size = 12, className }) 
   </svg>
 );
 
-/* ── System groups (concentric arcs) ── */
+/* ── System labels (concentric arcs) ── */
 
-export const SystemGroupsIcon: React.FC<IconProps> = ({
+export const SystemLabelsIcon: React.FC<IconProps> = ({
   size = 13,
   className,
 }) => (

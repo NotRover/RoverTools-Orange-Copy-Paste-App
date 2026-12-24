@@ -3,31 +3,31 @@ import { useMemo } from "react";
 interface SelectableItem {
   id: string;
   pinned: boolean;
-  groups: string[];
+  labels: string[];
 }
 
 /**
  * Derived bulk-selection state shared by the clipboard and notes screens:
- * whether every selected item is pinned / saved, and the groups common to all
- * of them (for the bulk group-toggle UI). Memoised on the item list + selection.
+ * whether every selected item is pinned / saved, and the labels common to all
+ * of them (for the bulk label-toggle UI). Memoised on the item list + selection.
  */
 export function useSelectionSummary<T extends SelectableItem>(
   items: T[],
   selectedIds: Set<string>,
-): { allPinned: boolean; allSaved: boolean; commonGroups: string[] } {
+): { allPinned: boolean; allSaved: boolean; commonLabels: string[] } {
   return useMemo(() => {
     if (selectedIds.size === 0) {
-      return { allPinned: false, allSaved: false, commonGroups: [] };
+      return { allPinned: false, allSaved: false, commonLabels: [] };
     }
     const selected = items.filter((i) => selectedIds.has(i.id));
     if (selected.length === 0) {
-      return { allPinned: false, allSaved: false, commonGroups: [] };
+      return { allPinned: false, allSaved: false, commonLabels: [] };
     }
     const allPinned = selected.every((i) => i.pinned);
-    const allSaved = selected.every((i) => i.groups.includes("Saved"));
-    const commonGroups = [...new Set(selected[0].groups)].filter((g) =>
-      selected.every((i) => i.groups.includes(g)),
+    const allSaved = selected.every((i) => i.labels.includes("Saved"));
+    const commonLabels = [...new Set(selected[0].labels)].filter((g) =>
+      selected.every((i) => i.labels.includes(g)),
     );
-    return { allPinned, allSaved, commonGroups };
+    return { allPinned, allSaved, commonLabels };
   }, [items, selectedIds]);
 }

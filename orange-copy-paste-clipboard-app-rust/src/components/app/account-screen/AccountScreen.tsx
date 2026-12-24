@@ -22,7 +22,7 @@ import type {
   SyncServerBreakdown,
   RestoreOutcome,
 } from "../../../types";
-import { deriveDisplayKind, formatBytes } from "../../../types";
+import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
 import { userError } from "../../../userError";
 import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
@@ -40,6 +40,8 @@ import {
   IconDeviceDesktop,
   IconKey,
   IconKeyFilled,
+  IconLogout,
+  IconPackage,
   IconServer,
   IconStack2,
 } from "@tabler/icons-react";
@@ -91,6 +93,18 @@ const MODE_OPTIONS: { value: SyncMode; label: string }[] = [
   { value: "manual", label: "Manual" },
 ];
 
+/** Events after which the status on this screen may have changed. */
+const STATUS_EVENTS = [
+  "sync:account-changed",
+  "sync:status-changed",
+  "sync:entry-synced",
+  "sync:note-synced",
+  "sync:entry-queued",
+  "sync:entry-skipped",
+  "sync:history-merged",
+  "sync:notes-merged",
+];
+
 /** How many items the account holds on the server, kept for the session.
  *
  *  Module-level rather than component state: the screen mounts and unmounts
@@ -133,7 +147,7 @@ function deviceIcon(platform: string) {
 // ── Account & Cloud Sync screen ───────────────────────────────────────
 // Owns identity and personal backup: sign in/up (email + Google), the
 // account itself, devices and storage, and how this device applies its own
-// entries from other devices. Sharing lives on the Spaces screen.
+// entries from other devices. Sharing lives on the Groups screen.
 
 interface AccountScreenProps {
   /** Everything held on this device, so the composition panel can describe it
@@ -285,7 +299,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
 
   // Sync actions
   const [syncNowLoading, setSyncNowLoading] = useState(false);
-  const [lastSynced, setLastSynced] = useState<number | null>(null);
+  const lastSynced = syncStatus?.last_synced_at ?? null;
   const [restoring, setRestoring] = useState(false);
   const [restoreNote, setRestoreNote] = useState<{
     text: string;
@@ -296,6 +310,38 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     invoke<SyncQuota>("sync_get_quota")
       .then(setQuota)
       .catch(() => {});
+  }, []);
+
+  const readStatus = useCallback(() => {
+    invoke<SyncStatusInfo>("sync_get_status")
+      .then(setSyncStatus)
+      .catch(() => {});
+  }, []);
+
+  const refreshDevices = useCallback(() => {
+    invoke<SyncDevice[]>("sync_list_devices")
+      .then(applyDevices)
+      .catch(() => {});
+  }, [applyDevices]);
+
+  // Everything on this screen that another device can change, but for the
+  // server breakdown: that pages the account 500 rows at a time and has its own
+  // cache.
+  const refreshAccount = useCallback(() => {
+    readStatus();
+    refreshDevices();
+    refreshQuota();
+  }, [readStatus, refreshDevices, refreshQuota]);
+
+  const clearAccount = useCallback(() => {
+    setSyncUser(null);
+    setSyncStatus(null);
+    setDeviceError(null);
+    setDevices([]);
+    setPresenceOverrides({});
+    setQuota(null);
+    forgetCloudCount();
+    setCloudCount(null);
   }, []);
 
   // Items on the server, account-wide. Three states, not two: never read,
@@ -329,81 +375,62 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     invoke<SyncUser | null>("sync_get_user").then((u) => {
       setSyncUser(u);
       if (u) {
-        refreshQuota();
+        refreshAccount();
         refreshCloudCount();
         invoke<string>("sync_get_mode")
           .then((m) =>
             setSyncMode(m === "manual" ? "manual" : "realtime"),
           )
           .catch(() => {});
-        invoke<SyncDevice[]>("sync_list_devices")
-          .then(applyDevices)
-          .catch(() => {});
-        invoke<SyncStatusInfo>("sync_get_status")
-          .then((s) => {
-            setSyncStatus(s);
-            if (s.last_synced_at) setLastSynced(s.last_synced_at);
-          })
-          .catch(() => {});
       }
     });
-  }, [refreshQuota, refreshCloudCount, applyDevices]);
+  }, [refreshAccount, refreshCloudCount]);
 
-  // Devices, presence and quota all move while the app sits in the background,
-  // and none of them arrive over the socket. Deliberately not the server
-  // breakdown: it pages the account 500 rows at a time and has its own cache
-  // plus a refresh control.
+  // The socket may have been down while the app sat in the background.
   useWindowRefocus(() => {
-    if (!syncUser) return;
-    invoke<SyncDevice[]>("sync_list_devices").then(applyDevices).catch(() => {});
-    invoke<SyncStatusInfo>("sync_get_status")
-      .then((s) => {
-        setSyncStatus(s);
-        if (s.last_synced_at) setLastSynced(s.last_synced_at);
-      })
-      .catch(() => {});
-    refreshQuota();
+    if (syncUser) refreshAccount();
   }, NETWORK_REFOCUS_MS);
 
-  // The plan, and a suspension, can change while this screen is open. Read on
-  // mount too: a suspended account may have no session yet to load with.
+  // The same goes for a connection that came back.
+  const connected = syncStatus?.connected ?? false;
+  useEffect(() => {
+    if (connected) refreshDevices();
+  }, [connected, refreshDevices]);
+
+  // The plan, a suspension, the last sync and the devices can change while this
+  // screen is open, and another device can sign this one out. The status is
+  // read on mount too: a suspended account may have no session to load with.
   useEffect(() => {
     let cancelled = false;
     const unlisteners: Array<() => void> = [];
-    const read = () =>
-      invoke<SyncStatusInfo>("sync_get_status")
-        .then((s) => {
-          if (!cancelled) setSyncStatus(s);
-        })
-        .catch(() => {});
-    read();
-    for (const event of ["sync:account-changed", "sync:status-changed"]) {
-      listen(event, read).then((fn) => {
+    const read = coalesce(readStatus);
+    readStatus();
+    const on = (event: string, run: () => void) =>
+      listen(event, run).then((fn) => {
         if (cancelled) fn();
         else unlisteners.push(fn);
       });
-    }
+    for (const event of STATUS_EVENTS) on(event, read);
+    on("sync:devices-changed", refreshDevices);
+    on("sync:signed-out", clearAccount);
     return () => {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, []);
+  }, [readStatus, refreshDevices, clearAccount]);
 
   // ── Silent session restore (fired by App on startup) ────────────
   useEffect(() => {
     let unlisten: (() => void) | undefined;
     listen<SyncUser>("sync:session-restored", (event) => {
       setSyncUser(event.payload);
-      refreshQuota();
+      refreshAccount();
       refreshCloudCount();
-      invoke<SyncDevice[]>("sync_list_devices")
-        .then(applyDevices)
-        .catch(() => {});
     }).then((fn) => {
       unlisten = fn;
     });
     return () => unlisten?.();
-  }, [refreshQuota, refreshCloudCount, applyDevices]);
+  }, [refreshAccount, refreshCloudCount]);
 
   // ── Device presence: mark devices online/offline as events arrive ──
   useEffect(() => {
@@ -431,14 +458,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     setSyncEnabled(false);
     try {
       await invoke("sync_set_enabled", { enabled: false });
-      setSyncUser(null);
-      setSyncStatus(null);
-      setDevices([]);
-      setPresenceOverrides({});
-      setQuota(null);
-      forgetCloudCount();
-      setCloudCount(null);
-      setDeviceError(null);
+      clearAccount();
     } catch (e) {
       setSyncEnabled(true);
       console.error("sync_set_enabled failed", e);
@@ -470,17 +490,8 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   // Post-authentication: hydrate account state (shared by password + OAuth).
   const loadPostLogin = (user: SyncUser) => {
     setSyncUser(user);
-    refreshQuota();
+    refreshAccount();
     refreshCloudCount(true);
-    invoke<SyncDevice[]>("sync_list_devices")
-      .then(applyDevices)
-      .catch(() => {});
-    invoke<SyncStatusInfo>("sync_get_status")
-      .then((s) => {
-        setSyncStatus(s);
-        if (s.last_synced_at) setLastSynced(s.last_synced_at);
-      })
-      .catch(() => {});
   };
 
   useEffect(() => {
@@ -812,26 +823,14 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const handleLogout = async () => {
     try {
       await invoke("sync_logout");
-      setSyncUser(null);
-      setSyncStatus(null);
-      setDeviceError(null);
-      setDevices([]);
-      setPresenceOverrides({});
-      setQuota(null);
-      forgetCloudCount();
-      setCloudCount(null);
+      clearAccount();
     } catch (e) {
       console.error("sync_logout failed", e);
     }
   };
 
-  // What a finished sync changes on this screen: status, last sync, the
-  // quota, and the account's item counts.
-  const afterSync = async () => {
-    const s = await invoke<SyncStatusInfo>("sync_get_status");
-    setSyncStatus(s);
-    if (s.last_synced_at) setLastSynced(s.last_synced_at);
-    refreshQuota();
+  const afterSync = () => {
+    refreshAccount();
     refreshCloudCount(true);
   };
 
@@ -841,7 +840,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
     setRestoreNote(null);
     try {
       await invoke("sync_now");
-      await afterSync();
+      afterSync();
     } catch (e) {
       console.error("sync_now failed", e);
     } finally {
@@ -855,9 +854,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
     try {
       const r = await invoke<RestoreOutcome>("sync_restore_from_cloud");
       setRestoreNote({ text: restoreText(r), warn: false });
-      // Not awaited into the catch below: a failed status read must not turn
-      // a restore that worked into an error line.
-      afterSync().catch((e) => console.error("sync_get_status failed", e));
+      afterSync();
     } catch (e) {
       setRestoreNote({
         text: userError(
@@ -889,8 +886,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
       "Device removed",
       async () => {
         try {
-          // The Rust command refuses to revoke the current device with a clear
-          // message, so Remove is shown on every row and the error surfaces here.
           await invoke("sync_revoke_device", { deviceId });
         } catch (e) {
           setDeviceError(errMsg(e, "Could not remove the device."));
@@ -998,7 +993,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
     if (countedAt.current === syncedHere) return;
     countedAt.current = syncedHere;
     refreshCloudCount(true);
-  }, [syncedHere, syncUser, refreshCloudCount]);
+    refreshQuota();
+  }, [syncedHere, syncUser, refreshCloudCount, refreshQuota]);
 
   // The server labels a row "text" / "image" / "html" / "file"; the local
   // screen filters on display kinds, which are finer - a URL is a text entry,
@@ -1143,7 +1139,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
   // the current device is always shown online.
   const isDeviceOnline = (d: SyncDevice) =>
     d.is_current || (presenceOverrides[d.id] ?? d.online);
-  const onlineDevices = devices.filter(isDeviceOnline).length;
+  const onlineDevices = shownDevices.filter(isDeviceOnline).length;
 
   // Queue detail that the old status pill folded into its label — kept as a
   // second line so nothing is lost when the pill says "Synced".
@@ -1156,9 +1152,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const skipped = syncStatus?.skipped ?? [];
   const skippedCount = syncStatus?.skipped_count ?? 0;
   // One row per item turns a single cause - an account out of storage, say -
-  // into hundreds of identical lines. Group by reason and name the items
+  // into hundreds of identical lines. Label by reason and name the items
   // inside each group instead.
-  const skippedGroups = React.useMemo(() => {
+  const skippedLabels = React.useMemo(() => {
     const byReason = new Map<string, typeof skipped>();
     for (const item of skipped) {
       const bucket = byReason.get(item.reason);
@@ -1900,7 +1896,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
               <div className="auth-secure">
                 <IconKeyFilled size={12} />
-                End-to-end encrypted. Only you can read it, and space members can read what you share with them.
+                End-to-end encrypted. Only you can read it, and group members can read what you share with them.
               </div>
             </div>
 
@@ -2054,7 +2050,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             {/* What sync refused to send, and why */}
             {showSkipped && skippedCount > 0 && (
               <div className="acct-skipped">
-                {skippedGroups.map(([reason, items]) => (
+                {skippedLabels.map(([reason, items]) => (
                     <div key={reason} className="acct-skipped-row">
                       <IconAlertCircle size={13} className="acct-skipped-icon" />
                       <span className="acct-skipped-text">
@@ -2133,7 +2129,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   </div>
                 </div>
                 <p className="acct-mode-note">
-                  Spaces are not affected: what you share there still goes out, and
+                  Groups are not affected: what you share there still goes out, and
                   what others share with you still arrives, right away.
                 </p>
               </div>
@@ -2298,48 +2294,69 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       const DeviceGlyph = deviceIcon(d.platform);
                       const seen = formatLastSynced(d.last_seen_at);
                       return (
-                        <div key={d.id} className="acct-row">
-                          <span className="acct-row-icon">
-                            <DeviceGlyph size={20} />
-                          </span>
-                          <div className="acct-row-main">
-                            <span className="acct-row-name">
-                              {d.device_name || "Unknown device"}
-                              {d.is_current && (
-                                <span className="acct-badge acct-badge--owner">
-                                  this device
-                                </span>
-                              )}
-                              {d.same_machine && (
-                                <span className="acct-badge">
-                                  this computer, older sign-in
-                                </span>
-                              )}
+                        <details key={d.id} name="device" className="acct-device">
+                          <summary className="acct-row">
+                            <span className="acct-row-icon">
+                              <DeviceGlyph size={20} />
                             </span>
-                            <span className="acct-row-meta">
-                              {d.platform}
-                              {online
-                                ? " - online"
-                                : seen
-                                  ? ` - last seen ${seen}`
-                                  : " - offline"}
-                            </span>
-                          </div>
-                          <span
-                            className={`acct-dot${online ? " online" : ""}`}
-                          />
-                          {!d.is_current && (
-                            <div className="acct-row-actions">
-                              <button
-                                type="button"
-                                className="acct-btn acct-btn--sm acct-btn--danger"
-                                onClick={() => handleRevokeDevice(d.id)}
-                              >
-                                Remove
-                              </button>
+                            <div className="acct-row-main">
+                              <span className="acct-row-name">
+                                {d.device_name || "Unknown device"}
+                                {d.is_current && (
+                                  <span className="acct-badge acct-badge--owner">
+                                    this device
+                                  </span>
+                                )}
+                                {d.same_machine && (
+                                  <span className="acct-badge">
+                                    this computer, older sign-in
+                                  </span>
+                                )}
+                              </span>
+                              <span className="acct-row-meta">
+                                {d.platform}
+                                {online
+                                  ? " - online"
+                                  : seen
+                                    ? ` - last seen ${seen}`
+                                    : " - offline"}
+                              </span>
                             </div>
-                          )}
-                        </div>
+                            <span
+                              className={`acct-dot${online ? " online" : ""}`}
+                            />
+                            <IconChevronDown
+                              size={16}
+                              className="acct-device-chevron"
+                            />
+                          </summary>
+                          <div className="acct-device-body">
+                            <div className="acct-device-line">
+                              <span className="acct-device-label">
+                                <IconPackage size={14} />
+                                App version
+                              </span>
+                              <span className="acct-device-value">
+                                {d.app_version || "Unknown"}
+                              </span>
+                            </div>
+                            {!d.is_current && (
+                              <div className="acct-device-line">
+                                <span className="acct-device-label">
+                                  <IconLogout size={14} />
+                                  Removing this device signs it out
+                                </span>
+                                <button
+                                  type="button"
+                                  className="acct-btn acct-btn--sm acct-btn--quiet acct-btn--danger"
+                                  onClick={() => handleRevokeDevice(d.id)}
+                                >
+                                  Remove device
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </details>
                       );
                     })
                   ) : (
@@ -2655,7 +2672,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
             <p className="auth-secure acct-secure-foot">
               <IconKeyFilled size={12} />
-              End-to-end encrypted. Only you can read it, and space members can read what you share with them.
+              End-to-end encrypted. Only you can read it, and group members can read what you share with them.
             </p>
           </>
         )}

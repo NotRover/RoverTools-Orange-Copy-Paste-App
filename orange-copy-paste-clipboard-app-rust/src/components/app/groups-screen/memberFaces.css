@@ -1,6 +1,6 @@
 /* ── Member faces ──
-   The other people in a space, side by side, each a soft tint of their own
-   colour (the space tile's recipe) with a green dot while online. Spaced, not
+   The other people in a group, side by side, each a soft tint of their own
+   colour (the group tile's recipe) with a green dot while online. Spaced, not
    overlapped: the active card's ground is translucent, so no ring colour
    could cut one face out of the next. */
 
@@ -30,13 +30,13 @@
   overflow: hidden;
   font-size: 8px;
   font-weight: 650;
-  background: color-mix(in srgb, var(--space-hue) 22%, transparent);
-  color: color-mix(in srgb, var(--space-hue) 88%, #fff);
+  background: color-mix(in srgb, var(--group-hue) 22%, transparent);
+  color: color-mix(in srgb, var(--group-hue) 88%, #fff);
 }
 
 [data-theme="light"] .mf-pic {
-  background: color-mix(in srgb, var(--space-hue) 18%, transparent);
-  color: color-mix(in srgb, var(--space-hue) 68%, #000);
+  background: color-mix(in srgb, var(--group-hue) 18%, transparent);
+  color: color-mix(in srgb, var(--group-hue) 68%, #000);
 }
 
 .mf-pic .user-avatar-img {

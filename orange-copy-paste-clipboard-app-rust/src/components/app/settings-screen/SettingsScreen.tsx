@@ -23,7 +23,7 @@ import { useUpdater } from "../../../hooks/useUpdater";
 import { SYNC_BADGE_SETTING_EVENT } from "../../../hooks/useEntrySyncStates";
 import {
   CONFIRM_SYNC_DELETE_KEY,
-  CONFIRM_SPACE_REMOVE_KEY,
+  CONFIRM_GROUP_REMOVE_KEY,
   CONFIRM_CLOUD_REMOVE_KEY,
 } from "../../../confirmDelete";
 import {
@@ -49,7 +49,7 @@ const SLOT_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
 const CUE_TESTS = [
   { cue: "arrived" as const, label: "Arrived" },
   { cue: "knock" as const, label: "Invite" },
-  { cue: "unlocked" as const, label: "Space ready" },
+  { cue: "unlocked" as const, label: "Group ready" },
   { cue: "refused" as const, label: "Refused" },
 ];
 
@@ -190,7 +190,7 @@ const DEFAULTS = {
   showSplash: true,
   showSyncBadges: true,
   confirmSyncDelete: true,
-  confirmSpaceRemove: true,
+  confirmGroupRemove: true,
   confirmCloudRemove: true,
   osNotifications: true,
   notificationEnabled: true,
@@ -243,7 +243,7 @@ const SettingsScreen: React.FC = () => {
   // Turning Developer options on asks first; off never does.
   const [devConfirm, setDevConfirm] = useState(false);
   const [confirmSyncDelete, setConfirmSyncDelete] = useState(true);
-  const [confirmSpaceRemove, setConfirmSpaceRemove] = useState(true);
+  const [confirmGroupRemove, setConfirmGroupRemove] = useState(true);
   const [confirmCloudRemove, setConfirmCloudRemove] = useState(true);
   // False: click copies, double click views. True: the two swap over.
   const [clickToView, setClickToView] = useState(false);
@@ -293,7 +293,7 @@ const SettingsScreen: React.FC = () => {
     loadBool("show_sync_badges", setShowSyncBadges, true);
     loadBool("developer_mode", setDeveloperMode, false);
     loadBool(CONFIRM_SYNC_DELETE_KEY, setConfirmSyncDelete, true);
-    loadBool(CONFIRM_SPACE_REMOVE_KEY, setConfirmSpaceRemove, true);
+    loadBool(CONFIRM_GROUP_REMOVE_KEY, setConfirmGroupRemove, true);
     loadBool(CONFIRM_CLOUD_REMOVE_KEY, setConfirmCloudRemove, true);
     loadBool("sound", setSound, true);
     loadBool("sound_copy", setSoundCopy, false);
@@ -484,7 +484,7 @@ const SettingsScreen: React.FC = () => {
   const [devChanged, setDevChanged] = useState(false);
   const current = {
     closeToTray, runOnStartup, startMinimized, showSplash, showSyncBadges,
-    confirmSyncDelete, confirmSpaceRemove, confirmCloudRemove,
+    confirmSyncDelete, confirmGroupRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
     sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
     keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
@@ -499,7 +499,7 @@ const SettingsScreen: React.FC = () => {
     keys.some((k) => !hiddenHere.includes(k) && current[k] !== DEFAULTS[k]);
   const changedSections = [
     differs("closeToTray", "runOnStartup", "startMinimized", "showSplash", "showSyncBadges") && "set-general",
-    differs("confirmSyncDelete", "confirmSpaceRemove", "confirmCloudRemove") && "set-confirmations",
+    differs("confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove") && "set-confirmations",
     differs("osNotifications", "notificationEnabled", "notifCopy", "notifPaste") && "set-notifications",
     differs("sound", "soundCopy", "soundPaste") && "set-sounds",
     (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
@@ -652,7 +652,7 @@ const SettingsScreen: React.FC = () => {
           <div className="set-group">
             <ToggleRow
               label="Copy popup"
-              desc="Show what the copy shortcut saved, with options to pin or group it. When off, the shortcut still saves to history."
+              desc="Show what the copy shortcut saved, with options to pin or label it. When off, the shortcut still saves to history."
               active={copyPopup}
               defaultActive={DEFAULTS.copyPopup}
               onToggle={() => void setPopupEnabled("copy", !copyPopup)}
@@ -705,15 +705,15 @@ const SettingsScreen: React.FC = () => {
               }
             />
             <ToggleRow
-              label="Confirm before removing from a space"
-              desc="Ask first when taking an item out of a space, since it is removed for everyone in that space."
-              active={confirmSpaceRemove}
-              defaultActive={DEFAULTS.confirmSpaceRemove}
+              label="Confirm before removing from a group"
+              desc="Ask first when taking an item out of a label, since it is removed for everyone in that label."
+              active={confirmGroupRemove}
+              defaultActive={DEFAULTS.confirmGroupRemove}
               onToggle={() =>
                 toggleBoolSetting(
-                  confirmSpaceRemove,
-                  setConfirmSpaceRemove,
-                  CONFIRM_SPACE_REMOVE_KEY,
+                  confirmGroupRemove,
+                  setConfirmGroupRemove,
+                  CONFIRM_GROUP_REMOVE_KEY,
                 )
               }
             />
@@ -836,7 +836,7 @@ const SettingsScreen: React.FC = () => {
               </div>
             </div>
             {/* The expanding row goes last: the panel that slides out rounds off
-                the bottom of the group, so a row underneath would leave it
+                the bottom of the label, so a row underneath would leave it
                 squared and running into the next one. */}
             <div className="set-row set-row--stack">
               <div className="set-row-header">
@@ -846,7 +846,7 @@ const SettingsScreen: React.FC = () => {
                     <ChangedMark show={sound !== DEFAULTS.sound} />
                   </span>
                   <span className="set-row-desc">
-                    Shared items, invites, and spaces opening up.
+                    Shared items, invites, and groups opening up.
                   </span>
                 </div>
                 <button
@@ -933,7 +933,7 @@ const SettingsScreen: React.FC = () => {
           <div className="set-group">
             <ToggleRow
               label="Keep history across restarts"
-              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a space, are always kept. Applies to this PC only."
+              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a label, are always kept. Applies to this PC only."
               active={keepHistory}
               defaultActive={DEFAULTS.keepHistory}
               onToggle={handleKeepToggle}
@@ -959,7 +959,7 @@ const SettingsScreen: React.FC = () => {
             />
             <ToggleRow
               label="Auto-save copied entries"
-              desc="Automatically add every new clipboard entry to the Saved group. Applies to this PC only."
+              desc="Automatically add every new clipboard entry to the Saved label. Applies to this PC only."
               active={autosave}
               defaultActive={DEFAULTS.autosave}
               onToggle={() => toggleBoolSetting(autosave, setAutosave, "autosave")}

@@ -2,7 +2,7 @@
 const EASE_MS = 60;
 /** Keep in step with the `min-height` in virtualColumns.css. */
 const MIN_LENGTH = 40;
-/** Space above and below the rail. Keep in step with the track in App.css. */
+/** Group above and below the rail. Keep in step with the track in App.css. */
 const GAP = 8;
 
 /**

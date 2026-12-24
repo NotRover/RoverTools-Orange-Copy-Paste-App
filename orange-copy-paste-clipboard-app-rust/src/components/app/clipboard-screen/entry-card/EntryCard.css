@@ -172,11 +172,11 @@
   color: var(--accent);
 }
 
-.card-type-chip--group {
+.card-type-chip--label {
   gap: 4px;
 }
 
-.card-group-dot {
+.card-label-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -482,25 +482,25 @@ button.card-type-chip:hover {
   padding-top: 3px;
 }
 
-.card-type-chip--group {
+.card-type-chip--label {
   min-width: 0;
 }
 
-.card-type-chip--group .card-type-label {
+.card-type-chip--label .card-type-label {
   max-width: 74px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.card-type-chip--group-overflow {
+.card-type-chip--label-overflow {
   background: transparent;
   color: var(--text-muted);
   border: 1px dashed var(--border-light);
   font-weight: 600;
 }
 
-.card-type-chip--group-overflow-btn {
+.card-type-chip--label-overflow-btn {
   padding-left: 6px;
   padding-right: 6px;
   font-family: inherit;
@@ -510,17 +510,17 @@ button.card-type-chip:hover {
     color 0.12s ease;
 }
 
-.card-type-chip--group-overflow-btn:hover {
+.card-type-chip--label-overflow-btn:hover {
   background: var(--surface-hover);
   color: var(--text-secondary);
 }
 
-.card-type-chip--group-overflow-btn.active {
+.card-type-chip--label-overflow-btn.active {
   background: var(--surface-hover);
   color: var(--text);
 }
 
-.card-hidden-groups {
+.card-hidden-labels {
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
@@ -529,7 +529,7 @@ button.card-type-chip:hover {
   border-top: 1px dashed var(--border);
 }
 
-.card-hidden-groups .card-type-chip--group .card-type-label {
+.card-hidden-labels .card-type-chip--label .card-type-label {
   max-width: 90px;
 }
 
@@ -575,7 +575,7 @@ button.card-type-chip:hover {
   color: var(--accent);
 }
 
-/* Shared-to-a-space indicator. Sits next to the cloud badge because both
+/* Shared-to-a-group indicator. Sits next to the cloud badge because both
    answer "where did this go" - one for your devices, one for other people. */
 
 .card-share-icon {
@@ -588,7 +588,7 @@ button.card-type-chip:hover {
   opacity: 0.8;
 }
 
-/* Recorded as shared, but the space's key has not arrived, so it has not gone
+/* Recorded as shared, but the group's key has not arrived, so it has not gone
    out yet. Dimmed and drained of the accent: the difference from a delivered
    share should read without a tooltip. */
 .card-share-icon--waiting {

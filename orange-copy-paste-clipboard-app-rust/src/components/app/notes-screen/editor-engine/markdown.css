@@ -407,7 +407,7 @@
 .ee-kind--file     { --k-bg: rgba(139, 92, 246, 0.12);   --k-fg: #8b5cf6; }
 .ee-kind--document { --k-bg: rgba(249, 115, 22, 0.12);   --k-fg: #f97316; }
 .ee-kind--folder   { --k-bg: rgba(14, 165, 233, 0.12);   --k-fg: #0ea5e9; }
-.ee-kind--group    { --k-bg: rgba(14, 165, 233, 0.12);   --k-fg: #0ea5e9; }
+.ee-kind--label    { --k-bg: rgba(14, 165, 233, 0.12);   --k-fg: #0ea5e9; }
 .ee-kind--pinned   { --k-bg: var(--accent-dim);          --k-fg: var(--accent); }
 .ee-kind--saved    { --k-bg: rgba(34, 197, 94, 0.12);    --k-fg: #22c55e; }
 .ee-kind--missing  { --k-bg: rgba(127, 127, 127, 0.10);  --k-fg: var(--text-muted); }
@@ -418,7 +418,7 @@
 [data-theme="light"] .ee-kind--file     { --k-fg: #7c3aed; }
 [data-theme="light"] .ee-kind--document { --k-fg: #ea6a0a; }
 [data-theme="light"] .ee-kind--folder,
-[data-theme="light"] .ee-kind--group    { --k-fg: #0284c7; }
+[data-theme="light"] .ee-kind--label    { --k-fg: #0284c7; }
 [data-theme="light"] .ee-kind--saved    { --k-fg: #16a34a; }
 
 /* Chip: 22px, kind colour as tint and text, never grows. */
@@ -488,7 +488,7 @@
    like big chips, and a click selects one. Sized to its content, capped well
    short of the column, so a short clip is a short card. */
 /* The wrapper carries the width cap, not the card. An inline-flex box sizes
-   to its content's max-content width (a group card's longest untruncated row),
+   to its content's max-content width (a label card's longest untruncated row),
    so a cap on the card alone left the wrapper wider than the card: an
    invisible gap beside every card, with the caret parked at its far end. */
 .ee-embed {
@@ -685,7 +685,7 @@
   color: var(--text-muted);
 }
 
-/* Group rows: 30px each, click copies. The body tightens around them. */
+/* Label rows: 30px each, click copies. The body tightens around them. */
 .ee-card-body:has(> .ee-card-rows) {
   padding: 4px 6px 6px;
   gap: 2px;

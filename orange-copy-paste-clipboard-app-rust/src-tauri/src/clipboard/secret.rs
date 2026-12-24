@@ -1,4 +1,4 @@
-//! Secret entries: an entry tagged with the reserved "Secret" group.
+//! Secret entries: an entry tagged with the reserved "Secret" label.
 //!
 //! A secret's text never reaches a window unless the user asks to see it.
 //! [`ClipboardEntry`]'s serialisation is IPC-only, so it is where the text is
@@ -8,7 +8,7 @@
 //! a reveal. On disk a secret row is always sealed (see `history.rs`), and on
 //! the OS clipboard it is written marked private ([`write_private_text`]).
 //!
-//! The tag rides in `groups`, which sync carries inside the entry's
+//! The tag rides in `labels`, which sync carries inside the entry's
 //! encrypted metadata, so it reaches the user's other devices with the entry
 //! and the server never learns which entries are secrets.
 
@@ -19,17 +19,17 @@ use serde::{Deserialize, Serialize};
 
 use super::history::{ClipboardEntry, EntryKind};
 
-/// The reserved group name. Like "Saved", the UI keeps users from creating a
-/// group of this name.
-pub const SECRET_GROUP: &str = "Secret";
+/// The reserved label name. Like "Saved", the UI keeps users from creating a
+/// label of this name.
+pub const SECRET_LABEL: &str = "Secret";
 
 /// Settings key for what to do with a copy a password manager marked
 /// private: on (the default) keeps it as a secret, off keeps nothing. Per
 /// device.
 pub const PASSWORD_MANAGER_SETTING: &str = "keep_password_manager_copies";
 
-pub fn is_secret_groups(groups: &[String]) -> bool {
-    groups.iter().any(|g| g == SECRET_GROUP)
+pub fn is_secret_labels(labels: &[String]) -> bool {
+    labels.iter().any(|g| g == SECRET_LABEL)
 }
 
 /// What a window may know about a secret in place of its text.
@@ -366,7 +366,7 @@ pub fn apply_password_manager_hint(app: &tauri::AppHandle, mut entry: ClipboardE
         return None;
     }
     if !entry.is_secret() {
-        entry.groups.push(SECRET_GROUP.to_string());
+        entry.labels.push(SECRET_LABEL.to_string());
     }
     Some(entry)
 }
@@ -482,7 +482,7 @@ mod tests {
     fn passwords_short_or_spaced_strings_show_nothing() {
         assert_eq!(hint_for(&text("Corr3ct-Horse-Battery")), SecretHint::default());
         assert_eq!(hint_for(&text("ghp_short")), SecretHint::default());
-        assert_eq!(hint_for(&text("ghp_ this has spaces in it okay")), SecretHint::default());
+        assert_eq!(hint_for(&text("ghp_ this has groups in it okay")), SecretHint::default());
     }
 
     fn formats(json: serde_json::Value) -> Vec<(String, String)> {
@@ -520,7 +520,7 @@ mod tests {
                 .validated()
         };
         assert!(bad(serde_json::json!([{"prefix": "a", "name": "Short"}])).is_err());
-        assert!(bad(serde_json::json!([{"prefix": "has space", "name": "X"}])).is_err());
+        assert!(bad(serde_json::json!([{"prefix": "has group", "name": "X"}])).is_err());
         assert!(bad(serde_json::json!([{"prefix": "tok_", "name": "  "}])).is_err());
         assert!(bad(serde_json::json!([
             {"prefix": "tok_", "name": "A"}, {"prefix": " tok_ ", "name": "B"}
@@ -560,7 +560,7 @@ mod tests {
     #[test]
     fn a_secret_serialises_without_its_text() {
         let mut e = text("hunter2-and-more");
-        e.groups.push(SECRET_GROUP.into());
+        e.labels.push(SECRET_LABEL.into());
         let json = serde_json::to_value(&e).unwrap();
         assert_eq!(json["content"], "");
         assert!(json.get("secret").is_some());

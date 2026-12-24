@@ -2,32 +2,32 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { showToast, toastError } from "../components/app/toast/toastBus";
 import { listen } from "@tauri-apps/api/event";
-import { coalesce, type Space } from "../types";
+import { coalesce, type Group } from "../types";
 
 type ShareKind = "clipboard" | "note";
 
 const NO_NAMES: string[] = [];
 
-interface SpaceShares {
-  /** Spaces this account belongs to (cached list, no network). */
-  spaces: Space[];
+interface GroupShares {
+  /** Groups this account belongs to (cached list, no network). */
+  groups: Group[];
   /** Whether a sync account is signed in, so sharing can say why it is off. */
   signedIn: boolean;
-  /** Space ids per item, keyed `"clipboard:{id}"` / `"note:{id}"`. */
+  /** Group ids per item, keyed `"clipboard:{id}"` / `"note:{id}"`. */
   shares: Record<string, string[]>;
-  /** Space names for one item, for the card indicator's tooltip. */
+  /** Group names for one item, for the card indicator's tooltip. */
   namesFor: (kind: ShareKind, id: string) => string[];
-  /** Of those, the ones still waiting for their space's key: the item is
+  /** Of those, the ones still waiting for their group's key: the item is
    *  recorded as shared there and goes out when the key arrives. */
   waitingNamesFor: (kind: ShareKind, id: string) => string[];
-  /** Add or remove one space for one item. */
-  toggle: (kind: ShareKind, id: string, spaceId: string) => void;
-  /** Add or remove one space across several items, leaving their other
-   *  spaces alone. */
+  /** Add or remove one group for one item. */
+  toggle: (kind: ShareKind, id: string, groupId: string) => void;
+  /** Add or remove one group across several items, leaving their other
+   *  groups alone. */
   bulkToggle: (
     kind: ShareKind,
     ids: string[],
-    spaceId: string,
+    groupId: string,
     share: boolean,
   ) => void;
 }
@@ -38,11 +38,12 @@ const REFRESH_ON = [
   "sync:note-synced",
   "sync:history-merged",
   "sync:notes-merged",
-  "space:membership-changed",
+  "group:membership-changed",
+  "group:list-changed",
   "sync:status-changed",
   // A key arriving flips has_key, which is what tells a waiting share from a
   // delivered one.
-  "space:key-received",
+  "group:key-received",
 ];
 
 /**
@@ -82,13 +83,13 @@ export function useRemoteEntryKeys(): Set<string> {
 }
 
 /**
- * Which spaces each item is shared into, plus the space list the share menu
+ * Which groups each item is shared into, plus the group list the share menu
  * offers. Like sync state, this is Rust-owned bookkeeping (id_map.json) rather
  * than part of the item, so it is read through commands and refreshed on the
  * events that can change it.
  */
-export function useSpaceShares(): SpaceShares {
-  const [spaces, setSpaces] = useState<Space[]>([]);
+export function useGroupShares(): GroupShares {
+  const [groups, setGroups] = useState<Group[]>([]);
   const [shares, setShares] = useState<Record<string, string[]>>({});
   const [signedIn, setSignedIn] = useState(false);
 
@@ -112,9 +113,9 @@ export function useSpaceShares(): SpaceShares {
     invoke<Record<string, string[]>>("sync_get_entry_shares")
       .then((map) => setShares(overlayPending(map)))
       .catch(() => setShares({}));
-    invoke<Space[]>("spaces_cached")
-      .then(setSpaces)
-      .catch(() => setSpaces([]));
+    invoke<Group[]>("groups_cached")
+      .then(setGroups)
+      .catch(() => setGroups([]));
     invoke<{ user_id: string } | null>("sync_get_user")
       .then((u) => setSignedIn(!!u))
       .catch(() => setSignedIn(false));
@@ -141,20 +142,20 @@ export function useSpaceShares(): SpaceShares {
   // Applied locally first so the chip and the checkmark move with the click;
   // a failed command puts the old set back and says so.
   const apply = useCallback(
-    (kind: ShareKind, id: string, spaceIds: string[]) => {
+    (kind: ShareKind, id: string, groupIds: string[]) => {
       const key = `${kind}:${id}`;
       const previous = shares[key];
-      pending.current.set(key, spaceIds);
+      pending.current.set(key, groupIds);
       setShares((prev) => {
         const next = { ...prev };
-        if (spaceIds.length === 0) delete next[key];
-        else next[key] = spaceIds;
+        if (groupIds.length === 0) delete next[key];
+        else next[key] = groupIds;
         return next;
       });
-      invoke("space_set_entry_shares", {
+      invoke("group_set_entry_shares", {
         entryId: id,
         entryType: kind,
-        spaceIds,
+        groupIds,
       })
         .catch((e) => {
           setShares((prev) => {
@@ -172,59 +173,59 @@ export function useSpaceShares(): SpaceShares {
     [shares],
   );
 
-  const spaceName = useCallback(
-    (spaceId: string) => spaces.find((s) => s.id === spaceId)?.name ?? "space",
-    [spaces],
+  const groupName = useCallback(
+    (groupId: string) => groups.find((s) => s.id === groupId)?.name ?? "group",
+    [groups],
   );
 
   const toggle = useCallback(
-    (kind: ShareKind, id: string, spaceId: string) => {
+    (kind: ShareKind, id: string, groupId: string) => {
       const current = shares[`${kind}:${id}`] ?? [];
-      const sharing = !current.includes(spaceId);
+      const sharing = !current.includes(groupId);
       apply(
         kind,
         id,
-        sharing ? [...current, spaceId] : current.filter((s) => s !== spaceId),
+        sharing ? [...current, groupId] : current.filter((s) => s !== groupId),
       );
-      // A space we hold no key for takes the choice and holds it: nothing is
+      // A group we hold no key for takes the choice and holds it: nothing is
       // refused, and nothing unreadable is pushed. Say which of the two happened
       // rather than reporting a share that has not gone anywhere yet.
-      const keyed = spaces.find((s) => s.id === spaceId)?.has_key ?? true;
+      const keyed = groups.find((s) => s.id === groupId)?.has_key ?? true;
       showToast(
         sharing
           ? keyed
-            ? `Shared in ${spaceName(spaceId)}`
-            : `Will go to ${spaceName(spaceId)} when its key arrives`
-          : `Removed from ${spaceName(spaceId)}`,
+            ? `Shared in ${groupName(groupId)}`
+            : `Will go to ${groupName(groupId)} when its key arrives`
+          : `Removed from ${groupName(groupId)}`,
         "info",
-        { key: "space-share" },
+        { key: "group-share" },
       );
     },
-    [shares, apply, spaceName, spaces],
+    [shares, apply, groupName, groups],
   );
 
   const bulkToggle = useCallback(
-    (kind: ShareKind, ids: string[], spaceId: string, share: boolean) => {
+    (kind: ShareKind, ids: string[], groupId: string, share: boolean) => {
       let changed = 0;
       for (const id of ids) {
         const current = shares[`${kind}:${id}`] ?? [];
         if (share) {
-          if (!current.includes(spaceId)) {
-            apply(kind, id, [...current, spaceId]);
+          if (!current.includes(groupId)) {
+            apply(kind, id, [...current, groupId]);
             changed += 1;
           }
-        } else if (current.includes(spaceId)) {
+        } else if (current.includes(groupId)) {
           apply(
             kind,
             id,
-            current.filter((s) => s !== spaceId),
+            current.filter((s) => s !== groupId),
           );
           changed += 1;
         }
       }
       // A bulk action that changed nothing (every item was already there) is
       // worth saying out loud - silence reads as a failure.
-      const name = spaceName(spaceId);
+      const name = groupName(groupId);
       showToast(
         changed === 0
           ? share
@@ -234,10 +235,10 @@ export function useSpaceShares(): SpaceShares {
             ? `${changed} shared in ${name}`
             : `${changed} removed from ${name}`,
         "info",
-        { key: "space-share" },
+        { key: "group-share" },
       );
     },
-    [shares, apply, spaceName],
+    [shares, apply, groupName],
   );
 
   // The same array for the same item until sharing changes. These go to memoised
@@ -256,19 +257,19 @@ export function useSpaceShares(): SpaceShares {
     };
     return {
       namesFor: cached((ids) =>
-        ids.map((sid) => spaces.find((s) => s.id === sid)?.name ?? "a space"),
+        ids.map((sid) => groups.find((s) => s.id === sid)?.name ?? "a group"),
       ),
       waitingNamesFor: cached((ids) =>
         ids
-          .map((sid) => spaces.find((s) => s.id === sid))
+          .map((sid) => groups.find((s) => s.id === sid))
           .filter((s) => s && !s.has_key)
           .map((s) => s!.name),
       ),
     };
-  }, [shares, spaces]);
+  }, [shares, groups]);
 
   return {
-    spaces,
+    groups,
     signedIn,
     shares,
     ...names,

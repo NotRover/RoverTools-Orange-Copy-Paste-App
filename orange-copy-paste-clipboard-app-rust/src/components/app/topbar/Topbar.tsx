@@ -3,7 +3,7 @@ import { useClickOutside } from "../../../hooks/useClickOutside";
 import type { ClipboardEntry } from "../../../types";
 import type { SortMode } from "../sort-options";
 import { SORT_OPTIONS } from "../sort-options";
-import GroupManagerCard from "../clipboard-screen/group-manager/GroupManagerCard";
+import LabelManagerCard from "../clipboard-screen/label-manager/LabelManagerCard";
 import {
   TilesIcon,
   SingleColumnIcon,
@@ -131,11 +131,11 @@ export const LayoutSegment: React.FC<{
   onLayoutChange: (l: ClipboardLayout) => void;
   /** Show the single-column option (clipboard screen only). */
   showSingle?: boolean;
-  /** Tooltips for the two shared options. The Spaces feed calls the same two
+  /** Tooltips for the two shared options. The Groups feed calls the same two
    *  layouts cards and rows, so it names them itself. */
   tilesLabel?: string;
   listLabel?: string;
-  /** Same slot, different shape: columns on the clipboard, rows on Spaces. */
+  /** Same slot, different shape: columns on the clipboard, rows on Groups. */
   listIcon?: React.ReactNode;
 }> = ({
   layout,
@@ -188,19 +188,19 @@ export const LayoutSegment: React.FC<{
   );
 };
 
-export const GroupsButton: React.FC<{
-  availableGroups: string[];
+export const LabelsButton: React.FC<{
+  availableLabels: string[];
   entries: ClipboardEntry[];
-  onAddGroup: (name: string) => void;
-  onDeleteGroup: (name: string) => void;
-  onRenameGroup: (oldName: string, newName: string) => void;
+  onAddLabel: (name: string) => void;
+  onDeleteLabel: (name: string) => void;
+  onRenameLabel: (oldName: string, newName: string) => void;
   disabled?: boolean;
 }> = ({
-  availableGroups,
+  availableLabels,
   entries,
-  onAddGroup,
-  onDeleteGroup,
-  onRenameGroup,
+  onAddLabel,
+  onDeleteLabel,
+  onRenameLabel,
   disabled,
 }) => {
   const [open, setOpen] = useState(false);
@@ -219,21 +219,21 @@ export const GroupsButton: React.FC<{
           setOpen((v) => !v);
         }}
         disabled={disabled}
-        data-tooltip="Groups"
+        data-tooltip="Labels"
         data-tooltip-pos="below"
       >
         <TagIcon size={13} strokeWidth={2} />
-        {availableGroups.length > 0 && (
-          <span className="cs-tb-badge">{availableGroups.length}</span>
+        {availableLabels.length > 0 && (
+          <span className="cs-tb-badge">{availableLabels.length}</span>
         )}
       </button>
       {open && (
-        <GroupManagerCard
-          groups={availableGroups}
+        <LabelManagerCard
+          labels={availableLabels}
           entries={entries}
-          onAddGroup={onAddGroup}
-          onDeleteGroup={onDeleteGroup}
-          onRenameGroup={onRenameGroup}
+          onAddLabel={onAddLabel}
+          onDeleteLabel={onDeleteLabel}
+          onRenameLabel={onRenameLabel}
           onClose={() => setOpen(false)}
         />
       )}

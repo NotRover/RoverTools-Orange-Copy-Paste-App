@@ -1,11 +1,11 @@
-//! Spaces: following the owner's chain of member lists, holding the Space Key,
+//! Groups: following the owner's chain of member lists, holding the Group Key,
 //! and, for an owner, deciding when a new list or a new key is needed.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::super::signed_objects::{
     peek_signer, sign_approval, sign_first_list, sign_next_list, unwrap_ring, wrap_ring, Advance,
-    Error, KeyRing, Member, Role, SpaceId, SpaceSettings, SpaceState, TrustedIdentity, UserId,
+    Error, KeyRing, Member, Role, GroupId, GroupSettings, GroupState, TrustedIdentity, UserId,
 };
 use super::{
     state::RowKey,
@@ -13,17 +13,17 @@ use super::{
     Vault, VaultError,
 };
 
-/// Most wraps the server takes in one `POST /spaces/{id}/wraps`.
+/// Most wraps the server takes in one `POST /groups/{id}/wraps`.
 const MAX_WRAPS: usize = 256;
 
 #[derive(Default)]
-pub(super) struct Space {
+pub(super) struct Group {
     pub owner: Option<UserId>,
     /// The newest list accepted. Kept apart from `state`, which cannot be built
     /// while the owner's identity is in doubt.
     pub list: Option<Vec<u8>>,
     pub approvals: Vec<Vec<u8>>,
-    /// The Space Keys as the server holds them for this account: sealed. With it,
+    /// The Group Keys as the server holds them for this account: sealed. With it,
     /// items open after a restart without a request.
     pub ring_wrap: Option<Vec<u8>>,
     /// The first key number each member is entitled to.
@@ -37,7 +37,7 @@ pub(super) struct Space {
     pub blocked: bool,
     /// The server's rekey request that the current key already answers.
     pub rekeyed_for: u64,
-    pub state: Option<SpaceState>,
+    pub state: Option<GroupState>,
     pub ring: Option<KeyRing>,
     pub problem: Option<Error>,
 }
@@ -54,11 +54,11 @@ pub(super) struct Departed {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyStatus {
-    /// The owner has not started v3 for this space.
+    /// The owner has not started v3 for this group.
     NoList,
     Held,
     /// Held since this call. Offer waiting items again: those not sent into this
-    /// space, and rows that answered `key_missing`.
+    /// group, and rows that answered `key_missing`.
     Arrived,
     /// Another member's app has to send it.
     Waiting,
@@ -68,7 +68,7 @@ pub enum KeyStatus {
     Rejected(Error),
 }
 
-/// What reading a space's chain did.
+/// What reading a group's chain did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ChainReport {
     /// Ask for the chain again after this revision.
@@ -95,12 +95,12 @@ pub struct GapFill {
 /// What an owner's device knows from the server and the user before it decides
 /// about a list.
 #[derive(Clone, Debug, Default)]
-pub struct SpaceFacts {
+pub struct GroupFacts {
     /// The server's memberships. Only a claim: nobody is listed for it alone.
     pub members: Vec<UserId>,
     /// The user's own choice when it changed, or for a first list. Never take
     /// this from the server, which could turn on `share_history` for itself.
-    pub settings: Option<SpaceSettings>,
+    pub settings: Option<GroupSettings>,
     /// `rekey_requested_at` as the server returns it.
     pub rekey_requested_at: Option<u64>,
     /// The user asked for a new key.
@@ -119,13 +119,13 @@ pub enum ListPlan {
 
 /// A new list, and possibly a new key. Only a proposal until the server takes it.
 pub struct ListProposal {
-    pub space: SpaceId,
+    pub group: GroupId,
     pub body: ChainIn,
     pub new_key: bool,
     /// Members left off for now, and why: `not_pinned` when they have not
     /// published an identity, `identity_changed` until the user accepts it.
     pub waiting: Vec<(UserId, Error)>,
-    /// In the space according to the server, but nobody signed for them. Ask the
+    /// In the group according to the server, but nobody signed for them. Ask the
     /// user, then call [`Vault::allow_member`].
     pub unapproved: Vec<UserId>,
     list: Vec<u8>,
@@ -134,14 +134,14 @@ pub struct ListProposal {
     answers_rekey: u64,
 }
 
-impl Space {
+impl Group {
     fn code_of(&self, user: UserId) -> Option<Member> {
         self.state.as_ref()?.members().find(|m| m.user == user).copied()
     }
 
     /// The first key to hand to this person. A new member, or a new identity of
     /// an old one, starts at the current key unless the owner shares history.
-    fn entitled_from(&self, person: &TrustedIdentity, settings: SpaceSettings, current: u32) -> u32 {
+    fn entitled_from(&self, person: &TrustedIdentity, settings: GroupSettings, current: u32) -> u32 {
         if settings.share_history {
             return 1;
         }
@@ -153,7 +153,7 @@ impl Space {
     fn advance(&mut self, bytes: &[u8], owner: &TrustedIdentity, departure: u64) -> Result<bool, Error> {
         let before: Vec<Member> =
             self.state.iter().flat_map(|s| s.members().copied().collect::<Vec<_>>()).collect();
-        let old_key = self.state.as_ref().map_or(0, SpaceState::key_number);
+        let old_key = self.state.as_ref().map_or(0, GroupState::key_number);
         let state = match &mut self.state {
             Some(state) => match state.advance(bytes, owner)? {
                 Advance::Unchanged => return Ok(false),
@@ -187,8 +187,8 @@ impl Space {
 
     /// Start from the owner's first list. Reading a chain from its beginning is
     /// what tells this device who was ever a member, and since which key.
-    fn start(&mut self, bytes: &[u8], space: SpaceId, owner: &TrustedIdentity) -> Result<(), Error> {
-        let state = SpaceState::open(bytes, space, owner)?;
+    fn start(&mut self, bytes: &[u8], group: GroupId, owner: &TrustedIdentity) -> Result<(), Error> {
+        let state = GroupState::open(bytes, group, owner)?;
         if state.revision() != 1 {
             return Err(Error::Gap);
         }
@@ -214,7 +214,7 @@ impl Space {
     }
 
     /// The state and the key, when something may be shared here now.
-    pub fn ready(&self, me: &TrustedIdentity) -> Result<(&SpaceState, &KeyRing), Error> {
+    pub fn ready(&self, me: &TrustedIdentity) -> Result<(&GroupState, &KeyRing), Error> {
         let state = self.state.as_ref().ok_or(self.problem.unwrap_or(Error::MissingKey))?;
         if !state.is_member(me) {
             return Err(Error::NotMember);
@@ -230,46 +230,46 @@ impl Space {
 }
 
 impl Vault {
-    /// What to pass as `after_revision` when reading this space's chain.
-    pub fn chain_position(&self, space: SpaceId) -> u64 {
-        self.spaces.get(&space).and_then(|s| s.state.as_ref()).map_or(0, SpaceState::revision)
+    /// What to pass as `after_revision` when reading this group's chain.
+    pub fn chain_position(&self, group: GroupId) -> u64 {
+        self.groups.get(&group).and_then(|s| s.state.as_ref()).map_or(0, GroupState::revision)
     }
 
-    /// Whether a list of this space was ever seen, also one that was refused.
-    pub fn has_list(&self, space: SpaceId) -> bool {
-        self.spaces.get(&space).is_some_and(|s| s.list.is_some() || s.state.is_some() || s.problem.is_some())
+    /// Whether a list of this group was ever seen, also one that was refused.
+    pub fn has_list(&self, group: GroupId) -> bool {
+        self.groups.get(&group).is_some_and(|s| s.list.is_some() || s.state.is_some() || s.problem.is_some())
     }
 
-    /// Whether an item can be shared into this space now, and if not, why.
-    pub fn space_ready(&self, space: SpaceId) -> Result<(), Error> {
-        let space = self.spaces.get(&space).ok_or(Error::MissingKey)?;
-        space.ready(self.keys.identity()).map(|_| ())
+    /// Whether an item can be shared into this group now, and if not, why.
+    pub fn group_ready(&self, group: GroupId) -> Result<(), Error> {
+        let group = self.groups.get(&group).ok_or(Error::MissingKey)?;
+        group.ready(self.keys.identity()).map(|_| ())
     }
 
-    /// Who owns this space, once their list was accepted.
-    pub fn space_owner(&self, space: SpaceId) -> Option<UserId> {
-        self.spaces.get(&space)?.owner
+    /// Who owns this group, once their list was accepted.
+    pub fn group_owner(&self, group: GroupId) -> Option<UserId> {
+        self.groups.get(&group)?.owner
     }
 
     /// The settings the owner signed. Show and apply these, not the server's.
-    pub fn space_settings(&self, space: SpaceId) -> Option<SpaceSettings> {
-        Some(self.spaces.get(&space)?.state.as_ref()?.settings())
+    pub fn group_settings(&self, group: GroupId) -> Option<GroupSettings> {
+        Some(self.groups.get(&group)?.state.as_ref()?.settings())
     }
 
     /// Members by the owner's list and signed approvals.
-    pub fn space_members(&self, space: SpaceId) -> Vec<UserId> {
-        let state = self.spaces.get(&space).and_then(|s| s.state.as_ref());
+    pub fn group_members(&self, group: GroupId) -> Vec<UserId> {
+        let state = self.groups.get(&group).and_then(|s| s.state.as_ref());
         state.map(|s| s.members().map(|m| m.user).collect()).unwrap_or_default()
     }
 
-    /// Take in one answer from `GET /spaces/{id}/chain`, read after
-    /// [`Vault::chain_position`]. `owner` is the space's owner as the server
+    /// Take in one answer from `GET /groups/{id}/chain`, read after
+    /// [`Vault::chain_position`]. `owner` is the group's owner as the server
     /// names it, and is only believed the first time.
     ///
     /// Safe to repeat: what was accepted before is skipped.
     pub fn apply_chain(
         &mut self,
-        id: SpaceId,
+        id: GroupId,
         owner: UserId,
         chain: &ChainOut,
     ) -> Result<ChainReport, VaultError> {
@@ -281,8 +281,8 @@ impl Vault {
             waiting: chain.waiting.iter().filter_map(|u| from_uuid(u)).map(UserId).collect(),
             refused: Vec::new(),
         };
-        self.reopen_space(id);
-        let known = self.spaces.get(&id);
+        self.reopen_group(id);
+        let known = self.groups.get(&id);
         if known.is_some_and(|s| s.owner.is_some_and(|o| o != owner)) {
             report.key = KeyStatus::Rejected(Error::NotOwner);
             return Ok(report);
@@ -302,21 +302,21 @@ impl Vault {
                 return Ok(report);
             }
         };
-        self.dirty.insert(RowKey::Space(id));
-        let space = self.spaces.entry(id).or_default();
-        if space.list.is_some() && space.state.is_none() {
+        self.dirty.insert(RowKey::Group(id));
+        let group = self.groups.entry(id).or_default();
+        if group.list.is_some() && group.state.is_none() {
             // The saved list does not open. Starting over from the server's would
             // throw away what stops it from showing an older one.
-            report.key = KeyStatus::Rejected(space.problem.unwrap_or(Error::BrokenChain));
+            report.key = KeyStatus::Rejected(group.problem.unwrap_or(Error::BrokenChain));
             return Ok(report);
         }
         for text in &chain.lists {
             let bytes = from_base64(text).ok_or(VaultError::BadText)?;
-            let result = if space.state.is_none() {
-                space.start(&bytes, id, &owner).map(|()| true)
+            let result = if group.state.is_none() {
+                group.start(&bytes, id, &owner).map(|()| true)
             } else {
                 self.departures += 1;
-                space.advance(&bytes, &owner, self.departures)
+                group.advance(&bytes, &owner, self.departures)
             };
             match result {
                 Ok(new) => report.list_changed |= new,
@@ -327,7 +327,7 @@ impl Vault {
             }
         }
         if chain.next_after.is_some() {
-            report.read_more = space.state.as_ref().map(SpaceState::revision);
+            report.read_more = group.state.as_ref().map(GroupState::revision);
             report.key = KeyStatus::Waiting;
             return Ok(report);
         }
@@ -338,7 +338,7 @@ impl Vault {
 
     fn apply_approvals(
         &mut self,
-        id: SpaceId,
+        id: GroupId,
         chain: &ChainOut,
         report: &mut ChainReport,
     ) -> Result<(), VaultError> {
@@ -351,8 +351,8 @@ impl Vault {
                         report.look_up.push(approver);
                     }
                 })?;
-                let space = self.spaces.get_mut(&id).ok_or(Error::Gap)?;
-                space.admit(bytes, &approver)
+                let group = self.groups.get_mut(&id).ok_or(Error::Gap)?;
+                group.admit(bytes, &approver)
             });
             match result {
                 Ok(_) | Err(Error::NotPinned) => {}
@@ -364,19 +364,19 @@ impl Vault {
 
     fn apply_ring(
         &mut self,
-        id: SpaceId,
+        id: GroupId,
         chain: &ChainOut,
         report: &mut ChainReport,
     ) -> Result<KeyStatus, VaultError> {
         let me = self.keys.identity().clone();
-        let Some((space, state)) = self.spaces.get(&id).and_then(|s| Some((s, s.state.as_ref()?)))
+        let Some((group, state)) = self.groups.get(&id).and_then(|s| Some((s, s.state.as_ref()?)))
         else {
             return Ok(KeyStatus::NoList);
         };
         if !state.is_member(&me) {
             return Ok(KeyStatus::NotAMember);
         }
-        if space.ring.as_ref().is_some_and(|r| r.matches(state)) {
+        if group.ring.as_ref().is_some_and(|r| r.matches(state)) {
             return Ok(KeyStatus::Held);
         }
         let Some(text) = &chain.ring_wrap else { return Ok(KeyStatus::Waiting) };
@@ -391,9 +391,9 @@ impl Vault {
         });
         Ok(match opened {
             Ok(ring) => {
-                if let Some(space) = self.spaces.get_mut(&id) {
-                    space.ring = Some(ring);
-                    space.ring_wrap = Some(bytes);
+                if let Some(group) = self.groups.get_mut(&id) {
+                    group.ring = Some(ring);
+                    group.ring_wrap = Some(bytes);
                 }
                 KeyStatus::Arrived
             }
@@ -404,77 +404,77 @@ impl Vault {
         })
     }
 
-    /// Rebuild a space from its saved list, once its owner can be checked.
-    pub(super) fn reopen_space(&mut self, id: SpaceId) {
-        let Some(space) = self.spaces.get(&id) else { return };
-        let (Some(list), Some(owner), None) = (&space.list, space.owner, &space.state) else {
+    /// Rebuild a group from its saved list, once its owner can be checked.
+    pub(super) fn reopen_group(&mut self, id: GroupId) {
+        let Some(group) = self.groups.get(&id) else { return };
+        let (Some(list), Some(owner), None) = (&group.list, group.owner, &group.state) else {
             return;
         };
-        let opened = self.signer(owner).and_then(|o| SpaceState::open(list, id, &o)).map(|mut s| {
-            for a in &space.approvals {
+        let opened = self.signer(owner).and_then(|o| GroupState::open(list, id, &o)).map(|mut s| {
+            for a in &group.approvals {
                 // An approver whose identity changed since no longer admits anyone.
                 let _ = peek_signer(a).and_then(|(u, _)| self.signer(u)).and_then(|u| s.admit(a, &u));
             }
             s
         });
-        let ring = match (&opened, &space.ring_wrap) {
+        let ring = match (&opened, &group.ring_wrap) {
             (Ok(state), Some(wrap)) => peek_signer(wrap)
                 .and_then(|(u, _)| self.signer(u))
                 .and_then(|sender| unwrap_ring(wrap, &self.keys, &sender, state))
                 .ok(),
             _ => None,
         };
-        if let Some(space) = self.spaces.get_mut(&id) {
-            space.problem = opened.as_ref().err().copied();
-            space.state = opened.ok();
-            space.ring = ring;
+        if let Some(group) = self.groups.get_mut(&id) {
+            group.problem = opened.as_ref().err().copied();
+            group.state = opened.ok();
+            group.ring = ring;
         }
     }
 
-    pub(super) fn reopen_spaces(&mut self) {
-        let ids: Vec<_> = self.spaces.keys().copied().collect();
+    pub(super) fn reopen_groups(&mut self) {
+        let ids: Vec<_> = self.groups.keys().copied().collect();
         for id in ids {
-            self.reopen_space(id);
+            self.reopen_group(id);
         }
     }
 
     // -- For the owner --------------------------------------------------------
 
-    /// The user lets this person into a space they own. Call it when the user
+    /// The user lets this person into a group they own. Call it when the user
     /// confirms someone the server names as a member, and for each existing
-    /// member the user keeps when a space moves to v3. An invite or approval
+    /// member the user keeps when a group moves to v3. An invite or approval
     /// made with [`Vault::admit`] does this too.
-    pub fn allow_member(&mut self, space: SpaceId, user: UserId) {
-        self.spaces.entry(space).or_default().allowed.insert(user);
-        self.dirty.insert(RowKey::Space(space));
+    pub fn allow_member(&mut self, group: GroupId, user: UserId) {
+        self.groups.entry(group).or_default().allowed.insert(user);
+        self.dirty.insert(RowKey::Group(group));
     }
 
     /// Take that back, for a revoked invite or a removed member.
-    pub fn disallow_member(&mut self, space: SpaceId, user: UserId) {
-        if let Some(s) = self.spaces.get_mut(&space) {
+    pub fn disallow_member(&mut self, group: GroupId, user: UserId) {
+        if let Some(s) = self.groups.get_mut(&group) {
             s.allowed.remove(&user);
-            self.dirty.insert(RowKey::Space(space));
+            self.dirty.insert(RowKey::Group(group));
         }
     }
 
-    /// Decide whether a space this account owns needs a new list, and whether the
-    /// list needs a new key. Apply the space's chain first, and read the members after
+    /// Decide whether a group this account owns needs a new list, and whether the
+    /// list needs a new key. Apply the group's chain first, and read the members after
     /// it: somebody who joined in between would pass for somebody who left.
     ///
     /// Someone the server names is listed only when the current list has them, a
     /// signed approval admits them, or this device allowed them. Anyone who drops
     /// off takes a new key with them, and nothing more is shared from here until
     /// the server has taken it.
-    pub fn plan_list(&mut self, id: SpaceId, facts: &SpaceFacts) -> Result<ListPlan, VaultError> {
+    pub fn plan_list(&mut self, id: GroupId, facts: &GroupFacts) -> Result<ListPlan, VaultError> {
         let me = self.keys.user();
-        self.reopen_space(id);
-        self.spaces.entry(id).or_default();
-        let space = &self.spaces[&id];
-        if space.owner.is_some_and(|o| o != me) {
+        self.reopen_group(id);
+        self.groups.entry(id).or_default();
+        let group = &self.groups[&id];
+        if group.owner.is_some_and(|o| o != me) {
             return Err(Error::NotOwner.into());
         }
-        if space.list.is_some() && space.state.is_none() {
-            return Err(space.problem.unwrap_or(Error::BrokenChain).into());
+        if group.list.is_some() && group.state.is_none() {
+            return Err(group.problem.unwrap_or(Error::BrokenChain).into());
         }
 
         let (mut keep, mut waiting, mut unapproved, mut look_up) = (vec![], vec![], vec![], vec![]);
@@ -482,7 +482,7 @@ impl Vault {
             if user == me {
                 continue;
             }
-            if space.code_of(user).is_none() && !space.allowed.contains(&user) {
+            if group.code_of(user).is_none() && !group.allowed.contains(&user) {
                 unapproved.push(user);
                 continue;
             }
@@ -498,23 +498,23 @@ impl Vault {
         }
 
         let members: Vec<Member> = keep.iter().map(Member::new).collect();
-        let dropped: Vec<UserId> = space
+        let dropped: Vec<UserId> = group
             .state
             .iter()
-            .flat_map(SpaceState::members)
+            .flat_map(GroupState::members)
             .filter(|m| m.role == Role::Member && !members.contains(m))
             .map(|m| m.user)
             .collect();
         let rekey_ts = facts.rekey_requested_at.unwrap_or(0);
         let settings = facts
             .settings
-            .or(space.state.as_ref().map(SpaceState::settings))
-            .ok_or(VaultError::UnknownSpace)?;
-        let new_key = match &space.state {
+            .or(group.state.as_ref().map(GroupState::settings))
+            .ok_or(VaultError::UnknownGroup)?;
+        let new_key = match &group.state {
             None => true,
-            Some(_) => !dropped.is_empty() || facts.force_new_key || rekey_ts > space.rekeyed_for,
+            Some(_) => !dropped.is_empty() || facts.force_new_key || rekey_ts > group.rekeyed_for,
         };
-        let unchanged = space.state.as_ref().is_some_and(|s| {
+        let unchanged = group.state.as_ref().is_some_and(|s| {
             !new_key && s.settings() == settings && keep.iter().all(|p| s.is_listed(p))
         });
 
@@ -526,18 +526,18 @@ impl Vault {
         if !unchanged {
             proposal = Some(self.propose(id, settings, &members, &keep, new_key)?);
         }
-        if let Some(space) = self.spaces.get_mut(&id) {
+        if let Some(group) = self.groups.get_mut(&id) {
             for user in &gone {
-                space.allowed.remove(user);
+                group.allowed.remove(user);
             }
-            space.allowed.extend(waiting.iter().map(|(u, _)| *u));
-            space.blocked = new_key && space.list.is_some();
-            self.dirty.insert(RowKey::Space(id));
+            group.allowed.extend(waiting.iter().map(|(u, _)| *u));
+            group.blocked = new_key && group.list.is_some();
+            self.dirty.insert(RowKey::Group(id));
         }
         Ok(match proposal {
             None => ListPlan::UpToDate { waiting, unapproved },
             Some((list, ring, wraps, own_wrap)) => ListPlan::Publish(Box::new(ListProposal {
-                space: id,
+                group: id,
                 body: ChainIn { member_list: to_base64(&list), wraps },
                 new_key,
                 waiting,
@@ -553,34 +553,34 @@ impl Vault {
     #[allow(clippy::type_complexity)] // the parts of a ListProposal
     fn propose(
         &self,
-        id: SpaceId,
-        settings: SpaceSettings,
+        id: GroupId,
+        settings: GroupSettings,
         members: &[Member],
         keep: &[TrustedIdentity],
         new_key: bool,
     ) -> Result<(Vec<u8>, KeyRing, Vec<RingWrapIn>, Option<Vec<u8>>), VaultError> {
-        let space = self.spaces.get(&id).ok_or(VaultError::UnknownSpace)?;
+        let group = self.groups.get(&id).ok_or(VaultError::UnknownGroup)?;
         let me = self.keys.identity();
-        let (list, ring) = match &space.state {
+        let (list, ring) = match &group.state {
             None => {
                 let ring = KeyRing::generate(id)?;
                 (sign_first_list(&self.keys, settings, members, &ring)?, ring)
             }
             Some(state) => {
-                let held = space.ring.as_ref().filter(|r| r.matches(state));
+                let held = group.ring.as_ref().filter(|r| r.matches(state));
                 let held = held.ok_or(Error::MissingKey)?;
                 let ring =
                     if new_key { held.rotate()? } else { held.starting_at(held.first_number())? };
                 (sign_next_list(&self.keys, state, settings, members, &ring)?, ring)
             }
         };
-        let next = SpaceState::open(&list, id, me)?;
+        let next = GroupState::open(&list, id, me)?;
         let mut wraps = Vec::new();
         for person in keep {
             // With the same key, only someone new to it needs a wrap. The rest
             // have one, or are filled in with the other gaps.
-            if new_key || space.code_of(person.user()).is_none() {
-                let from = space.entitled_from(person, settings, ring.number());
+            if new_key || group.code_of(person.user()).is_none() {
+                let from = group.entitled_from(person, settings, ring.number());
                 wraps.push(self.wrap_for(person, &next, &ring, from)?);
             }
         }
@@ -599,19 +599,19 @@ impl Vault {
     /// it says which list won, and this device's own wrap comes with it.
     pub fn list_published(&mut self, p: ListProposal) -> Result<(), VaultError> {
         let me = self.keys.identity().clone();
-        let space = self.spaces.entry(p.space).or_default();
-        if space.state.is_none() {
-            space.start(&p.list, p.space, &me)?;
+        let group = self.groups.entry(p.group).or_default();
+        if group.state.is_none() {
+            group.start(&p.list, p.group, &me)?;
         } else {
             self.departures += 1;
-            space.advance(&p.list, &me, self.departures)?;
+            group.advance(&p.list, &me, self.departures)?;
         }
-        space.ring = Some(p.ring);
+        group.ring = Some(p.ring);
         if p.own_wrap.is_some() {
-            space.ring_wrap = p.own_wrap;
+            group.ring_wrap = p.own_wrap;
         }
-        space.rekeyed_for = space.rekeyed_for.max(p.answers_rekey);
-        self.dirty.insert(RowKey::Space(p.space));
+        group.rekeyed_for = group.rekeyed_for.max(p.answers_rekey);
+        self.dirty.insert(RowKey::Group(p.group));
         Ok(())
     }
 
@@ -623,13 +623,13 @@ impl Vault {
     /// else: the server lets a member fill a gap only once.
     pub fn fill_gaps(
         &self,
-        id: SpaceId,
+        id: GroupId,
         waiting: &[UserId],
     ) -> Result<GapFill, VaultError> {
         let me = self.keys.identity();
         let mut fill = GapFill { body: None, look_up: Vec::new() };
-        let space = self.spaces.get(&id).ok_or(VaultError::UnknownSpace)?;
-        let Ok((state, ring)) = space.ready(me) else { return Ok(fill) };
+        let group = self.groups.get(&id).ok_or(VaultError::UnknownGroup)?;
+        let Ok((state, ring)) = group.ready(me) else { return Ok(fill) };
         if !state.is_listed(me) {
             return Ok(fill);
         }
@@ -637,13 +637,13 @@ impl Vault {
         for &user in waiting.iter().filter(|u| **u != me.user()) {
             let person = match self.recipient(user) {
                 Ok(person) => person,
-                Err(Error::NotPinned) if space.code_of(user).is_some() && !self.absent.contains(&user) => {
+                Err(Error::NotPinned) if group.code_of(user).is_some() && !self.absent.contains(&user) => {
                     fill.look_up.push(user);
                     continue;
                 }
                 Err(_) => continue,
             };
-            let from = space.entitled_from(&person, state.settings(), state.key_number());
+            let from = group.entitled_from(&person, state.settings(), state.key_number());
             if !state.is_member(&person) || (from < ring.first_number() && !state.is_owner(me)) {
                 continue;
             }
@@ -660,20 +660,20 @@ impl Vault {
     /// a join request. On 409 `list_changed`, read the chain and sign again.
     pub fn admit(
         &mut self,
-        id: SpaceId,
+        id: GroupId,
         user: UserId,
         now_ms: u64,
     ) -> Result<AdmitIn, VaultError> {
         let me = self.keys.identity().clone();
         let person = self.recipient(user)?;
-        let space = self.spaces.get(&id).ok_or(VaultError::UnknownSpace)?;
-        let (state, ring) = space.ready(&me)?;
+        let group = self.groups.get(&id).ok_or(VaultError::UnknownGroup)?;
+        let (state, ring) = group.ready(&me)?;
         let approval = sign_approval(&self.keys, state, &person, now_ms)?;
         // Wrapping needs a member, and this person is one only once the server
         // has taken the approval.
         let mut admitted = state.clone();
         admitted.admit(&approval, &me)?;
-        let from = space.entitled_from(&person, state.settings(), state.key_number());
+        let from = group.entitled_from(&person, state.settings(), state.key_number());
         let wrap = self.wrap_for(&person, &admitted, ring, from)?;
         if state.is_owner(&me) {
             self.allow_member(id, user);
@@ -684,7 +684,7 @@ impl Vault {
     fn wrap_for(
         &self,
         person: &TrustedIdentity,
-        state: &SpaceState,
+        state: &GroupState,
         ring: &KeyRing,
         from: u32,
     ) -> Result<RingWrapIn, Error> {
@@ -696,9 +696,9 @@ impl Vault {
 
 #[cfg(test)]
 impl Vault {
-    /// Lose a space's key, as if the saved wrap had been damaged.
-    pub(super) fn restart_ring(&mut self, id: SpaceId) {
-        if let Some(s) = self.spaces.get_mut(&id) {
+    /// Lose a group's key, as if the saved wrap had been damaged.
+    pub(super) fn restart_ring(&mut self, id: GroupId) {
+        if let Some(s) = self.groups.get_mut(&id) {
             s.ring = None;
             s.ring_wrap = None;
         }

@@ -1,4 +1,4 @@
-//! Who is in a space: the owner's signed member list, the rules for replacing
+//! Who is in a group: the owner's signed member list, the rules for replacing
 //! it, and signed approvals that admit someone before the owner is next online.
 
 use super::{
@@ -7,10 +7,10 @@ use super::{
     labels,
     primitives::hash,
     ring::KeyRing,
-    AccountKeys, Error, IdentityCode, SpaceId, TrustedIdentity, UserId,
+    AccountKeys, Error, IdentityCode, GroupId, TrustedIdentity, UserId,
 };
 
-/// Most members one space can have, the owner included.
+/// Most members one group can have, the owner included.
 pub const MAX_MEMBERS: usize = 1024;
 const MEMBER_LEN: usize = 16 + 32 + 1;
 const LIST_FIXED_LEN: usize = 2 + 48 + 16 + 4 + 8 + 1 + 1 + 32 + 32 + 2;
@@ -51,20 +51,20 @@ pub enum ApprovalPolicy {
 
 /// Choices the owner signs along with the members.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct SpaceSettings {
+pub struct GroupSettings {
     pub approval: ApprovalPolicy,
-    /// Whether a new member is given the older Space Keys too. Signed so the
+    /// Whether a new member is given the older Group Keys too. Signed so the
     /// server cannot turn it on; the person wrapping the keys applies it.
     pub share_history: bool,
 }
 
 #[derive(Clone)]
 struct MemberList {
-    space: SpaceId,
+    group: GroupId,
     owner: UserId,
     key_number: u32,
     revision: u64,
-    settings: SpaceSettings,
+    settings: GroupSettings,
     commitment: [u8; 32],
     previous: [u8; 32],
     members: Vec<Member>,
@@ -73,7 +73,7 @@ struct MemberList {
 impl MemberList {
     fn encode(&self, owner: &AccountKeys) -> Result<Vec<u8>, Error> {
         let mut w = owner.begin(kind::MEMBER_LIST);
-        w.bytes(&self.space.0)
+        w.bytes(&self.group.0)
             .u32(self.key_number)
             .counter(self.revision)?
             .u8(match self.settings.approval {
@@ -97,7 +97,7 @@ impl MemberList {
     fn verify(bytes: &[u8], owner: &TrustedIdentity) -> Result<(Self, [u8; 32]), Error> {
         let (body, mut r) =
             open_signed(bytes, kind::MEMBER_LIST, labels::SIG_LIST, MAX_LIST_LEN, owner)?;
-        let space = SpaceId(r.array()?);
+        let group = GroupId(r.array()?);
         let key_number = r.u32()?;
         let revision = r.counter()?;
         let approval = match r.u8()? {
@@ -126,11 +126,11 @@ impl MemberList {
         }
         r.finish()?;
         let list = Self {
-            space,
+            group,
             owner: owner.user(),
             key_number,
             revision,
-            settings: SpaceSettings { approval, share_history },
+            settings: GroupSettings { approval, share_history },
             commitment,
             previous,
             members,
@@ -164,8 +164,8 @@ impl MemberList {
 
     /// Whether `self` may directly follow `previous`.
     fn check_follows(&self, previous: &MemberList, previous_hash: &[u8; 32]) -> Result<(), Error> {
-        if self.space != previous.space {
-            return Err(Error::WrongSpace);
+        if self.group != previous.group {
+            return Err(Error::WrongGroup);
         }
         if self.owner != previous.owner {
             return Err(Error::NotOwner);
@@ -189,37 +189,37 @@ impl MemberList {
     }
 }
 
-/// Result of [`SpaceState::advance`].
+/// Result of [`GroupState::advance`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Advance {
     /// The list already held.
     Unchanged,
-    /// A new list. `new_key` means a new Space Key has to be fetched.
+    /// A new list. `new_key` means a new Group Key has to be fetched.
     Advanced { new_key: bool },
 }
 
-/// The newest verified member list of one space, plus the people admitted since.
+/// The newest verified member list of one group, plus the people admitted since.
 ///
-/// Persist [`SpaceState::list_bytes`] and the approvals, and rebuild the state
-/// from them with [`SpaceState::open`] and [`SpaceState::admit`]. The stored
+/// Persist [`GroupState::list_bytes`] and the approvals, and rebuild the state
+/// from them with [`GroupState::open`] and [`GroupState::admit`]. The stored
 /// list is what stops the server from showing an older one later.
 #[derive(Clone)]
-pub struct SpaceState {
+pub struct GroupState {
     list: MemberList,
     hash: [u8; 32],
     bytes: Vec<u8>,
     admitted: Vec<Member>,
 }
 
-impl SpaceState {
-    /// Start from a list signed by the space's pinned owner.
+impl GroupState {
+    /// Start from a list signed by the group's pinned owner.
     ///
-    /// For a space this device has never seen, the server chooses which signed
+    /// For a group this device has never seen, the server chooses which signed
     /// list to show, so it may be an old one. Every later step is checked.
-    pub fn open(bytes: &[u8], space: SpaceId, owner: &TrustedIdentity) -> Result<Self, Error> {
+    pub fn open(bytes: &[u8], group: GroupId, owner: &TrustedIdentity) -> Result<Self, Error> {
         let (list, hash) = MemberList::verify(bytes, owner)?;
-        if list.space != space {
-            return Err(Error::WrongSpace);
+        if list.group != group {
+            return Err(Error::WrongGroup);
         }
         Ok(Self { list, hash, bytes: bytes.to_vec(), admitted: Vec::new() })
     }
@@ -227,8 +227,8 @@ impl SpaceState {
     /// Move to the next list. On an error the state does not change.
     pub fn advance(&mut self, bytes: &[u8], owner: &TrustedIdentity) -> Result<Advance, Error> {
         let (next, hash) = MemberList::verify(bytes, owner)?;
-        if next.space != self.list.space {
-            return Err(Error::WrongSpace);
+        if next.group != self.list.group {
+            return Err(Error::WrongGroup);
         }
         if next.revision <= self.list.revision {
             return if hash == self.hash {
@@ -261,7 +261,7 @@ impl SpaceState {
     pub fn admit(&mut self, approval: &[u8], approver: &TrustedIdentity) -> Result<Member, Error> {
         let (_, mut r) =
             open_signed(approval, kind::APPROVAL, labels::SIG_APPROVAL, APPROVAL_LEN, approver)?;
-        let space = SpaceId(r.array()?);
+        let group = GroupId(r.array()?);
         let key_number = r.u32()?;
         let revision = r.counter()?;
         let member = Member {
@@ -272,8 +272,8 @@ impl SpaceState {
         let _approved_at_ms = r.counter()?;
         r.finish()?;
 
-        if space != self.list.space {
-            return Err(Error::WrongSpace);
+        if group != self.list.group {
+            return Err(Error::WrongGroup);
         }
         // A removal always comes with a new key, so this is also what stops an
         // old approval from bringing a removed person back.
@@ -298,8 +298,8 @@ impl SpaceState {
         }
     }
 
-    pub fn space(&self) -> SpaceId {
-        self.list.space
+    pub fn group(&self) -> GroupId {
+        self.list.group
     }
 
     pub fn owner(&self) -> UserId {
@@ -314,7 +314,7 @@ impl SpaceState {
         self.list.revision
     }
 
-    pub fn settings(&self) -> SpaceSettings {
+    pub fn settings(&self) -> GroupSettings {
         self.list.settings
     }
 
@@ -357,11 +357,11 @@ impl SpaceState {
     }
 }
 
-/// Sign the first list of a new space. `members` leaves out the owner, who is
+/// Sign the first list of a new group. `members` leaves out the owner, who is
 /// always added.
 pub fn sign_first_list(
     owner: &AccountKeys,
-    settings: SpaceSettings,
+    settings: GroupSettings,
     members: &[Member],
     ring: &KeyRing,
 ) -> Result<Vec<u8>, Error> {
@@ -375,16 +375,16 @@ pub fn sign_first_list(
 /// above all, dropping someone without a new key.
 pub fn sign_next_list(
     owner: &AccountKeys,
-    state: &SpaceState,
-    settings: SpaceSettings,
+    state: &GroupState,
+    settings: GroupSettings,
     members: &[Member],
     ring: &KeyRing,
 ) -> Result<Vec<u8>, Error> {
     if !state.is_owner(owner.identity()) {
         return Err(Error::NotOwner);
     }
-    if ring.space() != state.space() {
-        return Err(Error::WrongSpace);
+    if ring.group() != state.group() {
+        return Err(Error::WrongGroup);
     }
     let list = sign_list(owner, settings, members, ring, state.revision() + 1, state.hash)?;
     list.check_follows(&state.list, &state.hash)?;
@@ -398,7 +398,7 @@ pub fn sign_next_list(
 
 fn sign_list(
     owner: &AccountKeys,
-    settings: SpaceSettings,
+    settings: GroupSettings,
     members: &[Member],
     ring: &KeyRing,
     revision: u64,
@@ -411,7 +411,7 @@ fn sign_list(
     members.push(Member { role: Role::Owner, ..Member::new(owner.identity()) });
     members.sort_by_key(|m| m.user);
     let list = MemberList {
-        space: ring.space(),
+        group: ring.group(),
         owner: owner.user(),
         key_number: ring.number(),
         revision,
@@ -424,16 +424,16 @@ fn sign_list(
     Ok(list)
 }
 
-/// Admit `person` to the space as it stands now.
+/// Admit `person` to the group as it stands now.
 pub fn sign_approval(
     approver: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     person: &TrustedIdentity,
     now_ms: u64,
 ) -> Result<Vec<u8>, Error> {
     state.require_approver(approver.identity())?;
     let mut w = approver.begin(kind::APPROVAL);
-    w.bytes(&state.space().0)
+    w.bytes(&state.group().0)
         .u32(state.key_number())
         .counter(state.revision())?
         .bytes(&person.user().0)

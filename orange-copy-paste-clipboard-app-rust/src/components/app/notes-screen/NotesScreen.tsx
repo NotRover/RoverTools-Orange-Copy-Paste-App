@@ -13,7 +13,7 @@ import { isSortMode, type SortMode } from "../sort-options";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
-  GroupsButton,
+  LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
 import { useCardCorners } from "../../../hooks/useCardCorners";
@@ -33,9 +33,9 @@ import { useSelectionSummary } from "../../../hooks/useSelectionSummary";
 import BulkActionsBar from "../clipboard-screen/bulk-actions/BulkActionsBar";
 import CardMenu from "../card-menu/CardMenu";
 import {
-  useSpaceShares,
+  useGroupShares,
   useRemoteEntryKeys,
-} from "../../../hooks/useSpaceShares";
+} from "../../../hooks/useGroupShares";
 import { ActiveFilterStrip } from "../clipboard-screen/search-filter/FilterParts";
 import {
   isInCloud,
@@ -65,20 +65,20 @@ const NOTES_SPLIT_MAX = 68;
 interface NotesScreenProps {
   notes: Note[];
   entries: ClipboardEntry[];
-  availableGroups: string[];
-  onAddGroup: (name: string) => void;
-  onDeleteGroup: (name: string) => void;
-  onRenameGroup: (oldName: string, newName: string) => void;
+  availableLabels: string[];
+  onAddLabel: (name: string) => void;
+  onDeleteLabel: (name: string) => void;
+  onRenameLabel: (oldName: string, newName: string) => void;
   onCreate: () => Promise<Note> | Note;
   onUpdate: (id: string, title: string, content: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, pin: boolean) => void;
-  onSetGroups: (id: string, groups: string[]) => void;
+  onSetLabels: (id: string, labels: string[]) => void;
   onBulkDelete?: (ids: string[]) => void;
   onBulkPin?: (ids: string[]) => void;
   onBulkUnpin?: (ids: string[]) => void;
-  onBulkAddGroup?: (ids: string[], group: string) => void;
-  onBulkRemoveGroup?: (ids: string[], group: string) => void;
+  onBulkAddLabel?: (ids: string[], label: string) => void;
+  onBulkRemoveLabel?: (ids: string[], label: string) => void;
 }
 
 /** Settings key for the editor's full-screen preference. */
@@ -87,27 +87,27 @@ const NOTES_FULLSCREEN_KEY = "notes_editor_fullscreen";
 const NotesScreen: React.FC<NotesScreenProps> = ({
   notes,
   entries,
-  availableGroups,
-  onAddGroup,
-  onDeleteGroup,
-  onRenameGroup,
+  availableLabels,
+  onAddLabel,
+  onDeleteLabel,
+  onRenameLabel,
   onCreate,
   onUpdate,
   onDelete,
   onPin,
-  onSetGroups,
+  onSetLabels,
   onBulkDelete,
   onBulkPin,
   onBulkUnpin,
-  onBulkAddGroup,
-  onBulkRemoveGroup,
+  onBulkAddLabel,
+  onBulkRemoveLabel,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [search, setSearch] = useSticky("ns-f-search", "");
   const searchRef = useRef<HTMLInputElement>(null);
 
   const multiSelect = useMultiSelect();
-  const spaceShares = useSpaceShares();
+  const groupShares = useGroupShares();
   // The menu needs these to say whether the note already has a server copy,
   // and the filters need them to answer "which notes have I not uploaded".
   const noteSyncStates = useEntrySyncStates();
@@ -118,17 +118,17 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   const cloudFilterContext = useMemo(
     () => ({
       syncStates: noteSyncStates,
-      shares: spaceShares.shares,
+      shares: groupShares.shares,
       remoteKeys,
-      spaces: spaceShares.spaces,
-      signedIn: spaceShares.signedIn,
+      groups: groupShares.groups,
+      signedIn: groupShares.signedIn,
     }),
     [
       noteSyncStates,
-      spaceShares.shares,
+      groupShares.shares,
       remoteKeys,
-      spaceShares.spaces,
-      spaceShares.signedIn,
+      groupShares.groups,
+      groupShares.signedIn,
     ],
   );
 
@@ -449,7 +449,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
     [multiSelect.selectedIds, remoteKeys],
   );
 
-  const { allPinned, commonGroups } = useSelectionSummary(
+  const { allPinned, commonLabels } = useSelectionSummary(
     notes,
     multiSelect.selectedIds,
   );
@@ -495,7 +495,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 localStorage.setItem("ns-sort", s);
               }}
             />
-            <NotesFilterDropdown nf={nf} availableGroups={availableGroups} />
+            <NotesFilterDropdown nf={nf} availableLabels={availableLabels} />
           </>
         }
         rightSlot={
@@ -557,13 +557,13 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                       if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
                     }
                   }}
-                  onBulkAddGroup={(group) => {
-                    if (onBulkAddGroup)
-                      onBulkAddGroup([...multiSelect.selectedIds], group);
+                  onBulkAddLabel={(label) => {
+                    if (onBulkAddLabel)
+                      onBulkAddLabel([...multiSelect.selectedIds], label);
                   }}
-                  onBulkRemoveGroup={(group) => {
-                    if (onBulkRemoveGroup)
-                      onBulkRemoveGroup([...multiSelect.selectedIds], group);
+                  onBulkRemoveLabel={(label) => {
+                    if (onBulkRemoveLabel)
+                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
                   }}
                   onBulkSync={() =>
                     void setCloudCopy(selectedOwnIds, "note", true)
@@ -571,18 +571,18 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                   onBulkUnsync={() =>
                     void setCloudCopy(selectedOwnIds, "note", false)
                   }
-                  availableGroups={availableGroups}
-                  commonGroups={commonGroups}
+                  availableLabels={availableLabels}
+                  commonLabels={commonLabels}
                 />
               )}
             </div>
 
-            <GroupsButton
-              availableGroups={availableGroups}
+            <LabelsButton
+              availableLabels={availableLabels}
               entries={entries}
-              onAddGroup={onAddGroup}
-              onDeleteGroup={onDeleteGroup}
-              onRenameGroup={onRenameGroup}
+              onAddLabel={onAddLabel}
+              onDeleteLabel={onDeleteLabel}
+              onRenameLabel={onRenameLabel}
               disabled={multiSelect.isSelecting}
             />
           </>
@@ -713,12 +713,12 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                           ? noteSyncStates[`note:${n.id}`]
                           : undefined
                       }
-                      sharedSpaceNames={(
-                        spaceShares.shares[`note:${n.id}`] ?? []
+                      sharedGroupNames={(
+                        groupShares.shares[`note:${n.id}`] ?? []
                       )
                         .map(
                           (id) =>
-                            spaceShares.spaces.find((sp) => sp.id === id)?.name,
+                            groupShares.groups.find((sp) => sp.id === id)?.name,
                         )
                         .filter((name): name is string => !!name)}
                       owner={noteOwners[`note:${n.id}`]}
@@ -751,11 +751,12 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 key={`${editingNote.id}:${editorRound}`}
                 note={editingNote}
                 entries={entries}
-                availableGroups={availableGroups}
+                availableLabels={availableLabels}
                 onUpdate={handleEditorUpdate}
                 onDelete={handleDelete}
                 onPin={onPin}
-                onSetGroups={onSetGroups}
+                onSetLabels={onSetLabels}
+                onAddLabel={onAddLabel}
                 onBack={() => {
                   captureScrollAnchor();
                   setEditingId(null);
@@ -782,13 +783,14 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
             onDelete={() => handleDelete(menuNote.id)}
             onPin={(shouldPin) => onPin(menuNote.id, shouldPin)}
             onToggleSave={() => {}}
-            availableGroups={availableGroups}
-            entryGroups={menuNote.groups}
-            onToggleGroup={(group) => {
-              const next = menuNote.groups.includes(group)
-                ? menuNote.groups.filter((g) => g !== group)
-                : [...menuNote.groups, group];
-              onSetGroups(menuNote.id, next);
+            availableLabels={availableLabels}
+            entryLabels={menuNote.labels}
+            onAddLabel={onAddLabel}
+            onToggleLabel={(label) => {
+              const next = menuNote.labels.includes(label)
+                ? menuNote.labels.filter((g) => g !== label)
+                : [...menuNote.labels, label];
+              onSetLabels(menuNote.id, next);
             }}
             onSelect={() => multiSelect.toggleSelect(menuNote.id)}
             isExpandable={isNoteExpandable(menuNote)}
@@ -801,13 +803,13 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 return next;
               });
             }}
-            spaces={spaceShares.spaces}
-            signedIn={spaceShares.signedIn}
-            itemSpaceIds={spaceShares.shares[`note:${menuNote.id}`]}
-            onToggleSpace={
+            groups={groupShares.groups}
+            signedIn={groupShares.signedIn}
+            itemGroupIds={groupShares.shares[`note:${menuNote.id}`]}
+            onToggleGroup={
               remoteKeys.has(`note:${menuNote.id}`)
                 ? undefined
-                : (spaceId) => spaceShares.toggle("note", menuNote.id, spaceId)
+                : (groupId) => groupShares.toggle("note", menuNote.id, groupId)
             }
             inCloud={isInCloud(noteSyncStates[`note:${menuNote.id}`])}
             onToggleCloud={

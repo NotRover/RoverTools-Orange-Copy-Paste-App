@@ -1,3 +1,4 @@
+import "../../renamedStorage";
 import { sharedNow, startClock } from "../../clock";
 import React, {
   useCallback,
@@ -21,15 +22,15 @@ import type {
 import {
   classifyFileEntry,
   coalesce,
-  removeGroupColor,
-  renameGroupColor,
+  removeLabelColor,
+  renameLabelColor,
   scheduleSettingsSync,
   NAVIGATE_EVENT,
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
 import OfflineBar from "./offline-bar/OfflineBar";
 import StatusPill from "./status-pill/StatusPill";
-import SpacesScreen from "./spaces-screen/SpacesScreen";
+import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
 import SettingsScreen from "./settings-screen/SettingsScreen";
 import ShortcutsScreen from "./shortcuts-screen/ShortcutsScreen";
@@ -37,11 +38,15 @@ import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
+import NoticeBar from "./notices/NoticeBar";
+import NoticeDialog from "./notices/NoticeDialog";
+import { waitingNotice } from "./notices/notice";
 import { initAttachmentResolver } from "./notes-screen/editor-engine";
 import { configureSounds, playCue, type Cue } from "../../sounds";
 import ToastNotification from "./toast/ToastNotification";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import { shouldConfirmDelete, disableSyncDeleteConfirm } from "../../confirmDelete";
+import { SYSTEM_LABELS } from "../../labelNames";
 import {
   APP_TOAST_DISMISS_EVENT,
   APP_TOAST_EVENT,
@@ -78,7 +83,7 @@ import "./App.css";
 const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
-  spaces: "Spaces",
+  groups: "Groups",
   shortcuts: "Shortcuts",
   account: "Account",
   settings: "Settings",
@@ -87,10 +92,9 @@ import { installWebviewGuards } from "../../webview-guards";
 import { isClipboardLayout } from "./topbar/Topbar";
 import { isSortMode } from "./sort-options";
 
-const GROUPS_STORAGE_KEY = "sc-groups";
-const SYSTEM_GROUPS = ["pinned", "saved", "secret"];
+const LABELS_STORAGE_KEY = "sc-labels";
 
-function sanitizeGroups(input: unknown): string[] {
+function sanitizeLabels(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
   const seen = new Set<string>();
   const out: string[] = [];
@@ -122,15 +126,15 @@ type StorageSetting = { key: string; valid: (v: string) => boolean; empty?: stri
 // `empty` is this PC's explicit "none" for a key the user can empty: it is
 // kept and collected (so Rust sees it was emptied here), never applied.
 // Every user edit to one of these keys is followed by scheduleSettingsSync().
-// Only the groups roam: they name tags that entries carry to every device.
+// Only the labels roam: they name tags that entries carry to every device.
 const ROAMING_STORAGE: Record<string, StorageSetting> = {
-  group_names: {
-    key: GROUPS_STORAGE_KEY,
-    valid: (v) => sanitizeGroups(parse(v)).length > 0,
+  label_names: {
+    key: LABELS_STORAGE_KEY,
+    valid: (v) => sanitizeLabels(parse(v)).length > 0,
     empty: "[]",
   },
-  group_colors: {
-    key: "sc-group-colors",
+  label_colors: {
+    key: "sc-label-colors",
     valid: (v) => {
       const o = parse(v);
       return !!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length > 0;
@@ -156,32 +160,32 @@ for (const { key, valid, empty } of [
   if (v !== null && v !== empty && !valid(v)) localStorage.removeItem(key);
 }
 
-function readStoredGroups(): string[] {
+function readStoredLabels(): string[] {
   try {
-    return sanitizeGroups(
-      JSON.parse(localStorage.getItem(GROUPS_STORAGE_KEY) ?? "[]"),
+    return sanitizeLabels(
+      JSON.parse(localStorage.getItem(LABELS_STORAGE_KEY) ?? "[]"),
     );
   } catch {
     return [];
   }
 }
 
-function groupsFromEntries(entries: ClipboardEntry[]): string[] {
-  const groups: string[] = [];
+function labelsFromEntries(entries: ClipboardEntry[]): string[] {
+  const labels: string[] = [];
   for (const entry of entries) {
-    groups.push(...sanitizeGroups(entry.groups));
+    labels.push(...sanitizeLabels(entry.labels));
   }
-  // Filter out system groups — they are managed separately.
-  return sanitizeGroups(groups).filter(
-    (g) => !SYSTEM_GROUPS.includes(g.toLowerCase()),
+  // Filter out system labels — they are managed separately.
+  return sanitizeLabels(labels).filter(
+    (g) => !SYSTEM_LABELS.includes(g.toLowerCase()),
   );
 }
 
-function mergeGroups(primary: string[], secondary: string[]): string[] {
-  return sanitizeGroups([...primary, ...secondary]);
+function mergeLabels(primary: string[], secondary: string[]): string[] {
+  return sanitizeLabels([...primary, ...secondary]);
 }
 
-function sameGroups(a: string[], b: string[]): boolean {
+function sameLabels(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   for (let i = 0; i < a.length; i++) {
     if (a[i] !== b[i]) return false;
@@ -254,9 +258,9 @@ function restoreNotes(current: Note[], back: Note[]): Note[] {
   );
 }
 
-/** Write the group list through to storage on the way past. */
-function storeGroups(next: string[]): string[] {
-  localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next));
+/** Write the label list through to storage on the way past. */
+function storeLabels(next: string[]): string[] {
+  localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next));
   return next;
 }
 
@@ -298,17 +302,17 @@ const App: React.FC = () => {
   const [entries, setEntries] = useState<ClipboardEntry[]>([]);
   const [screen, setScreen] = useState<AppScreen>(() => {
     const saved = localStorage.getItem("sc-last-screen") as AppScreen | null;
-    return saved === "notes" || saved === "clipboard" || saved === "spaces"
+    return saved === "notes" || saved === "clipboard" || saved === "groups"
       ? saved
       : "clipboard";
   });
-  const didRecoverGroupsRef = useRef(false);
+  const didRecoverLabelsRef = useRef(false);
   // Whether any history read has landed yet, or startup gave up without one.
   const historyLoadRef = useRef<"loading" | "loaded" | "failed">("loading");
 
-  // Tell Rust which screen is showing, so a space notification can skip its
-  // desktop toast only when the user is actually on that space (os_notify reads
-  // this). The Spaces screen reports the selected space separately.
+  // Tell Rust which screen is showing, so a group notification can skip its
+  // desktop toast only when the user is actually on that group (os_notify reads
+  // this). The Groups screen reports the selected group separately.
   useEffect(() => {
     invoke("ui_screen_changed", { screen }).catch(() => {});
   }, [screen]);
@@ -319,7 +323,7 @@ const App: React.FC = () => {
   // null = sync inactive/not logged in; true/false = WS connected state
   const [syncConnected, setSyncConnected] = useState<boolean | null>(null);
   // Code from an `orange://join?code=...` link. Held here rather than in the
-  // Spaces screen because that screen is only mounted while it is active, so a
+  // Groups screen because that screen is only mounted while it is active, so a
   // link opened from any other screen would arrive with nobody listening.
   const [joinCode, setJoinCode] = useState<string | null>(null);
   const [resetCode, setResetCode] = useState<string | null>(null);
@@ -327,8 +331,18 @@ const App: React.FC = () => {
   // Bumped whenever a merge lands, to briefly show a "syncing" pulse.
   const [syncTick, setSyncTick] = useState(0);
   const [syncActivity, setSyncActivity] = useState(false);
-  // Received shared-space invites still awaiting a response.
+  // Received shared-group invites still awaiting a response.
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  // The notice being read in full. A critical one opens by itself.
+  const [openedNotice, setOpenedNotice] = useState<AppNotification | null>(null);
+  const barNotice = waitingNotice(notifications, "important");
+  const shownNotice = openedNotice ?? waitingNotice(notifications, "critical");
+  const closeNotice = useCallback((id: string) => {
+    setOpenedNotice(null);
+    // At once, so the notice cannot show again while the write is on its way.
+    setNotifications((all) => all.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    invoke("notifications_mark_read", { ids: [id] }).catch(() => {});
+  }, []);
   // Whether there is an account behind the app at all, as opposed to whether
   // its socket happens to be up. Drives what the notification centre offers on
   // an invite: buttons, or a line telling the user to sign in.
@@ -339,9 +353,9 @@ const App: React.FC = () => {
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifAnchor, setNotifAnchor] = useState({ x: 0, y: 0 });
 
-  // Groups state — persisted to localStorage
-  const [availableGroups, setAvailableGroups] = useState<string[]>(() => {
-    return readStoredGroups();
+  // Labels state — persisted to localStorage
+  const [availableLabels, setAvailableLabels] = useState<string[]>(() => {
+    return readStoredLabels();
   });
 
   // Notes state
@@ -480,18 +494,18 @@ const App: React.FC = () => {
         return [...extra, ...history];
       });
 
-      // Startup-only recovery: restore missing dropdown groups from entry tags.
-      // Keeping this one-shot avoids re-adding a group while deletion is in-flight.
-      if (!didRecoverGroupsRef.current) {
-        didRecoverGroupsRef.current = true;
-        setAvailableGroups((prev) => {
-          const recovered = mergeGroups(prev, groupsFromEntries(history));
-          if (sameGroups(recovered, prev)) return prev;
+      // Startup-only recovery: restore missing dropdown labels from entry tags.
+      // Keeping this one-shot avoids re-adding a label while deletion is in-flight.
+      if (!didRecoverLabelsRef.current) {
+        didRecoverLabelsRef.current = true;
+        setAvailableLabels((prev) => {
+          const recovered = mergeLabels(prev, labelsFromEntries(history));
+          if (sameLabels(recovered, prev)) return prev;
           // Only over a list this PC already has. Creating the key would read
           // as an edit here, and the settings round would push it over the
           // account's list; an absent key lets the account's list apply.
-          if (localStorage.getItem(GROUPS_STORAGE_KEY) !== null) {
-            localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(recovered));
+          if (localStorage.getItem(LABELS_STORAGE_KEY) !== null) {
+            localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(recovered));
           }
           return recovered;
         });
@@ -568,20 +582,20 @@ const App: React.FC = () => {
       else unlistenPinned = fn;
     });
 
-    let unlistenGroups: (() => void) | undefined;
+    let unlistenLabels: (() => void) | undefined;
 
-    listen<{ id: string; groups: string[] }>(
-      "clipboard:entry-groups-changed",
+    listen<{ id: string; labels: string[] }>(
+      "clipboard:entry-labels-changed",
       (event) => {
         if (cancelled) return;
-        const { id, groups } = event.payload;
+        const { id, labels } = event.payload;
         setEntries((prev) =>
-          prev.map((e) => (e.id === id ? { ...e, groups } : e)),
+          prev.map((e) => (e.id === id ? { ...e, labels } : e)),
         );
       },
     ).then((fn) => {
       if (cancelled) fn();
-      else unlistenGroups = fn;
+      else unlistenLabels = fn;
     });
 
     // Became a secret, or stopped being one: the whole entry again, since
@@ -617,7 +631,7 @@ const App: React.FC = () => {
       unlistenDeleted?.();
       unlistenMoved?.();
       unlistenPinned?.();
-      unlistenGroups?.();
+      unlistenLabels?.();
       unlistenUpdated?.();
       unlistenActiveId?.();
     };
@@ -777,11 +791,11 @@ const App: React.FC = () => {
       }),
     );
     track(
-      listen<{ code: string }>("spaces:join-code", (event) => {
+      listen<{ code: string }>("groups:join-code", (event) => {
         const code = event.payload?.code?.trim();
         if (cancelled || !code) return;
         setJoinCode(code);
-        setScreen("spaces");
+        setScreen("groups");
       }),
     );
     // The password-reset link, opened from the user's mail. Held here rather
@@ -816,7 +830,7 @@ const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [syncTick]);
 
-  // Pending shared-space invites and join requests — drives the badge on the
+  // Pending shared-group invites and join requests — drives the badge on the
   // Account nav item. Both arrive as notification rows raised in Rust, so the
   // count is whatever is unread rather than a second tally kept here.
   useEffect(() => {
@@ -851,7 +865,7 @@ const App: React.FC = () => {
     track(listen("notifications:changed", reload));
     track(listen("sync:invite-received", pull));
     track(listen("sync:invite-updated", pull));
-    // Somebody asked to join a space this account can approve for. Raised in
+    // Somebody asked to join a group this account can approve for. Raised in
     // Rust as it happens; this covers the case where the event arrives while
     // the notification store is mid-refresh.
     track(listen("sync:join-requested", pull));
@@ -917,8 +931,8 @@ const App: React.FC = () => {
             continue;
           }
           localStorage.setItem(key, s);
-          // Groups apply at once.
-          if (name === "group_names") setAvailableGroups(sanitizeGroups(parse(s)));
+          // Labels apply at once.
+          if (name === "label_names") setAvailableLabels(sanitizeLabels(parse(s)));
         }
         if (Object.keys(refused).length > 0) {
           invoke("sync_settings_refused", { json: JSON.stringify(refused) }).catch(console.error);
@@ -1025,7 +1039,7 @@ const App: React.FC = () => {
     await invoke("copy_entry", { id });
   }, []);
 
-  // Deletes here work the same way as the ones on the Spaces and Account
+  // Deletes here work the same way as the ones on the Groups and Account
   // screens: the row goes at once, the Rust call waits out the Undo toast, and
   // Undo puts the snapshot back. All of that is `deferDestructive` - the timer,
   // the toast and the wiring between them - so each of these handlers is only
@@ -1040,7 +1054,7 @@ const App: React.FC = () => {
 
   // Gate a delete behind the confirmation when it targets synced items and the
   // preference is on; otherwise run it straight away. The keys ride along so the
-  // dialog can say what the delete does (own vs received, which spaces).
+  // dialog can say what the delete does (own vs received, which groups).
   const guardDelete = useCallback(
     async (keys: string[], count: number, proceed: () => void) => {
       if (await shouldConfirmDelete(keys)) {
@@ -1097,76 +1111,76 @@ const App: React.FC = () => {
     [],
   );
 
-  // Groups handlers
+  // Labels handlers
 
-  const handleAddGroup = useCallback((name: string) => {
-    setAvailableGroups((prev) => {
-      const next = mergeGroups(prev, [name]);
-      localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next));
+  const handleAddLabel = useCallback((name: string) => {
+    setAvailableLabels((prev) => {
+      const next = mergeLabels(prev, [name]);
+      localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next));
       return next;
     });
     scheduleSettingsSync();
   }, []);
 
-  const handleDeleteGroup = useCallback(
+  const handleDeleteLabel = useCallback(
     (name: string) => {
       const affectedIds = new Set(
-        entries.filter((e) => e.groups.includes(name)).map((e) => e.id),
+        entries.filter((e) => e.labels.includes(name)).map((e) => e.id),
       );
-      setAvailableGroups((prev) => storeGroups(prev.filter((g) => g !== name)));
+      setAvailableLabels((prev) => storeLabels(prev.filter((g) => g !== name)));
       scheduleSettingsSync();
       setEntries((prev) =>
         prev.map((e) =>
-          e.groups.includes(name)
-            ? { ...e, groups: e.groups.filter((g) => g !== name) }
+          e.labels.includes(name)
+            ? { ...e, labels: e.labels.filter((g) => g !== name) }
             : e,
         ),
       );
       deferDestructive(
-        `Group "${name}" deleted`,
+        `Label "${name}" deleted`,
         async () => {
-          removeGroupColor(name);
-          // Both sides, like the rename path below: a group is one thing across
+          removeLabelColor(name);
+          // Both sides, like the rename path below: a label is one thing across
           // clipboard entries and notes, so deleting it from one and leaving it
           // on the other makes it reappear in the notes filter with no way to
           // remove it.
-          await invoke("purge_group_from_entries", { group: name });
-          await invoke("purge_group_from_notes", { group: name });
+          await invoke("purge_label_from_entries", { label: name });
+          await invoke("purge_label_from_notes", { label: name });
           const history = await invoke<ClipboardEntry[]>("get_history");
           setEntries((held) => reuseEntries(held, history));
           setNotes(await invoke<Note[]>("get_notes"));
         },
         {
-          key: "group-delete",
+          key: "label-delete",
           onUndo: () => {
-            setAvailableGroups((prev) => storeGroups(mergeGroups(prev, [name])));
+            setAvailableLabels((prev) => storeLabels(mergeLabels(prev, [name])));
             scheduleSettingsSync();
             setEntries((prev) =>
               prev.map((e) =>
-                affectedIds.has(e.id) && !e.groups.includes(name)
-                  ? { ...e, groups: [...e.groups, name] }
+                affectedIds.has(e.id) && !e.labels.includes(name)
+                  ? { ...e, labels: [...e.labels, name] }
                   : e,
               ),
             );
           },
-          errorPrefix: "Could not delete the group",
+          errorPrefix: "Could not delete the label",
         },
       );
     },
     [entries],
   );
 
-  const handleRenameGroup = useCallback(
+  const handleRenameLabel = useCallback(
     async (oldName: string, newName: string) => {
-      setAvailableGroups((prev) => {
+      setAvailableLabels((prev) => {
         const next = prev.map((g) => (g === oldName ? newName : g));
-        localStorage.setItem(GROUPS_STORAGE_KEY, JSON.stringify(next));
+        localStorage.setItem(LABELS_STORAGE_KEY, JSON.stringify(next));
         return next;
       });
       scheduleSettingsSync();
-      renameGroupColor(oldName, newName);
-      await invoke("rename_group_in_entries", { oldName, newName });
-      await invoke("rename_group_in_notes", { oldName, newName });
+      renameLabelColor(oldName, newName);
+      await invoke("rename_label_in_entries", { oldName, newName });
+      await invoke("rename_label_in_notes", { oldName, newName });
       const history = await invoke<ClipboardEntry[]>("get_history");
       setEntries((held) => reuseEntries(held, history));
       const updatedNotes = await invoke<Note[]>("get_notes");
@@ -1175,10 +1189,10 @@ const App: React.FC = () => {
     [],
   );
 
-  const handleSetGroups = useCallback(async (id: string, groups: string[]) => {
+  const handleSetLabels = useCallback(async (id: string, labels: string[]) => {
     // Optimistic update
-    setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, groups } : e)));
-    await invoke("set_entry_groups", { id, groups });
+    setEntries((prev) => prev.map((e) => (e.id === id ? { ...e, labels } : e)));
+    await invoke("set_entry_labels", { id, labels });
   }, []);
 
   // ── Bulk operations ───────────────────────────────────────────────
@@ -1265,49 +1279,49 @@ const App: React.FC = () => {
     await invoke("bulk_pin_entries", { ids, pin: false });
   }, []);
 
-  const handleBulkAddGroup = useCallback(
-    async (ids: string[], group: string) => {
-      // Optimistic update — add the group to each entry
+  const handleBulkAddLabel = useCallback(
+    async (ids: string[], label: string) => {
+      // Optimistic update — add the label to each entry
       const idSet = new Set(ids);
       setEntries((prev) =>
         prev.map((e) => {
           if (!idSet.has(e.id)) return e;
-          if (e.groups.includes(group)) return e;
-          return { ...e, groups: [...e.groups, group] };
+          if (e.labels.includes(label)) return e;
+          return { ...e, labels: [...e.labels, label] };
         }),
       );
-      await invoke("bulk_add_group", { ids, group });
+      await invoke("bulk_add_label", { ids, label });
     },
     [],
   );
 
-  const handleBulkRemoveGroup = useCallback(
-    async (ids: string[], group: string) => {
+  const handleBulkRemoveLabel = useCallback(
+    async (ids: string[], label: string) => {
       const idSet = new Set(ids);
       setEntries((prev) =>
         prev.map((e) => {
           if (!idSet.has(e.id)) return e;
-          return { ...e, groups: e.groups.filter((g) => g !== group) };
+          return { ...e, labels: e.labels.filter((g) => g !== label) };
         }),
       );
-      await invoke("bulk_remove_group", { ids, group });
+      await invoke("bulk_remove_label", { ids, label });
     },
     [],
   );
 
-  // Save / Unsave are just group add/remove with the "Saved" group
+  // Save / Unsave are just label add/remove with the "Saved" label
   const handleBulkSave = useCallback(
     async (ids: string[]) => {
-      await handleBulkAddGroup(ids, "Saved");
+      await handleBulkAddLabel(ids, "Saved");
     },
-    [handleBulkAddGroup],
+    [handleBulkAddLabel],
   );
 
   const handleBulkUnsave = useCallback(
     async (ids: string[]) => {
-      await handleBulkRemoveGroup(ids, "Saved");
+      await handleBulkRemoveLabel(ids, "Saved");
     },
-    [handleBulkRemoveGroup],
+    [handleBulkRemoveLabel],
   );
 
   const handleClearAll = useCallback(() => {
@@ -1315,7 +1329,7 @@ const App: React.FC = () => {
     // Pinned and Saved entries survive a clear - that is the invariant, and it
     // is why the snapshot is the whole list rather than what was taken out.
     setEntries((prev) =>
-      prev.filter((e) => e.pinned || e.groups.includes("Saved")),
+      prev.filter((e) => e.pinned || e.labels.includes("Saved")),
     );
     deferDestructive(
       "History cleared",
@@ -1398,10 +1412,10 @@ const App: React.FC = () => {
     );
   }, []);
 
-  const handleSetNoteGroups = useCallback(
-    async (id: string, groups: string[]) => {
-      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, groups } : n)));
-      await invoke("set_note_groups", { id, groups });
+  const handleSetNoteLabels = useCallback(
+    async (id: string, labels: string[]) => {
+      setNotes((prev) => prev.map((n) => (n.id === id ? { ...n, labels } : n)));
+      await invoke("set_note_labels", { id, labels });
     },
     [],
   );
@@ -1448,42 +1462,42 @@ const App: React.FC = () => {
     for (const id of ids) await invoke("unpin_note", { id });
   }, []);
 
-  const handleBulkAddGroupNotes = useCallback(
-    async (ids: string[], group: string) => {
+  const handleBulkAddLabelNotes = useCallback(
+    async (ids: string[], label: string) => {
       setNotes((prev) =>
         prev.map((n) =>
-          ids.includes(n.id) && !n.groups.includes(group)
-            ? { ...n, groups: [...n.groups, group] }
+          ids.includes(n.id) && !n.labels.includes(label)
+            ? { ...n, labels: [...n.labels, label] }
             : n,
         ),
       );
       for (const id of ids) {
         const note = notes.find((n) => n.id === id);
-        if (note && !note.groups.includes(group))
-          await invoke("set_note_groups", {
+        if (note && !note.labels.includes(label))
+          await invoke("set_note_labels", {
             id,
-            groups: [...note.groups, group],
+            labels: [...note.labels, label],
           });
       }
     },
     [notes],
   );
 
-  const handleBulkRemoveGroupNotes = useCallback(
-    async (ids: string[], group: string) => {
+  const handleBulkRemoveLabelNotes = useCallback(
+    async (ids: string[], label: string) => {
       setNotes((prev) =>
         prev.map((n) =>
           ids.includes(n.id)
-            ? { ...n, groups: n.groups.filter((g) => g !== group) }
+            ? { ...n, labels: n.labels.filter((g) => g !== label) }
             : n,
         ),
       );
       for (const id of ids) {
         const note = notes.find((n) => n.id === id);
         if (note)
-          await invoke("set_note_groups", {
+          await invoke("set_note_labels", {
             id,
-            groups: note.groups.filter((g: string) => g !== group),
+            labels: note.labels.filter((g: string) => g !== label),
           });
       }
     },
@@ -1524,7 +1538,7 @@ const App: React.FC = () => {
         }}
         onNavigate={(s) => {
           setScreen(s);
-          if (s === "clipboard" || s === "notes" || s === "spaces") {
+          if (s === "clipboard" || s === "notes" || s === "groups") {
             localStorage.setItem("sc-last-screen", s);
           }
         }}
@@ -1532,6 +1546,7 @@ const App: React.FC = () => {
       />
 
       <NotificationsPopout
+        onOpenNotice={setOpenedNotice}
         open={notifOpen}
         anchorX={notifAnchor.x}
         anchorY={notifAnchor.y}
@@ -1542,19 +1557,19 @@ const App: React.FC = () => {
             .then(setNotifications)
             .catch(() => {});
         }}
-        onOpenSpaces={(spaceId?: string) => {
+        onOpenGroups={(groupId?: string) => {
           setNotifOpen(false);
           // Seed the selection before the screen mounts (a first visit reads it
           // from storage) and also fire the live event (the screen may already
-          // be mounted on another space).
-          if (spaceId) {
-            localStorage.setItem("spaces-selected", spaceId);
+          // be mounted on another group).
+          if (groupId) {
+            localStorage.setItem("groups-selected", groupId);
             document.dispatchEvent(
-              new CustomEvent("spaces:focus", { detail: { spaceId } }),
+              new CustomEvent("groups:focus", { detail: { groupId } }),
             );
           }
-          setScreen("spaces");
-          localStorage.setItem("sc-last-screen", "spaces");
+          setScreen("groups");
+          localStorage.setItem("sc-last-screen", "groups");
         }}
         signedIn={signedIn}
       />
@@ -1569,6 +1584,16 @@ const App: React.FC = () => {
         </div>
 
         <OfflineBar offline={signedIn && syncConnected === false} />
+        {barNotice && (
+          <NoticeBar
+            notice={barNotice}
+            onOpen={() => setOpenedNotice(barNotice)}
+            onClose={() => closeNotice(barNotice.id)}
+          />
+        )}
+        {shownNotice && (
+          <NoticeDialog notice={shownNotice} onClose={() => closeNotice(shownNotice.id)} />
+        )}
 
         {health && (
           <div className="app-degraded" role="alert">
@@ -1594,7 +1619,7 @@ const App: React.FC = () => {
                   <strong>Your disk is refusing to save.</strong> The app is
                   working, but writing history and notes keeps failing. Usually
                   a full drive, or antivirus holding the file open. Free up
-                  space or check the folder, and saving picks up on its own.
+                  group or check the folder, and saving picks up on its own.
                 </>
               )}
               <span className="app-degraded-reason">{health.reason}</span>
@@ -1630,19 +1655,19 @@ const App: React.FC = () => {
             onResetCodeConsumed={() => setResetCode(null)}
             onNavigate={(s) => {
               setScreen(s);
-              if (s === "clipboard" || s === "notes" || s === "spaces") {
+              if (s === "clipboard" || s === "notes" || s === "groups") {
                 localStorage.setItem("sc-last-screen", s);
               }
             }}
           />
         ) : screen === "shortcuts" ? (
           <ShortcutsScreen />
-        ) : screen === "spaces" ? (
-          <SpacesScreen
+        ) : screen === "groups" ? (
+          <GroupsScreen
             entries={entries}
             notes={notes}
             syncConnected={syncConnected}
-            availableGroups={availableGroups}
+            availableLabels={availableLabels}
             onCopyEntry={handleCopy}
             onDeleteEntry={handleDelete}
             onDeleteNote={handleDeleteNote}
@@ -1653,20 +1678,20 @@ const App: React.FC = () => {
           <NotesScreen
             notes={notes}
             entries={entries}
-            availableGroups={availableGroups}
-            onAddGroup={handleAddGroup}
-            onDeleteGroup={handleDeleteGroup}
-            onRenameGroup={handleRenameGroup}
+            availableLabels={availableLabels}
+            onAddLabel={handleAddLabel}
+            onDeleteLabel={handleDeleteLabel}
+            onRenameLabel={handleRenameLabel}
             onCreate={handleCreateNote}
             onUpdate={handleUpdateNote}
             onDelete={handleDeleteNote}
             onPin={handlePinNote}
-            onSetGroups={handleSetNoteGroups}
+            onSetLabels={handleSetNoteLabels}
             onBulkDelete={handleBulkDeleteNotes}
             onBulkPin={handleBulkPinNotes}
             onBulkUnpin={handleBulkUnpinNotes}
-            onBulkAddGroup={handleBulkAddGroupNotes}
-            onBulkRemoveGroup={handleBulkRemoveGroupNotes}
+            onBulkAddLabel={handleBulkAddLabelNotes}
+            onBulkRemoveLabel={handleBulkRemoveLabelNotes}
           />
         ) : (
           <ClipboardScreen
@@ -1675,19 +1700,19 @@ const App: React.FC = () => {
             onDelete={handleDelete}
             onPin={handlePin}
             onClearAll={entries.length > 0 ? handleClearAll : undefined}
-            availableGroups={availableGroups}
-            onAddGroup={handleAddGroup}
-            onDeleteGroup={handleDeleteGroup}
-            onRenameGroup={handleRenameGroup}
-            onSetGroups={handleSetGroups}
+            availableLabels={availableLabels}
+            onAddLabel={handleAddLabel}
+            onDeleteLabel={handleDeleteLabel}
+            onRenameLabel={handleRenameLabel}
+            onSetLabels={handleSetLabels}
             onBulkDelete={handleBulkDelete}
             onBulkCopy={handleBulkCopy}
             onBulkPin={handleBulkPin}
             onBulkUnpin={handleBulkUnpin}
             onBulkSave={handleBulkSave}
             onBulkUnsave={handleBulkUnsave}
-            onBulkAddGroup={handleBulkAddGroup}
-            onBulkRemoveGroup={handleBulkRemoveGroup}
+            onBulkAddLabel={handleBulkAddLabel}
+            onBulkRemoveLabel={handleBulkRemoveLabel}
             activeClipboardIds={activeClipboardIds}
           />
         )}

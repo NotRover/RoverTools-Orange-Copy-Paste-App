@@ -15,9 +15,9 @@ import type {
   DeletedMarker,
   SendFilter,
   PendingJoin,
-  Space,
-  SpaceJoinRequest,
-  SpaceMember,
+  Group,
+  GroupJoinRequest,
+  GroupMember,
   SyncInvite,
   SyncInviteList,
 } from "../../../types";
@@ -32,7 +32,7 @@ import {
   fileNameFromPath,
   deriveDisplayKind,
   fileCount,
-  groupColor,
+  labelColor,
 } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
 import { EntryTypePill, TYPE_LABELS } from "../../entry-types/EntryTypePill";
@@ -67,7 +67,7 @@ import {
   DateSection,
   FilterCardShell,
   FilterChip,
-  GroupChips,
+  LabelChips,
   OwnerChips,
   SectionLabel,
   TypeGrid,
@@ -116,10 +116,10 @@ import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import { userError } from "../../../userError";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import {
-  shouldConfirmSpaceRemove,
-  disableSpaceRemoveConfirm,
+  shouldConfirmGroupRemove,
+  disableGroupRemoveConfirm,
 } from "../../../confirmDelete";
-import SpaceAvatar, { SpaceLookPicker } from "./SpaceAvatar";
+import GroupAvatar, { GroupLookPicker } from "./GroupAvatar";
 import MemberFaces from "./MemberFaces";
 import MemberSecurity from "./MemberSecurity";
 import {
@@ -162,7 +162,7 @@ import { ColumnStore } from "../../common/columnFill";
 import { estimateCardHeight } from "../clipboard-screen/entry-card/cardHeight";
 import { MovingCard } from "../clipboard-screen/entry-card/MovingCard";
 import { imageStyle, useImageSizes, type ImageSize } from "../../../hooks/useImageSizes";
-import "./SpacesScreen.css";
+import "./GroupsScreen.css";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
@@ -227,7 +227,7 @@ function formatInviteCode(code: string): string {
 const DEFAULT_FILTER: SendFilter = {
   enabled: false,
   kinds: [],
-  groups: [],
+  labels: [],
   content: "both",
 };
 
@@ -239,7 +239,7 @@ function filterRuleCount(f: SendFilter | undefined): number {
   let n = 0;
   if (f.content !== "both") n++;
   if (f.kinds.length > 0) n++;
-  if (f.groups.length > 0) n++;
+  if (f.labels.length > 0) n++;
   return n;
 }
 
@@ -317,7 +317,7 @@ const FeedCardMenu: React.FC<{
   onRemove?: () => void;
   /** Drop this device's copy of an item a member shared. Present only on
    *  received items - deleting your own copy would tombstone it for everyone,
-   *  which is what "Remove from space" is for. */
+   *  which is what "Remove from group" is for. */
   onDeleteForMe?: () => void;
   /** Treat `pos.x` as the menu's right edge, not its left. For a menu hung off
    *  a toolbar button, where opening rightwards would cross into the rules
@@ -405,7 +405,7 @@ const FeedCardMenu: React.FC<{
           onClick={closeAfter(onRemove)}
         >
           <IconBan size={13} />
-          <span>Remove from space</span>
+          <span>Remove from group</span>
         </button>
       )}
       {onDeleteForMe && (
@@ -422,10 +422,10 @@ const FeedCardMenu: React.FC<{
   );
 };
 
-// ── Remove-from-space confirmation ────────────────────────────────────
+// ── Remove-from-group confirmation ────────────────────────────────────
 
 interface RemoveOrigin {
-  spaceName: string;
+  groupName: string;
   /** How many targets are the user's own items. */
   mine: number;
   /** How many are another member's, i.e. an owner takedown. */
@@ -437,12 +437,12 @@ interface RemoveOrigin {
 }
 
 /**
- * Body copy for the remove-from-space confirmation, matched to who owns the
- * targets so it reads true either way: unsharing your own leaves the space but
+ * Body copy for the remove-from-group confirmation, matched to who owns the
+ * targets so it reads true either way: unsharing your own leaves the group but
  * keeps your copy; an owner takedown of someone else's leaves their copy alone.
  */
-function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
-  const space = <span className="cdd-hi">{o.spaceName}</span>;
+function removeFromGroupMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
+  const group = <span className="cdd-hi">{o.groupName}</span>;
   const count = o.mine + o.received;
 
   if (count === 1) {
@@ -454,14 +454,14 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
       );
       return (
         <>
-          This removes it from {space} for everyone. {who} shared it and keeps
+          This removes it from {group} for everyone. {who} shared it and keeps
           it in their own clipboard.
         </>
       );
     }
     return (
       <>
-        This stops sharing it to {space}. It leaves the space for everyone else,
+        This stops sharing it to {group}. It leaves the group for everyone else,
         but your own copy stays in your clipboard.
       </>
     );
@@ -471,7 +471,7 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
     return (
       <>
         This stops sharing these <span className="cdd-hi">{count}</span> items to{" "}
-        {space}. They leave the space for everyone else, but your own copies stay
+        {group}. They leave the group for everyone else, but your own copies stay
         in your clipboard.
       </>
     );
@@ -480,7 +480,7 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
     return (
       <>
         This removes these <span className="cdd-hi">{count}</span> items from{" "}
-        {space} for everyone. The people who shared them keep them in their own
+        {group} for everyone. The people who shared them keep them in their own
         clipboards.
       </>
     );
@@ -488,7 +488,7 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
   return (
     <>
       This removes these <span className="cdd-hi">{count}</span> items from{" "}
-      {space} for everyone. Your own{" "}
+      {group} for everyone. Your own{" "}
       <span className="cdd-hi">{o.mine}</span> stay in your clipboard, and the{" "}
       <span className="cdd-hi">{o.received}</span> shared by others stay in
       theirs.
@@ -603,10 +603,10 @@ const FeedFilterDropdown: React.FC<{
  * One shared clipboard item, read whole.
  *
  * Wears the same bar and the same body as the clipboard screen's viewer, so an
- * item does not change shape when it travels into a space. What it does not
- * carry is anything that would act on the entry itself: a space item may belong
+ * item does not change shape when it travels into a group. What it does not
+ * carry is anything that would act on the entry itself: a group item may belong
  * to another member, and the only thing anyone can do to it here is take it out
- * of the space.
+ * of the group.
  */
 const DetailPanel: React.FC<{
   entry: ClipboardEntry;
@@ -615,7 +615,7 @@ const DetailPanel: React.FC<{
   /** This entry's tally, for the chip that opens its thread. */
   comments?: CommentMark;
   /** Member who shared it, when it came from someone else. */
-  owner: SpaceMember | null;
+  owner: GroupMember | null;
   incoming: boolean;
   /** Takedown, absent for members who cannot remove this item. */
   onRemove?: () => void;
@@ -700,7 +700,7 @@ const DetailPanel: React.FC<{
 // ── Direction badge ───────────────────────────────────────────────────
 
 /** Which way an item travelled, using the same arrows as the Incoming and
- *  Outgoing blocks in space settings, so a row points back at the rule that
+ *  Outgoing blocks in group settings, so a row points back at the rule that
  *  put it there. Rows only: a card already shows a preview and its chips. */
 const DirectionBadge: React.FC<{ incoming: boolean }> = ({ incoming }) => (
   <span
@@ -716,14 +716,14 @@ const DirectionBadge: React.FC<{ incoming: boolean }> = ({ incoming }) => (
   </span>
 );
 
-/** Who put the item in the space.
+/** Who put the item in the group.
  *
  * The direction arrow said an item came from "a member" without saying which
- * one, so in a space with several people there was no way to tell whose item
+ * one, so in a group with several people there was no way to tell whose item
  * you were looking at. This names them.
  */
 const OwnerBadge: React.FC<{
-  owner: SpaceMember | null;
+  owner: GroupMember | null;
   incoming: boolean;
 }> = ({ owner, incoming }) => {
   if (!incoming) {
@@ -747,13 +747,13 @@ const OwnerBadge: React.FC<{
   );
 };
 
-/** What a removal says in one space. An item can leave several, each by a
+/** What a removal says in one group. An item can leave several, each by a
  *  different person. Null when it did not leave this one. */
-function markerIn(marker: DeletedMarker, spaceId: string): DeletedMarker | null {
-  if (marker.space_ids.includes(spaceId)) return marker;
-  const r = marker.earlier?.find((e) => e.space_id === spaceId);
+function markerIn(marker: DeletedMarker, groupId: string): DeletedMarker | null {
+  if (marker.group_ids.includes(groupId)) return marker;
+  const r = marker.earlier?.find((e) => e.group_id === groupId);
   return r
-    ? { ...marker, ...r, space_ids: [spaceId], local_only: false, content_gone: false }
+    ? { ...marker, ...r, group_ids: [groupId], local_only: false, content_gone: false }
     : null;
 }
 
@@ -761,7 +761,7 @@ function markerIn(marker: DeletedMarker, spaceId: string): DeletedMarker | null 
  *
  * Who did it comes first, because that is what a reader wants to know and
  * getting it wrong is what made these rows confusing: an account that removed
- * its own item was told "a space owner took this item out of the space",
+ * its own item was told "a group owner took this item out of the group",
  * describing the reader in the third person as somebody who had moderated
  * them. `removed_by` is compared with this account's own id, so "You" is a
  * fact rather than something inferred from `by_author` - a relation computed
@@ -773,48 +773,48 @@ function markerIn(marker: DeletedMarker, spaceId: string): DeletedMarker | null 
 function removedText(
   item: Extract<FeedItem, { kind: "removed" }>,
   byMe: boolean | null,
-  remover: SpaceMember | null,
+  remover: GroupMember | null,
   incoming: boolean,
   what: string,
 ): string {
   const { local_only, content_gone, by_author } = item.marker;
-  // Nothing happened in the space - the item is still there for everyone else.
+  // Nothing happened in the group - the item is still there for everyone else.
   if (local_only) return `Removed your copy of this ${what}`;
   if (byMe === true)
-    // Somebody else's item is only ever taken out of the space, whatever it
+    // Somebody else's item is only ever taken out of the group, whatever it
     // cost this device locally. Ours can genuinely be deleted, and the two are
     // worth telling apart: one is recoverable from its author, the other is not.
     return incoming
-      ? `You took this ${what} out of the space`
+      ? `You took this ${what} out of the group`
       : content_gone
         ? `You deleted this ${what}`
         : `You stopped sharing this ${what} here`;
-  // Only the space owner may take down an item they did not write, so an
+  // Only the group owner may take down an item they did not write, so an
   // unresolvable name is still worth saying that much about.
   const who =
-    remover?.display_name?.trim() || (by_author ? "A member" : "A space owner");
+    remover?.display_name?.trim() || (by_author ? "A member" : "A group owner");
   if (byMe === false)
     return by_author
       ? `${who} stopped sharing this ${what}`
-      : `${who} took this ${what} out of the space`;
+      : `${who} took this ${what} out of the group`;
   // No actor on the record, so nothing may be claimed about who.
   return by_author
     ? content_gone && !incoming
       ? `Removed this ${what}`
       : `Stopped sharing this ${what} here`
-    : `This ${what} was taken out of the space`;
+    : `This ${what} was taken out of the group`;
 }
 
-/** What is left after an item is taken out of a space.
+/** What is left after an item is taken out of a group.
  *
  * Deliberately shows nothing of the content — it is gone from this device, and
  * that is the point of removing it. What it does say is that a row used to be
  * here, so the item does not seem to vanish under the other members. */
 const RemovedRow: React.FC<{
   item: Extract<FeedItem, { kind: "removed" }>;
-  owner: SpaceMember | null;
-  /** Who took it out, when the record says and they are still in the space. */
-  remover: SpaceMember | null;
+  owner: GroupMember | null;
+  /** Who took it out, when the record says and they are still in the group. */
+  remover: GroupMember | null;
   /** Whether this account did it. Null when the record does not say. */
   byMe: boolean | null;
   isNote: boolean;
@@ -911,8 +911,8 @@ const ClipFeedCard: React.FC<{
   showSourceBadge?: boolean;
   incoming: boolean;
   /** Member who shared it, when it came from someone else. */
-  owner: SpaceMember | null;
-  /** Owner-only takedown, absent when we do not own the space. */
+  owner: GroupMember | null;
+  /** Owner-only takedown, absent when we do not own the group. */
   onRemove?: () => void;
   /** Drop this device's copy, present only on received items. */
   onDeleteForMe?: () => void;
@@ -991,7 +991,7 @@ const ClipFeedCard: React.FC<{
           ? htmlPlainText(entry.content)
           : entry.type === "file"
             ? filePaths(entry.content).map(fileNameFromPath).join(", ")
-            : (entry.label ?? "");
+            : (entry.name ?? "");
     return (
       <>
         <div
@@ -1072,14 +1072,14 @@ const ClipFeedCard: React.FC<{
           src={thumbSrc(entry, convertFileSrc)}
           decoding="async"
           style={imageStyle(imageSize)}
-          alt={entry.label ?? "Image"}
+          alt={entry.name ?? "Image"}
           className="card-media-img"
         />
       </div>
     );
     preview = (
       <p className="card-text card-text--image-name">
-        {entry.label ?? "Image"}
+        {entry.name ?? "Image"}
       </p>
     );
   } else if (entry.type === "file") {
@@ -1178,8 +1178,8 @@ const NoteFeedCard: React.FC<{
   showSourceBadge?: boolean;
   incoming: boolean;
   /** Member who shared it, when it came from someone else. */
-  owner: SpaceMember | null;
-  /** Owner-only takedown, absent when we do not own the space. */
+  owner: GroupMember | null;
+  /** Owner-only takedown, absent when we do not own the group. */
   onRemove?: () => void;
   /** Drop this device's copy, present only on received items. */
   onDeleteForMe?: () => void;
@@ -1297,8 +1297,8 @@ const NoteFeedCard: React.FC<{
               )}
               <OwnerBadge owner={owner} incoming={incoming} />
               <CommentChip mark={comments} clientId={note.id} entryType="note" />
-              {note.groups.map((g) => {
-                const c = groupColor(g);
+              {note.labels.map((g) => {
+                const c = labelColor(g);
                 return (
                   <span
                     key={g}
@@ -1338,7 +1338,7 @@ const NoteFeedCard: React.FC<{
  * One shared note, read whole.
  *
  * Wears the notes editor's own chrome - the same bar, the same title field, the
- * same group row, the same footer - so a note that arrived from a space reads
+ * same label row, the same footer - so a note that arrived from a group reads
  * exactly like a note of your own. The difference is that nothing here is
  * editable, which the bar under the header says in words rather than leaving
  * for someone to discover by typing.
@@ -1349,7 +1349,7 @@ const ReadOnlyNotePanel: React.FC<{
   onClose: () => void;
   comments?: CommentMark;
   /** Member who shared it, when it came from someone else. */
-  owner: SpaceMember | null;
+  owner: GroupMember | null;
   incoming: boolean;
   /** Takedown, absent for members who cannot remove this note. */
   onRemove?: () => void;
@@ -1402,14 +1402,14 @@ const ReadOnlyNotePanel: React.FC<{
             value={deriveNoteTitle(note.title, note.content)}
             readOnly
           />
-          {note.groups.length > 0 && (
-            <div className="ns-title-groups">
-              {note.groups.slice(0, 3).map((g) => {
-                const c = groupColor(g);
+          {note.labels.length > 0 && (
+            <div className="ns-title-labels">
+              {note.labels.slice(0, 3).map((g) => {
+                const c = labelColor(g);
                 return (
                   <span
                     key={g}
-                    className="ns-editor-group-chip"
+                    className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
                     <span className="ns-chip-dot" />
@@ -1417,9 +1417,9 @@ const ReadOnlyNotePanel: React.FC<{
                   </span>
                 );
               })}
-              {note.groups.length > 3 && (
-                <span className="ns-title-groups-more">
-                  +{note.groups.length - 3}
+              {note.labels.length > 3 && (
+                <span className="ns-title-labels-more">
+                  +{note.labels.length - 3}
                 </span>
               )}
             </div>
@@ -1433,7 +1433,7 @@ const ReadOnlyNotePanel: React.FC<{
               ? sharer
                 ? `${sharer} shared this note. Only they can edit it.`
                 : "Shared with you. Only the author can edit it."
-              : "Your note, as this space sees it. Edit it on the Notes screen."}
+              : "Your note, as this group sees it. Edit it on the Notes screen."}
           </span>
         </div>
 
@@ -1475,7 +1475,7 @@ const CreateForm: React.FC<{
       <input
         ref={inputRef}
         className="sp-inline-input"
-        placeholder="Space name"
+        placeholder="Group name"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
@@ -1550,10 +1550,10 @@ const JoinForm: React.FC<{
   );
 };
 
-// ── Space settings panel ──────────────────────────────────────────────
+// ── Group settings panel ──────────────────────────────────────────────
 
-const SpaceSettings: React.FC<{
-  space: Space;
+const GroupSettings: React.FC<{
+  group: Group;
   selfUserId: string | null;
   autocopy: boolean;
   onAutocopy: (enabled: boolean) => void;
@@ -1564,14 +1564,14 @@ const SpaceSettings: React.FC<{
   onAppearance: (change: { icon?: string; color?: string }) => void;
   filter: SendFilter;
   onFilter: (next: SendFilter) => void;
-  availableGroups: string[];
+  availableLabels: string[];
   onInvite: (email: string) => Promise<void>;
   onRemoveMember: (userId: string) => void;
   onLeave: () => void;
   onDelete: () => void;
   error: string | null;
 }> = ({
-  space,
+  group,
   selfUserId,
   autocopy,
   onAutocopy,
@@ -1582,7 +1582,7 @@ const SpaceSettings: React.FC<{
   onAppearance,
   filter,
   onFilter,
-  availableGroups,
+  availableLabels,
   onInvite,
   onRemoveMember,
   onLeave,
@@ -1591,8 +1591,8 @@ const SpaceSettings: React.FC<{
 }) => {
   const [email, setEmail] = useState("");
   const [lookOpen, setLookOpen] = useState(false);
-  // Another space in this column starts with its picker shut.
-  useEffect(() => setLookOpen(false), [space.id]);
+  // Another group in this column starts with its picker shut.
+  useEffect(() => setLookOpen(false), [group.id]);
   /** The member whose security code is open. */
   const [codeOpen, setCodeOpen] = useState<string | null>(null);
   const [inviting, setInviting] = useState(false);
@@ -1603,21 +1603,21 @@ const SpaceSettings: React.FC<{
   // Somebody removed a moment ago is off the list while the Undo toast is up,
   // even though the server has not been told yet and still lists them.
   const pendingGone = usePendingRemovals();
-  const shownMembers = space.members.filter(
-    (m) => !pendingGone.has(`member:${space.id}:${m.user_id}`),
+  const shownMembers = group.members.filter(
+    (m) => !pendingGone.has(`member:${group.id}:${m.user_id}`),
   );
   // Waiting on a key is waiting on a person, not on the service, so say which
   // person: "a member" gives nobody to go and nudge. Any member who already has
   // the key can hand it over, so name whoever is online rather than the owner -
   // and when nobody is, name the owner, since minting a first key is only ever
-  // theirs to do. Presence is live: a `space:presence-changed` event reloads
+  // theirs to do. Presence is live: a `group:presence-changed` event reloads
   // this list, so the wording flips on its own. A profile that never set a
   // display name falls back.
-  const owner = space.members.find((m) => m.user_id === space.owner_id);
-  const holderOnline = space.members.find(
-    (m) => m.online && m.has_space_key && m.user_id !== selfUserId,
+  const owner = group.members.find((m) => m.user_id === group.owner_id);
+  const holderOnline = group.members.find(
+    (m) => m.online && m.has_group_key && m.user_id !== selfUserId,
   );
-  const nameOf = (m: SpaceMember | undefined, fallback: string) =>
+  const nameOf = (m: GroupMember | undefined, fallback: string) =>
     m?.display_name?.trim() ? `${m.display_name.trim()}'s app` : fallback;
   const waitingReason = holderOnline
     ? `${nameOf(holderOnline, "Another member's app")} is online, so the key should land in a moment.`
@@ -1647,7 +1647,7 @@ const SpaceSettings: React.FC<{
     try {
       // Dashed, so the URL reads the way the code is shown everywhere else; the
       // backend normalizes it either way.
-      link = await invoke<string>("space_invite_link", {
+      link = await invoke<string>("group_invite_link", {
         inviteCode: formatInviteCode(code),
       });
     } catch {
@@ -1712,58 +1712,58 @@ const SpaceSettings: React.FC<{
     onFilter({ ...filter, kinds });
   };
 
-  const toggleGroup = (g: string) => {
-    const groups = filter.groups.includes(g)
-      ? filter.groups.filter((x) => x !== g)
-      : [...filter.groups, g];
-    onFilter({ ...filter, groups });
+  const toggleLabel = (g: string) => {
+    const labels = filter.labels.includes(g)
+      ? filter.labels.filter((x) => x !== g)
+      : [...filter.labels, g];
+    onFilter({ ...filter, labels });
   };
 
-  const selectedGroups = useMemo(() => new Set(filter.groups), [filter.groups]);
+  const selectedLabels = useMemo(() => new Set(filter.labels), [filter.labels]);
 
   return (
     <div className="sp-settings">
       {/* The column used to open on a bare "Incoming" label, so nothing said
-          which space you were editing once the list scrolled. */}
+          which group you were editing once the list scrolled. */}
       <header className="sp-rules-head">
-        {space.is_owner ? (
+        {group.is_owner ? (
           <button
             type="button"
-            className="space-avatar-button"
+            className="group-avatar-button"
             aria-expanded={lookOpen}
             aria-label="Change icon and color"
             data-tooltip={lookOpen ? "Done" : "Change icon and color"}
             data-tooltip-pos="below"
             onClick={() => setLookOpen((o) => !o)}
           >
-            <SpaceAvatar
-              id={space.id}
-              icon={space.icon}
-              color={space.color}
+            <GroupAvatar
+              id={group.id}
+              icon={group.icon}
+              color={group.color}
               size="sm"
             />
           </button>
         ) : (
-          <SpaceAvatar
-            id={space.id}
-            icon={space.icon}
-            color={space.color}
+          <GroupAvatar
+            id={group.id}
+            icon={group.icon}
+            color={group.color}
             size="sm"
           />
         )}
         <span className="sp-rules-head-text">
-          <span className="sp-rules-name">{space.name}</span>
+          <span className="sp-rules-name">{group.name}</span>
           <span className="sp-rules-sub">
-            {space.member_count} member{space.member_count === 1 ? "" : "s"}
-            {space.is_owner ? " - you own it" : ""}
+            {group.member_count} member{group.member_count === 1 ? "" : "s"}
+            {group.is_owner ? " - you own it" : ""}
           </span>
         </span>
       </header>
-      {space.is_owner && lookOpen && (
-        <SpaceLookPicker
-          id={space.id}
-          icon={space.icon}
-          color={space.color}
+      {group.is_owner && lookOpen && (
+        <GroupLookPicker
+          id={group.id}
+          icon={group.icon}
+          color={group.color}
           onPick={onAppearance}
         />
       )}
@@ -1771,13 +1771,13 @@ const SpaceSettings: React.FC<{
       <div className="sp-rules-body">
         {error && <span className="sp-settings-error">{error}</span>}
 
-        {/* Everything in a space is encrypted under its key, so until the key
+        {/* Everything in a group is encrypted under its key, so until the key
             arrives there is nothing here to read. Sharing is not blocked: the
             choice is held and sent when the key lands. Said once, here, so no
             control has to explain it. */}
-        {!space.has_key && (
+        {!group.has_key && (
           <div className="sp-waiting">
-            <span className="sp-waiting-title">Waiting for this space's key</span>
+            <span className="sp-waiting-title">Waiting for this group's key</span>
             <span className="sp-waiting-desc">
               {waitingReason} The feed stays empty until then. You can still
               choose to share items here and they go out as soon as the key
@@ -1786,7 +1786,7 @@ const SpaceSettings: React.FC<{
           </div>
         )}
 
-        {/* Rules: what the space does with items, in and out. */}
+        {/* Rules: what the group does with items, in and out. */}
         <div className="sp-settings-block">
           <div className="sp-settings-label">
             Rules
@@ -1798,7 +1798,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-desc">
                 {autocopy
                   ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this space, they just do not touch your clipboard."}
+                  : "Items still appear in this label, they just do not touch your clipboard."}
               </span>
             </span>
             <input
@@ -1813,7 +1813,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-title">
                 Share new items out
                 {/* The rule roams with the account, unlike "Copy new items
-                    in": it is about the space, not about this device. */}
+                    in": it is about the group, not about this device. */}
                 <span
                   className="sp-synced"
                   data-tooltip="Applies on all your signed-in devices"
@@ -1825,10 +1825,10 @@ const SpaceSettings: React.FC<{
               </span>
               <span className="sp-toggle-desc">
                 {filter.enabled
-                  ? space.has_key
+                  ? group.has_key
                     ? "New items from any of your devices that match the rules below are shared here. Older items are untouched."
-                    : "New items from any of your devices that match the rules below are held until this space's key arrives, then sent."
-                  : "Off. Only items you share by hand go into this space."}
+                    : "New items from any of your devices that match the rules below are held until this group's key arrives, then sent."
+                  : "Off. Only items you share by hand go into this group."}
               </span>
             </span>
             <input
@@ -1901,46 +1901,46 @@ const SpaceSettings: React.FC<{
               <CardDivider />
               <div className="cs-card-section">
                 <SectionLabel
-                  name="Groups"
-                  count={filter.groups.length}
-                  hint="any group"
+                  name="Labels"
+                  count={filter.labels.length}
+                  hint="any label"
                 />
-                {availableGroups.length === 0 ? (
+                {availableLabels.length === 0 ? (
                   <p className="sp-filter-empty">
-                    You have no groups yet. Tag items with a group to filter by
+                    You have no labels yet. Tag items with a label to filter by
                     it.
                   </p>
                 ) : (
-                  <GroupChips
-                    groups={availableGroups}
-                    selected={selectedGroups}
-                    onToggle={toggleGroup}
+                  <LabelChips
+                    labels={availableLabels}
+                    selected={selectedLabels}
+                    onToggle={toggleLabel}
                     /* The neutral state as a chip you can see and click, not
                        a silent empty list that behaved like "everything". */
                     leading={
                       <FilterChip
-                        label="Any group"
-                        on={filter.groups.length === 0}
-                        onToggle={() => onFilter({ ...filter, groups: [] })}
+                        label="Any label"
+                        on={filter.labels.length === 0}
+                        onToggle={() => onFilter({ ...filter, labels: [] })}
                       />
                     }
                   />
                 )}
                 <p className="sp-filter-empty">
-                  An item is checked once, when it is created. A group picked
-                  in the copy popup counts. A group added later does not share
+                  An item is checked once, when it is created. A label picked
+                  in the copy popup counts. A label added later does not share
                   the item.
                 </p>
               </div>
             </div>
           )}
 
-          {space.is_owner && (
+          {group.is_owner && (
             <label className="sp-toggle-row">
               <span className="sp-toggle-text">
                 <span className="sp-toggle-title">Share earlier items</span>
                 <span className="sp-toggle-desc">
-                  {space.share_history
+                  {group.share_history
                     ? "Everyone here can read what was shared before they joined."
                     : "Members only see items shared after they joined. Turn this on to open the rest to them."}
                 </span>
@@ -1948,20 +1948,20 @@ const SpaceSettings: React.FC<{
               <input
                 type="checkbox"
                 className="sp-switch"
-                checked={space.share_history}
+                checked={group.share_history}
                 onChange={(e) => onShareHistory(e.target.checked)}
               />
             </label>
           )}
 
-          {space.is_owner && (
+          {group.is_owner && (
             <label className="sp-toggle-row">
               <span className="sp-toggle-text">
                 <span className="sp-toggle-title">
                   Members can approve requests
                 </span>
                 <span className="sp-toggle-desc">
-                  {space.members_can_approve
+                  {group.members_can_approve
                     ? "Anyone here can let in someone who used the code or a join link."
                     : "Only you can let in someone who used the code or a join link. Turn this on so you are not the only way in."}
                 </span>
@@ -1969,7 +1969,7 @@ const SpaceSettings: React.FC<{
               <input
                 type="checkbox"
                 className="sp-switch"
-                checked={space.members_can_approve}
+                checked={group.members_can_approve}
                 onChange={(e) => onMembersCanApprove(e.target.checked)}
               />
             </label>
@@ -1980,7 +1980,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-title">Show removed items</span>
               <span className="sp-toggle-desc">
                 {showRemoved
-                  ? "Items taken out of this space leave a line saying who removed them and when."
+                  ? "Items taken out of this group leave a line saying who removed them and when."
                   : "Removed items disappear from the feed with no trace."}
               </span>
             </span>
@@ -1998,7 +1998,7 @@ const SpaceSettings: React.FC<{
           <div className="sp-settings-label">
             People
             <span className="sp-settings-count">
-              {space.member_count - (space.members.length - shownMembers.length)}
+              {group.member_count - (group.members.length - shownMembers.length)}
             </span>
           </div>
           <div className="sp-member-list">
@@ -2029,10 +2029,10 @@ const SpaceSettings: React.FC<{
                         <IconCrown size={12} />
                       </span>
                     )}
-                    {!m.has_space_key && (
+                    {!m.has_group_key && (
                       <span
                         className="sp-badge sp-badge--warn"
-                        data-tooltip="They cannot read this space yet. The owner's app hands over the key and keeps retrying until it lands."
+                        data-tooltip="They cannot read this group yet. The owner's app hands over the key and keeps retrying until it lands."
                         data-tooltip-pos="below"
                       >
                         waiting for key
@@ -2058,7 +2058,7 @@ const SpaceSettings: React.FC<{
                             : "Security code"}
                       </button>
                     )}
-                    {space.is_owner && m.user_id !== selfUserId && (
+                    {group.is_owner && m.user_id !== selfUserId && (
                       <button
                         type="button"
                         className="sp-btn sp-btn--danger sp-member-remove"
@@ -2096,16 +2096,16 @@ const SpaceSettings: React.FC<{
           {/* Two rows of the same width, both ending in an action, so the
             column reads as one block instead of four loose controls. */}
           <div className="sp-invite-box">
-            {space.invite_code && (
+            {group.invite_code && (
               <div className="sp-invite-row">
                 <code className="sp-invite-code">
-                  {formatInviteCode(space.invite_code)}
+                  {formatInviteCode(group.invite_code)}
                 </code>
                 <button
                   type="button"
                   className="sp-btn sp-btn--icon"
                   onClick={() =>
-                    copy("code", formatInviteCode(space.invite_code!))
+                    copy("code", formatInviteCode(group.invite_code!))
                   }
                   data-tooltip="Copy code"
                   data-tooltip-pos="top"
@@ -2119,7 +2119,7 @@ const SpaceSettings: React.FC<{
                   type="button"
                   className="sp-btn sp-btn--icon"
                   onClick={() =>
-                    void copyInviteLink(space.invite_code!)
+                    void copyInviteLink(group.invite_code!)
                   }
                   data-tooltip="Copy invite link"
                   data-tooltip-pos="top"
@@ -2162,14 +2162,14 @@ const SpaceSettings: React.FC<{
       {/* Pinned, so the one destructive control sits on the column edge instead
           of trailing the scroll with empty space under it. */}
       <footer className="sp-rules-foot">
-        {space.is_owner ? (
+        {group.is_owner ? (
           <button
             type="button"
             className="sp-btn sp-btn--danger"
             onClick={armDelete}
             onBlur={() => setArmed(false)}
           >
-            {armed ? "Confirm delete?" : "Delete space"}
+            {armed ? "Confirm delete?" : "Delete group"}
           </button>
         ) : (
           <button
@@ -2177,11 +2177,11 @@ const SpaceSettings: React.FC<{
             className="sp-btn sp-btn--danger"
             onClick={onLeave}
           >
-            Leave space
+            Leave group
           </button>
         )}
         <span className="sp-danger-note">
-          {space.is_owner
+          {group.is_owner
             ? "Stops sharing for everyone. Items already on their devices stay."
             : "Stops new items reaching you. What you already have stays."}
         </span>
@@ -2192,17 +2192,17 @@ const SpaceSettings: React.FC<{
 
 // ── Rules column placeholder ──────────────────────────────────────────
 
-/** The column keeps its shape with no space selected: the rules are per space,
+/** The column keeps its shape with no group selected: the rules are per group,
  *  so there is nothing to set yet, but showing what lives here beats an empty
  *  gutter that reads as a missing feature. */
-const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
+const RulesPlaceholder: React.FC<{ hasGroups: boolean }> = ({ hasGroups }) => (
   <div className="sp-settings">
     <header className="sp-rules-head">
       <span className="sp-rules-avatar sp-rules-avatar--ghost" />
       <span className="sp-rules-head-text">
-        <span className="sp-rules-name">No space selected</span>
+        <span className="sp-rules-name">No group selected</span>
         <span className="sp-rules-sub">
-          {hasSpaces ? "Pick one from the list" : "Create or join one to start"}
+          {hasGroups ? "Pick one from the list" : "Create or join one to start"}
         </span>
       </span>
     </header>
@@ -2215,14 +2215,14 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
         </p>
         <p className="sp-rules-ghost-row">
           Share new items out automatically from all your devices, narrowed by
-          clipboard type and group. Off by default, so only what you share by
+          clipboard type and label. Off by default, so only what you share by
           hand goes out.
         </p>
       </div>
       <div className="sp-settings-block">
         <div className="sp-settings-label">People</div>
         <p className="sp-rules-ghost-row">
-          Who is in the space, who is online, and the invite code.
+          Who is in the label, who is online, and the invite code.
         </p>
       </div>
     </div>
@@ -2232,12 +2232,12 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
 // ── Cross-visit cache ─────────────────────────────────────────────────
 
 /** The screen unmounts when you switch away, so every visit used to start
- *  from empty and paint "No spaces yet" until the first round trip came back.
+ *  from empty and paint "No groups yet" until the first round trip came back.
  *  This keeps the last answer so a return visit renders it immediately and
  *  the fetch only corrects it. */
 const cache: {
   loaded: boolean;
-  spaces: Space[];
+  groups: Group[];
   selfUserId: string | null;
   shares: Record<string, string[]>;
   remote: string[];
@@ -2247,7 +2247,7 @@ const cache: {
   showRemoved: Record<string, boolean>;
 } = {
   loaded: false,
-  spaces: [],
+  groups: [],
   selfUserId: null,
   shares: {},
   remote: [],
@@ -2257,7 +2257,7 @@ const cache: {
   showRemoved: {},
 };
 
-const SELECTED_KEY = "spaces-selected";
+const SELECTED_KEY = "groups-selected";
 
 /** Longest the screen stays hidden waiting for its local reads. */
 const READY_MAX_MS = 400;
@@ -2265,7 +2265,7 @@ const READY_MAX_MS = 400;
 // ── Resizable side panels ─────────────────────────────────────────────
 
 /** Both panels resize within a range rather than freely: the feed in the
- *  middle is the point of the screen, and a space card stops being readable
+ *  middle is the point of the screen, and a group card stops being readable
  *  under ~190px. */
 interface PaneSize {
   key: string;
@@ -2275,7 +2275,7 @@ interface PaneSize {
 }
 
 const LIST_PANE: PaneSize = {
-  key: "spaces-list-width",
+  key: "groups-list-width",
   // The floor is where "1 member - 1 online" still fits beside the avatar and
   // the owner badge. Below it the meta line wraps and cards go double height.
   min: 244,
@@ -2283,7 +2283,7 @@ const LIST_PANE: PaneSize = {
   def: 252,
 };
 const RULES_PANE: PaneSize = {
-  key: "spaces-rules-width",
+  key: "groups-rules-width",
   min: 240,
   max: 420,
   def: 272,
@@ -2302,11 +2302,11 @@ const readWidth = (pane: PaneSize) => {
 
 // ── Props ─────────────────────────────────────────────────────────────
 
-interface SpacesScreenProps {
+interface GroupsScreenProps {
   entries: ClipboardEntry[];
   notes: Note[];
   syncConnected: boolean | null;
-  availableGroups: string[];
+  availableLabels: string[];
   onCopyEntry: (id: string) => void;
   /** Delete a received item's local copy ("Delete for me"). Shares the app's
    *  guarded, undoable delete, so the feed matches the clipboard screen. */
@@ -2319,22 +2319,22 @@ interface SpacesScreenProps {
 
 // ── Main screen ───────────────────────────────────────────────────────
 
-const SpacesScreen: React.FC<SpacesScreenProps> = ({
+const GroupsScreen: React.FC<GroupsScreenProps> = ({
   entries,
   notes,
   syncConnected,
-  availableGroups,
+  availableLabels,
   onCopyEntry,
   onDeleteEntry,
   onDeleteNote,
   joinCode,
   onJoinCodeConsumed,
 }) => {
-  const [spaces, setSpaces] = useState<Space[]>(cache.spaces);
-  // The event listeners below are registered once, so they cannot read `spaces`
-  // from their own closure without going stale. They name a space by id.
-  const spacesRef = useRef<Space[]>(spaces);
-  spacesRef.current = spaces;
+  const [groups, setGroups] = useState<Group[]>(cache.groups);
+  // The event listeners below are registered once, so they cannot read `groups`
+  // from their own closure without going stale. They name a group by id.
+  const groupsRef = useRef<Group[]>(groups);
+  groupsRef.current = groups;
   const [loaded, setLoaded] = useState(cache.loaded);
   // Hidden until what this device already knows has been read. Those answers come
   // back one by one, and each would move what is on screen.
@@ -2345,9 +2345,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const [dragging, setDragging] = useState<"list" | "rules" | null>(null);
   const [selfUserId, setSelfUserId] = useState<string | null>(cache.selfUserId);
   // Auth, not connectivity: a signed-in device that is offline can still be
-  // shown its spaces, but nothing that needs the server should be offered.
+  // shown its groups, but nothing that needs the server should be offered.
   const signedIn = selfUserId !== null;
-  // "clipboard:{id}" / "note:{id}" -> space ids the item is shared into.
+  // "clipboard:{id}" / "note:{id}" -> group ids the item is shared into.
   const [entryShares, setEntryShares] = useState<Record<string, string[]>>(
     cache.shares,
   );
@@ -2359,7 +2359,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   // Same keys again, mapping to the account that wrote the item. Only received
   // items are recorded, so a miss means this account shared it.
   const [entryOwners, setEntryOwners] = useState<Record<string, string>>({});
-  // Items that were taken out of a space. Same keys again; the feed shows these
+  // Items that were taken out of a group. Same keys again; the feed shows these
   // as placeholders so a removal is visible to everyone who saw the item.
   const [deletedMarkers, setDeletedMarkers] = useState<
     Record<string, DeletedMarker>
@@ -2369,17 +2369,17 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   // call itself is still pending, and a refresh landing mid-toast cannot put it
   // back - the hint lives outside the maps being refreshed.
   const pendingGone = usePendingRemovals();
-  // Reopens on the space you left, which is usually the one you want again.
+  // Reopens on the group you left, which is usually the one you want again.
   const [selectedId, setSelectedId] = useState<string | null>(() =>
     localStorage.getItem(SELECTED_KEY),
   );
   const [invites, setInvites] = useState<SyncInviteList>(cache.invites);
-  // People waiting to be let in, across every space this account may approve
+  // People waiting to be let in, across every group this account may approve
   // for. Not cached: a request answered on another device should not reappear
   // here on the strength of a stale list.
-  const [joinRequests, setJoinRequests] = useState<SpaceJoinRequest[]>([]);
-  // Our own outstanding knocks. These spaces are not memberships, so they are
-  // absent from `spaces_list` and would otherwise be nothing on screen at all.
+  const [joinRequests, setJoinRequests] = useState<GroupJoinRequest[]>([]);
+  // Our own outstanding knocks. These groups are not memberships, so they are
+  // absent from `groups_list` and would otherwise be nothing on screen at all.
   const [pendingJoins, setPendingJoins] = useState<PendingJoin[]>([]);
   const [invitesOpen, setInvitesOpen] = useState(false);
   const [invitesAnchor, setInvitesAnchor] = useState({ x: 0, y: 0 });
@@ -2397,18 +2397,18 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const [autocopy, setAutocopy] = useState<Record<string, boolean>>(
     cache.autocopy,
   );
-  // Whether this space's feed keeps the placeholders for removed items. On by
+  // Whether this group's feed keeps the placeholders for removed items. On by
   // default: a row vanishing with no trace is the confusing case.
   const [showRemoved, setShowRemoved] = useState<Record<string, boolean>>(
     cache.showRemoved,
   );
-  // Two homes, because there are two panels. `spaceError` belongs to whatever
-  // space is open and renders inside its detail panel; `listError` belongs to
+  // Two homes, because there are two panels. `groupError` belongs to whatever
+  // group is open and renders inside its detail panel; `listError` belongs to
   // the list column - creating, joining, and answering an invite all happen
   // there. One shared state rendered in both places meant an invite refusal
   // appeared three times at once: above the list, above the invite field, and
   // in a toast.
-  const [spaceError, setSpaceError] = useState<string | null>(null);
+  const [groupError, setGroupError] = useState<string | null>(null);
   const [listError, setListError] = useState<string | null>(null);
   // Sticky, like the clipboard and notes filters: this screen unmounts on a
   // switch, and coming back to an unfiltered feed with every day expanded
@@ -2416,26 +2416,26 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const [feedFilter, setFeedFilter] = useSticky<FeedFilter>("sp-f-kind", "all");
   const [search, setSearch] = useSticky("sp-f-search", "");
   const [sort, setSort] = useState<SortMode>(
-    () => (localStorage.getItem("spaces-sort") as SortMode) ?? "newest",
+    () => (localStorage.getItem("groups-sort") as SortMode) ?? "newest",
   );
   const [layout, setLayout] = useState<ClipboardLayout>(
-    () => (localStorage.getItem("spaces-layout") as ClipboardLayout) ?? "tiles",
+    () => (localStorage.getItem("groups-layout") as ClipboardLayout) ?? "tiles",
   );
   // Never a placeholder: there is nothing to open.
   const [detailItem, setDetailItem] = useState<ContentFeedItem | null>(null);
   // An open item replaces the feed, so the feed's scroller comes back at the
-  // top. Keep the offset it had, and the space it belongs to, and put it back
-  // before the feed paints. Another space's feed starts at the top: a
-  // notification can switch spaces and close the item in one go.
+  // top. Keep the offset it had, and the group it belongs to, and put it back
+  // before the feed paints. Another group's feed starts at the top: a
+  // notification can switch groups and close the item in one go.
   const feedScrollRef = useRef<HTMLDivElement>(null);
   useCardCorners(feedScrollRef);
-  const feedScroll = useRef<{ spaceId: string | null; top: number } | null>(
+  const feedScroll = useRef<{ groupId: string | null; top: number } | null>(
     null,
   );
   const openDetail = useCallback(
     (item: ContentFeedItem) => {
       feedScroll.current = {
-        spaceId: selectedId,
+        groupId: selectedId,
         top: feedScrollRef.current?.scrollTop ?? 0,
       };
       setDetailItem(item);
@@ -2447,7 +2447,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     const saved = feedScroll.current;
     if (!feedShown || !saved) return;
     feedScroll.current = null;
-    if (saved.spaceId === selectedId) {
+    if (saved.groupId === selectedId) {
       feedScrollRef.current?.scrollTo({ top: saved.top });
     }
   }, [feedShown, selectedId]);
@@ -2484,8 +2484,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const filterRef = useRef<HTMLDivElement>(null);
 
   const selected = useMemo(
-    () => spaces.find((s) => s.id === selectedId) ?? null,
-    [spaces, selectedId],
+    () => groups.find((s) => s.id === selectedId) ?? null,
+    [groups, selectedId],
   );
 
   // Off means the placeholders are not on screen, so there is nothing for the
@@ -2504,7 +2504,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   const multiSelect = useMultiSelect();
 
   // Removing is the only bulk action here, so only what this account may
-  // remove can be picked: the space owner moderates anything, a member takes
+  // remove can be picked: the group owner moderates anything, a member takes
   // out what they shared. Same rule as the card menu, and the backend narrows
   // to the caller's own rows for non-owners regardless.
   const canRemoveKey = useCallback(
@@ -2515,11 +2515,11 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
 
   // Clearing forgets the placeholders only. The items stay gone: the same
   // markers are what stop a pull re-merging something removed here, so this
-  // drops them for spaces the user has finished reviewing.
+  // drops them for groups the user has finished reviewing.
   const handleClearRemoved = useCallback(() => {
     if (!selected) return;
-    const spaceId = selected.id;
-    invoke<number>("space_clear_removed", { spaceId })
+    const groupId = selected.id;
+    invoke<number>("group_clear_removed", { groupId })
       .then((count) => {
         showToast(
           count === 1
@@ -2527,7 +2527,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             : `Cleared ${count} placeholders`,
           "info",
         );
-        // Read again: a marker can also hold placeholders for other spaces.
+        // Read again: a marker can also hold placeholders for other groups.
         invoke<Record<string, DeletedMarker>>("sync_get_deleted_markers")
           .then(setDeletedMarkers)
           .catch(() => {});
@@ -2536,10 +2536,10 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   }, [selected]);
 
   // Resolve an item to the member who shared it. A member who has since left
-  // the space is no longer in the list, so this can return null for an item
+  // the group is no longer in the list, so this can return null for an item
   // that is genuinely incoming - the badge falls back to "A member".
   const ownerFor = useCallback(
-    (key: string): SpaceMember | null => {
+    (key: string): GroupMember | null => {
       const userId = entryOwners[key];
       if (!userId || !selected) return null;
       return selected.members.find((m) => m.user_id === userId) ?? null;
@@ -2550,7 +2550,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   /* Removing an item drops its id_map row, so `ownerFor` has nothing left to
      look up. The marker keeps the author's id for exactly this reason. */
   const removedOwnerFor = useCallback(
-    (marker: DeletedMarker): SpaceMember | null => {
+    (marker: DeletedMarker): GroupMember | null => {
       if (!marker.owner_id || !selected) return null;
       return (
         selected.members.find((m) => m.user_id === marker.owner_id) ?? null
@@ -2563,7 +2563,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
      for one naming somebody who has since left - the wording falls back to
      "A member" rather than to a name it cannot resolve. */
   const removerFor = useCallback(
-    (marker: DeletedMarker): SpaceMember | null => {
+    (marker: DeletedMarker): GroupMember | null => {
       if (!marker.removed_by || !selected) return null;
       return (
         selected.members.find((m) => m.user_id === marker.removed_by) ?? null
@@ -2583,8 +2583,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [selfUserId],
   );
 
-  // How much is in each space, counted from the share map rather than the feed
-  // so a space that is not selected still has a number.
+  // How much is in each group, counted from the share map rather than the feed
+  // so a group that is not selected still has a number.
   const itemCounts = useMemo(() => {
     const counts: Record<string, number> = {};
     for (const ids of Object.values(entryShares))
@@ -2592,22 +2592,17 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     return counts;
   }, [entryShares]);
 
-  // Sections only appear when they split something: a solo account has nobody
-  // else online anywhere, and one "Quiet" header over the whole list says
-  // nothing. Your own presence does not count - it is true everywhere.
-  const spaceGroups = useMemo(() => {
-    const shown = spaces.filter((s) => !pendingGone.has(`space:${s.id}`));
-    const live = (s: Space) =>
+  // Split by whether another member is online. Your own presence does not
+  // count - it is true everywhere. A section with no groups is left out.
+  const activitySections = useMemo(() => {
+    const shown = groups.filter((s) => !pendingGone.has(`group:${s.id}`));
+    const live = (s: Group) =>
       s.members.some((m) => m.online && m.user_id !== selfUserId);
-    const active = shown.filter(live);
-    const quiet = shown.filter((s) => !live(s));
-    if (active.length === 0 || quiet.length === 0)
-      return [{ title: "All", spaces: shown }];
     return [
-      { title: "Active now", spaces: active },
-      { title: "Quiet", spaces: quiet },
-    ];
-  }, [spaces, selfUserId, pendingGone]);
+      { title: "Active now", groups: shown.filter(live) },
+      { title: "Quiet", groups: shown.filter((s) => !live(s)) },
+    ].filter((section) => section.groups.length > 0);
+  }, [groups, selfUserId, pendingGone]);
 
   // Panel drag. Widths are measured off the screen box rather than the panel
   // so a fast drag that outruns the pointer still tracks it.
@@ -2646,7 +2641,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   }, [rulesWidth]);
 
   // Tauri commands reject with the Rust error string, which reads like
-  // `create space 401: {...}`. Translate the cases a user can act on and let
+  // `create group 401: {...}`. Translate the cases a user can act on and let
   // the caller's fallback cover the rest - never show the raw string.
   const errMsg = (e: unknown, fallback: string) => userError(e, fallback);
 
@@ -2744,8 +2739,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [],
   );
 
-  // Removing from a space is confirmed the same way a delete is, with its own
-  // "Don't ask again". Holds what the copy needs - the space, and how many of
+  // Removing from a group is confirmed the same way a delete is, with its own
+  // "Don't ask again". Holds what the copy needs - the group, and how many of
   // the targets are the user's own vs another member's (an owner takedown) so
   // the wording is right for each - and the removal to run once confirmed.
   const [removeConfirm, setRemoveConfirm] = useState<RemoveOrigin | null>(null);
@@ -2754,7 +2749,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   // run it straight away. Mirrors the delete path's `guardDelete`.
   const guardRemove = useCallback(
     async (origin: Omit<RemoveOrigin, "run">, proceed: () => void) => {
-      if (await shouldConfirmSpaceRemove()) {
+      if (await shouldConfirmGroupRemove()) {
         setRemoveConfirm({ ...origin, run: proceed });
       } else {
         proceed();
@@ -2763,30 +2758,30 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [],
   );
 
-  // Take an item out of a space. Two callers: the space owner moderating
+  // Take an item out of a group. Two callers: the group owner moderating
   // anything here, and a member unsharing something they posted. Neither is a
-  // deletion - whoever shared it keeps their own copy, the space stops carrying
+  // deletion - whoever shared it keeps their own copy, the group stops carrying
   // it, and everyone here gets a placeholder in its place.
   //
   // Sits below `refreshShares` because it needs it: the row leaves the feed on
   // the click and the call itself waits out the Undo toast, so Undo has to put
   // the feed back.
-  const handleRemoveFromSpace = useCallback(
+  const handleRemoveFromGroup = useCallback(
     (clientId: string, entryType: "clipboard" | "note") => {
       if (!selected) return;
-      const spaceId = selected.id;
+      const groupId = selected.id;
       const proceed = () => {
         deferDestructive(
-          "Removed from the space",
+          "Removed from the group",
           async () => {
             try {
-              await invoke("space_remove_entry", {
-                spaceId,
+              await invoke("group_remove_entry", {
+                groupId,
                 clientId,
                 entryType,
               });
             } catch (e) {
-              setSpaceError(errMsg(e, "Could not remove it from the space."));
+              setGroupError(errMsg(e, "Could not remove it from the group."));
               throw e;
             } finally {
               // Re-read before returning: the hint is released the moment this
@@ -2795,9 +2790,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             }
           },
           {
-            key: "space-remove-entry",
-            hides: [`share:${entryType}:${clientId}:${spaceId}`],
-            errorPrefix: "Could not remove from the space",
+            key: "group-remove-entry",
+            hides: [`share:${entryType}:${clientId}:${groupId}`],
+            errorPrefix: "Could not remove from the group",
           },
         );
       };
@@ -2805,7 +2800,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       const received = remoteKeys.has(key);
       void guardRemove(
         {
-          spaceName: selected.name,
+          groupName: selected.name,
           mine: received ? 0 : 1,
           received: received ? 1 : 0,
           fromMember: received
@@ -2824,11 +2819,11 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       .catch(() => {});
   }, []);
 
-  // Requests are per space, and only for spaces the server says we may approve
+  // Requests are per group, and only for groups the server says we may approve
   // for - `i_can_approve` is its answer, not a rule re-derived here. Takes the
-  // space list as an argument rather than reading state, so the reload that
+  // group list as an argument rather than reading state, so the reload that
   // fetched it can hand it straight over instead of waiting a render.
-  const refreshJoinRequests = useCallback((list: Space[]) => {
+  const refreshJoinRequests = useCallback((list: Group[]) => {
     const mine = list.filter((sp) => sp.i_can_approve);
     if (mine.length === 0) {
       setJoinRequests([]);
@@ -2836,9 +2831,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     }
     Promise.all(
       mine.map((sp) =>
-        invoke<SpaceJoinRequest[]>("space_join_requests", {
-          spaceId: sp.id,
-        }).catch(() => [] as SpaceJoinRequest[]),
+        invoke<GroupJoinRequest[]>("group_join_requests", {
+          groupId: sp.id,
+        }).catch(() => [] as GroupJoinRequest[]),
       ),
     )
       .then((lists) => setJoinRequests(lists.flat()))
@@ -2846,17 +2841,17 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   }, []);
 
   const refreshPendingJoins = useCallback(() => {
-    invoke<PendingJoin[]>("space_my_join_requests")
+    invoke<PendingJoin[]>("group_my_join_requests")
       .then(setPendingJoins)
       .catch(() => {});
   }, []);
 
   // Reads the server and recovers keyrings on the way, so it is the mount
   // path and the answer to a real membership change - not to presence ticks.
-  const reloadSpaces = useCallback(() => {
-    invoke<Space[]>("spaces_list")
+  const reloadGroups = useCallback(() => {
+    invoke<Group[]>("groups_list")
       .then((list) => {
-        setSpaces(list);
+        setGroups(list);
         setLoaded(true);
         refreshJoinRequests(list);
         refreshPendingJoins();
@@ -2864,36 +2859,36 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       .catch(() => setLoaded(true));
   }, [refreshJoinRequests, refreshPendingJoins]);
 
-  // Everything this screen shows that comes from the server. Spaces, members
+  // Everything this screen shows that comes from the server. Groups, members
   // and invites arrive over REST, not the socket, so nothing on screen updates
   // itself while the window is in the background - which is why leaving the
   // screen and coming back used to be the only way to see a change.
   //
   // Resolves once the reads that stay on this device are in.
   const reloadAll = useCallback(() => {
-    reloadSpaces();
+    reloadGroups();
     refreshInvites();
-    const filters = invoke<Record<string, SendFilter>>("space_get_send_filters")
+    const filters = invoke<Record<string, SendFilter>>("group_get_send_filters")
       .then(setSendFilters)
       .catch(() => {});
     const user = invoke<{ user_id: string } | null>("sync_get_user")
       .then((u) => setSelfUserId(u?.user_id ?? null))
       .catch(() => setSelfUserId(null));
     return Promise.all([refreshShares(), filters, user]);
-  }, [reloadSpaces, refreshShares, refreshInvites]);
+  }, [reloadGroups, refreshShares, refreshInvites]);
 
   // Auto-copy and the placeholder toggle are per device, so both are read from
-  // local settings per space.
+  // local settings per group.
   const settingsRead = useRef(0);
-  const readSpaceSettings = useCallback(async (list: Space[]) => {
+  const readGroupSettings = useCallback(async (list: Group[]) => {
     const read = ++settingsRead.current;
     const get = (key: string) =>
       invoke<boolean | null>("get_setting", { key }).catch(() => null);
     const rows = await Promise.all(
       list.map(async ({ id }) => {
         const [copy, removed] = await Promise.all([
-          get(`space_autocopy:${id}`),
-          get(`space_show_removed:${id}`),
+          get(`group_autocopy:${id}`),
+          get(`group_show_removed:${id}`),
         ]);
         return { id, copy: copy === true, removed: removed !== false };
       }),
@@ -2904,26 +2899,26 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   }, []);
 
   useEffect(() => {
-    // The local list lands in one call, while spaces_list goes to the server
+    // The local list lands in one call, while groups_list goes to the server
     // and recovers keyrings on the way.
-    const known = invoke<Space[]>("spaces_cached")
+    const known = invoke<Group[]>("groups_cached")
       .then((list) => {
         if (list.length === 0) return;
-        setSpaces(list);
-        return readSpaceSettings(list);
+        setGroups(list);
+        return readGroupSettings(list);
       })
       .catch(() => {});
     void Promise.race([
       Promise.all([known, reloadAll()]),
       new Promise((done) => setTimeout(done, READY_MAX_MS)),
     ]).then(() => setReady(true));
-  }, [syncConnected, reloadAll, readSpaceSettings]);
+  }, [syncConnected, reloadAll, readGroupSettings]);
 
   useWindowRefocus(reloadAll, NETWORK_REFOCUS_MS);
 
   useEffect(() => {
-    void readSpaceSettings(spaces);
-  }, [spaces, readSpaceSettings]);
+    void readGroupSettings(groups);
+  }, [groups, readGroupSettings]);
 
   // Where an item went lives outside the item model, so it needs its own
   // refresh whenever something is pushed or merged.
@@ -2949,8 +2944,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     };
   }, [refreshShares]);
 
-  // Space events. Presence only moved a dot, so it re-reads the cached list
-  // instead of paying for a full reconcile.
+  // Group events. Presence only moved a dot, and a changed list is already in
+  // the cache, so both re-read that instead of paying for a full reconcile.
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
     let cancelled = false;
@@ -2960,45 +2955,47 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         else unlisteners.push(fn);
       });
     };
-    track(
-      listen("space:presence-changed", () => {
-        invoke<Space[]>("spaces_cached")
-          .then(setSpaces)
-          .catch(() => {});
-      }),
-    );
-    track(listen("space:membership-changed", reloadSpaces));
-    // The owner restyled a space; the values live on the space.
-    track(listen("space:updated", reloadSpaces));
-    // The key landing is the moment a space becomes readable and anything held
+    for (const event of ["group:presence-changed", "group:list-changed"]) {
+      track(
+        listen(event, () => {
+          invoke<Group[]>("groups_cached")
+            .then(setGroups)
+            .catch(() => {});
+        }),
+      );
+    }
+    track(listen("group:membership-changed", reloadGroups));
+    // The owner restyled a group; the values live on the group.
+    track(listen("group:updated", reloadGroups));
+    // The key landing is the moment a group becomes readable and anything held
     // for it goes out, so it is worth saying rather than leaving the user to
     // notice the notice disappear.
     track(
-      listen<{ space_id: string }>("space:key-received", (event) => {
-        reloadSpaces();
-        const name = spacesRef.current.find(
-          (sp) => sp.id === event.payload.space_id,
+      listen<{ group_id: string }>("group:key-received", (event) => {
+        reloadGroups();
+        const name = groupsRef.current.find(
+          (sp) => sp.id === event.payload.group_id,
         )?.name;
         showToast(
-          name ? `${name} is ready` : "Space key arrived",
+          name ? `${name} is ready` : "Group key arrived",
           "success",
-          { key: `space-key:${event.payload.space_id}` },
+          { key: `group-key:${event.payload.group_id}` },
         );
       }),
     );
     // A keyring that does not match what the owner published is refused, not
     // retried: a wrong key unwraps fine and then decrypts nothing, and no amount
     // of waiting turns it into the right one. The owner removing whoever sent it
-    // rekeys the space, which is the way out.
+    // rekeys the group, which is the way out.
     track(
-      listen<{ space_id: string }>("space:key-rejected", (event) => {
-        const name = spacesRef.current.find(
-          (sp) => sp.id === event.payload.space_id,
+      listen<{ group_id: string }>("group:key-rejected", (event) => {
+        const name = groupsRef.current.find(
+          (sp) => sp.id === event.payload.group_id,
         )?.name;
         showToast(
-          `The key sent for ${name ?? "a space"} does not match the one its owner published, so it was not used.`,
+          `The key sent for ${name ?? "a group"} does not match the one its owner published, so it was not used.`,
           "error",
-          { key: `space-key-bad:${event.payload.space_id}` },
+          { key: `group-key-bad:${event.payload.group_id}` },
         );
       }),
     );
@@ -3016,27 +3013,27 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     track(
       listen("sync:invite-updated", () => {
         refreshInvites();
-        reloadSpaces();
+        reloadGroups();
       }),
     );
     // Somebody used a code or a join link. Only people who may approve are sent
     // this, so anything arriving is ours to answer.
     track(
       listen("sync:join-requested", () => {
-        reloadSpaces();
+        reloadGroups();
       }),
     );
-    // Our own request was answered. An approval carries the Space Key with it,
-    // so the space is readable by the time the reload lands - no separate wait.
+    // Our own request was answered. An approval carries the Group Key with it,
+    // so the group is readable by the time the reload lands - no separate wait.
     track(
-      listen<{ space_id: string; status: string }>(
+      listen<{ group_id: string; status: string }>(
         "sync:join-decided",
         (event) => {
-          reloadSpaces();
+          reloadGroups();
           refreshPendingJoins();
           if (event.payload.status === "approved") return;
           showToast("Your request to join was turned down.", "error", {
-            key: `join-declined:${event.payload.space_id}`,
+            key: `join-declined:${event.payload.group_id}`,
           });
         },
       ),
@@ -3054,25 +3051,25 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           received: prev.received.filter((i) => i.id !== gone),
         }));
         refreshInvites();
-        reloadSpaces();
+        reloadGroups();
       }),
     );
     return () => {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [reloadSpaces, refreshInvites]);
+  }, [reloadGroups, refreshInvites]);
 
   useEffect(() => {
     setDetailItem(null);
-    setSpaceError(null);
+    setGroupError(null);
   }, [selectedId]);
 
   // Keep the next visit's starting point current. Assignments only, so it can
   // run every render without a dependency list to keep in sync.
   useEffect(() => {
     cache.loaded = loaded;
-    cache.spaces = spaces;
+    cache.groups = groups;
     cache.selfUserId = selfUserId;
     cache.shares = entryShares;
     cache.remote = [...remoteKeys];
@@ -3087,62 +3084,62 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     else localStorage.removeItem(SELECTED_KEY);
   }, [selectedId]);
 
-  // Report the open space to Rust so os_notify can tell "you are reading this
-  // space" from "you are elsewhere in the app". Cleared on unmount, so leaving
-  // the screen stops counting as viewing any space.
+  // Report the open group to Rust so os_notify can tell "you are reading this
+  // group" from "you are elsewhere in the app". Cleared on unmount, so leaving
+  // the screen stops counting as viewing any group.
   useEffect(() => {
-    invoke("ui_space_changed", { spaceId: selectedId }).catch(() => {});
+    invoke("ui_group_changed", { groupId: selectedId }).catch(() => {});
   }, [selectedId]);
   useEffect(() => {
     return () => {
-      invoke("ui_space_changed", { spaceId: null }).catch(() => {});
+      invoke("ui_group_changed", { groupId: null }).catch(() => {});
     };
   }, []);
 
-  // A notification about a space asks us to open that one. The screen is often
-  // already mounted (the user was on it, or on another space), so reading
+  // A notification about a group asks us to open that one. The screen is often
+  // already mounted (the user was on it, or on another group), so reading
   // localStorage on mount is not enough - this selects it live. Exit any
-  // select mode and close an open detail so the target space is what shows.
+  // select mode and close an open detail so the target group is what shows.
   useEffect(() => {
     const onFocus = (e: Event) => {
-      const id = (e as CustomEvent<{ spaceId?: string }>).detail?.spaceId;
+      const id = (e as CustomEvent<{ groupId?: string }>).detail?.groupId;
       if (!id) return;
       setSelectedId(id);
       setDetailItem(null);
       multiSelect.exitSelectMode();
     };
-    document.addEventListener("spaces:focus", onFocus);
-    return () => document.removeEventListener("spaces:focus", onFocus);
+    document.addEventListener("groups:focus", onFocus);
+    return () => document.removeEventListener("groups:focus", onFocus);
     // multiSelect is stable for the life of the screen; exclude to avoid
     // re-subscribing on every selection change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // The remembered space may have been deleted or left from another device.
+  // The remembered group may have been deleted or left from another device.
   // Only judge that once the list is real, or a restore would drop itself.
   useEffect(() => {
     if (!loaded || !selectedId) return;
-    if (!spaces.some((s) => s.id === selectedId)) setSelectedId(null);
-  }, [loaded, spaces, selectedId]);
+    if (!groups.some((s) => s.id === selectedId)) setSelectedId(null);
+  }, [loaded, groups, selectedId]);
 
-  // Membership is server truth: an item is in a space when the share record
-  // says so. Local group names are tags, and tagging shares nothing.
+  // Membership is server truth: an item is in a group when the share record
+  // says so. Local label names are tags, and tagging shares nothing.
   const allFeedItems = useMemo((): FeedItem[] => {
     if (!selected) return [];
-    const inSpace = (shareKey: string) =>
+    const inGroup = (shareKey: string) =>
       !!entryShares[shareKey]?.includes(selected.id) &&
       !pendingGone.has(`share:${shareKey}:${selected.id}`);
     const items: FeedItem[] = [];
     if (feedFilter !== "notes")
       for (const entry of entries)
-        if (inSpace(`clipboard:${entry.id}`))
+        if (inGroup(`clipboard:${entry.id}`))
           items.push({ kind: "clipboard", entry });
     if (feedFilter !== "clipboard")
       for (const note of notes)
-        if (inSpace(`note:${note.id}`)) items.push({ kind: "note", note });
+        if (inGroup(`note:${note.id}`)) items.push({ kind: "note", note });
     // Placeholders for what was taken out. Filtered by the same kind segment as
     // real items, off the key rather than the content it no longer has. The
-    // space can turn them off; the records stay, they just stop showing.
+    // group can turn them off; the records stay, they just stop showing.
     if (placeholdersOn)
       for (const [key, record] of Object.entries(deletedMarkers)) {
         const marker = markerIn(record, selected.id);
@@ -3252,31 +3249,31 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [feedItems, canRemoveKey],
   );
 
-  // The bulk half of handleRemoveFromSpace: one toast and one grace period for
+  // The bulk half of handleRemoveFromGroup: one toast and one grace period for
   // the whole selection, and every row leaves the feed on the click.
-  const handleBulkRemoveFromSpace = useCallback(() => {
+  const handleBulkRemoveFromGroup = useCallback(() => {
     if (!selected) return;
-    const spaceId = selected.id;
+    const groupId = selected.id;
     const keys = [...multiSelect.selectedIds].filter(canRemoveKey);
     if (keys.length === 0) return;
     multiSelect.exitSelectMode();
     const proceed = () => {
       deferDestructive(
         keys.length === 1
-          ? "Removed from the space"
-          : `Removed ${keys.length} items from the space`,
+          ? "Removed from the group"
+          : `Removed ${keys.length} items from the group`,
         async () => {
           try {
             for (const key of keys) {
               const [entryType, clientId] = splitFeedKey(key);
-              await invoke("space_remove_entry", {
-                spaceId,
+              await invoke("group_remove_entry", {
+                groupId,
                 clientId,
                 entryType,
               });
             }
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not remove it from the space."));
+            setGroupError(errMsg(e, "Could not remove it from the group."));
             throw e;
           } finally {
             // Re-read before returning: the hints are released the moment this
@@ -3285,9 +3282,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           }
         },
         {
-          key: "space-remove-entry",
-          hides: keys.map((k) => `share:${k}:${spaceId}`),
-          errorPrefix: "Could not remove from the space",
+          key: "group-remove-entry",
+          hides: keys.map((k) => `share:${k}:${groupId}`),
+          errorPrefix: "Could not remove from the group",
         },
       );
     };
@@ -3303,7 +3300,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         ? (ownerFor(keys[0])?.display_name?.trim() ?? null)
         : null;
     void guardRemove(
-      { spaceName: selected.name, mine, received, fromMember },
+      { groupName: selected.name, mine, received, fromMember },
       proceed,
     );
   }, [
@@ -3321,7 +3318,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     multiSelect.pruneStaleIds(new Set(selectableKeys));
   }, [selectableKeys, multiSelect.isSelecting]);
 
-  // A selection is about one space. Switching spaces makes it meaningless.
+  // A selection is about one group. Switching groups makes it meaningless.
   useEffect(() => {
     multiSelect.exitSelectMode();
   }, [selectedId]);
@@ -3415,27 +3412,27 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     return days;
   }, [feedItems]);
 
-  // ── Space actions ───────────────────────────────────────────────────
+  // ── Group actions ───────────────────────────────────────────────────
 
   const handleCreate = useCallback(
     async (name: string, shareHistory: boolean) => {
       setFormLoading(true);
       setListError(null);
       try {
-        const space = await invoke<Space>("space_create", {
+        const group = await invoke<Group>("group_create", {
           name,
           shareHistory,
         });
-        // Insert by id, not a blind append: creating a space also lands a
-        // `space:membership-changed` over the socket, whose reloadSpaces can
-        // replace the list with one that already holds the new space before this
+        // Insert by id, not a blind append: creating a group also lands a
+        // `group:membership-changed` over the socket, whose reloadGroups can
+        // replace the list with one that already holds the new group before this
         // runs. A plain append then showed it twice until the next reconcile
         // collapsed it. Replace-or-append keeps the optimistic insert idempotent.
-        setSpaces((prev) => [...prev.filter((s) => s.id !== space.id), space]);
-        setSelectedId(space.id);
+        setGroups((prev) => [...prev.filter((s) => s.id !== group.id), group]);
+        setSelectedId(group.id);
         setShowCreate(false);
       } catch (e) {
-        setListError(errMsg(e, "Could not create the space."));
+        setListError(errMsg(e, "Could not create the group."));
       } finally {
         setFormLoading(false);
       }
@@ -3449,123 +3446,123 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       setListError(null);
       try {
         // A code and a join link both land here, and neither one grants
-        // membership: they ask. The space arrives on `sync:join-decided`.
-        const out = await invoke<{ status: string; space_name: string }>(
-          "space_join",
+        // membership: they ask. The group arrives on `sync:join-decided`.
+        const out = await invoke<{ status: string; group_name: string }>(
+          "group_join",
           { inviteCode },
         );
         setShowJoin(false);
         if (out.status === "declined") {
           setListError(
-            `Your request to join ${out.space_name} was turned down.`,
+            `Your request to join ${out.group_name} was turned down.`,
           );
         } else {
           showToast(
-            `Asked to join ${out.space_name}. Somebody in it has to let you in.`,
+            `Asked to join ${out.group_name}. Somebody in it has to let you in.`,
             "success",
           );
         }
         refreshPendingJoins();
-        reloadSpaces();
+        reloadGroups();
       } catch (e) {
         setListError(errMsg(e, "That code did not work. Check it, or ask for a new invite link."));
       } finally {
         setFormLoading(false);
       }
     },
-    [reloadSpaces, refreshPendingJoins, showToast],
+    [reloadGroups, refreshPendingJoins, showToast],
   );
 
   // Leaving, deleting and removing a member all reach the server and none of
   // them can be taken back once they have, so the row goes on the click and the
-  // call waits out the Undo toast. The space list itself is left alone: hiding
+  // call waits out the Undo toast. The group list itself is left alone: hiding
   // it is the pending hint job, which is what makes Undo a no-op and stops a
   // reload landing mid-toast from putting the row back.
   const handleLeave = useCallback(
-    (spaceId: string) => {
-      setSpaceError(null);
-      setSelectedId((cur) => (cur === spaceId ? null : cur));
+    (groupId: string) => {
+      setGroupError(null);
+      setSelectedId((cur) => (cur === groupId ? null : cur));
       deferDestructive(
-        "Left the space",
+        "Left the group",
         async () => {
           try {
-            await invoke("space_leave", { spaceId });
+            await invoke("group_leave", { groupId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not leave the space."));
+            setGroupError(errMsg(e, "Could not leave the group."));
             throw e;
           } finally {
-            await reloadSpaces();
+            await reloadGroups();
           }
         },
         {
-          key: "space-membership",
-          hides: [`space:${spaceId}`],
-          // Reopen it, unless another space was picked while the toast was up.
-          onUndo: () => setSelectedId((cur) => cur ?? spaceId),
-          errorPrefix: "Could not leave the space",
+          key: "group-membership",
+          hides: [`group:${groupId}`],
+          // Reopen it, unless another group was picked while the toast was up.
+          onUndo: () => setSelectedId((cur) => cur ?? groupId),
+          errorPrefix: "Could not leave the group",
         },
       );
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   const handleDelete = useCallback(
-    (spaceId: string) => {
-      setSpaceError(null);
-      setSelectedId((cur) => (cur === spaceId ? null : cur));
+    (groupId: string) => {
+      setGroupError(null);
+      setSelectedId((cur) => (cur === groupId ? null : cur));
       deferDestructive(
-        "Space deleted",
+        "Group deleted",
         async () => {
           try {
-            await invoke("space_delete", { spaceId });
+            await invoke("group_delete", { groupId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not delete the space."));
+            setGroupError(errMsg(e, "Could not delete the group."));
             throw e;
           } finally {
-            await reloadSpaces();
+            await reloadGroups();
           }
         },
         {
-          key: "space-membership",
-          hides: [`space:${spaceId}`],
-          onUndo: () => setSelectedId((cur) => cur ?? spaceId),
-          errorPrefix: "Could not delete the space",
+          key: "group-membership",
+          hides: [`group:${groupId}`],
+          onUndo: () => setSelectedId((cur) => cur ?? groupId),
+          errorPrefix: "Could not delete the group",
         },
       );
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   const handleRemoveMember = useCallback(
-    (spaceId: string, memberUserId: string) => {
-      setSpaceError(null);
+    (groupId: string, memberUserId: string) => {
+      setGroupError(null);
       deferDestructive(
         "Member removed",
         async () => {
           try {
-            await invoke("space_remove_member", { spaceId, memberUserId });
+            await invoke("group_remove_member", { groupId, memberUserId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not remove the member."));
+            setGroupError(errMsg(e, "Could not remove the member."));
             throw e;
           } finally {
-            await reloadSpaces();
+            await reloadGroups();
           }
         },
         {
-          key: "space-member",
-          hides: [`member:${spaceId}:${memberUserId}`],
+          key: "group-member",
+          hides: [`member:${groupId}:${memberUserId}`],
           errorPrefix: "Could not remove the member",
         },
       );
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   const handleInvite = useCallback(
-    async (spaceId: string, email: string) => {
-      setSpaceError(null);
+    async (groupId: string, email: string) => {
+      setGroupError(null);
       try {
-        await invoke("sync_send_invite", { spaceId, email });
+        await invoke("sync_send_invite", { groupId, email });
         refreshInvites();
       } catch (e) {
         // `sync_send_invite` already turned the status into a reason the owner
@@ -3575,7 +3572,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         // is easy to miss while typing in the field below it, so the same
         // sentence also goes out as a toast.
         const msg = typeof e === "string" && e ? e : "Could not send the invite.";
-        setSpaceError(msg);
+        setGroupError(msg);
         showToast(msg, "error");
       }
     },
@@ -3583,13 +3580,13 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   );
 
   const handleSetAutocopy = useCallback(
-    async (spaceId: string, enabled: boolean) => {
-      setAutocopy((prev) => ({ ...prev, [spaceId]: enabled }));
+    async (groupId: string, enabled: boolean) => {
+      setAutocopy((prev) => ({ ...prev, [groupId]: enabled }));
       try {
-        await invoke("space_set_autocopy", { spaceId, enabled });
+        await invoke("group_set_autocopy", { groupId, enabled });
       } catch (e) {
-        setAutocopy((prev) => ({ ...prev, [spaceId]: !enabled }));
-        setSpaceError(errMsg(e, "Could not change auto-copy."));
+        setAutocopy((prev) => ({ ...prev, [groupId]: !enabled }));
+        setGroupError(errMsg(e, "Could not change auto-copy."));
       }
     },
     [],
@@ -3597,27 +3594,27 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
 
   // A view preference for this device, so it goes straight to local settings.
   const handleSetShowRemoved = useCallback(
-    (spaceId: string, enabled: boolean) => {
-      setShowRemoved((prev) => ({ ...prev, [spaceId]: enabled }));
+    (groupId: string, enabled: boolean) => {
+      setShowRemoved((prev) => ({ ...prev, [groupId]: enabled }));
       invoke("set_setting", {
-        key: `space_show_removed:${spaceId}`,
+        key: `group_show_removed:${groupId}`,
         value: enabled,
       }).catch(() => {});
     },
     [],
   );
 
-  // Owner action, and a server one: the space policy and every current member's
+  // Owner action, and a server one: the group policy and every current member's
   // history floor live there. The reply is the refreshed list, so the toggle
   // reflects what the server actually stored rather than what was clicked.
   const handleSetShareHistory = useCallback(
-    async (spaceId: string, enabled: boolean) => {
+    async (groupId: string, enabled: boolean) => {
       try {
-        const next = await invoke<Space[]>("space_set_share_history", {
-          spaceId,
+        const next = await invoke<Group[]>("group_set_share_history", {
+          groupId,
           shareHistory: enabled,
         });
-        setSpaces(next);
+        setGroups(next);
         showToast(
           enabled
             ? "Everyone here can now read earlier items."
@@ -3625,7 +3622,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           "info",
         );
       } catch (e) {
-        setSpaceError(errMsg(e, "Could not change history sharing."));
+        setGroupError(errMsg(e, "Could not change history sharing."));
         toastError("Could not change history sharing", e);
       }
     },
@@ -3633,19 +3630,19 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   );
 
   const handleSetFilter = useCallback(
-    async (spaceId: string, filter: SendFilter) => {
-      const previous = sendFilters[spaceId];
-      setSendFilters((prev) => ({ ...prev, [spaceId]: filter }));
+    async (groupId: string, filter: SendFilter) => {
+      const previous = sendFilters[groupId];
+      setSendFilters((prev) => ({ ...prev, [groupId]: filter }));
       try {
-        await invoke("space_set_send_filter", { spaceId, filter });
+        await invoke("group_set_send_filter", { groupId, filter });
       } catch (e) {
         setSendFilters((prev) => {
           const next = { ...prev };
-          if (previous) next[spaceId] = previous;
-          else delete next[spaceId];
+          if (previous) next[groupId] = previous;
+          else delete next[groupId];
           return next;
         });
-        setSpaceError(errMsg(e, "Could not save the filter."));
+        setGroupError(errMsg(e, "Could not save the filter."));
       }
     },
     [sendFilters],
@@ -3657,12 +3654,12 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       try {
         await invoke("sync_accept_invite", { inviteId });
         refreshInvites();
-        reloadSpaces();
+        reloadGroups();
       } catch (e) {
         setListError(errMsg(e, "Could not accept the invite."));
       }
     },
-    [refreshInvites, reloadSpaces],
+    [refreshInvites, reloadGroups],
   );
 
   // An invite that is turned down or pulled back is gone for good - the only
@@ -3682,7 +3679,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           }
         },
         {
-          key: "space-invite",
+          key: "group-invite",
           hides: [`invite:${inviteId}`],
           errorPrefix: "Could not decline the invite",
         },
@@ -3699,14 +3696,14 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           try {
             await invoke("sync_revoke_invite", { inviteId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not withdraw the invite."));
+            setGroupError(errMsg(e, "Could not withdraw the invite."));
             throw e;
           } finally {
             await refreshInvites();
           }
         },
         {
-          key: "space-invite",
+          key: "group-invite",
           hides: [`invite:${inviteId}`],
           errorPrefix: "Could not withdraw the invite",
         },
@@ -3715,73 +3712,73 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     [refreshInvites],
   );
 
-  // Approving hands over the Space Key: Rust wraps our ring for the requester's
+  // Approving hands over the Group Key: Rust wraps our ring for the requester's
   // identity key inside the same call, which is why the row carries that key and
-  // why the new member can read the space the moment this returns.
+  // why the new member can read the group the moment this returns.
   const handleApproveJoin = useCallback(
-    async (req: SpaceJoinRequest) => {
+    async (req: GroupJoinRequest) => {
       setJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
       try {
-        await invoke("space_approve_join", {
-          spaceId: req.space_id,
+        await invoke("group_approve_join", {
+          groupId: req.group_id,
           requestId: req.id,
         });
         showToast(
-          `${req.display_name || "They"} can read ${req.space_name} now.`,
+          `${req.display_name || "They"} can read ${req.group_name} now.`,
           "success",
         );
       } catch (e) {
         setListError(errMsg(e, "Could not approve that request."));
       }
-      reloadSpaces();
+      reloadGroups();
     },
-    [reloadSpaces, showToast],
+    [reloadGroups, showToast],
   );
 
   const handleTurnDownJoin = useCallback(
-    async (req: SpaceJoinRequest) => {
+    async (req: GroupJoinRequest) => {
       setJoinRequests((prev) => prev.filter((r) => r.id !== req.id));
       try {
-        await invoke("space_decline_join", {
-          spaceId: req.space_id,
+        await invoke("group_decline_join", {
+          groupId: req.group_id,
           requestId: req.id,
         });
       } catch (e) {
         setListError(errMsg(e, "Could not turn down that request."));
       }
-      reloadSpaces();
+      reloadGroups();
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   const handleMembersCanApprove = useCallback(
-    async (spaceId: string, allowed: boolean) => {
-      setSpaceError(null);
+    async (groupId: string, allowed: boolean) => {
+      setGroupError(null);
       // Optimistic: this is a switch, and waiting on the round trip makes it
       // feel like the click missed.
-      setSpaces((prev) =>
+      setGroups((prev) =>
         prev.map((sp) =>
-          sp.id === spaceId ? { ...sp, members_can_approve: allowed } : sp,
+          sp.id === groupId ? { ...sp, members_can_approve: allowed } : sp,
         ),
       );
       try {
-        await invoke("space_set_members_can_approve", { spaceId, allowed });
+        await invoke("group_set_members_can_approve", { groupId, allowed });
       } catch (e) {
-        setSpaceError(errMsg(e, "Could not change who can approve."));
-        reloadSpaces();
+        setGroupError(errMsg(e, "Could not change who can approve."));
+        reloadGroups();
       }
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   // Owner action. Optimistic like the switches above: a tap on a swatch that
   // waits on the round trip feels like it missed. "" clears to automatic.
   const handleSetAppearance = useCallback(
-    async (spaceId: string, change: { icon?: string; color?: string }) => {
-      setSpaceError(null);
-      setSpaces((prev) =>
+    async (groupId: string, change: { icon?: string; color?: string }) => {
+      setGroupError(null);
+      setGroups((prev) =>
         prev.map((sp) =>
-          sp.id === spaceId
+          sp.id === groupId
             ? {
                 ...sp,
                 ...(change.icon !== undefined && { icon: change.icon || null }),
@@ -3793,19 +3790,19 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         ),
       );
       try {
-        setSpaces(
-          await invoke<Space[]>("space_set_appearance", {
-            spaceId,
+        setGroups(
+          await invoke<Group[]>("group_set_appearance", {
+            groupId,
             icon: change.icon,
             color: change.color,
           }),
         );
       } catch (e) {
-        setSpaceError(errMsg(e, "Could not change the icon or color."));
-        reloadSpaces();
+        setGroupError(errMsg(e, "Could not change the icon or color."));
+        reloadGroups();
       }
     },
-    [reloadSpaces],
+    [reloadGroups],
   );
 
   // An invite link the user opened. It prefills the join form rather than
@@ -3873,7 +3870,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         sort={sort}
         onSortChange={(s) => {
           setSort(s);
-          localStorage.setItem("spaces-sort", s);
+          localStorage.setItem("groups-sort", s);
         }}
       />
       <FeedFilterDropdown sf={sf} feedFilter={feedFilter} />
@@ -3886,7 +3883,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         layout={layout}
         onLayoutChange={(l) => {
           setLayout(l);
-          localStorage.setItem("spaces-layout", l);
+          localStorage.setItem("groups-layout", l);
         }}
         tilesLabel="Cards"
         listLabel="Rows"
@@ -3928,14 +3925,14 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                 onSelectAll={() => multiSelect.selectAll(selectableKeys)}
                 onDeselectAll={multiSelect.deselectAll}
                 onExitSelectMode={multiSelect.exitSelectMode}
-                onBulkRemoveFromSpace={handleBulkRemoveFromSpace}
+                onBulkRemoveFromGroup={handleBulkRemoveFromGroup}
               />
             )}
           </div>
         </>
       )}
 
-      {/* Only while this space has placeholders to clear, so the corner does
+      {/* Only while this group has placeholders to clear, so the corner does
           not carry a permanently dead button. */}
       {removedCount > 0 && (
         <>
@@ -3971,14 +3968,14 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             rightSlot={rightSlot}
             searchQuery={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Search in space..."
+            searchPlaceholder="Search in group..."
             searchInputRef={searchRef}
           />
         )}
 
         {selected ? (
           <CommentsProvider
-            spaceId={selected.id}
+            groupId={selected.id}
             members={selected.members}
             selfUserId={selfUserId}
             isOwner={selected.is_owner}
@@ -4015,7 +4012,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                       ? () => {
                           const id = detailItem.note.id;
                           setDetailItem(null);
-                          handleRemoveFromSpace(id, "note");
+                          handleRemoveFromGroup(id, "note");
                         }
                       : undefined
                   }
@@ -4047,7 +4044,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                       ? () => {
                           const id = detailItem.entry.id;
                           setDetailItem(null);
-                          handleRemoveFromSpace(id, "clipboard");
+                          handleRemoveFromGroup(id, "clipboard");
                         }
                       : undefined
                   }
@@ -4076,8 +4073,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                         : activeFilterCount > 0
                           ? "No items match the current filters"
                           : feedFilter !== "all"
-                            ? `No ${feedFilter} items in this space`
-                            : "Right-click an item and pick Share to space, or turn on auto-share in space settings."}
+                            ? `No ${feedFilter} items in this group`
+                            : "Right-click an item and pick Share to label, or turn on auto-share in label settings."}
                     </span>
                     {activeFilterCount > 0 && (
                       <button
@@ -4180,7 +4177,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                                           `clipboard:${item.entry.id}`,
                                         )
                                           ? () =>
-                                              handleRemoveFromSpace(
+                                              handleRemoveFromGroup(
                                                 item.entry.id,
                                                 "clipboard",
                                               )
@@ -4235,7 +4232,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                                       onRemove={
                                         canRemoveKey(`note:${item.note.id}`)
                                           ? () =>
-                                              handleRemoveFromSpace(
+                                              handleRemoveFromGroup(
                                                 item.note.id,
                                                 "note",
                                               )
@@ -4290,19 +4287,19 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             <div className="sp-no-selection-inner">
               <IconUsers size={40} />
               <span className="sp-no-selection-title">
-                {spaces.length === 0 ? "No spaces yet" : "Pick a space"}
+                {groups.length === 0 ? "No groups yet" : "Pick a group"}
               </span>
               <span className="sp-no-selection-sub">
-                {spaces.length === 0
-                  ? "A space shares clipboard items and notes with other people, live and end-to-end encrypted. Create one, or join with an invite code."
-                  : "Choose a space on the right to see what is shared in it."}
+                {groups.length === 0
+                  ? "A group shares clipboard items and notes with other people, live and end-to-end encrypted. Create one, or join with an invite code."
+                  : "Choose a group on the left to see what is shared in it."}
               </span>
             </div>
           </div>
         )}
       </div>
 
-      {/* Rules column: what this space does with items, in and out. Pinned
+      {/* Rules column: what this group does with items, in and out. Pinned
           rather than collapsible - these are the settings a member checks
           while reading the feed, not a dialog they open once. */}
       {/* Past this width the invite actions have room to say what they do, so
@@ -4326,8 +4323,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           data-tooltip-pos="left"
         />
         {selected ? (
-          <SpaceSettings
-            space={selected}
+          <GroupSettings
+            group={selected}
             selfUserId={selfUserId}
             autocopy={autocopy[selected.id] === true}
             onAutocopy={(enabled) => handleSetAutocopy(selected.id, enabled)}
@@ -4344,19 +4341,19 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             onAppearance={(change) => handleSetAppearance(selected.id, change)}
             filter={selectedFilter}
             onFilter={(next) => handleSetFilter(selected.id, next)}
-            availableGroups={availableGroups}
+            availableLabels={availableLabels}
             onInvite={(email) => handleInvite(selected.id, email)}
             onRemoveMember={(uid) => handleRemoveMember(selected.id, uid)}
             onLeave={() => handleLeave(selected.id)}
             onDelete={() => handleDelete(selected.id)}
-            error={spaceError}
+            error={groupError}
           />
         ) : (
-          <RulesPlaceholder hasSpaces={spaces.length > 0} />
+          <RulesPlaceholder hasGroups={groups.length > 0} />
         )}
       </aside>
 
-      {/* Space list */}
+      {/* Group list */}
       <aside className="sp-panel-right" style={{ width: listWidth }}>
         <button
           type="button"
@@ -4368,7 +4365,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             setDragging("list");
           }}
           onDoubleClick={() => setListWidth(LIST_PANE.def)}
-          aria-label="Resize the space list"
+          aria-label="Resize the group list"
           data-tooltip="Drag to resize"
           data-tooltip-pos="right"
         />
@@ -4377,9 +4374,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             <span className="sp-settings-error">{listError}</span>
           )}
 
-          {/* Nothing until the first read answers: "No spaces yet" is a claim,
-              and flashing it at someone who has spaces reads as data loss. */}
-          {spaces.length === 0 && !loaded ? null : spaces.length === 0 ? (
+          {/* Nothing until the first read answers: "No groups yet" is a claim,
+              and flashing it at someone who has groups reads as data loss. */}
+          {groups.length === 0 && !loaded ? null : groups.length === 0 ? (
             <div className="sp-panel-empty">
               <span className="sp-panel-empty-icon">
                 <IconUsers size={22} />
@@ -4389,7 +4386,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                   ? "Not signed in"
                   : syncConnected === false
                     ? "Offline"
-                    : "No spaces yet"}
+                    : "No groups yet"}
               </span>
               <span className="sp-panel-empty-sub">
                 {!signedIn
@@ -4397,67 +4394,65 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                   : syncConnected === false
                     ? "Reconnecting..."
                     : pendingJoins.length > 0
-                      ? "Waiting to be let into the space you asked to join."
-                      : "Create a space, or join one with an invite code."}
+                      ? "Waiting to be let into the group you asked to join."
+                      : "Create a label, or join one with an invite code."}
               </span>
             </div>
           ) : (
-            <div className="sp-space-section">
-              {spaceGroups.map((group) => (
-                <React.Fragment key={group.title}>
-                  {spaceGroups.length > 1 && (
-                    <div className="sp-space-group">
-                      {group.title}
-                      <span className="sp-space-group-n">
-                        {group.spaces.length}
-                      </span>
-                      <span className="sp-space-group-rule" />
-                    </div>
-                  )}
-                  {group.spaces.map((space) => {
-                    const isActive = space.id === selectedId;
-                    const rules = filterRuleCount(sendFilters[space.id]);
+            <div className="sp-group-section">
+              {activitySections.map((section) => (
+                <React.Fragment key={section.title}>
+                  <div className="sp-activity">
+                    {section.title}
+                    <span className="sp-activity-n">
+                      {section.groups.length}
+                    </span>
+                    <span className="sp-activity-rule" />
+                  </div>
+                  {section.groups.map((group) => {
+                    const isActive = group.id === selectedId;
+                    const rules = filterRuleCount(sendFilters[group.id]);
                     return (
                       <button
-                        key={space.id}
-                        className={`sp-space-card${isActive ? " active" : ""}`}
-                        onClick={() => setSelectedId(space.id)}
+                        key={group.id}
+                        className={`sp-group-card${isActive ? " active" : ""}`}
+                        onClick={() => setSelectedId(group.id)}
                       >
-                        <SpaceAvatar
-                          id={space.id}
-                          icon={space.icon}
-                          color={space.color}
+                        <GroupAvatar
+                          id={group.id}
+                          icon={group.icon}
+                          color={group.color}
                         />
-                        <span className="sp-space-card-body">
-                          <span className="sp-space-card-name">
-                            {space.name}
+                        <span className="sp-group-card-body">
+                          <span className="sp-group-card-name">
+                            {group.name}
                           </span>
                           {/* How much is in here; who is here is the faces on
                           the right. Until members load, their count stands in. */}
-                          <span className="sp-space-card-meta">
-                            {space.members.length === 0 &&
-                              `${space.member_count} member${space.member_count === 1 ? "" : "s"} - `}
-                            {itemCounts[space.id] ?? 0} item
-                            {(itemCounts[space.id] ?? 0) === 1 ? "" : "s"}
+                          <span className="sp-group-card-meta">
+                            {group.members.length === 0 &&
+                              `${group.member_count} member${group.member_count === 1 ? "" : "s"} - `}
+                            {itemCounts[group.id] ?? 0} item
+                            {(itemCounts[group.id] ?? 0) === 1 ? "" : "s"}
                           </span>
                         </span>
-                        <span className="sp-space-card-flags">
-                          {space.is_owner && (
+                        <span className="sp-group-card-flags">
+                          {group.is_owner && (
                             <span
                               className="sp-owner-crown"
-                              data-tooltip="You own this space"
+                              data-tooltip="You own this group"
                               data-tooltip-pos="left"
-                              aria-label="You own this space"
+                              aria-label="You own this group"
                             >
                               <IconCrown size={13} />
                             </span>
                           )}
                           <MemberFaces
-                            members={space.members}
+                            members={group.members}
                             selfUserId={selfUserId}
-                            memberCount={space.member_count}
+                            memberCount={group.member_count}
                           />
-                          {autocopy[space.id] && (
+                          {autocopy[group.id] && (
                             <span
                               className="sp-flag-dot"
                               data-tooltip="Copies new items to your clipboard"
@@ -4484,25 +4479,25 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
 
               {pendingJoins.length > 0 && (
                 <>
-                  <div className="sp-space-group">
+                  <div className="sp-activity">
                     Waiting
-                    <span className="sp-space-group-n">
+                    <span className="sp-activity-n">
                       {pendingJoins.length}
                     </span>
-                    <span className="sp-space-group-rule" />
+                    <span className="sp-activity-rule" />
                   </div>
                   {pendingJoins.map((p) => (
                     <div
-                      key={p.space_id}
-                      className="sp-space-card sp-space-card--waiting"
+                      key={p.group_id}
+                      className="sp-group-card sp-group-card--waiting"
                     >
-                      <SpaceAvatar id={p.space_id} />
-                      <span className="sp-space-card-body">
-                        <span className="sp-space-card-name">
-                          {p.space_name}
+                      <GroupAvatar id={p.group_id} />
+                      <span className="sp-group-card-body">
+                        <span className="sp-group-card-name">
+                          {p.group_name}
                         </span>
-                        <span className="sp-space-card-meta">
-                          Waiting for someone in this space to let you in
+                        <span className="sp-group-card-meta">
+                          Waiting for someone in this group to let you in
                         </span>
                       </span>
                     </div>
@@ -4568,7 +4563,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                 }}
                 data-tooltip={
                   signedIn
-                    ? "Create a new space"
+                    ? "Create a new group"
                     : "Sign in on the Account screen first"
                 }
                 data-tooltip-pos="top"
@@ -4617,22 +4612,22 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       />
 
       {/* Same confirmation as a delete, with its own "Don't ask again", so
-          taking an item out of a space is not a one-click accident. */}
+          taking an item out of a group is not a one-click accident. */}
       <ConfirmDeleteDialog
         open={!!removeConfirm}
         count={removeConfirm ? removeConfirm.mine + removeConfirm.received : 1}
         title={
           removeConfirm && removeConfirm.mine + removeConfirm.received > 1
-            ? `Remove ${removeConfirm.mine + removeConfirm.received} items from space?`
-            : "Remove from space?"
+            ? `Remove ${removeConfirm.mine + removeConfirm.received} items from group?`
+            : "Remove from group?"
         }
         confirmLabel="Remove"
-        message={removeConfirm ? removeFromSpaceMessage(removeConfirm) : null}
+        message={removeConfirm ? removeFromGroupMessage(removeConfirm) : null}
         onCancel={() => setRemoveConfirm(null)}
         onConfirm={(dontAsk) => {
           const pending = removeConfirm;
           setRemoveConfirm(null);
-          if (dontAsk) void disableSpaceRemoveConfirm();
+          if (dontAsk) void disableGroupRemoveConfirm();
           pending?.run();
         }}
       />
@@ -4640,4 +4635,4 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   );
 };
 
-export default SpacesScreen;
+export default GroupsScreen;

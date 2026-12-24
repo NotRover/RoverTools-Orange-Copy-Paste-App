@@ -11,6 +11,9 @@ who-may-do-what in the root `docs/permissions.md`; cross-component invariants in
 `docs/architecture.md`. Restating a payload here creates a second contract that nothing
 keeps true.
 
+**Names:** a **group** is `group` in code and a **label** is `label`; until app 0.7.1 they were `space` and `group`. See
+the root `docs/architecture.md`, "Names in the app and in code".
+
 ---
 
 ## 1. High-Level Overview
@@ -77,7 +80,7 @@ The app runs as a single Tauri process with five webview windows: main, splash, 
 | tokio-tungstenite            | 0.24    | Async WebSocket client for realtime events - **sync module only**                  |
 | argon2                       | 0.5     | Argon2id key derivation for User Master Key (UMK) - **sync module only**           |
 | aes-gcm                      | 0.10    | AES-256-GCM content encryption/decryption - **sync module only**                   |
-| x25519-dalek                 | 2       | X25519 ECDH for multi-device key exchange and space key wrapping - **sync module only** |
+| x25519-dalek                 | 2       | X25519 ECDH for multi-device key exchange and group key wrapping - **sync module only** |
 | keyring                      | 2       | OS credential store for the device private key and cached Supabase session - **sync module only** |
 
 > **Auth is delegated to Supabase.** The backend runs on **Supabase Auth (GoTrue) +
@@ -149,6 +152,7 @@ src-tauri/
 │   │   ├── pending_work.rs     # sync_work table: downloads under way
 │   │   ├── id_map.rs           # client_id -> server_id map (sync_entries table)
 │   │   ├── sync_state.rs       # Connection/status state shared with the UI; the durable part in kv
+│   │   ├── saved_groups.rs     # The group list as last read, shown at launch (kv)
 │   │   ├── signed_sync.rs      # Signed sharing: requests and saved rows around vault/
 │   │   ├── account_move.rs     # Moves an account's items from format 2 to format 3
 │   │   ├── vault/              # Every decision about signed items, members and identities. No network, no disk
@@ -183,6 +187,7 @@ src-tauri/
 
 src/
 ├── types.ts                    # Shared types (ClipboardEntry, AppScreen, helpers)
+├── labelNames.ts               # Rules for a label's name, used wherever one is added
 ├── hooks/                      # Shared React hooks (see "Shared Hooks" below)
 ├── components/
 │   ├── app/
@@ -192,13 +197,13 @@ src/
 │   │   ├── sidebar/            # Navigation sidebar
 │   │   ├── clipboard-screen/   # Main history view (tiles/list, day groups; only nearby cards mounted)
 │   │   │   ├── bulk-actions/   # Multi-select actions bar
-│   │   │   ├── group-manager/  # Group CRUD card
+│   │   │   ├── label-manager/  # Label CRUD card
 │   │   │   ├── search-filter/  # Search + filters panel
 │   │   │   └── entry-card/     # Entry cards (EntryCard, ChipBar, VideoPlayer)
 │   │   ├── topbar/             # Sort/layout/filter/group controls (shared)
-│   │   ├── view-toolbar/       # Toolbar above a single opened item (entry/space item/note)
+│   │   ├── view-toolbar/       # Toolbar above a single opened item (entry/group item/note)
 │   │   ├── notes-screen/       # Notes UI (editor-engine, list, filters, groups)
-│   │   ├── spaces-screen/      # Spaces: shared feed + space management/settings
+│   │   ├── groups-screen/      # Groups: shared feed + group management/settings
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
 │   │   ├── settings-screen/    # User preferences + Cloud Sync controls
 │   │   ├── shortcuts-screen/   # Keyboard shortcut reference
@@ -334,7 +339,7 @@ AppState
 ├── notification_enabled: Arc<AtomicBool>   ← master toggle for copy/paste notifications
 ├── notif_copy: Arc<AtomicBool>             ← show notification on copy action
 ├── notif_paste: Arc<AtomicBool>            ← show notification on paste action
-├── autosave: Arc<AtomicBool>               ← auto-add "Saved" group to new entries, default on
+├── autosave: Arc<AtomicBool>               ← auto-add "Saved" label to new entries, default on
 ├── move_repeats: Arc<AtomicBool>           ← a repeat copy moves its entry to the top, default on
 ├── show_splash: Arc<AtomicBool>            ← show the startup splash on launch
 ├── splash_updating: Arc<AtomicBool>        ← splash is mid auto-update; holds its close timer
@@ -342,7 +347,7 @@ AppState
 ├── notes: Arc<Mutex<NoteStore>>            ← shared notes store
 ├── notifications: Arc<Mutex<NotificationStore>> ← notification centre feed
 ├── sync_client: Mutex<Option<Arc<SyncClient>>> ← None when sync disabled or not yet authed
-└── ui_view: Arc<Mutex<UiView>>             ← the screen and space the user is looking at
+└── ui_view: Arc<Mutex<UiView>>             ← the screen and group the user is looking at
 ```
 
 **`AppState`** is managed by Tauri and injected into every command handler via `State<'_, AppState>`. The same `Arc` references are also held by the clipboard watcher thread and the hotkey handler closures.
@@ -380,7 +385,7 @@ happens (section 7.1), so the database always holds everything in memory, whatev
 | `keep_history` (per device) | What the exit does |
 |---|---|
 | On (the default) | Nothing. Every entry stays. |
-| Off | `prune_unkept_on_exit` (`lib.rs`) drops every entry that is not pinned or Saved and that this device's sync records do not name: `SyncClient::keep_keys`, or with no client the same tables read directly (`keep_keys_in_db`). That is the id map's rows, shares waiting for a space key and items received from a space (`IdMap::keep_keys`), outbox rows except refusals the user dismissed, pushes in flight, and the pending-work record. A record that will not read keeps everything. |
+| Off | `prune_unkept_on_exit` (`lib.rs`) drops every entry that is not pinned or Saved and that this device's sync records do not name: `SyncClient::keep_keys`, or with no client the same tables read directly (`keep_keys_in_db`). That is the id map's rows, shares waiting for a group key and items received from a group (`IdMap::keep_keys`), outbox rows except refusals the user dismissed, pushes in flight, and the pending-work record. A record that will not read keeps everything. |
 
 - **Nothing caps the entry count.** `MAX_TEXT_BYTES` bounds a single entry (above).
 - **Turning Keep history back on loses nothing.** The table holds every entry already;
@@ -421,8 +426,8 @@ ClipboardEntry {
     content: String       ← plain text / file path (images) / newline-delimited paths / html---PLAINTEXT---text
     timestamp: u64        ← Unix ms
     pinned: bool
-    groups: Vec<String>   ← user-defined group tags (e.g. "Saved")
-    label: Option<String> ← display name (e.g. "Image Mar 17, 2:45 PM" for images)
+    labels: Vec<String>   ← user-defined labels (e.g. "Saved")
+    name: Option<String>  ← display name (e.g. "Image Mar 17, 2:45 PM" for images)
     content_hash: Option<u64> ← session-only dedupe hash; #[serde(skip)], not persisted
 }
 ```
@@ -434,7 +439,7 @@ ClipboardEntry {
 | Method                              | Behavior                                                  |
 | ----------------------------------- | --------------------------------------------------------- |
 | `push(entry)`                       | Prepend, externalising an inline image. No count cap      |
-| `capture(entry, move_repeats)`      | Take a capture: `Unchanged` if the top entry matches (kind + content); with `move_repeats`, `Moved` if an older entry matches (it takes the capture's timestamp, keeps its id, pin, groups and label, and moves to the top); else `Added` |
+| `capture(entry, move_repeats)`      | Take a capture: `Unchanged` if the top entry matches (kind + content); with `move_repeats`, `Moved` if an older entry matches (it takes the capture's timestamp, keeps its id, pin, labels and title, and moves to the top); else `Added` |
 | `top_matches(entry)`                | Whether the newest entry holds this content, taking no copy |
 | `drop_oversized()`                  | Drop entries past `MAX_TEXT_BYTES`, returning their sizes  |
 | `top(n)`                            | First N entries                                           |
@@ -442,11 +447,11 @@ ClipboardEntry {
 | `pin(id)` / `unpin(id)`             | Toggle pinned flag                                        |
 | `remove(id)`                        | Delete by ID                                              |
 | `clear()`                           | Remove every entry that is not pinned or Saved; returns each removed (id, timestamp) for its tombstone |
-| `set_groups(id, groups)`            | Replace the groups list for an entry                      |
-| `add_group(id, group)`              | Add a single group tag (no duplicates)                    |
-| `purge_group(group)`                | Remove a group tag from every entry that has it           |
-| `rename_group(old, new)`            | Rename a group tag across all entries                     |
-| `remove_group(id, group)`           | Remove a single group tag from an entry                   |
+| `set_labels(id, labels)`            | Replace the label list for an entry                      |
+| `add_label(id, label)`              | Add a single label (no duplicates)                    |
+| `purge_label(label)`                | Remove a label from every entry that has it           |
+| `rename_label(old, new)`            | Rename a label across all entries                     |
+| `remove_label(id, label)`           | Remove a single label from an entry                   |
 | `pinned_entries()`                  | All pinned entries                                        |
 | `all()`                             | Full history slice (most-recent first)                    |
 | `set_images_dir(dir)`               | Configure the directory for on-disk image storage         |
@@ -475,19 +480,19 @@ ClipboardEntry {
 | `copy_entries`            | `(ids) -> bool`               | Copy a multi-entry selection as one clipboard payload (text block or one file drop) |
 | `paste_entry`              | `(id) -> bool`                 | Write to clipboard, hide popup, simulate Ctrl+V, update active clipboard ID, show paste notification |
 | `get_active_clipboard_ids` | `() -> Vec<String>`            | Return IDs of the entries currently in the OS clipboard (one, or a bulk copy's whole batch)          |
-| `set_entry_groups`         | `(id, groups) -> bool`         | Set group tags for an entry, auto-save; from the copy popup, on the entry it opened for, the send rules run once more; emits `clipboard:entry-updated` too when the Secret tag came or went |
+| `set_entry_labels`         | `(id, labels) -> bool`         | Set labels for an entry, auto-save; from the copy popup, on the entry it opened for, the send rules run once more; emits `clipboard:entry-updated` too when the Secret tag came or went |
 | `entry_set_secret`         | `(id, secret) -> Result<ClipboardEntry, String>` | Add or remove the Secret tag (text and HTML only); returns the entry as a window may see it |
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
 | `secret_search`            | `(query) -> Result<Vec<String>, String>` | Ids of secrets whose hidden text contains `query`, ignoring case; an empty query matches none. Ids only, never text: `useSecretMatches` feeds them to the clipboard filter and the paste popup |
 | `entry_set_label`          | `(id, label) -> Result<ClipboardEntry, String>` | Name an entry, or clear its name with an empty string (80 characters at most); a secret shows it as its title. Rewrites the row, emits `clipboard:entry-updated`, pushes the update |
 | `secret_formats_get`       | `() -> SecretFormatsView`      | Every built-in token format with whether it is on, and the user's own |
 | `secret_formats_set`       | `(custom, disabled) -> Result<SecretFormatsView, String>` | Validate and store the user's formats and the built-ins switched off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
-| `purge_group_from_entries` | `(group) -> bool`              | Remove a group tag from all entries                                                                  |
-| `rename_group_in_entries`  | `(old_name, new_name) -> bool` | Rename a group tag across all entries                                                                |
+| `purge_label_from_entries` | `(label) -> bool`              | Remove a label from all entries                                                                  |
+| `rename_label_in_entries`  | `(old_name, new_name) -> bool` | Rename a label across all entries                                                                |
 | `bulk_delete_entries`      | `(ids) -> u32`                 | Delete multiple entries, returns count removed                                                       |
 | `bulk_pin_entries`         | `(ids, pin) -> u32`            | Pin/unpin multiple entries (respects MAX_PINNED)                                                     |
-| `bulk_add_group`           | `(ids, group) -> u32`          | Add a group to multiple entries                                                                      |
-| `bulk_remove_group`        | `(ids, group) -> u32`          | Remove a group from multiple entries                                                                 |
+| `bulk_add_label`           | `(ids, label) -> u32`          | Add a label to multiple entries                                                                      |
+| `bulk_remove_label`        | `(ids, label) -> u32`          | Remove a label from multiple entries                                                                 |
 | `get_setting`              | `(key) -> Option<Value>`       | Read a setting from `settings.json`                                                                  |
 | `set_setting`              | `(key, value) -> bool`         | Write a setting; syncs in-memory caches for known keys (`sync_enabled`, `sync_server_url` included); a roaming key schedules a settings round |
 | `get_image_file_preview`   | `(path) -> Option<String>`     | Small copy of an image file -> data-URL (source max 12 MB)                                            |
@@ -510,9 +515,9 @@ copy/paste popups do not re-read the file. See `src-tauri/src/clipboard/commands
 | `open_note_attachment` | `(sub, filename, reveal) -> Result<()>` | Open a note's file or image, or show it in its folder. `sub` is `images` or `files` |
 | `pin_note`               | `(id) -> bool`                 | Pin a note                      |
 | `unpin_note`             | `(id) -> bool`                 | Unpin a note                    |
-| `set_note_groups`        | `(id, groups) -> bool`         | Replace note groups             |
-| `purge_group_from_notes` | `(group) -> ()`                | Remove a group from all notes   |
-| `rename_group_in_notes`  | `(old_name, new_name) -> ()`   | Rename a group across all notes |
+| `set_note_labels`        | `(id, labels) -> bool`         | Replace note labels             |
+| `purge_label_from_notes` | `(label) -> ()`                | Remove a label from all notes   |
+| `rename_label_in_notes`  | `(old_name, new_name) -> ()`   | Rename a label across all notes |
 | `save_note_image`        | `(bytes, ext) -> String`       | Save an image attachment; returns its stored path |
 | `save_note_file`         | `(bytes, name) -> String`      | Save a file attachment; returns its stored path |
 | `get_note_attachments_dirs` | `() -> NoteAttachmentDirs`  | Return the note image/file attachment directories |
@@ -591,8 +596,8 @@ Uses the Win32 API directly and bypasses arboard:
 
 #### `secret.rs` - Secret Entries
 
-A secret is an entry tagged with the reserved group `Secret` (`SECRET_GROUP`), reserved
-in the UI like `Saved`. The tag rides in `groups`, so sync carries it inside the
+A secret is an entry tagged with the reserved label `Secret` (`SECRET_LABEL`), reserved
+in the UI like `Saved`. The tag rides in `labels`, so sync carries it inside the
 entry's encrypted metadata and the server never learns which entries are secrets.
 
 - **Hidden from every window.** `ClipboardEntry`'s `Serialize` is hand-written (an
@@ -673,7 +678,7 @@ around the first match when it falls past the 160-character preview.
 - `id`, `title`, `content` (sanitised HTML)
 - `created_at`, `updated_at`
 - `pinned`
-- `groups`
+- `labels`
 
 Notes are sorted by `updated_at` descending. A new note gets a UUIDv4 id. On load, a legacy numeric id counter is still advanced past any numeric ids in the file.
 
@@ -690,13 +695,13 @@ As with clipboard entries, per-note sync state is not a field on the note. It li
 ### 4.5 Notification Centre
 
 One surface for everything the app has to tell the user, reached from the bell at
-the bottom of the sidebar. `NotificationKind` has five values: `space_invite`,
-`space_activity`, `sync_warning`, `announcement` and `reminder`. A new source adds
+the bottom of the sidebar. `NotificationKind` has five values: `group_invite`,
+`group_activity`, `sync_warning`, `announcement` and `reminder`. A new source adds
 rows through one of them.
 
 **The store records what the user was told, not the thing itself.**
 
-- A `space_invite` notification carries the `invite_id` in its opaque `data` map.
+- A `group_invite` notification carries the `invite_id` in its opaque `data` map.
 - `notifications_refresh` re-reads the server's invite list and retires any row that
   is no longer pending: `resolved` becomes `"Joined"`, `"Declined"` or
   `"No longer available"`. The row stays as history and drops its buttons.
@@ -717,6 +722,7 @@ seen back to the top as if it were new.
 | `notifications_refresh` | Reconcile against the server (async) |
 | `notifications_mark_read` / `notifications_mark_all_read` | Read state |
 | `notifications_dismiss` / `notifications_clear_read` | Removal |
+| `notifications_image` | A notice's picture, as a data URL. Fetched when the notice is opened, never stored |
 
 Event `notifications:changed` (no payload) fires on every real change, so the
 badge and an open popout re-read together. Read rows age out after 30 days, and
@@ -728,13 +734,13 @@ addressed to a person.
 
 | Source | Kind | Where |
 |--------|------|-------|
-| An invite addressed to this user | `space_invite` | `notifications_refresh`, reconciled against `GET /api/v1/invites` |
-| Someone joined or left a space, or a space was deleted | `space_activity` | `SyncClient::handle_membership_changed`, off the `space:membership_changed` socket event |
-| An invite this user sent was accepted or declined | `space_activity` | `SyncClient::note_invite_answered`, off `invite:updated` |
-| Somebody used a code or a join link on a space this user may approve | `space_invite` | `SyncClient::note_join_requested`, off `space:join_requested`. Raised only when `i_can_approve`, keyed on the request id so a replayed event cannot double-report. |
-| A space became readable (its key arrived) | `space_activity` | `SyncClient::note_space_readable`, in `reconcile_spaces`. Gated on `SyncState::spaces_announced` - the keyring is memory-only, so the in-memory map cannot tell "just gained access" from "just launched". See bug #16. |
-| A join request this user made was approved | `space_activity` | `SyncClient::note_join_approved`, off `space:join_decided`. A decline raises nothing loud - the row stops showing as pending. |
-| A space owner removed something this user shared there | `space_activity` | `SyncClient::note_entry_taken_down`, in `drop_space_entry` |
+| An invite addressed to this user | `group_invite` | `notifications_refresh`, reconciled against `GET /api/v1/invites` |
+| Someone joined or left a group, or a group was deleted | `group_activity` | `SyncClient::handle_membership_changed`, off the `group:membership_changed` socket event |
+| An invite this user sent was accepted or declined | `group_activity` | `SyncClient::note_invite_answered`, off `invite:updated` |
+| Somebody used a code or a join link on a group this user may approve | `group_invite` | `SyncClient::note_join_requested`, off `group:join_requested`. Raised only when `i_can_approve`, keyed on the request id so a replayed event cannot double-report. |
+| A group became readable (its key arrived) | `group_activity` | `SyncClient::note_group_readable`, in `reconcile_groups`. Gated on `SyncState::groups_announced` - the keyring is memory-only, so the in-memory map cannot tell "just gained access" from "just launched". See bug #16. |
+| A join request this user made was approved | `group_activity` | `SyncClient::note_join_approved`, off `group:join_decided`. A decline raises nothing loud - the row stops showing as pending. |
+| A group owner removed something this user shared there | `group_activity` | `SyncClient::note_entry_taken_down`, in `drop_group_entry` |
 | The server refused an item | `sync_warning` | `note_refusal` |
 | Items sitting in the manual-mode queue | `reminder` | `remind_manual_queue_waiting`, on the reminder sweep |
 | Blob storage past 90% | `reminder` | `remind_storage_nearly_full`, on the reminder sweep |
@@ -749,7 +755,7 @@ Four rules the sources follow:
   after a deliberate leave.
 - **Ids decide whether a row stacks or replaces.** A membership change is a
   distinct occurrence, so its id carries `now_ms()`. Everything else is keyed on
-  the thing it is about (`invite-answered:<id>`, `space-removed:<space>:<type>:<client_id>`)
+  the thing it is about (`invite-answered:<id>`, `group-removed:<group>:<type>:<client_id>`)
   so a replayed event cannot report it twice.
 - **Bursts collapse to one row.** `note_refusal` can fire hundreds of times in a
   single push, so it uses `raise_rolling` on the fixed id `sync-skipped`. The one
@@ -784,10 +790,20 @@ to one account, and never quote content the server would have had to decrypt.
 - **The cursor advances only *after* the rows are in the store,** so a crash
   between the two repeats a message rather than losing one.
 
-**Membership names** come from the cached space list, which is stale until
-`reconcile_spaces` has run. So `handle_membership_changed` owns the reconcile and
+- **A notice can carry a level, details, a picture and an end**, in the row's `data`
+  (`level`, `details`, `image`, `expires_at`). `raise_announcement` builds the row for
+  both ways of delivery, so the same notice is never a change that alerts again.
+- **An unread notice shows by its level** (`components/app/notices/`). `important` puts
+  `NoticeBar` under the title bar, `critical` opens `NoticeDialog`, which closes only by
+  its button. Reading or closing one marks the row read, and that is the only state. Both
+  stop at `expires_at`.
+- **`FormattedText` draws the details** as React elements, never as HTML: headings,
+  lists, bold and https links. The dashboard's preview has its own copy of these rules.
+
+**Membership names** come from the cached group list, which is stale until
+`reconcile_groups` has run. So `handle_membership_changed` owns the reconcile and
 reads names on *both* sides of it, and the fresher answer wins. **Why:** a joiner
-is not cached yet before the reconcile, and a space that was left or deleted is
+is not cached yet before the reconcile, and a group that was left or deleted is
 gone after it.
 
 **Popout behaviour** (`components/app/notifications/NotificationsPopout.tsx`):
@@ -802,11 +818,11 @@ gone after it.
   parent closing it) counts exactly once.
 - The outside-click handler ignores `[data-notif-bell]`. Otherwise the bell would
   close the popout and then reopen it with its own click.
-- A row carrying `space_id` in its `data` opens the Spaces screen on click or
+- A row carrying `group_id` in its `data` opens the Groups screen on click or
   Enter. Invites awaiting an answer are excluded, because answering must not be a
-  side effect of trying to read the row. The row opens the Spaces screen, not the
-  space itself; per-space deep linking would need a selection prop on
-  `SpacesScreen`.
+  side effect of trying to read the row. The row opens the Groups screen, not the
+  group itself; per-group deep linking would need a selection prop on
+  `GroupsScreen`.
 
 **Sound and the OS toast** hang off `raise` instead of off each caller: they are
 the same feed, heard rather than read. `raise_cued` captures title, body and cue
@@ -818,8 +834,8 @@ invites on every panel open, and a sound per re-read would be unbearable.
   `knock`, `unlocked`, `refused`) cover every source above. Rising means something
   came, falling means something was refused, and lower and slower means a person
   rather than a thing. `Cue::for_kind` maps a `NotificationKind` to one cue.
-  `raise_cued` lets a caller override it where the kind is too broad: a space
-  becoming readable and a join being approved are both `space_activity`, and both
+  `raise_cued` lets a caller override it where the kind is too broad: a group
+  becoming readable and a join being approved are both `group_activity`, and both
   want `unlocked`. **Why:** a small set is one the user can learn.
 - **Rust decides when, the webview decides what it sounds like.**
   `notifications::cue` emits `ui:cue` with the name. `src/sounds.ts` synthesizes
@@ -859,7 +875,7 @@ to hear a cue to decide whether to turn it on.
 > **Status:** Implemented against the current Supabase-based backend contract,
 > Rust module and React UI both.
 > **Location:** `src-tauri/src/sync/` (UI in `src/components/app/account-screen/`
-> and `spaces-screen/`)
+> and `groups-screen/`)
 >
 > **Auth path as built:** identity comes from **Supabase Auth**, not from a backend
 > login route. `sync/supabase.rs` handles password login, signup, refresh and
@@ -920,7 +936,7 @@ uses. `parse_deep_link` then returns one of two shapes, keyed on the host:
 
 | URL | Event | Consumed by |
 | --- | --- | --- |
-| `orange://join?code=<CODE>` | `spaces:join-code` | `SpacesScreen`, which joins |
+| `orange://join?code=<CODE>` | `groups:join-code` | `GroupsScreen`, which joins |
 | `orange://reset?code=<CODE>` | `sync:password-reset` | `AccountScreen`, which sets the new password |
 
 Any host other than `reset` that carries a code is a join, so
@@ -1039,11 +1055,11 @@ The sync module runs entirely in a dedicated background Tokio runtime, separate 
 - `on_new_clipboard_entry(entry)` / `on_new_note(note)` - called after a new entry
   or note is stored
 - `on_update_clipboard_entry(entry)` / `on_update_note(note)` - called from the
-  pin, group and edit commands
+  pin, label and edit commands
 - `delete_entries(entry_type, items)` - reached from the delete commands through
   `forward_deletes`; writes the deletions to the outbox before sending them (see
   Deletes under `outbox.rs`)
-- `choose_shares(key, space_ids)` - the user picked an item's spaces
+- `choose_shares(key, group_ids)` - the user picked an item's groups
 - `on_manual_push_clipboard_entry(entry)` / `on_manual_push_note(note)` - "Upload to
   cloud" on a picked item, which goes out even in manual mode
 - `flush_and_pull()` - flush the outbox, then pull the delta (`sync_now`)
@@ -1063,7 +1079,7 @@ On startup, when sync is enabled and a Supabase session can be restored:
    store.
 4. Sweep the whole account if a restore is due (`restore_if_owed`).
 
-Manual mode stops after recovering space keyrings: steps 3 and 4 wait for Sync now.
+Manual mode stops after recovering group keyrings: steps 3 and 4 wait for Sync now.
 
 The routes, query parameters and headers for each step are the wire contract: see
 `orange-copy-paste-clipboard-backend/docs/architecture.md`.
@@ -1109,7 +1125,7 @@ good. The restore sweep is the way back.
 |---|---|
 | Startup and sign-in | `trigger_initial_sync` -> `restore_if_owed`. `finalize_session` owes one sweep on every sign-in (`restore_owed` in the sync state). If that launch's flush fails, the next `flush_and_pull` that succeeds runs the check (`restore_check_missed`). In Manual mode the launch makes no flush, so the check waits for Sync now. |
 | Sync now | `sync_now` -> `restore_if_owed`, in every mode |
-| A space key arrives | The key path runs `restore_sweep`. In Manual mode it only sets `restore_owed`. |
+| A group key arrives | The key path runs `restore_sweep`. In Manual mode it only sets `restore_owed`. |
 | Restore from cloud (Account screen) | `sync_restore_from_cloud`: flushes the outbox, then sweeps whatever is owed |
 
 `restore_if_owed` sweeps only when `restore_due`: a sweep is owed, or either count rose
@@ -1127,7 +1143,7 @@ and no removal recorded, writes the row (`adopt_own_row`). A wiped map is rebuil
 way, so its entries are kept with Keep history off and the gap after the sweep is real.
 
 A count that falls lowers the mark, so the next rise is measured from there. Two more
-things owe a sweep: a row whose space key has not arrived (the pull moves past it all
+things owe a sweep: a row whose group key has not arrived (the pull moves past it all
 the same), and a blob download that ends without landing (`BlobClaim`). A sweep clears
 `restore_owed` before it walks, so an owe raised during the walk survives it, and a
 failed page puts back what was owed.
@@ -1165,18 +1181,18 @@ On each received message, dispatches to:
 
 | Event                              | Action                                                                                                                                                        |
 | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sync:entry`                       | Unwrap the CEK (`personal` under UMK, else a carried space id through that space's keyring) -> decrypt -> insert or update in history/notes -> emit `sync:history-merged` or `sync:notes-merged`. Personal entries are skipped in manual mode; space entries always apply, and may auto-copy. Deletes arrive as tombstones on this event. |
+| `sync:entry`                       | Unwrap the CEK (`personal` under UMK, else a carried group id through that group's keyring) -> decrypt -> insert or update in history/notes -> emit `sync:history-merged` or `sync:notes-merged`. Personal entries are skipped in manual mode; group entries always apply, and may auto-copy. Deletes arrive as tombstones on this event. |
 | `device:online` / `device:offline` | Update sync status indicator via Tauri event                                                                                                                  |
-| `space:membership_changed`         | Refresh spaces, emit `space:membership-changed`; an owner whose members lost their keys mints a new space key and redistributes                                |
+| `group:membership_changed`         | Refresh groups, emit `group:membership-changed`; an owner whose members lost their keys mints a new group key and redistributes                                |
 | `sync:catch_up`                    | Flush and pull after a random wait of up to 2 s; nothing in manual mode |
 | `config:changed`                   | Read the server's settings and the plan again after a random wait of up to 5 s (see `limits.rs` below) |
 | `account:closed`                   | Stop syncing (see Suspended accounts below) |
-| `space:rekey`                      | Reconcile: adopt the ring the server holds for us (checked against `key_fingerprint`), prepend a newly minted key if we own the space and one is owed, and wrap for any member who lacks one |
+| `group:rekey`                      | Reconcile: adopt the ring the server holds for us (checked against `key_fingerprint`), prepend a newly minted key if we own the group and one is owed, and wrap for any member who lacks one |
 | `ping`                             | Respond with `pong`; this refreshes the device's presence TTL server-side                                                                                     |
 
 The table lists the main events. The full dispatch, including `user:presence`,
-`device:revoked`, `space:entry_removed`, `space:comment`, `space:history_opened`,
-`space:join_requested`, `space:join_decided`, `invite:received`, `invite:updated` and
+`device:revoked`, `group:entry_removed`, `group:comment`, `group:history_opened`,
+`group:join_requested`, `group:join_decided`, `invite:received`, `invite:updated` and
 `announcement:new`, is the `match` in `ws_listener.rs`.
 
 On a dropped connection the listener reconnects after about half a second, doubling the
@@ -1204,8 +1220,8 @@ item needs sending (`upsert`), or this item needs deleting (`delete`).
 | `refused`, `refused_at` | The reason code and time, once the server will never take it |
 | `dismissed` | The user cleared this refusal from the list |
 
-**Content, spaces and keys are read at send time** (`push_item`). **Why:** the queue used
-to hold finished ciphertext, so a retry sent old content to an old list of spaces.
+**Content, groups and keys are read at send time** (`push_item`). **Why:** the queue used
+to hold finished ciphertext, so a retry sent old content to an old list of groups.
 
 **Sending.** `queue_push` writes the row, then `send` starts one task per key
 (`send_entry`):
@@ -1236,7 +1252,7 @@ server id on record the item goes out once more with a new time, which returns t
 | Accepted, or a stale update | Goes |
 | `newer_version` | Stays or goes, after a merge (see `conflict.rs` below) |
 | Server unreachable, 5xx, 401, 403, signed out | Stays, for the next flush |
-| A space it is shared in has no key here yet | Stays until the key arrives (see Spaces below) |
+| A group it is shared in has no key here yet | Stays until the key arrives (see Groups below) |
 | 400, 413, 422, a refusing conflict, or a local limit | Stays, refused |
 | The item is not on this device any more | Goes |
 
@@ -1252,10 +1268,10 @@ The server's own text is never stored.
 - `delete_entries` writes every deletion in one transaction before sending any, so a crash
   between the local removal and the send leaves it on disk. The local copy is gone by
   then, so this row is the only record of what the user asked for.
-- The tombstone names the spaces the item is shared in, read from the id map as it is
+- The tombstone names the groups the item is shared in, read from the id map as it is
   sent. The id map row goes once it lands.
 - Uploading an item again before its tombstone went out turns the row into an `upsert`.
-  It stays out of its spaces, because the removal took it out of them.
+  It stays out of its groups, because the removal took it out of them.
 - With sync off, `forward_deletes` writes a `local_only` marker for each item this
   device knows is in the cloud (`IdMap::mark_removed_offline`), one write per call. No
   tombstone is sent: queued with no client, it would replay under whichever account
@@ -1274,7 +1290,7 @@ to read again.
 #### `conflict.rs` - Two Devices Change One Item
 
 `sync_entries.base` records each item as this device and the server last agreed on it: its
-`server_ts`, its spaces, its pin, and a keyed hash of its text, title, label and groups.
+`server_ts`, its groups, its pin, and a keyed hash of its text, title, label and labels.
 Hashes, because encryption at rest does not cover the sync tables. A push sends that
 `server_ts` as `base_ts`.
 
@@ -1284,10 +1300,10 @@ copy. `merge_pulled` takes that copy the same way it takes one from a pull, and
 
 | Changed | Result |
 |---|---|
-| A pin, a title or a label on one side, or groups on either | The change stands |
+| A pin, a title or a label on one side, or labels on either | The change stands |
 | A label on both sides | This device's label |
-| A note's text or title on both sides | Both are kept. The note takes the server's text, and this device's text becomes a new note, "(conflicting copy)", outside every space |
-| Spaces | Spaces added on either side stay, and removals on either side hold (`fold_shares`) |
+| A note's text or title on both sides | Both are kept. The note takes the server's text, and this device's text becomes a new note, "(conflicting copy)", outside every group |
+| Groups | Groups added on either side stay, and removals on either side hold (`fold_shares`) |
 | A note edited here and deleted there | The note stays and is sent again |
 | Anything else deleted there | It goes |
 
@@ -1346,7 +1362,7 @@ cursor is more than 80 days old therefore reads the whole account from the start
 `removals_incomplete`, for a device with a wrong clock. Then it drops what was synced and
 did not come back:
 
-- Items other people shared, but only for spaces the account is still in.
+- Items other people shared, but only for groups the account is still in.
 - The user's own items: they were deleted on another device (`drop_deleted`). An item that
   never synced stays.
 - A note whose text changed here since stays under a new id, and is sent if it was waiting.
@@ -1368,7 +1384,7 @@ blobs off a metered quota.
 while it is minimized to the tray, where the window never refocuses:
 
 - **Every WebSocket reconnect** runs a flush + delta pull in the listener, as well
-  as its spaces reconcile. The socket only carries what arrives after it comes
+  as its groups reconcile. The socket only carries what arrives after it comes
   up. The flush + pull recovers a push that waited during the gap, and an entry
   another device sent while this one was down.
 - **The 5-minute background loop** runs in realtime mode. It is a single delta pull
@@ -1430,14 +1446,14 @@ data older than this device has seen, syncing halts with a message. Local items 
 left:
 
 1. `Db::back_up` copies the database to `app-backup.db`.
-2. The owner's app publishes a first member list for each space it owns. It takes the
+2. The owner's app publishes a first member list for each group it owns. It takes the
    existing members from the server's list, because nothing better exists for them.
 3. Each of the account's own old rows is opened from the server's copy, sealed as format 3
    and pushed. No progress is saved. The server is asked again which rows are old.
 4. The app stores the account marker. From then on every device refuses this account's old
    rows, and the server refuses new ones.
 
-An item in a space whose owner has not updated yet waits, and goes on syncing the old way.
+An item in a group whose owner has not updated yet waits, and goes on syncing the old way.
 Comments written before the move stay in format 2.
 
 `app-backup.db` is deleted 14 days after the move, or at once when encryption at rest is
@@ -1464,14 +1480,14 @@ keeps. Raw key material stays in this module, `signed_objects/` and `vault/`.
 | `encrypt(key, plaintext, aad) -> String`                 | `base64(nonce \|\| AES-256-GCM(key, plaintext, aad))`   |
 | `decrypt(key, ciphertext_b64, aad) -> String`            | Decode base64 -> split nonce -> AES-256-GCM decrypt       |
 | `generate_device_keypair() -> (privkey, pubkey)`         | Generates device keypair; privkey stored in OS keychain |
-| `x25519_shared_secret(privkey, peer_pubkey) -> [u8; 32]` | ECDH for device key handshake and space key wrapping     |
-| `space_key_fingerprint(key) -> String`                   | Truncated hash the owner publishes so a member can tell a genuine keyring from one another member made up |
-| `random_key() -> [u8; 32]`                               | Random key: the UMK, a space key, or a per-entry CEK     |
-| `wrap_key(wrapping_key, key) -> String` / `unwrap_key(...)` | Wrap/unwrap a CEK or space key; failure means wrong key  |
+| `x25519_shared_secret(privkey, peer_pubkey) -> [u8; 32]` | ECDH for device key handshake and group key wrapping     |
+| `group_key_fingerprint(key) -> String`                   | Truncated hash the owner publishes so a member can tell a genuine keyring from one another member made up |
+| `random_key() -> [u8; 32]`                               | Random key: the UMK, a group key, or a per-entry CEK     |
+| `wrap_key(wrapping_key, key) -> String` / `unwrap_key(...)` | Wrap/unwrap a CEK or group key; failure means wrong key  |
 | `pkce_pair() -> (verifier, challenge)`                   | S256 pair for an OAuth or password-reset hop             |
 | `store_reset_verifier` / `load_reset_verifier` / `clear_reset_verifier` | The reset verifier in the OS keychain, install-scoped - the two halves of a reset are usually separated by a restart |
 | `generate_recovery_code() -> Zeroizing<String>`          | 150 bits, six groups of five, look-alike characters removed |
-| `normalize_recovery_code(input)`                        | Dashes and spaces out, uppercased - whatever the user types back derives the same key |
+| `normalize_recovery_code(input)`                        | Dashes and groups out, uppercased - whatever the user types back derives the same key |
 | `wrap_umk_recovery` / `unwrap_umk_recovery`             | The recovery envelope: `Argon2id(code, kdf_salt)` with AAD `umk-recovery-v1` |
 
 **Encryption invariant:** callers pass the UMK in at call time from the in-memory `SyncClient` state. It is never written to disk. `crypto.rs` receives it as a `&[u8; 32]` reference.
@@ -1483,7 +1499,7 @@ keeps. Raw key material stays in this module, `signed_objects/` and `vault/`.
 | Command                | Signature                                           | Description                                                                              |
 | ---------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `sync_login`           | `(email, password, device_name) -> Result<SyncUser>` | Sign in via **Supabase Auth**; `POST /auth/bootstrap` (derive UMK from `kdf_salt`); `POST /auth/devices` (register the device under the machine's own name, `device_name` only when the OS has none); cache the Supabase session. A silent restore registers again the same way, so a row's name and app version follow the machine |
-| `sync_logout`          | `() -> ()`                                           | Sign out of Supabase; clear UMK; optionally deactivate the device                        |
+| `sync_logout`          | `() -> ()`                                           | Remove this device from the account (5 s at most); sign out of Supabase; clear UMK                        |
 | `sync_get_user`        | `() -> Option<SyncUser>`                             | Returns cached login info if authenticated                                               |
 | `sync_get_status`      | `() -> SyncStatusInfo`                               | `{ connected, pending_count, skipped_count, skipped, last_synced_at, suspended, plan }`. `last_synced_at` moves when an item is sent or received, or a pull completes; a failed pull leaves it alone. `skipped` lists refused outbox rows, each with a stable `code` and the sentence for it |
 | `sync_now`             | `() -> ()`                                           | Flush the outbox, pull the delta, then sweep if a restore is due                          |
@@ -1538,7 +1554,7 @@ _Server and state queries:_
 | `sync_get_entry_owners` | Which account wrote each received entry |
 | `sync_get_entry_arrivals` | When each received entry reached this device |
 | `clock_offset_ms` | This machine's measured clock error against the server |
-| `sync_get_deleted_markers` | Placeholders for items removed from a space |
+| `sync_get_deleted_markers` | Placeholders for items removed from a group |
 | `sync_get_entry_states` | Per-entry sync state for the card badges (`useEntrySyncStates()`) |
 | `sync_catch_up` | Cheap refresh after the window returns to the foreground |
 | `sync_get_connection` | Whether this build knows which deployment to talk to |
@@ -1569,48 +1585,48 @@ _Devices and addressed invites:_
 | `sync_list_devices` | Devices registered to this account |
 | `sync_revoke_device` | Deactivate another device (never this one) |
 | `sync_list_invites` | Received and sent invites |
-| `sync_send_invite` | Invite an existing account to a space by email |
+| `sync_send_invite` | Invite an existing account to a group by email |
 | `sync_accept_invite` / `sync_decline_invite` | Answer a received invite |
 | `sync_revoke_invite` | Withdraw an invite you sent |
 
-**Space commands** (all sharing goes through these):
+**Group commands** (all sharing goes through these):
 
 | Command                   | Signature                                                       | Description                                                                                                              |
 | ------------------------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `spaces_list`             | `() -> Result<Vec<Space>>`                                        | Reconcile with the server: fetch spaces, recover or mint keys, prune spaces we were removed from. Does network + key work |
-| `spaces_cached`           | `() -> Vec<Space>`                                                | The cached list, no network. What presence ticks and the share menu read                                                  |
-| `space_create`            | `(name: String, share_history: Option<bool>) -> Result<Space>`     | Create a space, mint its first key, register the wrapped key for yourself                                                 |
-| `space_join`              | `(invite_code: String) -> Result<()>`                             | Join by code (pasted links and casing are tolerated); the owner wraps a key for you on its next reconcile                 |
-| `space_leave`             | `(space_id: String) -> Result<()>`                                | Leave; the server asks the owner's app for a new space key                                                                |
-| `space_delete`            | `(space_id: String) -> Result<()>`                                | Owner only; deletes the space for everyone                                                                               |
-| `space_remove_member`     | `(space_id: String, member_user_id: String) -> Result<()>`         | Owner only; removal triggers the rekey path                                                                              |
-| `space_set_entry_shares`  | `(entry_id: String, entry_type: String, space_ids: Vec<String>) -> Result<()>` | The explicit share gesture: records a state per space, then pushes the entry with the CEK wrapped for exactly these spaces |
-| `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Space ids per item, shared or waiting for a key, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
-| `sync_get_remote_entries` | `() -> Vec<String>`                                               | Same keys, for items another member wrote (their CEK unwrapped through a space keyring, never `"personal"`) - the direction glyph on space rows |
-| `space_set_autocopy`      | `(space_id: String, enabled: bool) -> Result<()>`                 | Per-space, per-device: write incoming space entries to the clipboard                                                      |
-| `space_set_send_filter`   | `(space_id: String, filter: SendFilter) -> Result<()>`            | What of yours flows into that space automatically; stored in the synced settings blob                                    |
-| `space_get_send_filters`  | `() -> HashMap<String, SendFilter>`                               | All send filters, by space id                                                                                            |
+| `groups_list`             | `() -> Result<Vec<Group>>`                                        | Reconcile with the server: fetch groups, recover or mint keys, prune groups we were removed from. Does network + key work |
+| `groups_cached`           | `() -> Vec<Group>`                                                | The cached list, no network. Until the server answers it is the list saved by the last run. What presence ticks and the share menu read                                                  |
+| `group_create`            | `(name: String, share_history: Option<bool>) -> Result<Group>`     | Create a group, mint its first key, register the wrapped key for yourself                                                 |
+| `group_join`              | `(invite_code: String) -> Result<()>`                             | Join by code (pasted links and casing are tolerated); the owner wraps a key for you on its next reconcile                 |
+| `group_leave`             | `(group_id: String) -> Result<()>`                                | Leave; the server asks the owner's app for a new group key                                                                |
+| `group_delete`            | `(group_id: String) -> Result<()>`                                | Owner only; deletes the group for everyone                                                                               |
+| `group_remove_member`     | `(group_id: String, member_user_id: String) -> Result<()>`         | Owner only; removal triggers the rekey path                                                                              |
+| `group_set_entry_shares`  | `(entry_id: String, entry_type: String, group_ids: Vec<String>) -> Result<()>` | The explicit share gesture: records a state per group, then pushes the entry with the CEK wrapped for exactly these groups |
+| `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Group ids per item, shared or waiting for a key, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
+| `sync_get_remote_entries` | `() -> Vec<String>`                                               | Same keys, for items another member wrote (their CEK unwrapped through a group keyring, never `"personal"`) - the direction glyph on group rows |
+| `group_set_autocopy`      | `(group_id: String, enabled: bool) -> Result<()>`                 | Per-group, per-device: write incoming group entries to the clipboard                                                      |
+| `group_set_send_filter`   | `(group_id: String, filter: SendFilter) -> Result<()>`            | What of yours flows into that group automatically; stored in the synced settings blob                                    |
+| `group_get_send_filters`  | `() -> HashMap<String, SendFilter>`                               | All send filters, by group id                                                                                            |
 
-**More space commands (summary):**
+**More group commands (summary):**
 
 | Command | Purpose |
 | --- | --- |
-| `space_join_requests` | People waiting to be let into a space (for approvers) |
+| `group_join_requests` | People waiting to be let into a group (for approvers) |
 | `person_security` | The code to compare with a member, and whether it was compared |
 | `person_security_confirm` | The user compared that code and it matched |
-| `space_my_join_requests` | Spaces this user asked to join and is waiting on |
-| `space_approve_join` | Let somebody in; the space key rides with the approval |
-| `space_decline_join` | Turn a join request down |
-| `space_set_members_can_approve` | Owner: choose whether members may approve joins |
-| `space_invite_link` | Build the shareable https link for an invite code |
-| `space_remove_entry` | Take a shared entry down from a space (owner, or its author) |
-| `space_set_share_history` | Owner: let members read what was shared before they joined |
-| `space_set_appearance` | Owner: set the space's icon and color keys (empty goes back to the automatic pick); every member sees them |
-| `space_comment_add` | Post a comment on a shared entry |
-| `space_comments_list` | One entry's comment thread, oldest first |
-| `space_comment_counts` | Comment tallies for a whole space's feed |
-| `space_comment_delete` | Delete a comment (author or space owner) |
-| `space_clear_removed` | Drop the removed-entry placeholders for one space |
+| `group_my_join_requests` | Groups this user asked to join and is waiting on |
+| `group_approve_join` | Let somebody in; the group key rides with the approval |
+| `group_decline_join` | Turn a join request down |
+| `group_set_members_can_approve` | Owner: choose whether members may approve joins |
+| `group_invite_link` | Build the shareable https link for an invite code |
+| `group_remove_entry` | Take a shared entry down from a group (owner, or its author) |
+| `group_set_share_history` | Owner: let members read what was shared before they joined |
+| `group_set_appearance` | Owner: set the group's icon and color keys (empty goes back to the automatic pick); every member sees them |
+| `group_comment_add` | Post a comment on a shared entry |
+| `group_comments_list` | One entry's comment thread, oldest first |
+| `group_comment_counts` | Comment tallies for a whole group's feed |
+| `group_comment_delete` | Delete a comment (author or group owner) |
+| `group_clear_removed` | Drop the removed-entry placeholders for one group |
 
 #### File and Video Sync (5 MB Limit)
 
@@ -1655,9 +1671,9 @@ The same flow applies to video files (CF_HDROP paths to `.mp4`, `.mov` and so on
 The 5 MB check is per clipboard entry (the recursive sum across that one clipboard
 event), not per file.
 
-#### Spaces - Sync Module Integration
+#### Groups - Sync Module Integration
 
-A **Space** is the only sharing primitive: persistent, live, with any number of members,
+A **Group** is the only sharing primitive: persistent, live, with any number of members,
 and a user can be in several at once. One entry can land in all of them, which is why each
 entry has its own content key.
 
@@ -1665,68 +1681,68 @@ entry has its own content key.
 encrypts content and metadata once under it (AAD = `client_id`), then wraps the CEK:
 
 - once under the **UMK** - so your own devices can always read your own entry without
-  holding any space key;
-- once under `keyring[0]` of each target space.
+  holding any group key;
+- once under `keyring[0]` of each target group.
 
-To read a shared entry, the client unwraps the CEK with the first carried space id it
-holds a key for. It tries that space's keyring in order: an AES-GCM authentication
+To read a shared entry, the client unwraps the CEK with the first carried group id it
+holds a key for. It tries that group's keyring in order: an AES-GCM authentication
 failure means "try the next key", so no epoch tracking is needed. The exact on-wire
 shape of the wrapped-key map and the routing array is the wire contract:
 `orange-copy-paste-clipboard-backend/docs/architecture.md`.
 
-**Where an entry goes** is a state per space, kept in the id map
-(`sync_entries.shares`, for example `{"<space id>": "waiting"}`):
+**Where an entry goes** is a state per group, kept in the id map
+(`sync_entries.shares`, for example `{"<group id>": "waiting"}`):
 
 | State | Meaning | On a push |
 |---|---|---|
 | `shared` | Shared there | Sent there. With no key here yet, the whole push waits |
-| `waiting` | Shared there, but the space's key has not arrived | That space is left out |
+| `waiting` | Shared there, but the group's key has not arrived | That group is left out |
 | `removed` | Taken out | Not sent there |
 | none | Nobody decided | Not sent there |
 
 Two things set a state:
 
 1. **The user**, from the card menu or bulk bar (`choose_shares`). This always wins.
-2. **Send filters** - every space whose
-   `SendFilter { enabled, kinds, groups, content }` matches, each evaluated
+2. **Send filters** - every group whose
+   `SendFilter { enabled, kinds, labels, content }` matches, each evaluated
    independently (`apply_send_rules`). They run once, when an item is created on this
    device, and only if it has no state yet. An edit, an upload of an older item or a
    change to a filter shares nothing. The default is `enabled: false`. Filters live in
    the encrypted settings blob, so they roam between devices and the server never sees
-   them. A `groups` filter sees only the groups the item has when it is created.
+   them. A `labels` filter sees only the labels the item has when it is created.
 
-A push that leaves out a space the server has the item in withdraws it from that space.
-That is why a `shared` space with no key holds the push back (`plan_shares`): keys are in
-memory only, so just after a launch no space has one. A space this account has left is the
+A push that leaves out a group the server has the item in withdraws it from that group.
+That is why a `shared` group with no key holds the push back (`plan_shares`): keys are in
+memory only, so just after a launch no group has one. A group this account has left is the
 exception; it is left out and its state dropped.
 
 A list stored by an older build becomes `shared` when the server has the item and
 `waiting` when it does not. An empty list could mean "un-shared" or "never decided", so it
 becomes no state: nothing is newly shared.
 
-No matches means personal-only: one wrap, no `space_ids`. Local group tags do not imply
+No matches means personal-only: one wrap, no `group_ids`. Local labels do not imply
 sharing; they are only filter inputs.
 
-**Space keys.** Each space has a keyring (`Vec<[u8; 32]>`, newest first). The client
+**Group keys.** Each group has a keyring (`Vec<[u8; 32]>`, newest first). The client
 recovers it from the server-side wrapped keyring, which is X25519-wrapped to a member's
 identity public key. New entries encrypt under `keyring[0]`.
 
-**Who hands a key over: any member holding it.** `reconcile_spaces` wraps the ring for every
+**Who hands a key over: any member holding it.** `reconcile_groups` wraps the ring for every
 member who lacks one, whichever member's app is running. Three pieces make it safe:
 
-- `SpaceOut.my_wrapped_by` says whose public key opens our wrap. Null means the owner, so
+- `GroupOut.my_wrapped_by` says whose public key opens our wrap. Null means the owner, so
   rows written before this keep working.
-- `spaces.key_fingerprint` is written by the owner alone, when it mints. A recipient checks
-  the newest key of a received ring against it (`crypto::space_key_fingerprint`) and refuses
+- `groups.key_fingerprint` is written by the owner alone, when it mints. A recipient checks
+  the newest key of a received ring against it (`crypto::group_key_fingerprint`) and refuses
   on mismatch, because a *correctly wrapped wrong key* unwraps fine and then decrypts
-  nothing. A refusal emits `space:key-rejected` and is not retried - waiting cannot turn a
-  wrong key into the right one; the owner removing whoever sent it rekeys the space.
+  nothing. A refusal emits `group:key-rejected` and is not retried - waiting cannot turn a
+  wrong key into the right one; the owner removing whoever sent it rekeys the group.
 - **Minting stays the owner's**, so exactly one account decides what the current key is. A
   member hands the current key over also while a new one is owed. The request names the
   key, and the server drops it if the owner has replaced that key meanwhile.
 
 **Why:** handing over used to be the owner's job alone. A member who joined while the
-owner's app was closed could neither read the space nor write to it until the owner's app
+owner's app was closed could neither read the group nor write to it until the owner's app
 opened, and nobody could shorten that wait. Nothing is given up, because every member
 already holds the key in memory and could pass it on by other means.
 
@@ -1738,21 +1754,21 @@ already holds the key in memory and could pass it on by other means.
   by then.
 - Best-effort: the invite is valid without it, and the ordinary path still covers them.
 
-**Rekey.** A member being removed (or leaving) sets `spaces.rekey_requested_at`; the
+**Rekey.** A member being removed (or leaving) sets `groups.rekey_requested_at`; the
 owner's next reconcile prepends a fresh key and redistributes. The other members keep their
-wraps of the current key until then, so a restart does not cost them the space.
+wraps of the current key until then, so a restart does not cost them the group.
 
 - Older keys stay in the ring, so old entries stay readable.
 - The *owner's* wrap is never dropped - see bug #13.
 - Revocation is best-effort: the removed member keeps whatever it already pulled, and never
   receives the new key.
 
-**Sharing into a space with no key waits, and is not refused.**
+**Sharing into a group with no key waits, and is not refused.**
 
-1. `space_set_entry_shares` records the space as `waiting`.
-2. `plan_shares` leaves a waiting space out, so nothing unreadable is pushed.
+1. `group_set_entry_shares` records the group as `waiting`.
+2. `plan_shares` leaves a waiting group out, so nothing unreadable is pushed.
 3. When the key is first held in this run, `flush_pending_shares` queues every item waiting
-   for that space. An accepted push turns `waiting` into `shared`.
+   for that group. An accepted push turns `waiting` into `shared`.
 
 The state is in the id map row, so the wait survives a restart. The UI shows it as a dimmed share chip and a "waiting" row in the
 share menus.
@@ -1763,25 +1779,25 @@ usually elsewhere.
 
 | Raised by | Kind | Row |
 |---|---|---|
-| `note_space_readable` | `SpaceActivity` | A space became readable, and how many held shares went out with the key. One row per space (`space-key:{id}`), so a later rekey cannot raise a second - a rekey is not the user gaining access. |
-| `note_comment` | `SpaceActivity` | Somebody commented on an entry *we wrote*, or named us. Keyed on the comment id so a reconnect replaying `space:comment` cannot report the same reply twice. |
-| `note_join_requested` / `note_join_approved` | `SpaceInvite` / `SpaceActivity` | Somebody asked to join a space this user may approve, and the answer to this user's own ask. Both are the same problem as the rows above: they land while the window is hidden, and the approver is the only thing standing between the joiner and a space. |
-| `note_space_key_rejected` | `SyncWarning` | A keyring failed the fingerprint check. A warning because the space stays unreadable and nothing the user does in the app changes that. |
+| `note_group_readable` | `GroupActivity` | A group became readable, and how many held shares went out with the key. One row per group (`group-key:{id}`), so a later rekey cannot raise a second - a rekey is not the user gaining access. |
+| `note_comment` | `GroupActivity` | Somebody commented on an entry *we wrote*, or named us. Keyed on the comment id so a reconnect replaying `group:comment` cannot report the same reply twice. |
+| `note_join_requested` / `note_join_approved` | `GroupInvite` / `GroupActivity` | Somebody asked to join a group this user may approve, and the answer to this user's own ask. Both are the same problem as the rows above: they land while the window is hidden, and the approver is the only thing standing between the joiner and a group. |
+| `note_group_key_rejected` | `SyncWarning` | A keyring failed the fingerprint check. A warning because the group stays unreadable and nothing the user does in the app changes that. |
 
 `note_comment` is deliberately narrow and carries no comment text. It skips two other
 members talking on a third person's item, since this user is not in that conversation. It
 leaves the decrypted body out because the notification store outlives the entry it points
 at.
 
-**Auto-copy.** Per space and per device (`space_autocopy:{space_id}` in `settings.json`,
-deliberately not synced). Only WebSocket-delivered space entries can trigger it, never
+**Auto-copy.** Per group and per device (`group_autocopy:{group_id}` in `settings.json`,
+deliberately not synced). Only WebSocket-delivered group entries can trigger it, never
 personal cloud-sync entries and never a pull page, so a backfill cannot flood the
 clipboard. The write goes through the shared suppress-then-write helper, so the watcher
 dedupe invariant holds and the active-clipboard id stays correct.
 
 **Manual cloud sync.** `sync_mode` is device-local, `realtime` or `manual`.
 
-- In `manual`, the WebSocket stays connected, so spaces, presence, invites and rekeys
+- In `manual`, the WebSocket stays connected, so groups, presence, invites and rekeys
   stay live.
 - Personal entries arriving over the socket are not applied, nothing is pulled on a
   timer, and captures queue instead of uploading. `Sync now` sends and fetches.
@@ -1800,13 +1816,13 @@ The rule: what describes the account's data roams; how a device behaves or looks
 on that device.
 
 **Roams:**
-- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `group_names`, `group_colors`.
-  Entries and notes carry their group tags to every device, so the list and its colors
+- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `label_names`, `label_colors`.
+  Entries and notes carry their labels to every device, so the list and its colors
   have to match.
-- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `space_send_filters`,
-  `secret_formats`. A send rule is about the space, not the device, so it applies to new
-  copies on every signed-in device; the Spaces screen marks it with a cloud. The server
-  never sees the plaintext group names it references. The token formats roam so a
+- From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `group_send_filters`,
+  `secret_formats`. A send rule is about the group, not the device, so it applies to new
+  copies on every signed-in device; the Groups screen marks it with a cloud. The server
+  never sees the plaintext label names it references. The token formats roam so a
   secret is labelled the same on every device.
 
 **Per device (never applied from the blob):**
@@ -1817,7 +1833,7 @@ on that device.
   them. A look or a window behavior belongs to the machine it was chosen on: roaming
   them had one device's choice land on every other. `FORMERLY_ROAMING_STORAGE` in
   `App.tsx` keeps the localStorage ones in the startup cleanup of bad roamed values.
-- `sync_enabled`, `sync_server_url`, `sync_mode`, `os_notifications`, `space_autocopy:{space_id}` - each device decides independently
+- `sync_enabled`, `sync_server_url`, `sync_mode`, `os_notifications`, `group_autocopy:{group_id}` - each device decides independently
 - Window geometry, autostart, and every other `settings.json` key not listed above
 
 **One settings round** (`sync_settings`, one at a time on `settings_lock`):
@@ -1854,7 +1870,7 @@ on that device.
 6. Move the base to the merged blob, unless the `settings.json` write failed.
 
 **Empty values never roam.** `is_unset` reads `null`, `""`, `"[]"` and `"{}"` as no
-value, so an older build's `""` layout or `"[]"` groups cannot wipe a choice. A group
+value, so an older build's `""` layout or `"[]"` labels cannot wipe a choice. A label
 list emptied here stays empty here: it is not pushed, and the account's list is not put
 back while it still matches the base. React drops a layout, sort or theme value it does
 not know (from a newer build) and reports it through `sync_settings_refused`, so the next
@@ -1868,7 +1884,7 @@ React reports right after the write through `scheduleSettingsSync` in `types.ts`
 `sync_schedule_settings` command). That command is gated like `set_setting`: it schedules
 whenever a `SyncClient` exists, in any sync mode, and a round while signed out ends
 before its pull. Nothing else that writes those keys schedules: a value a round
-applied, the load-time cleanup of values an older build roamed, and the startup group
+applied, the load-time cleanup of values an older build roamed, and the startup label
 recovery are not edits made here.
 
 **Why:** a fresh install used to push its whole blob, defaults and blanks included,
@@ -1896,10 +1912,10 @@ Sync adds these keys to the existing `settings.json` store:
 | `server_cert_sha256` | string | absent                             | Hex SHA-256 of the sync server's certificate. A leaf with this digest is accepted without a public root; applies to `sync_server_url` only |
 | `update_feed_url`   | string | absent                              | A custom update feed; replaces both the stable and the beta feed while set (section 4.8) |
 | `update_pubkey`     | string | absent                              | Minisign public key for that feed's bundles; absent keeps the built-in key |
-| `developer_mode`    | bool   | false                               | Whether the Developer group shows its tools under the switch. Turning it on asks first. A plain preference, unlike the keys above |
+| `developer_mode`    | bool   | false                               | Whether the Developer section shows its tools under the switch. Turning it on asks first. A plain preference, unlike the keys above |
 | `sync_mode`         | string | `"realtime"`                        | `realtime` or `manual` - how personal cloud-sync entries move on this device; an old `passive` value reads as `realtime` |
-| `space_autocopy:{space_id}` | bool | false                       | Write entries arriving from that space to the clipboard, on this device only |
-| `space_send_filters` | object | `{}`                              | Per-space `SendFilter`; synced, unlike the two keys above                   |
+| `group_autocopy:{group_id}` | bool | false                       | Write entries arriving from that group to the clipboard, on this device only |
+| `group_send_filters` | object | `{}`                              | Per-group `SendFilter`; synced, unlike the two keys above                   |
 | `secret_formats`     | object | absent (built-ins only)           | `{ custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
 
 The four `DEFAULT_*` values are compiled in from `src-tauri/src/sync/config.rs`, the single
@@ -1937,7 +1953,7 @@ real client would refuse.
   - Reads clipboard via `read_clipboard_capture()`.
   - Deduplicates against top history entry.
   - Shows the copy notification if enabled, before anything touches the disk: a push
-    commits the row, the "Saved" group and the sync queue, each with an fsync, and a
+    commits the row, the "Saved" label and the sync queue, each with an fsync, and a
     popup placed after them lagged the copy by that much (bug #36). The history lock is
     not held across it.
   - Takes it into history through `capture` (the dedupe above and the capture are two
@@ -2073,7 +2089,7 @@ frontend drives popup sizing and reveal through these.
 | `close_splash` | Close the startup splash from its own webview |
 | `splash_set_updating` | Splash reports it is mid auto-update (holds the close timer) |
 | `ui_screen_changed` | Frontend reports the active screen |
-| `ui_space_changed` | Frontend reports the selected space |
+| `ui_group_changed` | Frontend reports the selected group |
 | `open_data_folder` | Open the app-data folder in the OS file manager |
 | `open_log_folder` | Open `{app_data}/logs` in the OS file manager |
 | `storage_set_encrypt_at_rest` | Turn encryption at rest on or off, rewriting every entry and note (section 7.1) |
@@ -2153,7 +2169,7 @@ summarizes the emitted events; the code is authoritative.
 | `clipboard:entry-moved` | `runtime/clipboard_watcher.rs` | A repeat copy moved an existing entry to the top (same id, new timestamp) |
 | `clipboard:entry-deleted` | `clipboard/commands.rs` | An entry (or bulk selection) was removed |
 | `clipboard:entry-pinned` | `clipboard/commands.rs` | An entry's pinned flag changed |
-| `clipboard:entry-groups-changed` | `clipboard/commands.rs` | An entry's group tags changed |
+| `clipboard:entry-labels-changed` | `clipboard/commands.rs` | An entry's labels changed |
 | `clipboard:entry-updated` | `clipboard/commands.rs` | An entry became a secret or stopped being one (payload: the whole entry, as a window may see it) |
 | `clipboard:secret-formats-changed` | `clipboard/commands.rs`, `sync/commands.rs` | The token formats changed, here or by sync; windows re-read entries so secret hints match |
 | `clipboard:active-ids` | `clipboard/commands.rs` | The entries now in the OS clipboard changed (payload: list of IDs) |
@@ -2184,18 +2200,20 @@ summarizes the emitted events; the code is authoritative.
 | `sync:collect-settings` | `sync/mod.rs` | Ask React to hand down its `localStorage` settings. Payload `{ round }`, passed back to `sync_settings` |
 | `sync:settings` | `sync/commands.rs` | The `localStorage` keys a settings round took from the account |
 | `sync:device-presence` | `sync/ws_listener.rs` | A device went online or offline |
+| `sync:devices-changed` | `sync/ws_listener.rs` | Another device of the account was removed, or connected and may be new |
 | `sync:join-requested` / `sync:join-decided` | `sync/ws_listener.rs` | A join request was made / answered |
 | `sync:invite-received` / `sync:invite-updated` | `sync/ws_listener.rs` | An addressed invite arrived / changed |
 | `sync:invite-answered` | `sync/commands.rs` | An invite was answered on this device |
-| `space:membership-changed` | `sync/ws_listener.rs` | Space membership changed |
-| `space:updated` | `sync/ws_listener.rs` | The owner changed a space's icon or color; the Spaces screen re-reads its list |
-| `space:presence-changed` | `sync/mod.rs` | A space member's presence changed |
-| `space:comment-added` / `space:comment-removed` | `sync/ws_listener.rs` | A comment on a shared entry changed |
-| `space:key-received` / `space:key-rejected` | `sync/mod.rs` | A space keyring arrived / failed its fingerprint check |
-| `spaces:join-code` / `sync:password-reset` | `lib.rs` | A deep link routed to a screen (section 4.6) |
+| `group:membership-changed` | `sync/ws_listener.rs` | Group membership changed |
+| `group:updated` | `sync/ws_listener.rs` | The owner changed a group's icon or color; the Groups screen re-reads its list |
+| `group:presence-changed` | `sync/mod.rs` | A group member's presence changed |
+| `group:list-changed` | `sync/mod.rs` | The cached group list is different from before: the server answered, or it was dropped on sign-out. Screens re-read `groups_cached` |
+| `group:comment-added` / `group:comment-removed` | `sync/ws_listener.rs` | A comment on a shared entry changed |
+| `group:key-received` / `group:key-rejected` | `sync/mod.rs` | A group keyring arrived / failed its fingerprint check |
+| `groups:join-code` / `sync:password-reset` | `lib.rs` | A deep link routed to a screen (section 4.6) |
 
 Backend WebSocket messages (such as `device:online`, `settings:updated`,
-`space:membership_changed`, `space:rekey`, `announcement:new` and `ping`) are received
+`group:membership_changed`, `group:rekey`, `announcement:new` and `ping`) are received
 by `ws_listener.rs`, not emitted to the webview directly; see section 4.6.
 
 ---
@@ -2227,15 +2245,15 @@ interface ClipboardEntry {
   content: string;
   timestamp: number;
   pinned: boolean;
-  groups: string[];
-  label?: string; // e.g. "Image Mar 17, 2:45 PM"
+  labels: string[];
+  name?: string; // e.g. "Image Mar 17, 2:45 PM"
 }
 
-type AppScreen = "clipboard" | "notes" | "spaces" | "shortcuts" | "account" | "settings";
+type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
 type AppTheme = "dark" | "light";
 ```
 
-Helpers: `timeAgo()`, `truncateText()`, `filePaths()`, `fileNameFromPath()`, `isImageFile()`, `isVideoFile()`, `isUrl()`, `classifyFileEntry()`, `deriveDisplayKind()`, `imageDisplayName()`, `resolveImageSrc()`, `htmlFragment()`, `htmlPlainText()`, `groupColorIndex()`, `groupColor()`, `setGroupColorIndex()`, `removeGroupColor()`, `renameGroupColor()`.
+Helpers: `timeAgo()`, `truncateText()`, `filePaths()`, `fileNameFromPath()`, `isImageFile()`, `isVideoFile()`, `isUrl()`, `classifyFileEntry()`, `deriveDisplayKind()`, `imageDisplayName()`, `resolveImageSrc()`, `htmlFragment()`, `htmlPlainText()`, `labelColorIndex()`, `labelColor()`, `setLabelColorIndex()`, `removeLabelColor()`, `renameLabelColor()`.
 
 ### 5.3 Shared Hooks
 
@@ -2252,11 +2270,12 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useImageSizes` | Pixel sizes and blurs of image entries, so a card has its height and a preview before its image loads |
 | `useMediaQuery` | Whether a CSS media query matches, kept current |
 | `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
+| `useGroupPeople` | Who is in each group and who is online, for the faces in the card menu and the full view. Reads again on `group:presence-changed` and `group:list-changed` |
 
 #### Showing a command error
 
 Every surface that shows a rejected `invoke` goes through `userError(e, fallback)` in
-`src/userError.ts`: `toastError` (and so every `deferDestructive` failure), the Spaces and
+`src/userError.ts`: `toastError` (and so every `deferDestructive` failure), the Groups and
 Account screens' `errMsg`, the comment thread and `useUpdater`. Never render the raw
 rejection string.
 
@@ -2297,7 +2316,7 @@ Listens to `tauri://focus` on the main window. On focus, it re-fetches the full 
 
 #### Clipboard Screen (`ClipboardScreen.tsx`)
 
-The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6") and sorted within each group.
+The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6") and sorted within each label.
 
 **Features:**
 
@@ -2312,7 +2331,7 @@ The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6"
 
 #### Image zoom (`common/ZoomImage.tsx`)
 
-The clipboard and Spaces viewers show an image with `ZoomImage`. Click zooms in on that spot
+The clipboard and Groups viewers show an image with `ZoomImage`. Click zooms in on that spot
 and back out, and the wheel or a pinch zooms by degrees. A zoomed image follows the mouse, so
 the panel does not scroll. The viewer holds the zoom level, which the toolbar and Ctrl with
 +, - and 0 also set. The position lives in `ZoomImage` and never goes through React state. The image is only ever
@@ -2321,8 +2340,8 @@ and parts of it stay blank. An image over 9 megapixels shows a smaller copy unti
 
 #### Windowed card lists (`common/VirtualColumns.tsx`)
 
-The clipboard history and the Spaces feed mount only the cards within 800 px of the visible
-area. Blank space stands in for the rest, so memory does not grow with the scroll. The Notes
+The clipboard history and the Groups feed mount only the cards within 800 px of the visible
+area. Blank group stands in for the rest, so memory does not grow with the scroll. The Notes
 list still mounts every card.
 
 - **Order**: cards fill each column top to bottom, as CSS `columns` does. `fillColumns()`
@@ -2369,12 +2388,12 @@ Renders a single `ClipboardEntry` with type-specific previews:
 **Interactions:**
 
 - Click -> copy to clipboard, 1.5s "Copied!" feedback.
-- Right-click -> context menu (Copy, Pin/Unpin, Save, Groups, Expand/Collapse, Delete) via `CardMenu`.
+- Right-click -> context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete) via `CardMenu`.
 - Relative timestamps update every 15 seconds.
 - **"In clipboard" indicator**: Every entry currently in the OS clipboard gets an accent glow from its left edge and an "In clipboard" chip; a bulk copy marks the whole batch. In select mode the glow is dropped so only selected cards are orange. `AppState` tracks the ids (`active_clipboard_ids`) and pushes them to the frontend with the `clipboard:active-ids` event. `copy_entry`, `copy_entries`, `paste_entry`, the clipboard watcher and the copy shortcut handler update it.
-- **Select mode ends after an action**: a bulk-bar action (copy, pin, save, cloud, delete, remove from space) runs and then leaves select mode. The groups and spaces menus leave it when the menu closes after a tick, so several can be ticked at once. A click outside the cards and the bar, or `Esc`, also leaves it.
+- **Select mode ends after an action**: a bulk-bar action (copy, pin, save, cloud, delete, remove from group) runs and then leaves select mode. The labels and groups menus leave it when the menu closes after a tick, so several can be ticked at once. A click outside the cards and the bar, or `Esc`, also leaves it.
 
-**Footer chip overflow**: The chip bar (type, pinned, saved, in-clipboard, user groups) uses `flex-wrap`. A measurement pass works out how many group chips fit on the first row and renders a "+N" overflow button for the rest. When all groups fit, no overflow button appears.
+**Footer chip overflow**: The chip bar (type, pinned, saved, in-clipboard, user labels) uses `flex-wrap`. A measurement pass works out how many label chips fit on the first row and renders a "+N" overflow button for the rest. When all labels fit, no overflow button appears.
 
 **Cloud sync indicator**: Each card can show a small cloud icon. It is *not* a field on the entry: the `sync_get_entry_states` command (`useEntrySyncStates()`) supplies the per-entry state, and the `show_sync_badges` setting gates the badge:
 
@@ -2394,16 +2413,16 @@ and the list marks every entry whose section holds one; the defaults are written
 rows themselves, nowhere else. Nothing on this screen roams (Settings Sync, section 4.6).
 The content column is centered at
 up to 620px, as on the Account screen, with the 180px list in the right gutter; below a
-760px window the list becomes a row of chips above the content; groups always stack in one column. The chosen page is kept in `localStorage.sc-settings-page`. A query shows every section at once and marks each
+760px window the list becomes a row of chips above the content; sections always stack in one column. The chosen page is kept in `localStorage.sc-settings-page`. A query shows every section at once and marks each
 `.set-row` whose text does not contain it with `data-hidden`; the stylesheet hides marked
-rows and any group or section left without a visible one, so rows keep their state
+rows and any section or heading left without a visible one, so rows keep their state
 (an open select, a running update) instead of being unmounted. The Developer page is
 listed only while `developer_mode` is on.
 
 Among its settings (the screen is the full list):
 
 - **`Number-key paste slots`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
-- **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or space entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
+- **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or group entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
@@ -2419,28 +2438,28 @@ Among its settings (the screen is the full list):
 #### Notes Screen (`NotesScreen.tsx`)
 
 - **Rich-text editing**: Formatting toolbar with headings, lists, quotes, code, and inline styling.
-- **Clipboard/group embeds**: Insert clipboard references and group tags into note content.
+- **Clipboard/label embeds**: Insert clipboard references and labels into note content.
 - **Auto-save**: Debounced save while typing plus flush-on-unmount behavior.
-- **Pinning and groups**: Pin notes and assign shared group tags.
-- **Filtering**: Search and filter notes by query, groups, date range, and pin state, plus the Clipboard Screen's cloud, space and owner filters, which follow its signed-out rule.
+- **Pinning and labels**: Pin notes and assign shared labels.
+- **Filtering**: Search and filter notes by query, labels, date range, and pin state, plus the Clipboard Screen's cloud, group and owner filters, which follow its signed-out rule.
 - **Bulk actions**: Multi-select delete/pin/group operations.
 
-#### Spaces Screen (`spaces-screen/SpacesScreen.tsx`)
+#### Groups Screen (`groups-screen/GroupsScreen.tsx`)
 
-A dedicated sidebar screen (`screen === "spaces"`) and the single home for sharing.
+A dedicated sidebar screen (`screen === "groups"`) and the single home for sharing.
 
-- The left pane is the feed of the selected space. It uses the same preview components
+- The left pane is the feed of the selected group. It uses the same preview components
   as the clipboard screen, with its own search, sort and tiles/list layout.
 - Feed membership is server truth only:
-  `entryShares["clipboard:{id}"].includes(space.id)`.
-- The right rail lists the user's spaces with create and join forms, the
+  `entryShares["clipboard:{id}"].includes(group.id)`.
+- The right rail lists the user's groups with create and join forms, the
   received-invite strip (accept/decline), and sent invites with revoke.
 
-The selected space's header opens **Space settings**:
+The selected group's header opens **Group settings**:
 
-- **Incoming** - auto-copy switch (`space_set_autocopy`).
+- **Incoming** - auto-copy switch (`group_set_autocopy`).
 - **Outgoing** - auto-share master switch plus Content (clipboard / notes / both), Kinds,
-  and Groups selectors that build the `SendFilter` (`space_set_send_filter`). Off by
+  and Labels selectors that build the `SendFilter` (`group_set_send_filter`). Off by
   default, so nothing flows without an explicit choice; the header badge shows how many
   rules are active.
 - **Members** - owner badge, `waiting for key` for members the owner has not wrapped a key
@@ -2450,21 +2469,21 @@ The selected space's header opens **Space settings**:
 - **Invite** - invite code with copy code / copy link, and invite by email.
 - **Leave** or **Delete** (armed two-click).
 
-It owns the live subscriptions `space:presence-changed` (re-reads `spaces_cached`, no
-network), `space:membership-changed`, `space:updated`, `space:key-received`, and the
-invite events. A space's tile comes from `SpaceAvatar.tsx`: a soft tint of the owner's
+It owns the live subscriptions `group:presence-changed` and `group:list-changed` (both
+re-read `groups_cached`, no network), `group:membership-changed`, `group:updated`, `group:key-received`, and the
+invite events. A group's tile comes from `GroupAvatar.tsx`: a soft tint of the owner's
 color with the icon in it, where this build knows the keys, else a pick hashed from the
-space id. The pick draws only from the first `AUTO_ICONS` (26) and `AUTO_COLORS` (16)
-entries, so adding picker options never restyles a space with no choice of its own.
+group id. The pick draws only from the first `AUTO_ICONS` (26) and `AUTO_COLORS` (16)
+entries, so adding picker options never restyles a group with no choice of its own.
 Each list row shows the other members as faces (`MemberFaces.tsx`: initials or picture
-in a per-person tint, a green dot while online, "+N" past three) and a crown on spaces
+in a per-person tint, a green dot while online, "+N" past three) and a crown on groups
 you own.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
 
 #### Shortcuts Screen (`ShortcutsScreen.tsx`)
 
-Read-only reference page showing all keyboard shortcuts (the two popup shortcuts as the user set them, via `useHotkeys`), organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Groups, System Groups, Search & Filter.
+Read-only reference page showing all keyboard shortcuts (the two popup shortcuts as the user set them, via `useHotkeys`), organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Labels, System Labels, Search & Filter.
 
 ### 5.6 Popups
 
@@ -2495,10 +2514,11 @@ Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
 
 | Component           | Purpose                                                                                                                                                                                   |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Sidebar`           | Navigation (6 screens: clipboard, notes, spaces, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state the Spaces button's cloud icon shows. Hover shows a card from `sync_get_status`, `sync_list_devices` (every device's `rtt_ms`, this one's included, timed by the server) and `sync_get_quota` (the last two reused for 60 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
+| `Sidebar`           | Navigation (6 screens: clipboard, notes, groups, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state the Groups button's cloud icon shows. Hover shows a card from `sync_get_status`, `sync_list_devices` (every device's `rtt_ms`, this one's included, timed by the server) and `sync_get_quota` (the last two reused for 60 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
 | `OfflineBar`        | Amber strip under the title bar, only while signed in and `sync:status-changed` says disconnected for more than 4 s. Shows `pending_count`; Retry calls `sync_reconnect` (restarts the socket, skipping the backoff); dismissed until the state changes. |
 | `StatusPill`        | "N text - M img - K files - X total" summary bar.                                                                                                                                         |
-| `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Groups, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). |
+| `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). Share to group and Labels each open a side menu beside their row, on the left when the right has no room. A press or a scroll outside it closes it, and so does Escape. |
+| `SidePicker`        | What both side menus hold: a search box over a list with each active row highlighted. The box keeps the focus; Up, Down and Enter pick a row. For labels, a typed name that does not exist yet can be added, under the rules in `labelNames.ts`. |
 | `ToastNotification` | Timed notification with progress bar + optional action (Undo).                                                                                                                            |
 | `Notification`      | Small bottom-right toast showing "Copied" or "Pasted" with dynamic icon. Separate webview window.                                                                                         |
 | `TooltipPortal`     | CSS-driven tooltips via `data-tooltip` attributes.                                                                                                                                        |
@@ -2539,16 +2559,16 @@ capture_clipboard_change() → history.push(entry)
          │
          └──► SyncClient.on_new_clipboard_entry(entry)
                     │
-                    ├─ apply_send_rules: record a state for each matching space
+                    ├─ apply_send_rules: record a state for each matching group
                     ├─ write the outbox row
                     │
                     └──► send_entry(key)   [background runtime, one task per key]
                     │
-                    ├─ read the item, its spaces and their keys as they are now
+                    ├─ read the item, its groups and their keys as they are now
                     ├─ cek = crypto::random_key()
                     ├─ crypto::encrypt(cek, content, aad=client_id)
                     ├─ crypto::encrypt(cek, metadata_json, aad=client_id)
-                    ├─ wrap cek under UMK ("personal") and under each target space key
+                    ├─ wrap cek under UMK ("personal") and under each target group key
                     │
                     ├─ online? ──► push to server (see wire contract)
                     │              accepted: write the id map row, clear the outbox row
@@ -2564,14 +2584,14 @@ On startup / reconnect:
   pull delta after {last_cursor}, paginated (route/params: see wire contract)
          │
          ▼ (removals first, then entries)
-  drop_space_entry(space_id, client_id, entry_type, by_author=author==remover)
+  drop_group_entry(group_id, client_id, entry_type, by_author=author==remover)
          │   an entry withdrawn and later re-shared carries a server_ts newer
          │   than its own removal record, so this order converges on the live
          │   copy and the reverse order deletes something still shared
          │
          ▼ (for each entry in response)
   cek = unwrap_key(UMK, wrapped_keys["personal"])       ← own entry
-        or unwrap_key(space keyring, wrapped_keys[space_id])  ← shared entry
+        or unwrap_key(group keyring, wrapped_keys[group_id])  ← shared entry
   crypto::decrypt(cek, encrypted_content, aad=client_id) → plaintext
   crypto::decrypt(cek, encrypted_metadata) → { groups, label, pinned }
          │
@@ -2646,13 +2666,14 @@ a newer file than the build knows is refused rather than guessed at.
 
 | Table | Rows | Written by |
 | --- | --- | --- |
-| `entries` | One clipboard entry: `id, kind, content, ts, pinned, label, groups` (JSON), `enc` | `ClipboardHistory` |
-| `notes` | One note: `id, title, content, created_at, updated_at, pinned, groups` (JSON), `enc` | `NoteStore` |
+| `entries` | One clipboard entry: `id, kind, content, ts, pinned, name, labels` (JSON), `enc` | `ClipboardHistory` |
+| `notes` | One note: `id, title, content, created_at, updated_at, pinned, labels` (JSON), `enc` | `NoteStore` |
 | `notifications` | One feed row: `id, created_at, read`, and the whole record as `data` (JSON) | `NotificationStore` |
 | `sync_entries` | The id map, one row per entry key: `server_id, shares, remote, owner, arrival, unpushed, deleted_marker` | `IdMap` |
 | `sync_outbox` | One item the server still has to hear about per row: `key, action, created_at, touched_at, refused, refused_at, dismissed` | `Outbox` |
 | `sync_work` | One `(key, kind)` per download under way | `PendingWork` |
 | `kv` | `sync_state`: the sync state as JSON | `SyncStateStore` |
+| `kv` | `groups`: the group list as last read, so a launch shows it before the server answers. No invite codes. Dropped on sign-out | `sync/saved_groups.rs` |
 | `sync_vault` | What signed sharing remembers: pins, member lists, item versions. Empty while it is off. Holds no key in the clear | `SignedSync` |
 
 **Encryption at rest** (`storage/cipher.rs`, off by default). With the setting
@@ -2668,7 +2689,7 @@ stored it, which the card shows as the shield badge. Done in the app rather than
 page cipher so the engine stays swappable and each row can say whether it is sealed.
 
 Not covered, by design: the columns the list is ordered and grouped by (`ts`, `kind`,
-`pinned`, `groups`), the sync tables, and the files under `images/`, `received-files/`
+`pinned`, `labels`), the sync tables, and the files under `images/`, `received-files/`
 and `note-attachments/`. The threat is a copied `app.db`, not a copied folder.
 
 Turning it on or off is `storage_set_encrypt_at_rest`: on stores the key first, then
@@ -2713,8 +2734,8 @@ image or received-files folder is deleted once the write dropping its row has la
 | Layout preference  | `localStorage.sc-layout`               | `"tiles"` or `"list"`                                            | On change                | On mount           |
 | Sort preference    | `localStorage.sc-sort`                 | `"newest"` / `"oldest"` / `"a-z"` / `"z-a"` / `"type"`           | On change                | On mount           |
 | Paste slot count   | `localStorage.sc-paste-slots`          | `"3"` - `"10"`                                                   | On change                | On popup show      |
-| Group names        | `localStorage.sc-groups`               | JSON string array                                                | On group edits           | On mount           |
-| Group colors       | `localStorage.sc-group-colors`         | JSON object (`group -> palette index`)                           | On color change          | On mount           |
+| Label names        | `localStorage.sc-labels`               | JSON string array                                                | On label edits           | On mount           |
+| Label colors       | `localStorage.sc-label-colors`         | JSON object (`label -> palette index`)                           | On color change          | On mount           |
 
 **Importing the pre-SQLite files** (`storage/import.rs`). A build before `app.db`
 kept `history.bin`, `pinned_entries.bin`, `notes.bin` and `notifications.bin`
@@ -2869,13 +2890,13 @@ The **promises** are the workspace root `docs/architecture.md` (Cross-Component 
 | 8   | **Sync runtime never blocks the main runtime** | `SyncClient` work runs in its dedicated background Tokio runtime. Entry points such as `on_new_clipboard_entry` are synchronous and spawn onto it through the stored `handle` - never `block_on` from the Tauri runtime. |
 | 9   | **Cursor advances only on confirmed merge**    | `POST /sync/cursor` is sent only after the pulled entry is successfully decrypted and inserted into the local store, whose insert writes the row before it returns. |
 | 10  | **ID mapping must survive restarts**           | The id map row is written synchronously after each successful push response. A crash between push and write is recoverable - the server deduplicates by `client_id`.   |
-| 11  | **Sharing is always opt-in**                   | An entry gets a `space_id` only from an explicit share or an enabled send filter that matched it as it was created here. A filter never overrides a decision already recorded. Send filters default to off, and local group tags never share by themselves. |
+| 11  | **Sharing is always opt-in**                   | An entry gets a `group_id` only from an explicit share or an enabled send filter that matched it as it was created here. A filter never overrides a decision already recorded. Send filters default to off, and local labels never share by themselves. |
 | 12  | **File/video sync is size-gated**              | `kind: 'file'` entries exceeding 5 MB total must never be pushed. Refuse the outbox row and emit `sync:entry-skipped`; do not silently drop.                                           |
-| 13  | **A space key is never lost while entries reference it** | Space keyrings keep every key we have held, newest first, and are recovered from the server-side wrapped keyring on reconnect. A rekey prepends; it never replaces. |
+| 13  | **A group key is never lost while entries reference it** | Group keyrings keep every key we have held, newest first, and are recovered from the server-side wrapped keyring on reconnect. A rekey prepends; it never replaces. |
 | 14  | **Settings blob is encrypted**                 | `crypto::encrypt(UMK, settings_json)` must be called before `PUT /settings`. Never send plaintext preferences over the network.                                       |
-| 15  | **Device-specific settings are never synced**  | `sync_enabled`, `sync_server_url`, `sync_mode`, `space_autocopy:*`, autostart, and window geometry never enter the blob: `sync_settings` keeps only `ROAMING_JSON_KEYS` from `settings.json`, and passes `NO_LONGER_ROAMING` through as the account has them, never applying them. |
+| 15  | **Device-specific settings are never synced**  | `sync_enabled`, `sync_server_url`, `sync_mode`, `group_autocopy:*`, autostart, and window geometry never enter the blob: `sync_settings` keeps only `ROAMING_JSON_KEYS` from `settings.json`, and passes `NO_LONGER_ROAMING` through as the account has them, never applying them. |
 | 16  | **Settings push is debounced**                 | `schedule_settings_sync()` resets a 2-second timer. Never call `PUT /settings` directly from a mutation - always go through a round, which pulls before it pushes.  |
-| 17  | **Auto-copy cannot flood the clipboard**       | Only WebSocket-delivered space entries may auto-copy - never a pull page, never a personal entry - and the write sets the suppress flag before touching the clipboard. |
+| 17  | **Auto-copy cannot flood the clipboard**       | Only WebSocket-delivered group entries may auto-copy - never a pull page, never a personal entry - and the write sets the suppress flag before touching the clipboard. |
 | 18  | **Manual mode never loses an entry**           | `last_server_ts` advances only in the pull path. An entry skipped live in manual mode must still arrive on the next Sync now.                                          |
 
 Related: the wire contract is `orange-copy-paste-clipboard-backend/docs/architecture.md`; who may do what is the root `docs/permissions.md`; past regressions and their root causes are in `docs/bugfix-history.md`.

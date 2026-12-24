@@ -1,7 +1,7 @@
 import { sharedNow } from "../../../../clock";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import type { SpaceJoinRequest, SyncInvite } from "../../../../types";
+import type { GroupJoinRequest, SyncInvite } from "../../../../types";
 import "./InvitesPopover.css";
 
 interface InvitesPopoverProps {
@@ -13,15 +13,15 @@ interface InvitesPopoverProps {
   sent: SyncInvite[];
   /** People who used a code or a join link and are waiting to be let in. Only
       ever non-empty for someone who may approve them. */
-  requests: SpaceJoinRequest[];
+  requests: GroupJoinRequest[];
   /** Answering needs an account: signed out, the rows are read-only. */
   signedIn: boolean;
   onClose: () => void;
   onAccept: (inviteId: string) => void;
   onDecline: (inviteId: string) => void;
   onRevoke: (inviteId: string) => void;
-  onApprove: (req: SpaceJoinRequest) => void;
-  onTurnDown: (req: SpaceJoinRequest) => void;
+  onApprove: (req: GroupJoinRequest) => void;
+  onTurnDown: (req: GroupJoinRequest) => void;
 }
 
 function ago(ms: number): string {
@@ -158,7 +158,7 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
         {tab === "requests" &&
           requests.map((req) => (
             <div key={req.id} className="inv-row">
-              <p className="inv-row-space">{req.space_name}</p>
+              <p className="inv-row-group">{req.group_name}</p>
               <p className="inv-row-sub">
                 {req.display_name || "Someone"} used a code or a join link
                 <span className="inv-row-meta"> {ago(req.created_at)}</span>
@@ -192,7 +192,7 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
 
         {rows.map((inv) => (
           <div key={inv.id} className="inv-row">
-            <p className="inv-row-space">{inv.space_name}</p>
+            <p className="inv-row-group">{inv.group_name}</p>
             <p className="inv-row-sub">
               {tab === "received"
                 ? `From ${inv.inviter_name || "someone"}`

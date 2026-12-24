@@ -27,9 +27,9 @@ import { useSearchHighlight } from "../../../hooks/useSearchHighlight";
 import { setCloudCopy } from "../../../hooks/cloudActions";
 import { useStickySet } from "../../../hooks/useSticky";
 import {
-  useSpaceShares,
+  useGroupShares,
   useRemoteEntryKeys,
-} from "../../../hooks/useSpaceShares";
+} from "../../../hooks/useGroupShares";
 import { clickEndsSelection, useMultiSelect } from "../../../hooks/useMultiSelect";
 import { useClickOutside } from "../../../hooks/useClickOutside";
 import { useLayoutTransition } from "../../../hooks/useLayoutTransition";
@@ -42,7 +42,7 @@ import { isSortMode, type SortMode } from "../sort-options";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
-  GroupsButton,
+  LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
 import {
@@ -156,12 +156,12 @@ interface ClipboardScreenProps {
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
   onClearAll?: () => void;
-  /** User-defined group names. */
-  availableGroups: string[];
-  onAddGroup: (name: string) => void;
-  onDeleteGroup: (name: string) => void;
-  onRenameGroup: (oldName: string, newName: string) => void;
-  onSetGroups: (id: string, groups: string[]) => void;
+  /** User-defined label names. */
+  availableLabels: string[];
+  onAddLabel: (name: string) => void;
+  onDeleteLabel: (name: string) => void;
+  onRenameLabel: (oldName: string, newName: string) => void;
+  onSetLabels: (id: string, labels: string[]) => void;
   /** Bulk operations */
   onBulkDelete?: (ids: string[]) => void;
   onBulkCopy?: (ids: string[]) => void;
@@ -169,8 +169,8 @@ interface ClipboardScreenProps {
   onBulkUnpin?: (ids: string[]) => void;
   onBulkSave?: (ids: string[]) => void;
   onBulkUnsave?: (ids: string[]) => void;
-  onBulkAddGroup?: (ids: string[], group: string) => void;
-  onBulkRemoveGroup?: (ids: string[], group: string) => void;
+  onBulkAddLabel?: (ids: string[], label: string) => void;
+  onBulkRemoveLabel?: (ids: string[], label: string) => void;
   /** IDs of the entries currently in the OS clipboard (several after a bulk copy). */
   activeClipboardIds?: string[];
 }
@@ -183,19 +183,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   onDelete,
   onPin,
   onClearAll,
-  availableGroups,
-  onAddGroup,
-  onDeleteGroup,
-  onRenameGroup,
-  onSetGroups,
+  availableLabels,
+  onAddLabel,
+  onDeleteLabel,
+  onRenameLabel,
+  onSetLabels,
   onBulkDelete,
   onBulkCopy,
   onBulkPin,
   onBulkUnpin,
   onBulkSave,
   onBulkUnsave,
-  onBulkAddGroup,
-  onBulkRemoveGroup,
+  onBulkAddLabel,
+  onBulkRemoveLabel,
   activeClipboardIds = NO_IDS,
 }) => {
   const hotkeys = useHotkeys();
@@ -214,7 +214,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   useCardCorners(viewportRef);
 
   // The entry being read in full, if any. Held as an id rather than the entry
-  // so a live update (a group change, a sync badge) reaches the open panel.
+  // so a live update (a label change, a sync badge) reaches the open panel.
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewingEntry = viewingId
     ? (entries.find((e) => e.id === viewingId) ?? null)
@@ -249,31 +249,31 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const entryOwners = useEntryOwners();
   const syncBadgesVisible = useSyncBadgesVisible();
   const clickAction = useCardClickAction();
-  const spaceShares = useSpaceShares();
+  const groupShares = useGroupShares();
 
-  // Sharing a secret by hand asks first: members of the space can show it.
-  // Taking one out of a space, and every other item, goes straight through.
+  // Sharing a secret by hand asks first: members of the group can show it.
+  // Taking one out of a group, and every other item, goes straight through.
   const [secretShare, setSecretShare] = useState<{
     entryId: string;
-    spaceId: string;
+    groupId: string;
   } | null>(null);
   // Read through a ref so the callback, a prop of every card, stays the same.
-  const shareStateRef = useRef({ entries, spaceShares });
-  shareStateRef.current = { entries, spaceShares };
-  const toggleEntrySpace = useCallback(
-    (entryId: string, spaceId: string) => {
-      const { entries, spaceShares } = shareStateRef.current;
+  const shareStateRef = useRef({ entries, groupShares });
+  shareStateRef.current = { entries, groupShares };
+  const toggleEntryGroup = useCallback(
+    (entryId: string, groupId: string) => {
+      const { entries, groupShares } = shareStateRef.current;
       const entry = entries.find((e) => e.id === entryId);
-      const adding = !spaceShares.shares[`clipboard:${entryId}`]?.includes(
-        spaceId,
+      const adding = !groupShares.shares[`clipboard:${entryId}`]?.includes(
+        groupId,
       );
-      if (entry?.secret && adding) setSecretShare({ entryId, spaceId });
-      else spaceShares.toggle("clipboard", entryId, spaceId);
+      if (entry?.secret && adding) setSecretShare({ entryId, groupId });
+      else groupShares.toggle("clipboard", entryId, groupId);
     },
     [],
   );
-  const secretShareSpace = secretShare
-    ? spaceShares.spaces.find((sp) => sp.id === secretShare.spaceId)?.name
+  const secretShareGroup = secretShare
+    ? groupShares.groups.find((sp) => sp.id === secretShare.groupId)?.name
     : undefined;
 
   const remoteKeys = useRemoteEntryKeys();
@@ -289,18 +289,18 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     () => ({
       secretHits,
       syncStates: entrySyncStates,
-      shares: spaceShares.shares,
+      shares: groupShares.shares,
       remoteKeys,
-      spaces: spaceShares.spaces,
-      signedIn: spaceShares.signedIn,
+      groups: groupShares.groups,
+      signedIn: groupShares.signedIn,
     }),
     [
       secretHits,
       entrySyncStates,
-      spaceShares.shares,
+      groupShares.shares,
       remoteKeys,
-      spaceShares.spaces,
-      spaceShares.signedIn,
+      groupShares.groups,
+      groupShares.signedIn,
     ],
   );
 
@@ -313,13 +313,13 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // every other mode. Memoised so grouping/sorting only recomputes when the
   // filtered set or sort mode changes.
   const dayGroups = useMemo(() => {
-    const groups = groupByDay(sf.filteredEntries).map((g) => ({
+    const labels = groupByDay(sf.filteredEntries).map((g) => ({
       ...g,
       entries: applySortWithinGroup(g.entries, sort),
     }));
     const dir = sort === "oldest" ? 1 : -1;
-    groups.sort((a, b) => (dayStartMs(a.key) - dayStartMs(b.key)) * dir);
-    return groups;
+    labels.sort((a, b) => (dayStartMs(a.key) - dayStartMs(b.key)) * dir);
+    return labels;
   }, [sf.filteredEntries, sort]);
 
   // Flat list of all filtered entry IDs (respecting sort order) for range /
@@ -328,7 +328,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // so counting the whole list would promise more than the button delivers.
   const clearableCount = useMemo(
     () =>
-      entries.filter((e) => !e.pinned && !e.groups.includes("Saved")).length,
+      entries.filter((e) => !e.pinned && !e.labels.includes("Saved")).length,
     [entries],
   );
 
@@ -362,7 +362,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         sf.pinnedOnly,
         sf.dateAfter,
         sf.dateBefore,
-        [...sf.selectedFilterGroups],
+        [...sf.selectedFilterLabels],
         sort,
       ]),
     [
@@ -371,7 +371,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       sf.pinnedOnly,
       sf.dateAfter,
       sf.dateBefore,
-      sf.selectedFilterGroups,
+      sf.selectedFilterLabels,
       sort,
     ],
   );
@@ -412,26 +412,26 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     };
   }, [multiSelect.isSelecting]);
 
-  // Bulk-selection state (common groups, all-pinned, all-saved) for the toolbar.
-  const { allPinned, allSaved, commonGroups } = useSelectionSummary(
+  // Bulk-selection state (common labels, all-pinned, all-saved) for the toolbar.
+  const { allPinned, allSaved, commonLabels } = useSelectionSummary(
     entries,
     multiSelect.selectedIds,
   );
 
-  // Spaces every selected entry is already in, so one click can share the
+  // Groups every selected entry is already in, so one click can share the
   // whole selection or take it back out.
-  const commonSpaceIds = useMemo(() => {
+  const commonGroupIds = useMemo(() => {
     const ids = [...multiSelect.selectedIds];
     if (ids.length === 0) return [];
-    const first = spaceShares.shares[`clipboard:${ids[0]}`] ?? [];
-    return first.filter((spaceId) =>
+    const first = groupShares.shares[`clipboard:${ids[0]}`] ?? [];
+    return first.filter((groupId) =>
       ids.every((id) =>
-        (spaceShares.shares[`clipboard:${id}`] ?? []).includes(spaceId),
+        (groupShares.shares[`clipboard:${id}`] ?? []).includes(groupId),
       ),
     );
-  }, [multiSelect.selectedIds, spaceShares.shares]);
+  }, [multiSelect.selectedIds, groupShares.shares]);
 
-  // Cloud and space actions only ever apply to entries we wrote: rows are keyed
+  // Cloud and group actions only ever apply to entries we wrote: rows are keyed
   // by owner, so a push or a tombstone for someone else's entry is a no-op that
   // would still be counted in the toast.
   const selectedOwnIds = useMemo(
@@ -460,7 +460,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     return undefined;
   }, [entries, multiSelect.selectedIds]);
 
-  const toggleGroup = (key: string) => {
+  const toggleDay = (key: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -494,23 +494,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               : undefined
           }
           owner={entryOwners[`clipboard:${viewingEntry.id}`]}
-          sharedSpaceNames={spaceShares.namesFor("clipboard", viewingEntry.id)}
-          waitingSpaceNames={spaceShares.waitingNamesFor(
-            "clipboard",
-            viewingEntry.id,
-          )}
           onDelete={onDelete}
           onPin={onPin}
-          onSetGroups={onSetGroups}
-          availableGroups={availableGroups}
-          spaces={spaceShares.spaces}
-          signedIn={spaceShares.signedIn}
-          itemSpaceIds={spaceShares.shares[`clipboard:${viewingEntry.id}`]}
-          onToggleSpace={
+          onSetLabels={onSetLabels}
+          onAddLabel={onAddLabel}
+          availableLabels={availableLabels}
+          groups={groupShares.groups}
+          signedIn={groupShares.signedIn}
+          itemGroupIds={groupShares.shares[`clipboard:${viewingEntry.id}`]}
+          onToggleGroup={
             remoteKeys.has(`clipboard:${viewingEntry.id}`)
               ? undefined
-              : (spaceId) =>
-                  toggleEntrySpace(viewingEntry.id, spaceId)
+              : (groupId) =>
+                  toggleEntryGroup(viewingEntry.id, groupId)
           }
           inCloud={isInCloud(entrySyncStates[`clipboard:${viewingEntry.id}`])}
           onToggleCloud={
@@ -540,13 +536,13 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       <ConfirmDeleteDialog
         open={secretShare !== null}
         title="Share a secret?"
-        message={`Members of ${secretShareSpace ?? "this space"} will be able to show it.`}
+        message={`Members of ${secretShareGroup ?? "this group"} will be able to show it.`}
         confirmLabel="Share"
         noOptOut
         onCancel={() => setSecretShare(null)}
         onConfirm={() => {
           if (secretShare)
-            spaceShares.toggle("clipboard", secretShare.entryId, secretShare.spaceId);
+            groupShares.toggle("clipboard", secretShare.entryId, secretShare.groupId);
           setSecretShare(null);
         }}
       />
@@ -563,7 +559,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 localStorage.setItem("sc-sort", s);
               }}
             />
-            <FilterDropdown sf={sf} availableGroups={availableGroups} />
+            <FilterDropdown sf={sf} availableLabels={availableLabels} />
           </>
         }
         rightSlot={
@@ -638,23 +634,23 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                       if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
                     }
                   }}
-                  onBulkAddGroup={(group) => {
-                    if (onBulkAddGroup)
-                      onBulkAddGroup([...multiSelect.selectedIds], group);
+                  onBulkAddLabel={(label) => {
+                    if (onBulkAddLabel)
+                      onBulkAddLabel([...multiSelect.selectedIds], label);
                   }}
-                  onBulkRemoveGroup={(group) => {
-                    if (onBulkRemoveGroup)
-                      onBulkRemoveGroup([...multiSelect.selectedIds], group);
+                  onBulkRemoveLabel={(label) => {
+                    if (onBulkRemoveLabel)
+                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
                   }}
-                  availableGroups={availableGroups}
-                  commonGroups={commonGroups}
-                  spaces={spaceShares.spaces}
-                  commonSpaceIds={commonSpaceIds}
-                  onBulkToggleSpace={(spaceId, share) =>
-                    spaceShares.bulkToggle(
+                  availableLabels={availableLabels}
+                  commonLabels={commonLabels}
+                  groups={groupShares.groups}
+                  commonGroupIds={commonGroupIds}
+                  onBulkToggleGroup={(groupId, share) =>
+                    groupShares.bulkToggle(
                       "clipboard",
                       selectedOwnIds,
-                      spaceId,
+                      groupId,
                       share,
                     )
                   }
@@ -668,12 +664,12 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               )}
             </div>
 
-            <GroupsButton
-              availableGroups={availableGroups}
+            <LabelsButton
+              availableLabels={availableLabels}
               entries={entries}
-              onAddGroup={onAddGroup}
-              onDeleteGroup={onDeleteGroup}
-              onRenameGroup={onRenameGroup}
+              onAddLabel={onAddLabel}
+              onDeleteLabel={onDeleteLabel}
+              onRenameLabel={onRenameLabel}
               disabled={multiSelect.isSelecting}
             />
 
@@ -726,7 +722,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                   {/* Day marker — click to collapse/expand */}
                   <button
                     className={`timeline-day-row${collapsed.has(group.key) ? " timeline-day-row--collapsed" : ""}`}
-                    onClick={() => toggleGroup(group.key)}
+                    onClick={() => toggleDay(group.key)}
                   >
                     <div className="timeline-day-dot" />
                     <span className="timeline-day-label">{group.label}</span>
@@ -784,8 +780,9 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                             onCopy={onCopy}
                             onDelete={onDelete}
                             onPin={onPin}
-                            availableGroups={availableGroups}
-                            onSetGroups={onSetGroups}
+                            availableLabels={availableLabels}
+                            onSetLabels={onSetLabels}
+                            onAddLabel={onAddLabel}
                             isSelecting={multiSelect.isSelecting}
                             isSelected={multiSelect.selectedIds.has(entry.id)}
                             onToggleSelect={multiSelect.toggleSelect}
@@ -798,24 +795,24 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                                 ? entrySyncStates[`clipboard:${entry.id}`]
                                 : undefined
                             }
-                            spaces={spaceShares.spaces}
-                            signedIn={spaceShares.signedIn}
-                            itemSpaceIds={
-                              spaceShares.shares[`clipboard:${entry.id}`]
+                            groups={groupShares.groups}
+                            signedIn={groupShares.signedIn}
+                            itemGroupIds={
+                              groupShares.shares[`clipboard:${entry.id}`]
                             }
-                            sharedSpaceNames={spaceShares.namesFor(
+                            sharedGroupNames={groupShares.namesFor(
                               "clipboard",
                               entry.id,
                             )}
-                            waitingSpaceNames={spaceShares.waitingNamesFor(
+                            waitingGroupNames={groupShares.waitingNamesFor(
                               "clipboard",
                               entry.id,
                             )}
                             owner={entryOwners[`clipboard:${entry.id}`]}
-                            onToggleSpace={
+                            onToggleGroup={
                               remoteKeys.has(`clipboard:${entry.id}`)
                                 ? undefined
-                                : toggleEntrySpace
+                                : toggleEntryGroup
                             }
                             inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
                             onToggleCloud={

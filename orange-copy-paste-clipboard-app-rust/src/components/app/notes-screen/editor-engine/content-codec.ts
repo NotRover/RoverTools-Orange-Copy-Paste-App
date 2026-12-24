@@ -30,7 +30,7 @@ const INLINE_PARENTS = new Set(["paragraph", "heading"]);
 const LIST_ITEMS = new Set(["listItem", "taskItem"]);
 // Inline atoms that may only live inside a textblock; a stored doc that has
 // one directly under a block container gets it wrapped in a paragraph.
-const INLINE_ATOMS = new Set(["image", "clipCard", "groupCard", "fileCard"]);
+const INLINE_ATOMS = new Set(["image", "clipCard", "labelCard", "fileCard"]);
 const FILE_SCHEME = "note-file://";
 
 // Normalise a stored doc into what the current schema expects, in one pass.
@@ -66,10 +66,10 @@ function inlineNode(inline: JSONContent): JSONContent {
   if (inline.type === "clipEmbed" && inline.attrs?.expanded === true) {
     return { type: "clipCard", attrs: { id: inline.attrs.id ?? "" } };
   }
-  if (inline.type === "groupRef" && inline.attrs?.expanded === true) {
-    return { type: "groupCard", attrs: { name: inline.attrs.name ?? "" } };
+  if (inline.type === "labelRef" && inline.attrs?.expanded === true) {
+    return { type: "labelCard", attrs: { name: inline.attrs.name ?? "" } };
   }
-  if (inline.type === "clipEmbed" || inline.type === "groupRef") {
+  if (inline.type === "clipEmbed" || inline.type === "labelRef") {
     if (inline.attrs && "expanded" in inline.attrs) {
       const { expanded: _drop, ...attrs } = inline.attrs;
       return { ...inline, attrs };
@@ -124,9 +124,9 @@ const CONTENT_NODES = new Set([
   "table",
   "horizontalRule",
   "clipEmbed",
-  "groupRef",
+  "labelRef",
   "clipCard",
-  "groupCard",
+  "labelCard",
   "fileCard",
 ]);
 
@@ -146,9 +146,9 @@ function walk(node: JSONContent | undefined, out: string[]): void {
   if (node.type === "clipEmbed" || node.type === "clipCard") {
     const id = (node.attrs?.id as string) ?? "";
     if (id) out.push(`[clip:${id}]`);
-  } else if (node.type === "groupRef" || node.type === "groupCard") {
+  } else if (node.type === "labelRef" || node.type === "labelCard") {
     const name = (node.attrs?.name as string) ?? "";
-    if (name) out.push(`[group:${name}]`);
+    if (name) out.push(`[label:${name}]`);
   } else if (node.type === "fileCard") {
     const name = (node.attrs?.name as string) ?? "";
     if (name) out.push(name);
@@ -257,10 +257,10 @@ function mdNode(node: JSONContent, out: string[], indent: string): void {
       out.push("");
       break;
     }
-    case "groupRef":
-    case "groupCard": {
+    case "labelRef":
+    case "labelCard": {
       const name = (node.attrs?.name as string) ?? "";
-      out.push(`[group: ${name}]`);
+      out.push(`[label: ${name}]`);
       out.push("");
       break;
     }
@@ -304,8 +304,8 @@ function mdInlineNode(node: JSONContent): string {
   if (node.type === "hardBreak") return "  \n";
   if (node.type === "clipEmbed")
     return `[clip: ${(node.attrs?.id as string) ?? ""}]`;
-  if (node.type === "groupRef")
-    return `[group: ${(node.attrs?.name as string) ?? ""}]`;
+  if (node.type === "labelRef")
+    return `[label: ${(node.attrs?.name as string) ?? ""}]`;
   if (node.type !== "text") return mdInline(node.content);
 
   let text = ((node as any).text as string) ?? "";

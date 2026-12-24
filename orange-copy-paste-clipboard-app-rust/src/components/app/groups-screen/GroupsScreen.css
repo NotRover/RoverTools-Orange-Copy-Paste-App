@@ -1,4 +1,4 @@
-/* ── Spaces Screen ── */
+/* ── Groups Screen ── */
 
 .sp-screen {
   /* Brighter CTA accent, matching the Settings/Account screens. */
@@ -184,7 +184,7 @@
   border-top: 1px solid var(--border);
 }
 
-/* No space selected: same column shape, nothing to operate. */
+/* No group selected: same column shape, nothing to operate. */
 .sp-rules-ghost-row {
   margin: 0;
   padding: 9px 11px;
@@ -385,7 +385,7 @@
 }
 
 /* Direction: accent is reserved for what this account sent, which is the
-   smaller half of a busy space - if a row is orange, you put it there. */
+   smaller half of a busy group - if a row is orange, you put it there. */
 /* What is left where a removed item used to be. Dashed and dim so it reads as
    an absence rather than another row competing for attention, and it stays out
    of the grid's card rhythm by spanning the full width. */
@@ -437,7 +437,7 @@
 }
 
 /* Who shared an item. The direction arrow next to this says in or out; this
-   says which member, which is the part a space with several people needs. */
+   says which member, which is the part a group with several people needs. */
 .sp-owner {
   flex-shrink: 0;
   display: inline-flex;
@@ -621,7 +621,7 @@
   color: var(--accent);
 }
 
-/* The old feed header is gone: the space name, member count and rule flags it
+/* The old feed header is gone: the group name, member count and rule flags it
    carried are all on the panel to the right, and what the filters left is the
    same strip the clipboard and notes screens draw. It brings its own spacing
    and renders nothing when no filter is on, so there is no empty bar here. */
@@ -715,10 +715,10 @@
   line-height: 1.6;
 }
 
-/* ── Space list (left) ── */
+/* ── Group list (left) ── */
 
 .sp-panel-right {
-  /* Ordered ahead of the feed so the list of spaces reads first, the way the
+  /* Ordered ahead of the feed so the list of groups reads first, the way the
      app sidebar does. It stays last in the DOM to keep the diff small. */
   order: -1;
   position: relative;
@@ -746,7 +746,7 @@
      and three times the buttons below. The margin is gone, and the rest is the
      gutter plus 2px.
 
-     `both-edges` stays, so a space list long enough to scroll does not shift
+     `both-edges` stays, so a group list long enough to scroll does not shift
      its cards sideways. That makes the gutter the floor on how tight this can
      get, which is why the bar is thinner here than elsewhere: 8px of track
      still leaves the same 4px thumb, since --sb-inset is what sets its width. */
@@ -755,13 +755,13 @@
   scrollbar-gutter: stable both-edges;
 }
 
-/* ── Group sections ── */
+/* ── Label sections ── */
 
-.sp-space-section {
+.sp-group-section {
   margin-bottom: 8px;
 }
 
-.sp-space-section + .sp-space-section {
+.sp-group-section + .sp-group-section {
   margin-top: 6px;
 }
 
@@ -800,10 +800,10 @@
   line-height: 1.5;
 }
 
-/* ── Group cards ── */
+/* ── Label cards ── */
 
 /* Section header, shown only when the list actually splits. */
-.sp-space-group {
+.sp-activity {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -815,18 +815,18 @@
   color: var(--text-muted);
 }
 
-.sp-space-group-n {
+.sp-activity-n {
   font-weight: 600;
   letter-spacing: 0;
 }
 
-.sp-space-group-rule {
+.sp-activity-rule {
   flex: 1;
   height: 1px;
   background: var(--border);
 }
 
-.sp-space-card {
+.sp-group-card {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -847,17 +847,17 @@
   user-select: none;
 }
 
-.sp-space-card:hover {
+.sp-group-card:hover {
   background: var(--surface-hover);
   border-color: var(--border-light);
 }
 
-.sp-space-card.active {
+.sp-group-card.active {
   background: var(--accent-dim);
   border-color: var(--accent-dim-strong);
 }
 
-.sp-space-card.active::before {
+.sp-group-card.active::before {
   content: "";
   position: absolute;
   left: 0;
@@ -887,7 +887,7 @@
 
 /* Card text body */
 
-.sp-space-card-body {
+.sp-group-card-body {
   flex: 1;
   min-width: 0;
   display: flex;
@@ -895,7 +895,7 @@
   gap: 1px;
 }
 
-.sp-space-card-name {
+.sp-group-card-name {
   font-size: 12.5px;
   font-weight: 600;
   color: var(--text);
@@ -904,26 +904,26 @@
   text-overflow: ellipsis;
 }
 
-.sp-space-card.active .sp-space-card-name {
+.sp-group-card.active .sp-group-card-name {
   color: var(--accent);
 }
 
-.sp-space-card-meta {
+.sp-group-card-meta {
   font-size: 10.5px;
   color: var(--text-secondary);
   margin-top: 1px;
 }
 
-/* A space we have asked to join and are still waiting on. Not a membership, so
+/* A group we have asked to join and are still waiting on. Not a membership, so
    there is nothing to open: no hover, no cursor, no click. Dimmed rather than
    hidden, because the wait is the information. */
-.sp-space-card--waiting {
+.sp-group-card--waiting {
   cursor: default;
   opacity: 0.62;
   border-style: dashed;
 }
 
-.sp-space-card--waiting:hover {
+.sp-group-card--waiting:hover {
   background: var(--surface);
   border-color: var(--border);
 }
@@ -1136,7 +1136,7 @@
 /* An opened item is not styled here. A shared clipboard entry wears the
    clipboard viewer's panel (`cv-*`, EntryViewer.css) and a shared note wears
    the notes editor's (`ns-editor-*`, note-editor.css), so an item looks the
-   same in a space as it does on the screen it came from. All this column has
+   same in a group as it does on the screen it came from. All this column has
    to do is give the panel its height.
 
    The notes editor normally sits in a row, where the row sets its height; here
@@ -1324,7 +1324,7 @@
   padding-right: 14px;
 }
 
-/* ── Space settings panel (in-context, under the feed header) ── */
+/* ── Group settings panel (in-context, under the feed header) ── */
 
 .sp-settings {
   display: flex;
@@ -1342,7 +1342,7 @@
   color: var(--danger);
 }
 
-/* A space that cannot be written to yet. Amber, matching the "waiting for key"
+/* A group that cannot be written to yet. Amber, matching the "waiting for key"
    badge on the member row, because it is the same fact from the other side. */
 .sp-waiting {
   display: flex;
@@ -1504,8 +1504,8 @@
   color: var(--text-muted);
 }
 
-/* Content, types and groups here are the filter card's own `cs-seg`,
-   `cs-type-grid` and `cs-chip`, so the picker looks the same in space rules
+/* Content, types and labels here are the filter card's own `cs-seg`,
+   `cs-type-grid` and `cs-chip`, so the picker looks the same in group rules
    as it does on every other screen. */
 
 /* Members inside the settings panel */
@@ -1679,9 +1679,9 @@
 
 /* Neutral until hovered: it does something, rather than sitting in the accent
    like a live setting would. */
-/* Right rail: space flags */
+/* Right rail: group flags */
 
-.sp-space-card-flags {
+.sp-group-card-flags {
   display: flex;
   align-items: center;
   gap: 4px;

@@ -13,7 +13,7 @@ import { UserAvatar } from "../../UserAvatar";
 import "./accountStatus.css";
 
 /* The account at the foot of the sidebar: the ring round the avatar is the
- * sync state, as the Spaces button's cloud shows it. Hovering shows the
+ * sync state, as the Groups button's cloud shows it. Hovering shows the
  * details; a click goes to the Account screen. */
 
 /** Hover this long before the card opens, so passing over it does nothing. */

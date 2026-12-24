@@ -10,11 +10,11 @@ import ReactDOM from "react-dom/client";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import type { ClipboardEntry, AppTheme, SecretHint, Space } from "../../types";
+import type { ClipboardEntry, AppTheme, SecretHint, Group } from "../../types";
 import {
   deriveDisplayKind,
   fileNameFromPath,
-  groupColor,
+  labelColor,
   htmlPlainText,
   isImageFile,
   isVideoFile,
@@ -37,7 +37,7 @@ import {
   KeyIcon,
 } from "../icons";
 import {
-  SECRET_GROUP,
+  SECRET_LABEL,
   SecretMask,
   SecretPill,
 } from "../entry-types/SecretContent";
@@ -52,19 +52,19 @@ import { usePopupDrag } from "../../hooks/usePopupDrag";
 
 // Window-height budget (logical px), width fixed at Rust COPY_POPUP_W. The
 // preview is flex:1, so these only need to give it enough room — a little slack
-// shows as breathing space, never a clip.
+// shows as breathing group, never a clip.
 const CHROME_H = 120; // header + command row + paddings + base gaps
 // A picker takes over the content slot (replacing the preview) rather than
 // stacking below it. To avoid the window jumping taller when a picker opens, it
 // keeps the preview's height and only leaves that range at the extremes: it
 // grows to a floor when the preview is too short to use the picker, and caps at
 // the picker's natural size so a tall image doesn't leave a mostly-empty list.
-const GROUPS_REGION_H = 176; // header + group list + new-group input (natural cap)
-const GROUPS_FLOOR_H = 128; // smallest usable groups picker (header + a row + input)
-const SPACE_ROW_H = 30; // one space row in the share picker
-const SPACES_REGION_MAX = 152; // share list scrolls past this
-const SPACES_FLOOR_H = 112; // smallest usable share picker
-const BLOCKED_REGION_H = 96; // the "sign in / make a space" hint
+const LABELS_REGION_H = 176; // header + label list + new-label input (natural cap)
+const LABELS_FLOOR_H = 128; // smallest usable labels picker (header + a row + input)
+const GROUP_ROW_H = 30; // one group row in the share picker
+const GROUPS_REGION_MAX = 152; // share list scrolls past this
+const GROUPS_FLOOR_H = 112; // smallest usable share picker
+const BLOCKED_REGION_H = 96; // the "sign in / make a group" hint
 // Enough window height for the delete-confirm card (overlay padding + card) so
 // it never clips in a short popup.
 const CONFIRM_DIALOG_H = 264;
@@ -77,7 +77,7 @@ const MAX_MEDIA_H = 300; // image/video cap — they get more room than text
 // natural size into the height it will actually render at.
 const PREVIEW_INNER_W = 284;
 
-// The one group the app treats specially; the quick Save toggle targets it.
+// The one label the app treats specially; the quick Save toggle targets it.
 const SAVED = "Saved";
 
 // Height an image renders at inside the preview: contained within the available
@@ -106,20 +106,20 @@ const CopyPopup: React.FC = () => {
   const [secret, setSecret] = useState<SecretHint | undefined>(undefined);
   const [entryId, setEntryId] = useState<string | null>(null);
   const [pinned, setPinned] = useState(false);
-  const [groups, setGroups] = useState<string[]>([]);
-  const [allGroups, setAllGroups] = useState<string[]>([]);
+  const [labels, setLabels] = useState<string[]>([]);
+  const [allLabels, setAllLabels] = useState<string[]>([]);
   const [deleted, setDeleted] = useState(false);
   const [visible, setVisible] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(readTheme);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  // Which assignment panel is open below the command row: the group picker, the
-  // space (share) picker, or neither. Only one at a time.
-  const [picker, setPicker] = useState<"groups" | "spaces" | null>(null);
-  const [newGroup, setNewGroup] = useState("");
+  // Which assignment panel is open below the command row: the label picker, the
+  // group (share) picker, or neither. Only one at a time.
+  const [picker, setPicker] = useState<"labels" | "groups" | null>(null);
+  const [newLabel, setNewLabel] = useState("");
   // Sharing state, read from the same Rust bookkeeping the main window uses.
-  const [spaces, setSpaces] = useState<Space[]>([]);
+  const [groups, setGroups] = useState<Group[]>([]);
   const [signedIn, setSignedIn] = useState(false);
-  const [entrySpaceIds, setEntrySpaceIds] = useState<string[]>([]);
+  const [entryGroupIds, setEntryGroupIds] = useState<string[]>([]);
   // The height the loaded preview image renders at, so the box (and window) can
   // size to the image instead of a fixed budget. Null until an image loads.
   const [mediaH, setMediaH] = useState<number | null>(null);
@@ -134,7 +134,7 @@ const CopyPopup: React.FC = () => {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { onMouseDown: onHeaderDrag, isDragging } = usePopupDrag("copy-popup");
-  const newGroupRef = useRef<HTMLInputElement>(null);
+  const newLabelRef = useRef<HTMLInputElement>(null);
   // The window is shown by React (not Rust) once it has rendered and sized the
   // new entry, so it never visibly updates on screen. `needPresent` is armed on
   // each open; `presentTimer` is a fallback in case a resize never resolves.
@@ -154,7 +154,7 @@ const CopyPopup: React.FC = () => {
     invoke("present_copy_popup", { height }).catch(console.error);
   }, []);
 
-  const saved = groups.includes(SAVED);
+  const saved = labels.includes(SAVED);
 
   // Sync theme
   useEffect(() => {
@@ -179,7 +179,7 @@ const CopyPopup: React.FC = () => {
       kind: "text" | "image" | "file" | "html";
       content: string;
       pinned: boolean;
-      groups: string[];
+      labels: string[];
       shares: string[];
       secret?: SecretHint;
     }>(
@@ -189,7 +189,7 @@ const CopyPopup: React.FC = () => {
         const id = event.payload.id;
         setDeleted(false);
         setPicker(null);
-        setNewGroup("");
+        setNewLabel("");
         setMediaH(null);
         setKind(event.payload.kind);
         setContent(event.payload.content);
@@ -197,8 +197,8 @@ const CopyPopup: React.FC = () => {
         setEntryId(id);
         // State comes with the event, so the chips render on the first paint.
         setPinned(event.payload.pinned);
-        setGroups(event.payload.groups ?? []);
-        setEntrySpaceIds(event.payload.shares ?? []);
+        setLabels(event.payload.labels ?? []);
+        setEntryGroupIds(event.payload.shares ?? []);
         // Arm the deferred reveal: the window shows once it has sized itself.
         needPresent.current = true;
         if (presentTimer.current) clearTimeout(presentTimer.current);
@@ -209,13 +209,13 @@ const CopyPopup: React.FC = () => {
         setVisible(true);
         setShowNonce((n) => n + 1);
 
-        // The rest only feeds the pickers (space names, sign-in state); it never
+        // The rest only feeds the pickers (group names, sign-in state); it never
         // changes what the chips show for a fresh capture, so it can resolve after
-        // the window is already up. The heavier group-name scan is deferred to
-        // when the groups picker actually opens.
+        // the window is already up. The heavier label-name scan is deferred to
+        // when the labels picker actually opens.
         try {
-          const list = await invoke<Space[]>("spaces_cached");
-          if (!cancelled) setSpaces(list);
+          const list = await invoke<Group[]>("groups_cached");
+          if (!cancelled) setGroups(list);
         } catch {
           /* none */
         }
@@ -318,16 +318,16 @@ const CopyPopup: React.FC = () => {
     // The content slot shows either the preview or, while one is open, a picker
     // in its place. Keep the preview's height across that swap so the window
     // doesn't jump: only clamp into [floor, natural] so a too-short preview grows
-    // enough to use the picker and a too-tall one doesn't waste space.
+    // enough to use the picker and a too-tall one doesn't waste group.
     let contentH = previewH;
-    if (picker === "groups") {
-      contentH = Math.min(Math.max(previewH, GROUPS_FLOOR_H), GROUPS_REGION_H);
-    } else if (picker === "spaces") {
+    if (picker === "labels") {
+      contentH = Math.min(Math.max(previewH, LABELS_FLOOR_H), LABELS_REGION_H);
+    } else if (picker === "groups") {
       const need =
-        !signedIn || spaces.length === 0
+        !signedIn || groups.length === 0
           ? BLOCKED_REGION_H
-          : Math.min(52 + spaces.length * SPACE_ROW_H, SPACES_REGION_MAX);
-      contentH = Math.min(Math.max(previewH, Math.min(need, SPACES_FLOOR_H)), need);
+          : Math.min(52 + groups.length * GROUP_ROW_H, GROUPS_REGION_MAX);
+      contentH = Math.min(Math.max(previewH, Math.min(need, GROUPS_FLOOR_H)), need);
     }
     // Chips ride on the header line now, so they add no height of their own.
     // While the delete confirmation is up, keep the window tall enough for its
@@ -356,30 +356,30 @@ const CopyPopup: React.FC = () => {
     mediaH,
     mediaPreview,
     pinned,
-    groups,
-    entrySpaceIds,
+    labels,
+    entryGroupIds,
     picker,
-    spaces,
+    groups,
     signedIn,
     confirmDelete,
     present,
   ]);
 
   useEffect(() => {
-    if (picker === "groups") requestAnimationFrame(() => newGroupRef.current?.focus());
+    if (picker === "labels") requestAnimationFrame(() => newLabelRef.current?.focus());
   }, [picker]);
 
-  // Group names for the picker come from scanning the whole history — too heavy
-  // for the reveal path, so it's deferred to when the groups picker opens.
+  // Label names for the picker come from scanning the whole history — too heavy
+  // for the reveal path, so it's deferred to when the labels picker opens.
   useEffect(() => {
-    if (picker !== "groups") return;
+    if (picker !== "labels") return;
     let active = true;
     invoke<ClipboardEntry[]>("get_history")
       .then((history) => {
         if (!active) return;
         const names = new Set<string>();
-        for (const h of history) for (const g of h.groups ?? []) names.add(g);
-        setAllGroups([...names]);
+        for (const h of history) for (const g of h.labels ?? []) names.add(g);
+        setAllLabels([...names]);
       })
       .catch(() => {
         /* state unavailable, defaults are fine */
@@ -410,26 +410,26 @@ const CopyPopup: React.FC = () => {
     if (ok) setPinned((p) => !p);
   }, [entryId, pinned, cancelBlur]);
 
-  // Persist a new group membership set for the current entry.
-  const commitGroups = useCallback(
+  // Persist a new label membership set for the current entry.
+  const commitLabels = useCallback(
     async (next: string[]) => {
       if (!entryId) return;
       cancelBlur();
-      setGroups(next);
-      await invoke("set_entry_groups", { id: entryId, groups: next }).catch(console.error);
+      setLabels(next);
+      await invoke("set_entry_labels", { id: entryId, labels: next }).catch(console.error);
     },
     [entryId, cancelBlur],
   );
 
-  const toggleGroup = useCallback(
+  const toggleLabel = useCallback(
     (name: string) => {
-      const next = groups.includes(name)
-        ? groups.filter((g) => g !== name)
-        : [...groups, name];
-      if (!allGroups.includes(name)) setAllGroups((a) => [...a, name]);
-      void commitGroups(next);
+      const next = labels.includes(name)
+        ? labels.filter((g) => g !== name)
+        : [...labels, name];
+      if (!allLabels.includes(name)) setAllLabels((a) => [...a, name]);
+      void commitLabels(next);
     },
-    [groups, allGroups, commitGroups],
+    [labels, allLabels, commitLabels],
   );
 
   // K: mark the copy as a secret, or take the mark off. Text only.
@@ -442,7 +442,7 @@ const CopyPopup: React.FC = () => {
         secret: !secret,
       });
       setSecret(e.secret);
-      setGroups(e.groups);
+      setLabels(e.labels);
       setContent(e.content);
     } catch (err) {
       console.error(err);
@@ -450,39 +450,39 @@ const CopyPopup: React.FC = () => {
   }, [entryId, canBeSecret, secret]);
 
   const handleQuickSave = useCallback(() => {
-    toggleGroup(SAVED);
-  }, [toggleGroup]);
+    toggleLabel(SAVED);
+  }, [toggleLabel]);
 
-  // Share the entry into a space, or stop sharing it there. Optimistic: the
+  // Share the entry into a group, or stop sharing it there. Optimistic: the
   // chip and checkmark move with the click; a failed command puts it back.
-  // A space we hold no key for is queued, not refused (Rust flushes it when the
+  // A group we hold no key for is queued, not refused (Rust flushes it when the
   // key lands) — same behavior as the card menu's share row.
-  const toggleSpace = useCallback(
-    (spaceId: string) => {
+  const toggleGroup = useCallback(
+    (groupId: string) => {
       if (!entryId) return;
       cancelBlur();
-      const next = entrySpaceIds.includes(spaceId)
-        ? entrySpaceIds.filter((s) => s !== spaceId)
-        : [...entrySpaceIds, spaceId];
-      setEntrySpaceIds(next);
-      invoke("space_set_entry_shares", {
+      const next = entryGroupIds.includes(groupId)
+        ? entryGroupIds.filter((s) => s !== groupId)
+        : [...entryGroupIds, groupId];
+      setEntryGroupIds(next);
+      invoke("group_set_entry_shares", {
         entryId,
         entryType: "clipboard",
-        spaceIds: next,
+        groupIds: next,
       }).catch(() => {
-        setEntrySpaceIds(entrySpaceIds); // put the old set back on failure
+        setEntryGroupIds(entryGroupIds); // put the old set back on failure
       });
     },
-    [entryId, entrySpaceIds, cancelBlur],
+    [entryId, entryGroupIds, cancelBlur],
   );
 
-  const handleCreateGroup = useCallback(() => {
-    const name = newGroup.trim();
+  const handleCreateLabel = useCallback(() => {
+    const name = newLabel.trim();
     if (!name) return;
-    setNewGroup("");
-    if (!groups.includes(name)) void commitGroups([...groups, name]);
-    if (!allGroups.includes(name)) setAllGroups((a) => [...a, name]);
-  }, [newGroup, groups, allGroups, commitGroups]);
+    setNewLabel("");
+    if (!labels.includes(name)) void commitLabels([...labels, name]);
+    if (!allLabels.includes(name)) setAllLabels((a) => [...a, name]);
+  }, [newLabel, labels, allLabels, commitLabels]);
 
   const performDelete = useCallback(async () => {
     if (!entryId) return;
@@ -505,7 +505,7 @@ const CopyPopup: React.FC = () => {
   }, [entryId, cancelBlur, performDelete]);
 
   // Keyboard: one key per action. Skip letter/delete shortcuts while the
-  // new-group field is focused so the user can actually type into it.
+  // new-label field is focused so the user can actually type into it.
   useEffect(() => {
     // While the confirm dialog is up it owns the keyboard (including Escape), so
     // the popup's own shortcuts stay dormant.
@@ -534,7 +534,7 @@ const CopyPopup: React.FC = () => {
           break;
         case "g":
           e.preventDefault();
-          setPicker((p) => (p === "groups" ? null : "groups"));
+          setPicker((p) => (p === "labels" ? null : "labels"));
           break;
         case "k":
           e.preventDefault();
@@ -559,39 +559,39 @@ const CopyPopup: React.FC = () => {
     content,
     timestamp: 0,
     pinned,
-    groups: [],
+    labels: [],
   });
 
-  // Custom groups (everything except the special Saved group, which gets its
-  // own star chip) and the spaces this entry is shared into.
-  const customGroups = useMemo(
-    () => groups.filter((g) => g !== SAVED && g !== SECRET_GROUP),
-    [groups],
+  // Custom labels (everything except the special Saved label, which gets its
+  // own star chip) and the groups this entry is shared into.
+  const customLabels = useMemo(
+    () => labels.filter((g) => g !== SAVED && g !== SECRET_LABEL),
+    [labels],
   );
-  const sharedSpaces = useMemo(
+  const sharedGroups = useMemo(
     () =>
-      entrySpaceIds.map((id) => {
-        const s = spaces.find((sp) => sp.id === id);
-        return { id, name: s?.name ?? "a space", waiting: s ? !s.has_key : false };
+      entryGroupIds.map((id) => {
+        const s = groups.find((sp) => sp.id === id);
+        return { id, name: s?.name ?? "a group", waiting: s ? !s.has_key : false };
       }),
-    [entrySpaceIds, spaces],
+    [entryGroupIds, groups],
   );
 
-  // Custom groups the picker offers, Saved excluded (it has its own top row).
-  const pickerGroups = useMemo(
-    () => [...new Set(allGroups)].filter((g) => g !== SAVED && g !== SECRET_GROUP),
-    [allGroups],
+  // Custom labels the picker offers, Saved excluded (it has its own top row).
+  const pickerLabels = useMemo(
+    () => [...new Set(allLabels)].filter((g) => g !== SAVED && g !== SECRET_LABEL),
+    [allLabels],
   );
 
   // Why the share picker can't act yet, or null when it can.
   const shareBlocked = !signedIn
     ? "Sign in on the Account screen to share."
-    : spaces.length === 0
-      ? "Create a space on the Spaces screen first."
+    : groups.length === 0
+      ? "Create a group on the Groups screen first."
       : null;
 
-  // The header chip row, capped: the type pill leads, then pin / Saved / groups /
-  // shared spaces. Only the first few show; the rest collapse into a "+N" whose
+  // The header chip row, capped: the type pill leads, then pin / Saved / labels /
+  // shared groups. Only the first few show; the rest collapse into a "+N" whose
   // tooltip names them, so the row stays on one line.
   const chips: { key: string; label: string; node: React.ReactNode }[] = [
     secret
@@ -622,29 +622,29 @@ const CopyPopup: React.FC = () => {
       ),
     });
   }
-  for (const g of customGroups) {
-    const c = groupColor(g);
+  for (const g of customLabels) {
+    const c = labelColor(g);
     chips.push({
       key: `g:${g}`,
       label: g,
       node: (
-        <span className="popup-chip popup-chip--group" style={{ color: c.fg, background: c.bg }}>
+        <span className="popup-chip popup-chip--label" style={{ color: c.fg, background: c.bg }}>
           <span className="popup-chip-dot" style={{ background: c.fg }} />
           {g}
         </span>
       ),
     });
   }
-  for (const s of sharedSpaces) {
+  for (const s of sharedGroups) {
     chips.push({
       key: `s:${s.id}`,
       label: s.name + (s.waiting ? " (waiting)" : ""),
       node: (
         <span
-          className={`popup-chip popup-chip--space${s.waiting ? " is-waiting" : ""}`}
+          className={`popup-chip popup-chip--group${s.waiting ? " is-waiting" : ""}`}
           title={
             s.waiting
-              ? "Waiting for this space's key. It goes out when the key arrives."
+              ? "Waiting for this group's key. It goes out when the key arrives."
               : undefined
           }
         >
@@ -673,7 +673,7 @@ const CopyPopup: React.FC = () => {
         <>
           {/* Header — "Copied" leads, then a single, non-wrapping chip row on the
               same line: the type pill, then state chips (pin, Saved star, custom
-              group, shared space). Extra chips collapse into a "+N" that names
+              label, shared group). Extra chips collapse into a "+N" that names
               them on hover. */}
           <div
             className="popup-header"
@@ -773,10 +773,10 @@ const CopyPopup: React.FC = () => {
           </div>
           )}
 
-          {/* Groups picker — Saved sits at the top as the one special group. */}
-          {picker === "groups" && (
+          {/* Labels picker — Saved sits at the top as the one special label. */}
+          {picker === "labels" && (
             <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Groups</div>
+              <div className="popup-picker-head">Labels</div>
               <div className="popup-picker-list">
                 <button
                   className={`popup-picker-item popup-picker-item--saved${saved ? " is-on" : ""}`}
@@ -787,15 +787,15 @@ const CopyPopup: React.FC = () => {
                   <SaveStarIcon size={11} filled={saved} />
                   <span className="popup-picker-name">Saved</span>
                 </button>
-                {pickerGroups.map((g) => {
-                  const on = groups.includes(g);
-                  const c = groupColor(g);
+                {pickerLabels.map((g) => {
+                  const on = labels.includes(g);
+                  const c = labelColor(g);
                   return (
                     <button
                       key={g}
                       className={`popup-picker-item${on ? " is-on" : ""}`}
                       onMouseDown={cancelBlur}
-                      onClick={() => toggleGroup(g)}
+                      onClick={() => toggleLabel(g)}
                     >
                       <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
                       <span className="popup-chip-dot" style={{ background: c.fg }} />
@@ -807,17 +807,17 @@ const CopyPopup: React.FC = () => {
               <div className="popup-picker-new">
                 <PlusIcon size={12} />
                 <input
-                  ref={newGroupRef}
+                  ref={newLabelRef}
                   className="popup-picker-input"
                   type="text"
-                  placeholder="New group"
-                  value={newGroup}
+                  placeholder="New label"
+                  value={newLabel}
                   spellCheck={false}
-                  onChange={(e) => setNewGroup(e.target.value)}
+                  onChange={(e) => setNewLabel(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") {
                       e.preventDefault();
-                      handleCreateGroup();
+                      handleCreateLabel();
                     }
                   }}
                 />
@@ -825,31 +825,31 @@ const CopyPopup: React.FC = () => {
             </div>
           )}
 
-          {/* Share-to-space picker */}
-          {picker === "spaces" && (
+          {/* Share-to-group picker */}
+          {picker === "groups" && (
             <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Share to space</div>
+              <div className="popup-picker-head">Share to group</div>
               {secret && (
                 <div className="popup-picker-note">
-                  Members of the space can show this secret.
+                  Members of the group can show this secret.
                 </div>
               )}
               {shareBlocked ? (
                 <div className="popup-picker-empty">{shareBlocked}</div>
               ) : (
                 <div className="popup-picker-list">
-                  {spaces.map((sp) => {
-                    const on = entrySpaceIds.includes(sp.id);
+                  {groups.map((sp) => {
+                    const on = entryGroupIds.includes(sp.id);
                     return (
                       <button
                         key={sp.id}
                         className={`popup-picker-item${on ? " is-on" : ""}`}
                         onMouseDown={cancelBlur}
-                        onClick={() => toggleSpace(sp.id)}
+                        onClick={() => toggleGroup(sp.id)}
                         title={
                           sp.has_key
                             ? undefined
-                            : "Waiting for this space's key. Your choice is kept and sent when it arrives."
+                            : "Waiting for this group's key. Your choice is kept and sent when it arrives."
                         }
                       >
                         <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
@@ -876,12 +876,12 @@ const CopyPopup: React.FC = () => {
             </button>
 
             <button
-              className={`popup-menu-item popup-menu-item--groups${picker === "groups" ? " popup-menu-item--active" : ""}`}
+              className={`popup-menu-item popup-menu-item--labels${picker === "labels" ? " popup-menu-item--active" : ""}`}
               onMouseDown={cancelBlur}
-              onClick={() => setPicker((p) => (p === "groups" ? null : "groups"))}
+              onClick={() => setPicker((p) => (p === "labels" ? null : "labels"))}
               disabled={!entryId}
             >
-              <span>Groups</span>
+              <span>Labels</span>
               <TagIcon size={13} />
             </button>
 
@@ -898,9 +898,9 @@ const CopyPopup: React.FC = () => {
             )}
 
             <button
-              className={`popup-menu-item popup-menu-item--share${picker === "spaces" ? " popup-menu-item--active" : ""}`}
+              className={`popup-menu-item popup-menu-item--share${picker === "groups" ? " popup-menu-item--active" : ""}`}
               onMouseDown={cancelBlur}
-              onClick={() => setPicker((p) => (p === "spaces" ? null : "spaces"))}
+              onClick={() => setPicker((p) => (p === "groups" ? null : "groups"))}
               disabled={!entryId}
             >
               <span>Share</span>

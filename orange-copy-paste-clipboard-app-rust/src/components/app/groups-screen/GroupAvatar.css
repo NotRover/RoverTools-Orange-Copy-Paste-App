@@ -1,36 +1,39 @@
-/* ── Space avatar ──
-   A soft tint of the space's colour with the icon in that colour, so a list
-   of spaces reads calm and the active row's highlight stays the loudest
-   thing on it. `--space-hue` comes inline from SpaceAvatar.tsx. In light
+/* ── Group avatar ──
+   A soft tint of the group's colour with the icon in that colour, so a list
+   of groups reads calm and the active row's highlight stays the loudest
+   thing on it. `--group-hue` comes inline from `groupLook()`. `group-tint`
+   gives the same colours to something that is not a tile. In light
    theme the icon is darkened so pale hues (amber, lime) still read. */
 
-.space-avatar,
-.space-look-icon.is-on {
-  background: color-mix(in srgb, var(--space-hue) 18%, transparent);
-  color: color-mix(in srgb, var(--space-hue) 88%, #fff);
+.group-avatar,
+.group-tint,
+.group-look-icon.is-on {
+  background: color-mix(in srgb, var(--group-hue) 18%, transparent);
+  color: color-mix(in srgb, var(--group-hue) 88%, #fff);
 }
 
-[data-theme="light"] .space-avatar,
-[data-theme="light"] .space-look-icon.is-on {
-  background: color-mix(in srgb, var(--space-hue) 16%, transparent);
-  color: color-mix(in srgb, var(--space-hue) 68%, #000);
+[data-theme="light"] .group-avatar,
+[data-theme="light"] .group-tint,
+[data-theme="light"] .group-look-icon.is-on {
+  background: color-mix(in srgb, var(--group-hue) 16%, transparent);
+  color: color-mix(in srgb, var(--group-hue) 68%, #000);
 }
 
-.space-avatar {
+.group-avatar {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
 }
 
-.space-avatar--md {
+.group-avatar--md {
   width: 32px;
   height: 32px;
   border-radius: 9px;
   font-size: 18px;
 }
 
-.space-avatar--sm {
+.group-avatar--sm {
   width: 26px;
   height: 26px;
   border-radius: var(--radius-xs);
@@ -38,7 +41,7 @@
 }
 
 /* The header tile is the owner's way into the picker. */
-.space-avatar-button {
+.group-avatar-button {
   padding: 0;
   border: none;
   background: none;
@@ -49,18 +52,18 @@
   transition: transform 0.12s;
 }
 
-.space-avatar-button:hover {
+.group-avatar-button:hover {
   transform: scale(1.06);
 }
 
-.space-avatar-button:focus-visible {
+.group-avatar-button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 /* ── Picker ── */
 
-.space-look {
+.group-look {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -69,19 +72,19 @@
   border-bottom: 1px solid var(--border);
 }
 
-.space-look-label {
+.group-look-label {
   font-size: 11px;
   font-weight: 600;
   color: var(--text-muted);
 }
 
-.space-look-colors {
+.group-look-colors {
   display: flex;
   flex-wrap: wrap;
   gap: 7px;
 }
 
-.space-look-swatch {
+.group-look-swatch {
   width: 22px;
   height: 22px;
   padding: 0;
@@ -91,21 +94,21 @@
   transition: transform 0.12s, box-shadow 0.12s;
 }
 
-.space-look-swatch:hover {
+.group-look-swatch:hover {
   transform: scale(1.1);
 }
 
-.space-look-swatch.is-on {
+.group-look-swatch.is-on {
   box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
 }
 
-.space-look-icons {
+.group-look-icons {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
   gap: 4px;
 }
 
-.space-look-icon {
+.group-look-icon {
   height: 30px;
   padding: 0;
   display: flex;
@@ -120,12 +123,12 @@
   transition: background 0.12s, color 0.12s;
 }
 
-.space-look-icon:not(.is-on):hover {
+.group-look-icon:not(.is-on):hover {
   background: var(--surface-hover);
   color: var(--text);
 }
 
-.space-look-reset {
+.group-look-reset {
   align-self: flex-start;
   padding: 0;
   border: none;
@@ -136,7 +139,7 @@
   cursor: pointer;
 }
 
-.space-look-reset:hover {
+.group-look-reset:hover {
   color: var(--text);
   text-decoration: underline;
 }

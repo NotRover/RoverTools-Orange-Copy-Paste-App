@@ -157,7 +157,7 @@
   display: none;
 }
 
-/* Filter chip — one picker shape for quick toggles, spaces and groups, on
+/* Filter chip — one picker shape for quick toggles, groups and labels, on
    every screen that filters. Squircle, on the theme's radius scale. */
 .cs-chip-row {
   display: flex;

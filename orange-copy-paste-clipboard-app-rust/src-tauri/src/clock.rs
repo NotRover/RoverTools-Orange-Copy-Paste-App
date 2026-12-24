@@ -1,7 +1,7 @@
 //! One clock for the whole product.
 //!
 //! Every timestamp the app writes - when an entry was copied, when a note was
-//! last edited, when something was taken out of a space - is read from the
+//! last edited, when something was taken out of a group - is read from the
 //! machine the app happens to be running on, and two machines rarely agree.
 //! Nothing downstream reconciles them, so the disagreement is carried into the
 //! data: a device thirty seconds slow stamps everything thirty seconds early,

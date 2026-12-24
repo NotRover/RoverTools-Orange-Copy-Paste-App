@@ -12,7 +12,7 @@ import { Fragment, Slice, type Node as PMNode } from "@tiptap/pm/model";
 import { NodeSelection, Plugin, PluginKey, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
 import { Decoration, DecorationSet, type EditorView } from "@tiptap/pm/view";
 
-const CARDS = new Set(["clipCard", "groupCard", "fileCard", "image"]);
+const CARDS = new Set(["clipCard", "labelCard", "fileCard", "image"]);
 const key = new PluginKey<number[]>("multiSelect");
 
 type Action = { type: "set"; picks: number[] } | { type: "clear" };

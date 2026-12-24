@@ -44,7 +44,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   onToggleTheme,
   onToggleNotifications,
 }) => {
-  const spacesActive = screen === "spaces";
+  const groupsActive = screen === "groups";
 
   // The icon carries the sync status, so each state has to be readable on its
   // own - a signed-out cloud that looks like every other inactive nav icon says
@@ -55,21 +55,21 @@ const Sidebar: React.FC<SidebarProps> = ({
     syncState === "offline"   ? <IconCloudExclamation size={20} /> :
                                 <IconCloudOff   size={20}  />;
 
-  // Status colour — suppressed while the Spaces screen is active, which has its
+  // Status colour — suppressed while the Groups screen is active, which has its
   // own active style. Signed out is deliberately muted rather than uncoloured:
   // no colour reads as "no status", and this is a status.
   const syncColor =
-    spacesActive              ? undefined :
+    groupsActive              ? undefined :
     syncState === "connected" ? "#22c55e" :
     syncState === "syncing"   ? "#3b82f6" :
     syncState === "offline"   ? "#f59e0b" :
                                 "#6b7280";
 
   const syncTooltip =
-    syncState === "connected" ? "Spaces - Synced" :
-    syncState === "syncing"   ? "Spaces - Syncing..." :
-    syncState === "offline"   ? "Spaces - Signed in, cannot reach the server" :
-                                "Spaces - Not signed in";
+    syncState === "connected" ? "Groups - Synced" :
+    syncState === "syncing"   ? "Groups - Syncing..." :
+    syncState === "offline"   ? "Groups - Signed in, cannot reach the server" :
+                                "Groups - Not signed in";
 
   return (
   <aside className="sidebar">
@@ -108,8 +108,8 @@ const Sidebar: React.FC<SidebarProps> = ({
         <NotesIcon />
       </button>
       <button
-        className={`nav-btn ${spacesActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
-        onClick={() => onNavigate("spaces")}
+        className={`nav-btn ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
+        onClick={() => onNavigate("groups")}
         data-tooltip={syncTooltip}
         data-tooltip-pos="right"
         style={syncColor ? { color: syncColor } : undefined}

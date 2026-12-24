@@ -5,10 +5,10 @@ use super::*;
 #[test]
 fn an_item_reaches_a_member_and_survives_a_restart() {
     let (mut s, mut owner, mut bob) = pair();
-    // Offline after a restart: the saved, sealed wrap gives the Space Key back.
+    // Offline after a restart: the saved, sealed wrap gives the Group Key back.
     bob.restart();
     owner.restart();
-    assert_eq!(bob.vault.space_ready(HOME), Ok(()));
+    assert_eq!(bob.vault.group_ready(HOME), Ok(()));
     owner.put(&mut s, 11, b"later", &[HOME]);
     bob.sync(&s);
     assert_eq!(bob.sees(11), Some(&b"later"[..]));
@@ -88,7 +88,7 @@ fn the_second_of_two_edits_is_told_and_can_merge() {
 }
 
 #[test]
-fn an_item_taken_out_of_a_space_is_unreadable_there_when_edited() {
+fn an_item_taken_out_of_a_group_is_unreadable_there_when_edited() {
     let (mut s, mut owner, mut bob) = pair();
     let old = s.row(user(2), user(1), &text_id(10));
     let entry = owner.put(&mut s, 10, b"hello", &[]);
@@ -100,7 +100,7 @@ fn an_item_taken_out_of_a_space_is_unreadable_there_when_edited() {
     // Even with the server's help and the share he used to have.
     let mut row = s.row(user(1), user(1), &text_id(10));
     row.shares = old.shares;
-    row.space_ids = old.space_ids;
+    row.group_ids = old.group_ids;
     assert_eq!(bob.try_row(&row), "rejected record_mismatch");
     // Shared again, he gets the current version.
     owner.put(&mut s, 10, b"back", &[HOME]);
@@ -127,7 +127,7 @@ fn a_departure_brings_a_new_key_and_old_items_stay_readable() {
     let (mut s, mut owner, mut bob, mut carol) = trio(OPEN);
     s.leave(HOME, user(3));
     assert!(owner.reconcile(&mut s, HOME));
-    assert_eq!(s.spaces[&HOME].state.as_ref().unwrap().key_number(), 2);
+    assert_eq!(s.groups[&HOME].state.as_ref().unwrap().key_number(), 2);
     owner.put(&mut s, 11, b"without carol", &[HOME]);
     bob.sync(&s);
     assert_eq!(bob.sees(11), Some(&b"without carol"[..]));
@@ -151,14 +151,14 @@ fn nothing_is_shared_under_a_key_that_is_being_replaced() {
     assert!(p.new_key);
     // Before the server took the list, and after a restart too.
     for _ in 0..2 {
-        assert_eq!(owner.vault.space_ready(HOME), Err(Error::RemovalNeedsNewKey));
+        assert_eq!(owner.vault.group_ready(HOME), Err(Error::RemovalNeedsNewKey));
         let push = owner.seal(20, b"x", &[HOME]);
         assert_eq!(push.waiting, [(HOME, Error::RemovalNeedsNewKey)]);
         assert!(push.entry.shares.is_empty());
-        // An item that is in the space already stays queued, and in the space.
+        // An item that is in the group already stays queued, and in the group.
         let draft = owner.draft(10, b"edit", &[HOME]);
         let refused = owner.vault.seal(&draft, NOW).unwrap_err();
-        assert_eq!(refused, VaultError::SpaceNotReady(vec![HOME]));
+        assert_eq!(refused, VaultError::GroupNotReady(vec![HOME]));
         owner.restart();
     }
     owner.reconcile(&mut s, HOME);
@@ -176,7 +176,7 @@ fn a_departure_nobody_listed_still_brings_a_new_key() {
     s.join(HOME, user(2), user(4), &admission).unwrap();
     s.leave(HOME, user(4));
     assert!(owner.reconcile(&mut s, HOME));
-    assert_eq!(s.spaces[&HOME].state.as_ref().unwrap().key_number(), 2);
+    assert_eq!(s.groups[&HOME].state.as_ref().unwrap().key_number(), 2);
     assert!(!owner.reconcile(&mut s, HOME), "one request, one key");
 }
 
@@ -193,18 +193,18 @@ fn a_member_lets_someone_in_and_the_owner_lists_them_later() {
     bob.sync(&s);
     assert_eq!(bob.sees(13), Some(&b"hi"[..]));
     assert!(owner.reconcile(&mut s, HOME));
-    let state = s.spaces[&HOME].state.as_ref().unwrap();
+    let state = s.groups[&HOME].state.as_ref().unwrap();
     assert_eq!((state.key_number(), state.revision(), state.members().count()), (1, 2, 3));
     assert!(!owner.reconcile(&mut s, HOME));
     dave.sync(&s);
-    assert_eq!(dave.vault.space_ready(HOME), Ok(()));
+    assert_eq!(dave.vault.group_ready(HOME), Ok(()));
     // Nothing is kept of approvals once their key is gone.
     s.join(HOME, user(2), user(4), &admission).unwrap();
     bob.sync(&s);
     s.leave(HOME, user(4));
     owner.reconcile(&mut s, HOME);
     bob.sync(&s);
-    assert!(bob.vault.spaces[&HOME].approvals.is_empty());
+    assert!(bob.vault.groups[&HOME].approvals.is_empty());
 }
 
 #[test]
@@ -217,11 +217,11 @@ fn an_invite_answered_after_a_key_change_still_counts() {
     s.leave(HOME, user(3));
     owner.reconcile(&mut s, HOME);
     // The server drops an admission for the old key, and Dave is just a member.
-    s.spaces.get_mut(&HOME).unwrap().members.insert(user(4), Default::default());
+    s.groups.get_mut(&HOME).unwrap().members.insert(user(4), Default::default());
     owner.restart();
     assert!(owner.reconcile(&mut s, HOME));
     dave.sync(&s);
-    assert_eq!(dave.vault.space_ready(HOME), Ok(()));
+    assert_eq!(dave.vault.group_ready(HOME), Ok(()));
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn history_is_withheld_from_newcomers_only() {
 #[test]
 fn a_member_who_got_no_wrap_is_helped_by_another() {
     let (mut s, _, mut bob, _) = trio(OPEN);
-    let m = s.spaces.get_mut(&HOME).unwrap().members.get_mut(&user(3)).unwrap();
+    let m = s.groups.get_mut(&HOME).unwrap().members.get_mut(&user(3)).unwrap();
     (m.ring_wrap, m.ring_key) = (None, 0);
     let mut carol = Device::new(&mut s, 3);
     let report = carol.read_chain(&s, HOME);
@@ -269,15 +269,15 @@ fn a_member_with_less_history_does_not_fill_a_gap() {
     s.join(HOME, user(1), user(4), &admission).unwrap();
     owner.reconcile(&mut s, HOME);
     dave.sync(&s);
-    let bob_row = s.spaces.get_mut(&HOME).unwrap().members.get_mut(&user(2)).unwrap();
+    let bob_row = s.groups.get_mut(&HOME).unwrap().members.get_mut(&user(2)).unwrap();
     bob_row.ring_key = 1;
     dave.reconcile(&mut s, HOME);
-    assert_eq!(s.spaces[&HOME].members[&user(2)].ring_key, 1, "Dave's ring starts at key 2");
+    assert_eq!(s.groups[&HOME].members[&user(2)].ring_key, 1, "Dave's ring starts at key 2");
     owner.reconcile(&mut s, HOME);
-    assert_eq!(s.spaces[&HOME].members[&user(2)].ring_key, 2);
+    assert_eq!(s.groups[&HOME].members[&user(2)].ring_key, 2);
     bob.sync(&s);
     bob.restart();
-    assert_eq!(bob.vault.space_ready(HOME), Ok(()));
+    assert_eq!(bob.vault.group_ready(HOME), Ok(()));
 }
 
 #[test]
@@ -295,7 +295,7 @@ fn two_owner_devices_change_the_key_at_once() {
     laptop.restart();
     for d in [&mut laptop, &mut phone] {
         assert_eq!(d.read_chain(&s, HOME).key, KeyStatus::Arrived);
-        assert_eq!(d.vault.space_ready(HOME), Ok(()));
+        assert_eq!(d.vault.group_ready(HOME), Ok(()));
     }
     // Neither makes a key of its own on top, except once for a request it cannot
     // tell has been answered.
@@ -309,11 +309,11 @@ fn two_owner_devices_change_the_key_at_once() {
 #[test]
 fn changed_settings_make_a_list_but_no_key() {
     let (mut s, mut owner, mut bob) = pair();
-    let closed = SpaceSettings { approval: ApprovalPolicy::OwnerOnly, share_history: false };
+    let closed = GroupSettings { approval: ApprovalPolicy::OwnerOnly, share_history: false };
     assert!(owner.reconcile_with(&mut s, HOME, Some(closed)));
     bob.sync(&s);
-    assert_eq!(bob.vault.space_settings(HOME), Some(closed));
-    assert_eq!(s.spaces[&HOME].state.as_ref().unwrap().key_number(), 1);
+    assert_eq!(bob.vault.group_settings(HOME), Some(closed));
+    assert_eq!(s.groups[&HOME].state.as_ref().unwrap().key_number(), 1);
     Device::new(&mut s, 4);
     bob.meet(&s, &[user(4)]);
     let refused = bob.vault.admit(HOME, user(4), NOW).unwrap_err();
@@ -321,9 +321,9 @@ fn changed_settings_make_a_list_but_no_key() {
 }
 
 #[test]
-fn a_wanted_space_without_a_key_waits_and_does_not_hold_the_item_up() {
+fn a_wanted_group_without_a_key_waits_and_does_not_hold_the_item_up() {
     let (mut s, mut owner, mut bob) = pair();
-    s.new_space(WORK, user(1), &[user(2)]);
+    s.new_group(WORK, user(1), &[user(2)]);
     let push = bob.seal(14, b"both", &[HOME, WORK]);
     assert_eq!(push.waiting, [(WORK, Error::MissingKey)]);
     s.push(user(2), &push.entry).unwrap();
@@ -351,7 +351,7 @@ fn a_file_is_sealed_once_and_again_only_when_it_must_be() {
     let first = send(&mut owner, &mut s, &draft);
     // This device made the key and nobody lost it: new metadata may go under it.
     draft.file = FilePart::Keep;
-    draft.metadata = b"new group";
+    draft.metadata = b"new label";
     let second = send(&mut owner, &mut s, &draft);
     assert_eq!((&second.blob_key, &second.shares), (&first.blob_key, &first.shares));
     bob.sync(&s);
@@ -361,8 +361,8 @@ fn a_file_is_sealed_once_and_again_only_when_it_must_be() {
     let wrong = bob.vault.open_file(clip(15), user(1), b"something else").unwrap_err();
     assert_eq!(wrong.code(), "content_mismatch");
 
-    // Leaving a space and changing the metadata at once: Bob still has the key.
-    let elsewhere = Draft { spaces: &[], metadata: b"secret", file: FilePart::Keep, ..draft };
+    // Leaving a group and changing the metadata at once: Bob still has the key.
+    let elsewhere = Draft { groups: &[], metadata: b"secret", file: FilePart::Keep, ..draft };
     assert_eq!(owner.vault.seal(&elsewhere, NOW).unwrap_err(), VaultError::NeedsFile);
     // A file is bound to its item.
     let other = Draft { item: clip(19), file: FilePart::New { file: &file, blob_key: "k" }, ..draft };
@@ -374,16 +374,16 @@ fn a_file_is_sealed_once_and_again_only_when_it_must_be() {
     phone.now = owner.now;
     draft.pinned = true;
     assert_eq!(phone.vault.seal(&draft, NOW).unwrap_err(), VaultError::NeedsFile);
-    draft.only_pin_or_spaces = true;
+    draft.only_pin_or_groups = true;
     assert_eq!(send(&mut phone, &mut s, &draft).shares, first.shares);
 
-    // Once the space is gone, Bob knows the key: metadata needs a new one.
+    // Once the group is gone, Bob knows the key: metadata needs a new one.
     owner.sync(&s);
-    draft.spaces = &[];
+    draft.groups = &[];
     let gone = send(&mut owner, &mut s, &draft);
     assert_eq!(gone.blob_key, first.blob_key);
-    draft.only_pin_or_spaces = false;
-    draft.metadata = b"secret group";
+    draft.only_pin_or_groups = false;
+    draft.metadata = b"secret label";
     assert_eq!(owner.vault.seal(&draft, NOW).unwrap_err(), VaultError::NeedsFile);
     let file = owner.vault.seal_file(clip(15), b"picture").unwrap();
     draft.file = FilePart::New { file: &file, blob_key: "k2" };
@@ -411,7 +411,7 @@ fn a_departure_ends_the_reuse_of_a_file_key() {
 fn a_deletion_reaches_members_and_the_id_can_be_used_again() {
     let (mut s, mut owner, mut bob) = pair();
     let entry = owner.delete(&mut s, 10);
-    assert_eq!(entry.space_ids.len(), 1);
+    assert_eq!(entry.group_ids.len(), 1);
     bob.sync(&s);
     assert_eq!(bob.sees(10), None);
     owner.put(&mut s, 10, b"revived", &[HOME]);
@@ -427,7 +427,7 @@ fn hiding_someone_elses_item_stays_on_ones_own_devices() {
     let taken = bob.draft(10, b"mine", &[]);
     assert_eq!(bob.vault.seal(&taken, NOW).unwrap_err(), VaultError::NotYourItem);
     let entry = bob.delete(&mut s, 10);
-    assert!(entry.space_ids.is_empty());
+    assert!(entry.group_ids.is_empty());
     let out: Vec<_> = phone.sync(&s).iter().map(name).collect();
     assert_eq!(out, ["hidden"]);
     assert_eq!(phone.sees(10), None);
@@ -447,7 +447,7 @@ fn the_owner_takes_an_item_down_and_the_author_may_share_it_again() {
     let (mut s, mut owner, mut bob) = pair();
     bob.put(&mut s, 16, b"spam", &[HOME]);
     owner.sync(&s);
-    let removal = owner.vault.remove_from_space(HOME, user(2), clip(16), NOW).unwrap();
+    let removal = owner.vault.remove_from_group(HOME, user(2), clip(16), NOW).unwrap();
     s.remove(HOME, user(1), user(2), &text_id(16), &removal);
     assert_eq!(name(&owner.vault.removal_sent(HOME, &removal).unwrap()), "removed");
     let out: Vec<_> = bob.sync(&s).iter().map(name).collect();
@@ -456,7 +456,7 @@ fn the_owner_takes_an_item_down_and_the_author_may_share_it_again() {
     bob.put(&mut s, 16, b"sorry", &[HOME]);
     owner.sync(&s);
     assert_eq!(owner.sees(16), Some(&b"sorry"[..]));
-    let nerve = bob.vault.remove_from_space(HOME, user(1), clip(10), NOW).unwrap_err();
+    let nerve = bob.vault.remove_from_group(HOME, user(1), clip(10), NOW).unwrap_err();
     assert_eq!(nerve.code(), "not_owner");
 }
 

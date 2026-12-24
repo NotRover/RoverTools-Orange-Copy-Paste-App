@@ -45,15 +45,15 @@ const MemberSecurity: React.FC<MemberSecurityProps> = ({ userId, name, state }) 
   const text = () => {
     switch (person?.state) {
       case "changed":
-        return `${name}'s security code changed. This happens when they reset their account. It can also mean that someone is posing as them. New keys do not go to them until you confirm. Call them and compare this new code.`;
+        return `${name}'s security code changed. This happens when they reset their account. It can also mean that someone is posing as them. New keys do not go to them until you confirm. Compare this new code with them.`;
       case "disputed":
-        return `Your devices have different codes for ${name}. Call them and compare this one.`;
+        return `Your devices have different codes for ${name}. Compare this one with them.`;
       case "verified":
         return `You compared this code with ${name}${person.checked_at ? ` on ${new Date(person.checked_at).toLocaleDateString()}` : ""}.`;
       case "none":
         return `${name} has no security code yet. It appears once they update the app.`;
       default:
-        return `Compare this code with ${name}, in person or on a call. They find it under your name in this list. If both are the same, nobody is between you.`;
+        return `Ask ${name} for the code next to your name. It should match this one.`;
     }
   };
 

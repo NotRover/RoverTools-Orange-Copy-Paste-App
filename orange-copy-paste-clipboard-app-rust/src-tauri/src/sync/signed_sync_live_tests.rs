@@ -133,7 +133,7 @@ impl Dev {
         self.sync().start_ws_listener();
         until(&format!("{} connects", self.name), || self.sync().status.lock().connected);
         rt.block_on(async {
-            self.sync().reconcile_spaces().await;
+            self.sync().reconcile_groups().await;
             self.sync().flush_and_pull().await.unwrap();
         });
     }
@@ -143,13 +143,13 @@ impl Dev {
         self.sync().set_connected(false);
     }
 
-    fn write(&self, text: &str, spaces: &[&str]) -> String {
+    fn write(&self, text: &str, groups: &[&str]) -> String {
         let note = Note { title: "List".into(), content: text.into(), ..Note::new() };
         let key = format!("note:{}", note.id);
         self.state().notes.lock().upsert_synced(note.clone());
-        match spaces {
+        match groups {
             [] => self.sync().on_new_note(note),
-            _ => self.sync().choose_shares(&key, &spaces.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
+            _ => self.sync().choose_shares(&key, &groups.iter().map(|s| s.to_string()).collect::<Vec<_>>()),
         }
         key
     }
@@ -167,21 +167,21 @@ impl Dev {
         self.state().notes.lock().find(key.split_once(':').unwrap().1).map(|n| n.content.clone())
     }
 
-    fn image(&self, bytes: &[u8], spaces: &[&str]) -> String {
+    fn image(&self, bytes: &[u8], groups: &[&str]) -> String {
         let entry = ClipboardEntry {
             id: uuid::Uuid::new_v4().to_string(),
             kind: EntryKind::Image,
             content: format!("data:image/png;base64,{}", B64.encode(bytes)),
             timestamp: now_ms(),
             pinned: false,
-            groups: Vec::new(),
-            label: None,
+            labels: Vec::new(),
+            name: None,
             encrypted: false,
             content_hash: None,
         };
         let key = format!("clipboard:{}", entry.id);
         assert!(self.state().history.lock().upsert_synced(entry));
-        self.sync().choose_shares(&key, &spaces.iter().map(|s| s.to_string()).collect::<Vec<_>>());
+        self.sync().choose_shares(&key, &groups.iter().map(|s| s.to_string()).collect::<Vec<_>>());
         key
     }
 
@@ -194,9 +194,9 @@ impl Dev {
         !self.sync().outbox.lock().contains(key)
     }
 
-    /// Who the placeholder for `key` in `space` says wrote it and removed it.
-    fn marker(&self, key: &str, space: &str) -> Option<(Option<String>, Option<String>, bool)> {
-        let m = self.sync().id_map.lock().deleted_marker(key).filter(|m| m.names(space))?;
+    /// Who the placeholder for `key` in `group` says wrote it and removed it.
+    fn marker(&self, key: &str, group: &str) -> Option<(Option<String>, Option<String>, bool)> {
+        let m = self.sync().id_map.lock().deleted_marker(key).filter(|m| m.names(group))?;
         Some((m.owner_id, m.removed_by, m.by_author))
     }
 
@@ -271,20 +271,20 @@ async fn start_account(d: &Dev) {
     d.http.send_route(reqwest::Method::PUT, "/api/v1/account/keys/marker", &vault.marker(now_ms()).unwrap()).await.unwrap();
 }
 
-async fn new_space(owner: &Dev, name: &str) -> (String, String) {
+async fn new_group(owner: &Dev, name: &str) -> (String, String) {
     let made = owner
         .http
-        .create_space(client::CreateSpaceRequest { name: name.into(), share_history: true })
+        .create_group(client::CreateGroupRequest { name: name.into(), share_history: true })
         .await
         .unwrap();
-    owner.signed().first_settings(&made.space_id, false, true);
-    owner.sync().reconcile_spaces().await;
-    assert!(owner.sync().has_space_key(&made.space_id));
-    (made.space_id, made.invite_code)
+    owner.signed().first_settings(&made.group_id, false, true);
+    owner.sync().reconcile_groups().await;
+    assert!(owner.sync().has_group_key(&made.group_id));
+    (made.group_id, made.invite_code)
 }
 
-async fn invite(owner: &Dev, space: &str, who: &Dev) {
-    let invite = owner.http.send_space_invite(space, &who.user.email).await.unwrap();
+async fn invite(owner: &Dev, group: &str, who: &Dev) {
+    let invite = owner.http.send_group_invite(group, &who.user.email).await.unwrap();
     if owner.sync().signed().is_some() {
         assert_eq!(invite.invitee_user_id.as_deref(), Some(who.user.user_id.as_str()));
     }
@@ -363,19 +363,19 @@ fn live_signed_sync_three_accounts() {
     step("three accounts and four devices on v3");
 
     // Joining, by invite and by request.
-    let (one, code) = rt.block_on(new_space(&owner, "One"));
-    let (two, _) = rt.block_on(new_space(&owner, "Two"));
+    let (one, code) = rt.block_on(new_group(&owner, "One"));
+    let (two, _) = rt.block_on(new_group(&owner, "Two"));
     rt.block_on(async {
         invite(&owner, &one, &author).await;
         invite(&owner, &two, &author).await;
         invite(&owner, &two, &member).await;
-        member.http.join_space(client::JoinSpaceRequest { invite_code: code }).await.unwrap();
+        member.http.join_group(client::JoinGroupRequest { invite_code: code }).await.unwrap();
         let asked = owner.http.list_join_requests(&one).await.unwrap();
         owner.sync().approve_join_request(&one, &asked[0].id).await.unwrap();
     });
     for d in [&author, &member, &second] {
-        for space in [&one, &two] {
-            until(&format!("{} can use the space", d.name), || d.sync().has_space_key(space));
+        for group in [&one, &two] {
+            until(&format!("{} can use the group", d.name), || d.sync().has_group_key(group));
         }
     }
     step("joined by invite and by request, with the key");
@@ -386,9 +386,9 @@ fn live_signed_sync_three_accounts() {
         until(&format!("{} has the note", d.name), || d.text(&first).is_some());
     }
     assert_eq!(member.sync().id_map.lock().owner_of(&first), id(&author));
-    let take_down = |key: &str, space: &str| {
+    let take_down = |key: &str, group: &str| {
         let item = key.split_once(':').unwrap().1;
-        rt.block_on(owner.sync().remove_space_entry(space, item, "note")).unwrap();
+        rt.block_on(owner.sync().remove_group_entry(group, item, "note")).unwrap();
     };
     take_down(&first, &one);
     until("the member's copy goes", || member.text(&first).is_none());
@@ -414,8 +414,8 @@ fn live_signed_sync_three_accounts() {
     assert_eq!(member.marker(&away, &one), Some(by_owner.clone()));
     step("the same for a member who was offline");
 
-    // In two spaces, taken out of one.
-    let both = author.write("in two spaces", &[&one, &two]);
+    // In two groups, taken out of one.
+    let both = author.write("in two groups", &[&one, &two]);
     until("the member has it", || member.text(&both).is_some());
     until("the owner has it", || owner.text(&both).is_some());
     take_down(&both, &one);
@@ -428,22 +428,22 @@ fn live_signed_sync_three_accounts() {
     author.edit(&both, "still in the second");
     until("the edit arrives", || member.text(&both).as_deref() == Some("still in the second"));
     assert_eq!(member.sync().id_map.lock().shared_in(&both), vec![two.clone()], "an edit does not put it back");
-    step("an item in two spaces, removed from one");
+    step("an item in two groups, removed from one");
 
     // The author takes one back.
     let back = author.write("taken back", &[&one]);
     until("the member has it", || member.text(&back).is_some());
     let item = back.split_once(':').unwrap().1;
-    rt.block_on(author.sync().remove_space_entry(&one, item, "note")).unwrap();
+    rt.block_on(author.sync().remove_group_entry(&one, item, "note")).unwrap();
     until("the member's copy goes", || member.text(&back).is_none());
     assert_eq!(member.marker(&back, &one), Some((id(&author), id(&author), true)));
     step("the author's own removal is shown as theirs");
 
     // Comments.
     let item = both.split_once(':').unwrap().1;
-    let said = rt.block_on(member.sync().add_space_comment(&two, item, "note", "a comment")).unwrap();
+    let said = rt.block_on(member.sync().add_group_comment(&two, item, "note", "a comment")).unwrap();
     assert!(said.is_mine);
-    let thread = rt.block_on(author.sync().list_space_comments(&two, item, "note")).unwrap();
+    let thread = rt.block_on(author.sync().list_group_comments(&two, item, "note")).unwrap();
     assert_eq!((thread.len(), thread[0].body.as_str(), Some(thread[0].author_id.clone())), (1, "a comment", id(&member)));
     step("a comment, read by the item's author");
 
@@ -544,12 +544,12 @@ fn live_signed_sync_three_accounts() {
     assert_eq!(member.marker(&gone, &two), Some((id(&author), id(&author), true)));
     step("a deletion by the author");
 
-    // Removed from a space, and what is shared there afterwards.
+    // Removed from a group, and what is shared there afterwards.
     rt.block_on(async {
-        owner.http.remove_space_member(&one, &member.user.user_id).await.unwrap();
+        owner.http.remove_group_member(&one, &member.user.user_id).await.unwrap();
         owner.signed().disallow(&one, &member.user.user_id);
-        owner.sync().reconcile_spaces().await;
-        author.sync().reconcile_spaces().await;
+        owner.sync().reconcile_groups().await;
+        author.sync().reconcile_groups().await;
     });
     let private = author.write("after they left", &[&one]);
     until("the owner has it", || owner.text(&private).is_some());
@@ -561,7 +561,7 @@ fn live_signed_sync_three_accounts() {
     let row = page.entries.iter().find(|e| private.ends_with(&e.client_id)).unwrap();
     member.sync().merge_pulled(std::slice::from_ref(row), MergeSource::Pull);
     assert_eq!(member.text(&private), None);
-    assert!(member.sync().has_space_key(&two), "the other space goes on");
+    assert!(member.sync().has_group_key(&two), "the other group goes on");
     step("a removed member cannot read what is shared afterwards");
 
     // An app the server no longer serves.
@@ -590,7 +590,14 @@ fn rows(rt: &tokio::runtime::Runtime, d: &Dev) -> HashMap<String, (u32, bool)> {
     own.map(|e| (e.client_id, (e.format.unwrap_or(2), e.deleted_at.is_some()))).collect()
 }
 
-/// Three accounts with items from before format 3. The author is in two spaces
+/// The same, after what the app's timer does: a pull, which also tries again to
+/// move what did not fit. The server counts an upload nobody finished for a while.
+fn rows_after_pull(rt: &tokio::runtime::Runtime, d: &Dev) -> HashMap<String, (u32, bool)> {
+    let _ = rt.block_on(d.sync().flush_and_pull());
+    rows(rt, d)
+}
+
+/// Three accounts with items from before format 3. The author is in two groups
 /// whose owners update later, and has two devices that move the account at once.
 #[test]
 #[ignore = "needs a throwaway backend; see the top of this file"]
@@ -615,20 +622,20 @@ fn live_account_move() {
     }
 
     // Everything here is written in format 2.
-    let space = |d: &Dev, name: &str| {
-        let made = rt.block_on(d.http.create_space(client::CreateSpaceRequest { name: name.into(), share_history: true })).unwrap();
-        rt.block_on(d.sync().reconcile_spaces());
-        made.space_id
+    let group = |d: &Dev, name: &str| {
+        let made = rt.block_on(d.http.create_group(client::CreateGroupRequest { name: name.into(), share_history: true })).unwrap();
+        rt.block_on(d.sync().reconcile_groups());
+        made.group_id
     };
-    let (one, two) = (space(&owner, "One"), space(&other, "Two"));
+    let (one, two) = (group(&owner, "One"), group(&other, "Two"));
     rt.block_on(async {
         invite(&owner, &one, &author).await;
         invite(&other, &two, &author).await;
-        author.sync().reconcile_spaces().await;
-        second.sync().reconcile_spaces().await;
+        author.sync().reconcile_groups().await;
+        second.sync().reconcile_groups().await;
     });
     for s in [&one, &two] {
-        until("the author has the space key", || author.sync().has_space_key(s));
+        until("the author has the group key", || author.sync().has_group_key(s));
     }
     let private = author.write("private", &[]);
     let in_one = author.write("in one", &[&one]);
@@ -639,7 +646,8 @@ fn live_account_move() {
     let bytes: Vec<u8> = (0..90_000u32).map(|i| (i % 253) as u8).collect();
     let large = author.image(&bytes, &[&one]);
     let answer = owner.write("by the owner", &[&one]);
-    // Together nearly all the storage there is, set below: one fits beside them.
+    // Together most of the storage there is, set below: two more fit beside them,
+    // since stopping the app halfway can leave one upload that nothing uses.
     let full: Vec<String> = (0..4u32)
         .map(|n| author.image(&(0..180_000u32).map(|i| (i % 241 + n) as u8).collect::<Vec<_>>(), &[]))
         .collect();
@@ -657,14 +665,14 @@ fn live_account_move() {
     author.http.reads_signed.store(false, Ordering::Relaxed);
     step("three accounts with old items");
 
-    // The author's app updates first. What is in a space has to wait.
+    // The author's app updates first. What is in a group has to wait.
     for d in [&owner, &author, &other, &second] {
         d.offline();
     }
     for d in [&author, &second] {
         d.state().notes.lock().delete(&id_of(&mine_only)); // lost, not deleted
     }
-    world.storage(json!({ "default_blob_quota_bytes": 1024 * 1024 }));
+    world.storage(json!({ "default_blob_quota_bytes": 1200 * 1024 }));
     world.set("v3_enabled", json!(true));
     author.wire.lose_answer.store(true, Ordering::SeqCst);
     author.launch(rt);
@@ -681,7 +689,7 @@ fn live_account_move() {
         [&private, &mine_only, &gone].iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     until("the pictures of a nearly full account move", || {
-        let rows = rows(rt, &author);
+        let rows = rows_after_pull(rt, &author);
         full.iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     let now = rows(rt, &author);
@@ -689,8 +697,8 @@ fn live_account_move() {
     assert!(!author.signed().has_moved());
     step("private items move, with lost answers and a restart");
 
-    // Until then the space goes on the old way.
-    assert!(author.sync().has_space_key(&one));
+    // Until then the group goes on the old way.
+    assert!(author.sync().has_group_key(&one));
     let meanwhile = author.write("written meanwhile", &[&one]);
     until("it is sent", || author.sent(&meanwhile));
     author.edit(&private, "private, edited");
@@ -698,13 +706,13 @@ fn live_account_move() {
     let now = rows(rt, &author);
     assert_eq!((now[&id_of(&meanwhile)].0, now[&id_of(&private)].0), (2, 3));
     until("the second device has the edit", || second.text(&private).as_deref() == Some("private, edited"));
-    step("a space whose owner has not updated still works");
+    step("a group whose owner has not updated still works");
 
     // One owner updates, then the other.
     owner.launch(rt);
     owner.online(rt);
     until("the items in One move", || {
-        let rows = rows(rt, &author);
+        let rows = rows_after_pull(rt, &author);
         [&in_one, &meanwhile, &small, &large].iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     assert_eq!(rows(rt, &author)[&id_of(&in_both)].0, 2, "Two has not updated");
@@ -773,13 +781,13 @@ fn live_security_codes() {
         d.launch(rt);
         d.online(rt);
     }
-    let (space, _) = rt.block_on(new_space(&owner, "One"));
-    rt.block_on(invite(&owner, &space, &member));
-    until("the member can use the space", || member.sync().has_space_key(&space));
+    let (group, _) = rt.block_on(new_group(&owner, "One"));
+    rt.block_on(invite(&owner, &group, &member));
+    until("the member can use the group", || member.sync().has_group_key(&group));
     let look = |d: &Dev, other: &Dev| d.sync().person_security(&other.user.user_id);
     let shown = |d: &Dev, other: &Dev| {
-        let spaces = rt.block_on(d.sync().reconcile_spaces());
-        spaces[0].members.iter().find(|m| m.user_id == other.user.user_id).unwrap().security
+        let groups = rt.block_on(d.sync().reconcile_groups());
+        groups[0].members.iter().find(|m| m.user_id == other.user.user_id).unwrap().security
     };
     let warned = |d: &Dev| {
         let all = d.state().notifications.lock().all().to_vec();
@@ -818,17 +826,17 @@ fn live_security_codes() {
     assert_eq!(warned(&owner), 1, "told once");
     assert!(confirm(&code).is_err(), "the old code confirms nothing");
     std::thread::sleep(Duration::from_secs(1));
-    let _ = rt.block_on(again.sync().reconcile_spaces());
-    assert!(!again.sync().has_space_key(&space), "no key before the owner agrees");
+    let _ = rt.block_on(again.sync().reconcile_groups());
+    assert!(!again.sync().has_group_key(&group), "no key before the owner agrees");
     let new = look(&owner, &member).unwrap().code.unwrap();
     assert_ne!(new, code);
     assert_eq!(confirm(&new).unwrap().state, Security::Verified);
     until("the key goes to the new identity", || {
-        let _ = rt.block_on(owner.sync().reconcile_spaces());
-        let _ = rt.block_on(again.sync().reconcile_spaces());
-        again.sync().has_space_key(&space)
+        let _ = rt.block_on(owner.sync().reconcile_groups());
+        let _ = rt.block_on(again.sync().reconcile_groups());
+        again.sync().has_group_key(&group)
     });
-    let note = owner.write("after the reset", &[&space]);
+    let note = owner.write("after the reset", &[&group]);
     until("they can read again", || again.text(&note).is_some());
     assert_eq!(warned(&owner), 1);
     step("a changed identity is refused until it is confirmed");
@@ -931,7 +939,7 @@ fn live_long_absence_signed() {
     long_absence(true);
 }
 
-/// Somebody leaves while the owner is away: the others can still read the space
+/// Somebody leaves while the owner is away: the others can still read the group
 /// after a restart, and a new member gets the key from one of them. Format 2;
 /// signed sharing always worked this way.
 #[test]
@@ -949,49 +957,123 @@ fn live_key_while_the_owner_is_away() {
         d.online(rt);
         d
     });
-    let space = rt.block_on(async {
-        let made = owner.http.create_space(client::CreateSpaceRequest { name: "One".into(), share_history: true }).await.unwrap();
-        owner.sync().reconcile_spaces().await;
-        invite(&owner, &made.space_id, &member).await;
-        invite(&owner, &made.space_id, &leaver).await;
-        made.space_id
+    let group = rt.block_on(async {
+        let made = owner.http.create_group(client::CreateGroupRequest { name: "One".into(), share_history: true }).await.unwrap();
+        owner.sync().reconcile_groups().await;
+        invite(&owner, &made.group_id, &member).await;
+        invite(&owner, &made.group_id, &leaver).await;
+        made.group_id
     });
-    let reconcile = |d: &Dev| rt.block_on(d.sync().reconcile_spaces());
+    let reconcile = |d: &Dev| rt.block_on(d.sync().reconcile_groups());
     reconcile(&member);
-    until("the members have the key", || member.sync().has_space_key(&space));
-    let first = owner.write("before", &[&space]);
+    until("the members have the key", || member.sync().has_group_key(&group));
+    let first = owner.write("before", &[&group]);
     until("the note arrives", || member.text(&first).is_some());
-    let invited = rt.block_on(owner.http.send_space_invite(&space, &late.user.email)).unwrap();
+    let invited = rt.block_on(owner.http.send_group_invite(&group, &late.user.email)).unwrap();
 
     owner.offline();
-    rt.block_on(leaver.http.remove_space_member(&space, &leaver.user.user_id)).unwrap();
+    rt.block_on(leaver.http.remove_group_member(&group, &leaver.user.user_id)).unwrap();
     member.offline();
     member.launch(rt);
-    assert!(!member.sync().has_space_key(&space));
+    assert!(!member.sync().has_group_key(&group));
     member.online(rt);
-    assert!(member.sync().has_space_key(&space), "a restart does not lose the space");
+    assert!(member.sync().has_group_key(&group), "a restart does not lose the group");
     println!("ok: a member restarts while the owner is away");
 
     rt.block_on(late.http.accept_invite(&invited.id)).unwrap();
     reconcile(&member);
     reconcile(&late);
-    assert!(late.sync().has_space_key(&space), "no need to wait for the owner");
-    let second = member.write("while the owner is away", &[&space]);
+    assert!(late.sync().has_group_key(&group), "no need to wait for the owner");
+    let second = member.write("while the owner is away", &[&group]);
     rt.block_on(late.sync().flush_and_pull()).unwrap();
     until("the new member reads both notes", || late.text(&first).is_some() && late.text(&second).is_some());
     println!("ok: a new member gets the key from another member");
 
-    let newest = |d: &Dev| d.sync().space_keys.lock()[&space][0];
+    let newest = |d: &Dev| d.sync().group_keys.lock()[&group][0];
     let old = newest(&member);
     owner.online(rt);
     until("the owner replaces the key", || newest(&owner) != old);
     for d in [&member, &late] {
         until("everybody gets the new key", || newest(d) == newest(&owner));
     }
-    let third = owner.write("under the new key", &[&space]);
+    let third = owner.write("under the new key", &[&group]);
     until("and reads with it", || [&member, &late].iter().all(|d| d.text(&third).is_some() && d.text(&first).is_some()));
     println!("ok: the owner returns and replaces the key");
     for d in [owner, member, leaver, late] {
         d.close();
     }
+}
+
+/// The rest of signing out is left alone here: it clears this computer's stored
+/// session, which belongs to the installed app.
+#[test]
+#[ignore = "needs a throwaway backend; see the top of this file"]
+fn live_signing_out_removes_the_device() {
+    let world = World::start();
+    let (rt, base, auth) = (&world.rt, &world.base, &world.auth);
+    let account = world.account("owner");
+    let leaving = dev(rt, base, auth, "leaving", 20, &account, [1; 32]);
+    let staying = dev(rt, base, auth, "staying", 21, &account, [1; 32]);
+    for d in [&leaving, &staying] {
+        d.launch(rt);
+        d.online(rt);
+    }
+    let gone = leaving.http.device_id().unwrap();
+    let listed = || rt.block_on(staying.http.list_devices()).unwrap().into_iter().map(|d| d.id).collect::<Vec<_>>();
+    assert!(listed().contains(&gone));
+
+    let told = Arc::new(AtomicBool::new(false));
+    let heard = Arc::clone(&told);
+    tauri::Listener::listen(&leaving.app, "sync:device-revoked", move |_| heard.store(true, Ordering::SeqCst));
+    let changed = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&changed);
+    tauri::Listener::listen(&staying.app, "sync:devices-changed", move |_| seen.store(true, Ordering::SeqCst));
+    rt.block_on(leaving.sync().remove_this_device());
+    until("the other device hears of it", || changed.load(Ordering::SeqCst));
+    let left = listed();
+    assert!(!left.contains(&gone) && left.contains(&staying.http.device_id().unwrap()), "{left:?}");
+    // A request that was still running learns the same thing, and stays quiet.
+    assert!(rt.block_on(leaving.http.pull_entries(None, 1)).is_err());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!told.load(Ordering::SeqCst), "it was not removed by somebody else");
+
+    for d in [leaving, staying] {
+        d.close();
+    }
+}
+
+#[test]
+#[ignore = "needs a throwaway backend; see the top of this file"]
+fn live_notice_with_a_picture() {
+    use base64::Engine;
+    let world = World::start();
+    let (rt, base, auth) = (&world.rt, &world.base, &world.auth);
+    let account = world.account("reader");
+    let reader = dev(rt, base, auth, "reader", 22, &account, [1; 32]);
+    reader.launch(rt);
+    reader.online(rt);
+
+    let picture = b"\x89PNG\r\n\x1a\nnot much of one";
+    let title = format!("Notice {}", uuid::Uuid::new_v4());
+    let send = json!({
+        "title": title, "body": "Short", "level": "critical", "details": "## More", "ttl_ms": 60_000,
+        "image": base64::engine::general_purpose::STANDARD.encode(picture),
+    });
+    rt.block_on(world.admin.call(reqwest::Method::POST, "/announcements", send));
+
+    let feed = || reader.app.state::<AppState>().notifications.lock().all().to_vec();
+    until("the notice arrives over the socket", || feed().iter().any(|n| n.title == title));
+    let live = feed().into_iter().find(|n| n.title == title).unwrap();
+    assert_eq!((live.data["level"].as_str(), live.data["details"].as_str()), ("critical", "## More"));
+    assert!(live.data["expires_at"].parse::<u64>().unwrap() > live.created_at);
+
+    // The refresh hands over the same notice. It must not look like a change.
+    reader.app.state::<AppState>().notifications.lock().mark_read(&[live.id.clone()]);
+    rt.block_on(reader.sync().pull_announcements());
+    let again: Vec<_> = feed().into_iter().filter(|n| n.title == title).collect();
+    assert_eq!(again.len(), 1);
+    assert!(again[0].read && again[0].data == live.data);
+
+    let id = live.id.trim_start_matches("announcement:");
+    assert_eq!(rt.block_on(reader.http.announcement_image(id)).unwrap(), picture);
 }

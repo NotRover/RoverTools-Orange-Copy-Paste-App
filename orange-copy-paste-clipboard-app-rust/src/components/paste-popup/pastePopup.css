@@ -295,7 +295,7 @@ body {
 .paste-help {
   position: relative;
   /* First item of the right-hand cluster (?, tabs, expand, close): the auto
-     margin lives here so the whole group sticks to the right. */
+     margin lives here so the whole label sticks to the right. */
   margin-left: auto;
   width: 22px;
   height: 22px;
@@ -323,7 +323,7 @@ body {
   position: absolute;
   top: calc(100% + 6px);
   /* Centered under the ?, so it stays inside the window whether the ? is on the
-     left or (as now) grouped at the right. Y-drop animates via margin-top so the
+     left or (as now) labelled at the right. Y-drop animates via margin-top so the
      centering transform can stay constant. */
   left: 50%;
   transform: translateX(-50%);
@@ -829,7 +829,7 @@ body {
   color: var(--text-muted);
 }
 
-/* The one special group, shown the way the app shows it: a green star pill. */
+/* The one special label, shown the way the app shows it: a green star pill. */
 .paste-preview-saved {
   display: inline-flex;
   align-items: center;
@@ -845,8 +845,8 @@ body {
   color: #22c55e;
 }
 
-/* Custom groups: each in its own colour, the way the app's cards show them. */
-.paste-preview-group {
+/* Custom labels: each in its own colour, the way the app's cards show them. */
+.paste-preview-label {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -860,7 +860,7 @@ body {
   flex-shrink: 0;
 }
 
-.paste-preview-group-dot {
+.paste-preview-label-dot {
   width: 6px;
   height: 6px;
   border-radius: 50%;
@@ -869,7 +869,7 @@ body {
   flex-shrink: 0;
 }
 
-.paste-preview-group-label {
+.paste-preview-label-label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

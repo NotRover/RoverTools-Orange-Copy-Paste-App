@@ -165,7 +165,7 @@ fn current_nanos() -> u128 {
 }
 
 /// Replace filesystem-unsafe characters with `_` and trim; returns `fallback`
-/// when the result is empty. Allows alphanumeric, `.`, `-`, `_`, and space.
+/// when the result is empty. Allows alphanumeric, `.`, `-`, `_`, and group.
 fn sanitize_filename(name: &str, fallback: &str) -> String {
     let safe: String = name
         .chars()
@@ -209,7 +209,7 @@ pub fn create_note(state: State<'_, AppState>) -> Note {
 
 #[tauri::command]
 pub fn update_note(state: State<'_, AppState>, id: String, title: String, content: String) -> bool {
-    // A note shared into a space belongs to whoever wrote it. The editor is
+    // A note shared into a group belongs to whoever wrote it. The editor is
     // read-only for those, so reaching here means something bypassed it -
     // refuse rather than let the local copy drift away from the original.
     let sync = state.sync_client.lock().clone();
@@ -226,7 +226,7 @@ pub fn update_note(state: State<'_, AppState>, id: String, title: String, conten
 
 #[tauri::command]
 pub fn delete_note(state: State<'_, AppState>, app: tauri::AppHandle, id: String) -> bool {
-    // Read before the delete: a note shared into a space leaves a placeholder,
+    // Read before the delete: a note shared into a group leaves a placeholder,
     // and the placeholder sits where the note sat.
     let entry_ts = state.notes.lock().find(&id).map(|n| n.updated_at);
     let ok = state.notes.lock().delete(&id);
@@ -259,8 +259,8 @@ pub fn unpin_note(state: State<'_, AppState>, id: String) -> bool {
 }
 
 #[tauri::command]
-pub fn set_note_groups(state: State<'_, AppState>, id: String, groups: Vec<String>) -> bool {
-    let ok = state.notes.lock().set_groups(&id, groups);
+pub fn set_note_labels(state: State<'_, AppState>, id: String, labels: Vec<String>) -> bool {
+    let ok = state.notes.lock().set_labels(&id, labels);
     if ok {
         after_note_update(&state, &id);
     }
@@ -268,13 +268,13 @@ pub fn set_note_groups(state: State<'_, AppState>, id: String, groups: Vec<Strin
 }
 
 #[tauri::command]
-pub fn purge_group_from_notes(state: State<'_, AppState>, group: String) {
-    state.notes.lock().purge_group(&group);
+pub fn purge_label_from_notes(state: State<'_, AppState>, label: String) {
+    state.notes.lock().purge_label(&label);
 }
 
 #[tauri::command]
-pub fn rename_group_in_notes(state: State<'_, AppState>, old_name: String, new_name: String) {
-    state.notes.lock().rename_group(&old_name, &new_name);
+pub fn rename_label_in_notes(state: State<'_, AppState>, old_name: String, new_name: String) {
+    state.notes.lock().rename_label(&old_name, &new_name);
 }
 
 /// Export note content as a text file saved to the user's Downloads folder.

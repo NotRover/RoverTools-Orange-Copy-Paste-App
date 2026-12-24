@@ -138,8 +138,8 @@ fn save_image_to_disk(entry: &ClipboardEntry, images_dir: &std::path::Path) -> O
         _ => "png",
     };
 
-    let label = entry.label.as_deref().unwrap_or("Image");
-    let safe: String = label
+    let name = entry.name.as_deref().unwrap_or("Image");
+    let safe: String = name
         .chars()
         .map(|c| {
             if c.is_alphanumeric() || c == ' ' || c == '-' {
@@ -245,19 +245,19 @@ pub struct ClipboardEntry {
     /// Whether this entry is pinned (shown in paste popup's pinned section).
     #[serde(default)]
     pub pinned: bool,
-    /// User-defined group tags assigned to this entry.
+    /// User-defined label tags assigned to this entry.
     #[serde(default)]
-    pub groups: Vec<String>,
-    /// Optional display label (e.g. "Image Mar 17, 2:45 PM" for clipboard images).
+    pub labels: Vec<String>,
+    /// Optional display name (e.g. "Image Mar 17, 2:45 PM" for clipboard images).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
+    pub name: Option<String>,
     /// Whether the row on disk holds this entry's text sealed (section 7.1).
     /// Set by the write that stored it, never a request; the UI shows it as
     /// the shield badge.
     ///
     /// Last, and absent when false: an older build's MessagePack file is
-    /// positional, with `label` dropped when `None`, so a field after `label`
-    /// that is present when `label` is not would be read as the label. The
+    /// positional, with `name` dropped when `None`, so a field after `name`
+    /// that is present when `name` is not would be read as the name. The
     /// import only ever reads such files, and never a sealed entry.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub encrypted: bool,
@@ -280,9 +280,9 @@ struct EntryWire<'a> {
     content: &'a str,
     timestamp: u64,
     pinned: bool,
-    groups: &'a [String],
+    labels: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
-    label: Option<&'a str>,
+    name: Option<&'a str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     encrypted: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -298,8 +298,8 @@ impl Serialize for ClipboardEntry {
             content: if secret { "" } else { &self.content },
             timestamp: self.timestamp,
             pinned: self.pinned,
-            groups: &self.groups,
-            label: self.label.as_deref(),
+            labels: &self.labels,
+            name: self.name.as_deref(),
             encrypted: self.encrypted,
             secret: secret.then(|| crate::clipboard::secret::hint_for(self)),
         }
@@ -329,7 +329,7 @@ impl ClipboardEntry {
         // copied here is comparable with one copied on another machine. See
         // `crate::clock`.
         let timestamp = crate::clock::now_ms();
-        let label = if kind == EntryKind::Image {
+        let name = if kind == EntryKind::Image {
             Some(format_image_label(timestamp))
         } else {
             None
@@ -346,8 +346,8 @@ impl ClipboardEntry {
             content,
             timestamp,
             pinned: false,
-            groups: Vec::new(),
-            label,
+            labels: Vec::new(),
+            name,
             encrypted: false,
             content_hash,
         }
@@ -386,14 +386,14 @@ impl ClipboardEntry {
         }
     }
 
-    /// Whether this entry is saved (pinned OR has the "Saved" group tag).
+    /// Whether this entry is saved (pinned OR has the "Saved" label tag).
     pub fn is_saved(&self) -> bool {
-        self.pinned || self.groups.iter().any(|g| g == "Saved")
+        self.pinned || self.labels.iter().any(|g| g == "Saved")
     }
 
     /// Whether this entry carries the reserved "Secret" tag.
     pub fn is_secret(&self) -> bool {
-        crate::clipboard::secret::is_secret_groups(&self.groups)
+        crate::clipboard::secret::is_secret_labels(&self.labels)
     }
 }
 
@@ -428,7 +428,7 @@ pub struct ClipboardHistory {
     secret_cipher: Option<Arc<Cipher>>,
 }
 
-const SELECT_ENTRY: &str = "id, kind, content, ts, pinned, label, groups, enc";
+const SELECT_ENTRY: &str = "id, kind, content, ts, pinned, name, labels, enc";
 
 /// One `entries` row as the struct, in [`SELECT_ENTRY`] order. `Ok(None)` is a
 /// sealed row this launch cannot open - no key, or not this key - which is
@@ -441,14 +441,18 @@ fn row_to_entry(
     let id: String = r.get(0)?;
     let kind: String = r.get(1)?;
     let mut content: String = r.get(2)?;
-    let mut label: Option<String> = r.get(5)?;
-    let groups: String = r.get(6)?;
+    let mut name: Option<String> = r.get(5)?;
+    let labels: String = r.get(6)?;
     let encrypted: bool = r.get(7)?;
     if encrypted {
         let open_with = |c: &Cipher| -> Result<(String, Option<String>), String> {
             let content = c.open("entries", &id, "content", &content)?;
-            let label = label.as_deref().map(|l| c.open("entries", &id, "label", l)).transpose()?;
-            Ok((content, label))
+            // Before schema step 6 the column was `label`, and its name is in the seal.
+            let name = name
+                .as_deref()
+                .map(|l| c.open("entries", &id, "name", l).or_else(|_| c.open("entries", &id, "label", l)))
+                .transpose()?;
+            Ok((content, name))
         };
         // A secret row is sealed under the secrets key when encryption at
         // rest was off as it was written, so a row the at-rest key will not
@@ -461,7 +465,7 @@ fn row_to_entry(
         match opened {
             Ok((c, l)) => {
                 content = c;
-                label = l;
+                name = l;
             }
             Err(e) => {
                 log::warn!(target: "storage", "entry {id} skipped: {e}");
@@ -475,17 +479,17 @@ fn row_to_entry(
         content,
         timestamp: r.get::<_, i64>(3)? as u64,
         pinned: r.get(4)?,
-        label,
-        groups: serde_json::from_str(&groups).unwrap_or_default(),
+        name,
+        labels: serde_json::from_str(&labels).unwrap_or_default(),
         encrypted,
         content_hash: None,
     }))
 }
 
-const UPSERT_ENTRY: &str = "INSERT INTO entries (id, kind, content, ts, pinned, label, groups, enc)
+const UPSERT_ENTRY: &str = "INSERT INTO entries (id, kind, content, ts, pinned, name, labels, enc)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, content = excluded.content,
-         ts = excluded.ts, pinned = excluded.pinned, label = excluded.label, groups = excluded.groups,
+         ts = excluded.ts, pinned = excluded.pinned, name = excluded.name, labels = excluded.labels,
          enc = excluded.enc";
 
 /// The cipher `e`'s row is sealed with: the at-rest key when set, else the
@@ -505,7 +509,7 @@ fn upsert_entry(tx: &rusqlite::Transaction<'_>, e: &ClipboardEntry, cipher: Opti
         }
     };
     let content = seal("content", &e.content)?;
-    let label = e.label.as_deref().map(|l| seal("label", l)).transpose()?;
+    let name = e.name.as_deref().map(|l| seal("name", l)).transpose()?;
     tx.execute(
         UPSERT_ENTRY,
         params![
@@ -514,12 +518,20 @@ fn upsert_entry(tx: &rusqlite::Transaction<'_>, e: &ClipboardEntry, cipher: Opti
             content,
             e.timestamp as i64,
             e.pinned,
-            label,
-            serde_json::to_string(&e.groups).unwrap_or_else(|_| "[]".into()),
+            name,
+            serde_json::to_string(&e.labels).unwrap_or_else(|_| "[]".into()),
             cipher.is_some(),
         ],
     )?;
     Ok(())
+}
+
+/// Read and remove a one-time `kv` flag, so a later launch does not redo the work.
+pub(crate) fn take_flag(db: &crate::storage::Db, key: &str) -> bool {
+    let set = db
+        .read("read flag", |c| c.query_row("SELECT count(*) FROM kv WHERE key = ?1", [key], |r| r.get::<_, i64>(0)))
+        .is_some_and(|n| n > 0);
+    set && db.write("clear flag", |tx| tx.execute("DELETE FROM kv WHERE key = ?1", [key])).is_some()
 }
 
 impl ClipboardHistory {
@@ -595,8 +607,13 @@ impl ClipboardHistory {
             log::warn!(target: "storage", "{} entries skipped: sealed and not opened by this launch's key", total - rows.len());
         }
         advance_id_past(&rows);
+        let complete = rows.len() == total;
         self.entries = rows;
         self.externalize_images();
+        // Sealed again under the new column name, once every row could be opened.
+        if complete && take_flag(&db, crate::storage::renames::REWRITE_ENTRIES) {
+            self.persist_all();
+        }
         true
     }
 
@@ -633,7 +650,7 @@ impl ClipboardHistory {
         landed
     }
 
-    /// Write one entry's pin flag and groups, the columns the metadata
+    /// Write one entry's pin flag and labels, the columns the metadata
     /// mutations change. Avoids copying a large content column to flip a flag.
     fn write_meta(&mut self, id: &str) -> bool {
         let Some(db) = self.db.clone() else {
@@ -649,13 +666,13 @@ impl ClipboardHistory {
             let id = id.to_string();
             return self.write_rows(&[id]);
         }
-        let groups = serde_json::to_string(&e.groups).unwrap_or_else(|_| "[]".into());
+        let labels = serde_json::to_string(&e.labels).unwrap_or_else(|_| "[]".into());
         let pinned = e.pinned;
         let landed = db
             .write("write entry metadata", |tx| {
                 tx.execute(
-                    "UPDATE entries SET pinned = ?1, groups = ?2 WHERE id = ?3",
-                    params![pinned, groups, id],
+                    "UPDATE entries SET pinned = ?1, labels = ?2 WHERE id = ?3",
+                    params![pinned, labels, id],
                 )
                 .map(|_| ())
             })
@@ -737,7 +754,7 @@ impl ClipboardHistory {
     /// Content that already tops the history is left alone. Content held
     /// further down is, with `move_repeats`, moved to the top: the existing
     /// entry takes the capture's timestamp and keeps everything else (its id,
-    /// pin, groups, label, and for an image the file already on disk), so a
+    /// pin, labels, name, and for an image the file already on disk), so a
     /// repeat copy does not add a second card. Otherwise the capture is
     /// prepended as a new entry.
     ///
@@ -761,7 +778,7 @@ impl ClipboardHistory {
                 // A repeat copy that came in marked private makes the entry a
                 // secret; the reverse is the user's call, never a copy's.
                 if entry.is_secret() && !existing.is_secret() {
-                    existing.groups.push(crate::clipboard::secret::SECRET_GROUP.to_string());
+                    existing.labels.push(crate::clipboard::secret::SECRET_LABEL.to_string());
                 }
                 if existing.content_hash.is_none() {
                     existing.content_hash = entry.content_hash;
@@ -968,69 +985,69 @@ impl ClipboardHistory {
         self.entries.iter().filter(|e| e.pinned).cloned().collect()
     }
 
-    /// Replace the groups list for an entry. Returns `true` if found.
-    pub fn set_groups(&mut self, id: &str, groups: Vec<String>) -> bool {
-        let found = self.find_mut(id).map(|e| e.groups = groups).is_some();
+    /// Replace the labels list for an entry. Returns `true` if found.
+    pub fn set_labels(&mut self, id: &str, labels: Vec<String>) -> bool {
+        let found = self.find_mut(id).map(|e| e.labels = labels).is_some();
         if found {
             self.write_meta(id);
         }
         found
     }
 
-    /// Name an entry, or clear its name with `None`. The label is part of the
+    /// Name an entry, or clear its name with `None`. The name is part of the
     /// row (sealed with a secret's text), so the whole row is rewritten.
-    pub fn set_label(&mut self, id: &str, label: Option<String>) -> bool {
-        let found = self.find_mut(id).map(|e| e.label = label).is_some();
+    pub fn set_name(&mut self, id: &str, name: Option<String>) -> bool {
+        let found = self.find_mut(id).map(|e| e.name = name).is_some();
         if found {
             self.write_rows(&[id.to_string()]);
         }
         found
     }
 
-    /// Add a single group to an entry (no duplicates). Returns `true` if found.
-    pub fn add_group(&mut self, id: &str, group: &str) -> bool {
+    /// Add a single label to an entry (no duplicates). Returns `true` if found.
+    pub fn add_label(&mut self, id: &str, label: &str) -> bool {
         let Some(e) = self.find_mut(id) else {
             return false;
         };
-        if !e.groups.iter().any(|g| g == group) {
-            e.groups.push(group.to_string());
+        if !e.labels.iter().any(|g| g == label) {
+            e.labels.push(label.to_string());
             self.write_meta(id);
         }
         true
     }
 
-    /// Remove a single group from an entry. Returns `true` if found.
-    pub fn remove_group(&mut self, id: &str, group: &str) -> bool {
+    /// Remove a single label from an entry. Returns `true` if found.
+    pub fn remove_label(&mut self, id: &str, label: &str) -> bool {
         let Some(e) = self.find_mut(id) else {
             return false;
         };
-        let before = e.groups.len();
-        e.groups.retain(|g| g != group);
-        if e.groups.len() != before {
+        let before = e.labels.len();
+        e.labels.retain(|g| g != label);
+        if e.labels.len() != before {
             self.write_meta(id);
         }
         true
     }
 
-    /// Remove a group name from all entries that have it.
-    pub fn purge_group(&mut self, group: &str) {
+    /// Remove a label name from all entries that have it.
+    pub fn purge_label(&mut self, label: &str) {
         let mut changed = Vec::new();
         for e in &mut self.entries {
-            let before = e.groups.len();
-            e.groups.retain(|g| g != group);
-            if e.groups.len() != before {
+            let before = e.labels.len();
+            e.labels.retain(|g| g != label);
+            if e.labels.len() != before {
                 changed.push(e.id.clone());
             }
         }
         self.write_metas(&changed);
     }
 
-    /// Rename a group across all entries that have it.
-    pub fn rename_group(&mut self, old_name: &str, new_name: &str) {
+    /// Rename a label across all entries that have it.
+    pub fn rename_label(&mut self, old_name: &str, new_name: &str) {
         let mut changed = Vec::new();
         for e in &mut self.entries {
             let mut hit = false;
-            for g in &mut e.groups {
+            for g in &mut e.labels {
                 if g == old_name {
                     *g = new_name.to_string();
                     hit = true;
@@ -1059,15 +1076,15 @@ impl ClipboardHistory {
                 (
                     e.id.clone(),
                     e.pinned,
-                    serde_json::to_string(&e.groups).unwrap_or_else(|_| "[]".into()),
+                    serde_json::to_string(&e.labels).unwrap_or_else(|_| "[]".into()),
                 )
             })
             .collect();
         let landed = db
             .write("write entry metadata", |tx| {
-                let mut st = tx.prepare("UPDATE entries SET pinned = ?1, groups = ?2 WHERE id = ?3")?;
-                for (id, pinned, groups) in &rows {
-                    st.execute(params![pinned, groups, id])?;
+                let mut st = tx.prepare("UPDATE entries SET pinned = ?1, labels = ?2 WHERE id = ?3")?;
+                for (id, pinned, labels) in &rows {
+                    st.execute(params![pinned, labels, id])?;
                 }
                 Ok(())
             })
@@ -1293,7 +1310,7 @@ mod tests {
     fn clear_returns_what_it_dropped_and_keeps_saved() {
         let mut hist = ClipboardHistory::new();
         let mut saved = text_with_id("saved");
-        saved.groups.push("Saved".into());
+        saved.labels.push("Saved".into());
         let plain = text_with_id("plain");
         let plain_ts = plain.timestamp;
         hist.entries = vec![pinned("pin"), plain, saved];
@@ -1428,7 +1445,7 @@ mod tests {
         let mut pinned_image = image("pinned");
         pinned_image.pinned = true;
         let mut saved_file = file("saved");
-        saved_file.groups.push("Saved".into());
+        saved_file.labels.push("Saved".into());
         let mut hist = with_db(&db);
         hist.set_images_dir(images.clone());
         hist.set_received_files_dir(recv.clone());
@@ -1641,7 +1658,7 @@ mod tests {
         let mut hist = ClipboardHistory::new();
         let (a, _) = hist.capture(ClipboardEntry::new_text("A".into()), true);
         hist.pin(&a.id);
-        hist.add_group(&a.id, "Work");
+        hist.add_label(&a.id, "Work");
         hist.capture(ClipboardEntry::new_text("B".into()), true);
 
         let mut again = ClipboardEntry::new_text("A".into());
@@ -1652,7 +1669,7 @@ mod tests {
         assert_eq!(moved.id, a.id);
         assert_eq!(moved.timestamp, a.timestamp + 1_000);
         assert!(moved.pinned);
-        assert_eq!(moved.groups, vec!["Work".to_string()]);
+        assert_eq!(moved.labels, vec!["Work".to_string()]);
         let order: Vec<&str> = hist.all().iter().map(|e| e.content.as_str()).collect();
         assert_eq!(order, ["A", "B"]);
     }
@@ -1712,15 +1729,15 @@ mod tests {
         hist.push(text_with_id("b"));
         hist.push(text_with_id("c"));
         assert!(hist.pin("b"));
-        assert!(hist.set_groups("a", vec!["Saved".into(), "Work".into()]));
+        assert!(hist.set_labels("a", vec!["Saved".into(), "Work".into()]));
         assert!(hist.remove("c"));
-        hist.rename_group("Work", "Office");
+        hist.rename_label("Work", "Office");
 
         let mut again = with_db(&db);
         assert!(again.load_from_db());
         assert_eq!(ids(&again), ids(&hist));
         assert!(again.find("b").unwrap().pinned);
-        assert_eq!(again.find("a").unwrap().groups, vec!["Saved", "Office"]);
+        assert_eq!(again.find("a").unwrap().labels, vec!["Saved", "Office"]);
         assert!(again.find("c").is_none());
     }
 
@@ -1778,7 +1795,7 @@ mod tests {
                 .unwrap()
         };
 
-        assert!(hist.set_groups("a", vec!["Secret".into()]));
+        assert!(hist.set_labels("a", vec!["Secret".into()]));
         assert!(hist.find("a").unwrap().encrypted);
         let sealed = raw(&db);
         assert!(sealed.1 && sealed.0 != "text a");
@@ -1796,7 +1813,7 @@ mod tests {
         both.load_from_db();
         assert_eq!(both.find("a").map(|e| e.content.as_str()), Some("text a"));
 
-        assert!(hist.set_groups("a", vec![]));
+        assert!(hist.set_labels("a", vec![]));
         assert!(!hist.find("a").unwrap().encrypted);
         assert_eq!(raw(&db), ("text a".to_string(), false));
     }
