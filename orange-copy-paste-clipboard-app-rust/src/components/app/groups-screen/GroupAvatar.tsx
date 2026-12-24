@@ -1,5 +1,6 @@
 import React from "react";
-import { MdCheck } from "react-icons/md";
+import { Icon } from "@iconify/react";
+import checkRounded from "@iconify-icons/material-symbols/check-rounded";
 import { groupLook, LOOK_COLORS, LOOK_ICONS } from "../../../looks";
 import { DotMark } from "../../LabelIcon";
 import "./GroupAvatar.css";
@@ -59,7 +60,7 @@ export const LookPicker: React.FC<PickerProps> = ({ icon, color, hue, reset, dot
           style={{ background: c.fill }}
           onClick={() => onPick({ color: c.key })}
         >
-          {color === c.key && <MdCheck aria-hidden />}
+          {color === c.key && <Icon icon={checkRounded} width="1em" height="1em" aria-hidden />}
         </button>
       ))}
     </div>

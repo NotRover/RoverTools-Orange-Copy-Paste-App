@@ -61,6 +61,101 @@
   position: relative;
 }
 
+/* The colour behind a button's face, opaque, for the rings that cut the group
+   tiles and the sync dot out of whatever they overlap. */
+.nav-btn {
+  --nav-ground: var(--sidebar-bg);
+}
+
+.nav-btn:hover {
+  --nav-ground: color-mix(in srgb, var(--accent) 8%, var(--sidebar-bg));
+}
+
+.nav-btn.active {
+  --nav-ground: color-mix(in srgb, var(--accent) 17%, var(--sidebar-bg));
+}
+
+/* The Groups button has no square or bar, like the account avatar: its face
+   is the pile itself. Open, a soft orange glow with no edge sits behind it and
+   the pile grows a little; hovering grows it a little less. */
+.nav-btn.nav-btn--groups,
+.nav-btn.nav-btn--groups:hover,
+.nav-btn.nav-btn--groups.active {
+  --nav-ground: var(--sidebar-bg);
+  background: transparent;
+}
+
+.nav-btn.nav-btn--groups.active::before {
+  content: "";
+  z-index: 0;
+  inset: -9px;
+  top: -9px;
+  left: -9px;
+  width: auto;
+  height: auto;
+  transform: none;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 50%, transparent), transparent);
+}
+
+.nav-group-pile {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  transition: transform 0.15s ease;
+}
+
+.nav-group-pile--plus {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.nav-btn--groups:hover .nav-group-pile {
+  transform: scale(1.06);
+}
+
+.nav-btn--groups.active .nav-group-pile {
+  transform: scale(1.14);
+}
+
+.nav-btn--groups .nav-sync-dot {
+  z-index: 2;
+}
+
+/* Groups: the first groups' tiles, solid in their own colour with the icon in
+   white (so the orange of the active button does not muddy them), piled like
+   stickers. GroupStack places and tilts each one from its group's id; the
+   ring in the button's own colour keeps overlapping tiles apart. */
+.nav-group-tile {
+  position: absolute;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 10px;
+  box-shadow: 0 0 0 1.5px var(--nav-ground);
+}
+
+.nav-group-tile--one {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 14px;
+}
+
+.nav-btn:focus {
+  outline: none;
+}
+
+.nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .nav-btn:hover {
   background: var(--accent-dim);
   color: var(--accent);
@@ -73,6 +168,7 @@
 
 .nav-btn.active::before {
   content: "";
+  z-index: 1;
   position: absolute;
   left: 0;
   top: 50%;
@@ -117,12 +213,12 @@
    the dot apart from the icon strokes under it. */
 .nav-sync-dot {
   position: absolute;
-  right: 7px;
-  bottom: 7px;
+  right: 4px;
+  bottom: 4px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--sidebar-bg);
+  box-shadow: 0 0 0 2px var(--nav-ground);
   pointer-events: none;
 }
 

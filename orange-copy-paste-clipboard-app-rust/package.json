@@ -13,6 +13,8 @@
     "tauri": "tauri"
   },
   "dependencies": {
+    "@iconify-icons/material-symbols": "^2.0.13",
+    "@iconify/react": "^6.0.5",
     "@tabler/icons-react": "^3.51.0",
     "@tauri-apps/api": "^2.12.4",
     "@tiptap/extension-code-block-lowlight": "^3.33.1",
@@ -35,8 +37,7 @@
     "@tiptap/starter-kit": "^3.33.1",
     "lowlight": "^3.3.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-icons": "^5.7.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.12.4",

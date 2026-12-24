@@ -1,6 +1,6 @@
 import React from "react";
-import { IconUsers } from "@tabler/icons-react";
 import AccountStatus from "./AccountStatus";
+import GroupStack from "./GroupStack";
 import type { AppScreen, AppTheme, SyncIndicator } from "../../../types";
 import {
   ClipboardIcon,
@@ -92,13 +92,12 @@ const Sidebar: React.FC<SidebarProps> = ({
         <NotesIcon />
       </button>
       <button
-        className={`nav-btn ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
+        className={`nav-btn nav-btn--groups ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
         onClick={() => onNavigate("groups")}
         data-tooltip={syncTooltip}
         data-tooltip-pos="right"
       >
-        <IconUsers size={20} />
-        <span className="nav-sync-dot" style={{ background: syncColor }} aria-hidden />
+        <GroupStack signedIn={signedIn} dotColor={syncColor} />
       </button>
       <button
         className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}
