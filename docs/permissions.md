@@ -6,9 +6,9 @@ rule underneath all of it:
 > **An entry belongs to whoever wrote it.** Everyone else has a copy. You can do
 > anything to your copy and nothing to theirs.
 
-**Owns:** permission. Who may act on an entry or inside a space, what happens when they
+**Owns:** permission. Who may act on an entry or inside a group, what happens when they
 try anyway, and the `path:line` where each rule is enforced. Any new action on a card menu,
-a bulk bar, or a space route gets a row here.
+a bulk bar, or a group route gets a row here.
 **Not here:** how the action works. Payloads and routes are the backend's
 (`orange-copy-paste-clipboard-backend/docs/architecture.md`), client mechanics are the
 app's (`orange-copy-paste-clipboard-app-rust/docs/architecture.md`). This file answers
@@ -28,27 +28,27 @@ its scope has not been decided.
 ## 1. Entries
 
 "Yours" means you wrote it. "Theirs" means it arrived from another member of a
-space (`id_map.is_remote`, surfaced to the UI as `useRemoteEntryKeys`).
+group (`id_map.is_remote`, surfaced to the UI as `useRemoteEntryKeys`).
 
 | Action | Where | Yours | Theirs | Enforced by |
 |---|---|---|---|---|
-| Copy | card menu, Spaces feed | yes | yes | - |
+| Copy | card menu, Groups feed | yes | yes | - |
 | Expand / open | card, editor | yes | yes | - |
 | Pin | card menu, editor | yes | yes, local only | push guard |
 | Save | card menu | yes | yes, local only | push guard |
-| Assign groups | card menu, editor | yes | yes, local only | push guard |
+| Assign labels | card menu, editor | yes | yes, local only | push guard |
 | Edit note title / body | note editor | yes | **no** | read-only editor + `update_note` |
 | Delete locally | card menu, bulk bar | yes | yes, local only | `spawn_delete_entry` skips the tombstone |
 | Upload to cloud | card menu, bulk bar | yes | **hidden** | `sync_push_entries` skips |
 | Remove from cloud | card menu, bulk bar | yes | **hidden** | `sync_unpush_entries` skips |
 | Remove everything from cloud | Account screen | yes | **never reached** | `sync_unpush_all` builds from `owned_keys`; `spawn_delete_entry` refuses `OwnedOnly` |
-| Share to a space | card menu, bulk bar | yes | **hidden** | push guard |
-| Remove from a space | Spaces feed, bulk bar | yes (unshare) | owner only | backend `remove_entry_from_space` |
-| Comment on it | Spaces detail panel | yes | yes | backend `_require_member` |
-| Delete a comment | Spaces detail panel | yes (your own) | owner only | backend `delete_comment` |
+| Share to a group | card menu, bulk bar | yes | **hidden** | push guard |
+| Remove from a group | Groups feed, bulk bar | yes (unshare) | owner only | backend `remove_entry_from_space` |
+| Comment on it | Groups detail panel | yes | yes | backend `_require_member` |
+| Delete a comment | Groups detail panel | yes (your own) | owner only | backend `delete_comment` |
 
 **Local only** means the change lives on this device and is never pushed. Your
-groups and pins are your filing system; they are not part of the entry as its
+labels and pins are your filing system; they are not part of the entry as its
 author published it.
 
 **Hidden** means the row is not rendered at all, rather than shown disabled. A
@@ -82,33 +82,33 @@ copies of items other people had shared with them. The authors kept theirs - the
 removal stayed local, as `spawn_delete_entry` intends for someone else's item -
 so the damage was one-sided and invisible from the other end.
 
-## 2. Spaces
+## 2. Groups
 
-| Action | Space owner | Member |
+| Action | Group owner | Member |
 |---|---|---|
-| Rename, delete the space | yes | no |
+| Rename, delete the group | yes | no |
 | Invite by email | yes | no |
 | Accept an email invite | n/a | only with a verified address (`email_verified` not false on the token) |
-| Mint the space's key | yes | no |
+| Mint the group's key | yes | no |
 | Hand the key to a member who lacks one | yes | yes (any keyholder), only onto a member with no key |
 | Replace a key a member already holds | yes | no |
 | Change the share-history policy | yes | no |
 | Choose whether members may approve join requests | yes | no |
-| Choose the space's icon and color | yes | no |
+| Choose the group's icon and color | yes | no |
 | Approve or decline a join request | yes | only if the owner turned it on |
 | Remove a member | yes | no |
 | Leave | n/a | yes |
-| Take down any entry in the space | yes | no |
+| Take down any entry in the group | yes | no |
 | Take down their own entry | yes | yes |
-| Comment on any entry in the space | yes | yes |
+| Comment on any entry in the group | yes | yes |
 | Delete their own comment | yes | yes |
 | Delete anyone's comment | yes | no |
-| Set per-space send filters | yes | yes (own client, own choice) |
-| Share an entry into the space | yes | yes |
+| Set per-group send filters | yes | yes (own client, own choice) |
+| Share an entry into the group | yes | yes |
 
-**Reading a space needs its Space Key.** Content is encrypted under it, so until a copy
+**Reading a group needs its Group Key.** Content is encrypted under it, so until a copy
 arrives there is nothing to decrypt. This is a capability rather than a role: it applies to
-an owner too, in the window between creating a space and minting its key.
+an owner too, in the window between creating a group and minting its key.
 
 Two things keep that window short:
 
@@ -120,8 +120,8 @@ Two things keep that window short:
 `Space.has_key` carries the state to the UI. It is stamped from the live keyring on every
 read, since the key can land at any moment.
 
-**Sharing into a space is never blocked on the key.** The choice is recorded right away.
-The push path drops any space it holds no key for, so nothing unreadable is ever pushed,
+**Sharing into a group is never blocked on the key.** The choice is recorded right away.
+The push path drops any group it holds no key for, so nothing unreadable is ever pushed,
 and the entry is pushed again when the key lands. The record in `id_map.json` is the queue, so it survives a
 restart.
 
@@ -135,21 +135,21 @@ restart.
 **Who gets told.** Five notification rows come out of this. All five follow the same
 ownership rule as the actions above:
 
-- a space becoming readable, because you are in it
+- a group becoming readable, because you are in it
 - a comment on an entry **you wrote**, or one that **names you**
 - a refused keyring
-- somebody knocking on a space **you may approve**
+- somebody knocking on a group **you may approve**
 - the answer to a knock **you made**
 
 The notification follows who can act, not who is present. A comment between two other
-members on a third member's item raises nothing. Neither does a join request on a space
+members on a third member's item raises nothing. Neither does a join request on a group
 you are only a member of.
 
 **A key that does not match is refused, not retried.** Since any member may distribute, a
 recipient checks the ring against `spaces.key_fingerprint` - written by the owner alone when
 it mints - before adopting it. A correctly wrapped *wrong* key unwraps fine and then decrypts
 nothing, which is the failure this catches. Nothing about waiting fixes it, so the client
-reports it (`space:key-rejected`); the owner removing whoever sent it rekeys the space.
+reports it (`space:key-rejected`); the owner removing whoever sent it rekeys the group.
 
 ## 3. Who pays for what
 
@@ -163,7 +163,7 @@ what it uploaded, and for nothing else.**
 | Entry ciphertext (512 KB per entry) | the author | n/a |
 
 A shared image is never copied. The reader gets a one-hour presigned GET on the
-owner's key, granted only while a live entry carries that blob into a space they both
+owner's key, granted only while a live entry carries that blob into a group they both
 belong to. Two consequences follow, and both are intended:
 
 - **The owner deleting the entry breaks it for everyone.** The blob is released, the
@@ -201,18 +201,18 @@ Client, Rust - the enforcement that matters, since only Rust can push:
   `space_current_key` returning `None`. Commenting needs something readable to
   comment on, so it is gated on the key. Sharing is not:
   `space_set_entry_shares` records the intent either way,
-  `plan_shares` never sends to a keyless space, and
+  `plan_shares` never sends to a keyless group, and
   `flush_pending_shares` sends it when the key lands.
 - `sync/mod.rs` - `stamp_keys`, which sets `Space::has_key` from the live
   keyring on every read. It is what the UI below draws from, and it is stamped
   rather than stored because the key can arrive at any moment.
 - `sync/mod.rs` - `reconcile_spaces`, which decides who may hand a key over (any
   keyholder), who may mint one (the owner), and refuses a ring whose newest key
-  does not match the space's published fingerprint.
+  does not match the group's published fingerprint.
 - `sync/mod.rs` - `note_comment`, the one place that decides a comment is worth
   interrupting for: not ours, and either on an entry we wrote or naming us.
   `note_space_readable` and `note_space_key_rejected` are the other two rows.
-- `sync/mod.rs` - `note_join_requested`, raised only for a space whose
+- `sync/mod.rs` - `note_join_requested`, raised only for a group whose
   `i_can_approve` is set, and `note_join_approved` for the requester's own side.
   `wrap_ring_for` is the shared half: approving and pre-wrapping an invite are
   the same operation, handing a key to somebody who is not a member yet.
@@ -228,29 +228,29 @@ Client, React - hides what is not allowed, so nothing dead is on screen:
   feed's remove item and what bulk select will act on.
 - `comments/CommentThread.tsx` - a comment's delete button is drawn on
   `is_mine || isOwner`. Commenting itself is ungated in the UI: everyone in the
-  space may, so there is nothing to hide.
+  group may, so there is nothing to hide.
 - `SpacesScreen.tsx`, `card-menu/CardMenu.tsx`,
   `clipboard-screen/bulk-actions/BulkActionsBar.tsx` - `space.has_key` marks a
-  space still waiting on its key rather than disabling it. The share rows stay
-  clickable and say "waiting", and the space panel explains the wait once.
+  group still waiting on its key rather than disabling it. The share rows stay
+  clickable and say "waiting", and the group panel explains the wait once.
   `useSpaceShares.waitingNamesFor` dims the entry's share chip until it goes out.
 
 Backend - the only place a rule survives a modified client:
 
 - `spaces/service.py` - `remove_entry_from_space` narrows to the caller's own
   rows for non-owners, and answers a non-member with the same 404 as a missing
-  entry; owner-only checks on the rest of the space routes.
+  entry; owner-only checks on the rest of the group routes.
 - `spaces/service.py` - `distribute_keys` lets a non-owner write only a member
   row that holds no wrap, and never the owner's row; everything else in the
   request is skipped, and all of it if the owner has replaced the key it carries.
-- `sync/sql.py` - `sync_push()`: a push that adds a space the
+- `sync/sql.py` - `sync_push()`: a push that adds a group the
   caller is not a current member of is refused (422 `not_a_member`). This is what
-  "Share an entry into the space" rests on server-side.
+  "Share an entry into the group" rests on server-side.
 - `sync/sql.py` - `sync_push()`: a push may only name a blob the caller uploaded; `blobs/service.py:_shares_space_with_blob` only counts
   rows written by the blob's owner.
 - `spaces/service.py` - `_require_member` is the whole gate for reading and
-  writing comments: a space is a room, and everyone in it can talk.
-  `delete_comment` is the narrower one, author or space owner.
+  writing comments: a group is a room, and everyone in it can talk.
+  `delete_comment` is the narrower one, author or group owner.
 - `spaces/service.py` - `may_approve` is the single definition of who may answer
   a join request (owner, or member with `members_can_approve`). It is what
   `join_requests._require_approver` gates on and what `SpaceOut.i_can_approve`
@@ -263,13 +263,13 @@ Backend - the only place a rule survives a modified client:
 ## 5. What the server does not enforce
 
 The server never sees plaintext, so it cannot tell a good edit from a bad one.
-Everything above about pins, groups, and read-only editing is client-side, and a
+Everything above about pins, labels, and read-only editing is client-side, and a
 modified client can ignore all of it.
 
 ### Authorship: the server-side exception
 
 A push that would insert or update a row for a `client_id` another account
-already holds *in a space the push adds* is refused with `not_your_entry`
+already holds *in a group the push adds* is refused with `not_your_entry`
 (`sync/sql.py`, in `sync_push()`).
 
 - **Why the server can enforce it.** It needs no plaintext: the rule is about
@@ -281,7 +281,7 @@ already holds *in a space the push adds* is refused with `not_your_entry`
   client shares.
 - **Why only on overlap.** Two accounts belonging to one person hold the same
   `client_id`s by construction, and neither impersonates anyone. Only when both
-  rows land in the same space is one of them claiming to be the other.
+  rows land in the same group is one of them claiming to be the other.
 
 ### What stays out of reach
 
@@ -292,17 +292,17 @@ meant. The guarantee is narrower: nobody can write into anyone else's row.
 
 - **Removing your copy of a shared entry.** Handled by local delete. There is no
   separate "stop showing me this" - deleting locally is that, and it leaves a
-  `local_only` placeholder in the Spaces feed.
-- **Getting an entry back after unsharing it.** Works. A removal takes the space
-  id off the row, and pull only matches rows still carrying one of your spaces.
-  So a row that arrives with a space it was removed from is the author sharing it
+  `local_only` placeholder in the Groups feed.
+- **Getting an entry back after unsharing it.** Works. A removal takes the group
+  id off the row, and pull only matches rows still carrying one of your groups.
+  So a row that arrives with a group it was removed from is the author sharing it
   again, and the merge clears the marker rather than blocking on it. A copy you
-  dropped yourself (`local_only`) keeps blocking, since nothing about the space
+  dropped yourself (`local_only`) keeps blocking, since nothing about the group
   changed.
 
 ## 7. Recovery code
 
-Account-scoped, never space-scoped: a recovery code opens the account's own
+Account-scoped, never group-scoped: a recovery code opens the account's own
 encryption key and has nothing to do with membership of anything.
 
 | Action | Who can do it | Enforced where |
@@ -327,9 +327,9 @@ in the backend's `docs/architecture.md` (section 7.1 and the API conventions).
 | Replace the password envelope, save or clear the recovery envelope | the account holder with the UMK unlocked | backend `auth/service.py` `enforce_umk_proof`; trust on first use for accounts with no proof yet |
 | Wrap the UMK for a device | the same, and only for an unrevoked device of the same account | backend `store_wrapped_umk` |
 | Publish the account's format 3 identity | the same; the first one stays until an account reset | backend `keys/service.py` `set_identity` |
-| Publish a space's next member list | the space's owner, signed with their identity | backend `spaces/member_lists.py` `publish_list`; every member's app checks it again |
+| Publish a group's next member list | the group's owner, signed with their identity | backend `spaces/member_lists.py` `publish_list`; every member's app checks it again |
 | Accept a person's changed identity | the user, on their own device, after comparing codes | app `person_security_confirm`; the server has no say |
-| Send the Space Key to a member who is waiting | any listed member | backend `spaces/member_lists.py` `send_wraps`, which never replaces a wrap for a non-owner |
+| Send the Group Key to a member who is waiting | any listed member | backend `spaces/member_lists.py` `send_wraps`, which never replaces a wrap for a non-owner |
 | Revoke a device | the same | backend `revoke_device`; the device is refused at once (`device_revoked`) and its sockets are closed |
 | Start over with a new key | whoever opened a Supabase password-recovery link for the account | backend `set_wrapped_umk` with `reset: true`, gated on the token's `amr` method `recovery` |
 | Call a device-scoped route or open the socket | the account's own, unrevoked device | backend `dependencies.py` `check_device` |

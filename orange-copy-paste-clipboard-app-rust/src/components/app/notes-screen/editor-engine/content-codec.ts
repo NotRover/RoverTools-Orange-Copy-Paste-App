@@ -148,7 +148,7 @@ function walk(node: JSONContent | undefined, out: string[]): void {
     if (id) out.push(`[clip:${id}]`);
   } else if (node.type === "groupRef" || node.type === "groupCard") {
     const name = (node.attrs?.name as string) ?? "";
-    if (name) out.push(`[group:${name}]`);
+    if (name) out.push(`[label:${name}]`);
   } else if (node.type === "fileCard") {
     const name = (node.attrs?.name as string) ?? "";
     if (name) out.push(name);
@@ -260,7 +260,7 @@ function mdNode(node: JSONContent, out: string[], indent: string): void {
     case "groupRef":
     case "groupCard": {
       const name = (node.attrs?.name as string) ?? "";
-      out.push(`[group: ${name}]`);
+      out.push(`[label: ${name}]`);
       out.push("");
       break;
     }
@@ -305,7 +305,7 @@ function mdInlineNode(node: JSONContent): string {
   if (node.type === "clipEmbed")
     return `[clip: ${(node.attrs?.id as string) ?? ""}]`;
   if (node.type === "groupRef")
-    return `[group: ${(node.attrs?.name as string) ?? ""}]`;
+    return `[label: ${(node.attrs?.name as string) ?? ""}]`;
   if (node.type !== "text") return mdInline(node.content);
 
   let text = ((node as any).text as string) ?? "";

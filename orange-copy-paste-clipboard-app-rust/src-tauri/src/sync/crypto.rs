@@ -521,7 +521,9 @@ pub fn unwrap_key(
 
 // ── Device key persistence helpers ──────────────────────────────────
 
-const KEYRING_SERVICE: &str = "orange-clipboard";
+/// Tests get a name of their own, so none can touch the sign-in of an app
+/// installed on the same computer.
+const KEYRING_SERVICE: &str = if cfg!(test) { "orange-clipboard-test" } else { "orange-clipboard" };
 
 /// The one place a `keyring::Entry` is constructed, so the service/user naming
 /// cannot drift between the read, write and delete paths - a mismatch there

@@ -25,6 +25,7 @@ pub mod limits;
 pub mod outbox;
 pub mod oauth;
 pub mod pending_work;
+mod saved_spaces;
 pub mod signed_objects;
 mod signed_sync;
 pub mod supabase;
@@ -38,6 +39,7 @@ pub mod ws_listener;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -237,6 +239,8 @@ const MERGE_TRIES: usize = 3;
 const CATCH_UP_SPREAD: Duration = Duration::from_secs(2);
 /// The same for reading changed settings, which can wait longer.
 const CONFIG_SPREAD: Duration = Duration::from_secs(5);
+/// How long signing out waits for the server to remove this device.
+const SIGN_OUT_WAIT: Duration = Duration::from_secs(5);
 
 /// How often a restore of a suspended account asks whether it is back.
 const SUSPENDED_RETRY_SECS: u64 = 30 * 60;
@@ -683,6 +687,9 @@ pub struct SyncClient {
     /// Blob storage still available, as last known.  `None` until a quota
     /// check has run.  See [`BlobBudget`].
     blob_budget: BlobBudget,
+    /// Set while the user signs out, so the removal of this device's own row is
+    /// not taken for one made from another device.
+    signing_out: AtomicBool,
     /// Entry keys with a push or a removal running right now. One task per key:
     /// a change made meanwhile is picked up by the task already running.
     in_flight: Arc<Mutex<HashSet<String>>>,
@@ -718,7 +725,8 @@ pub struct SyncClient {
     /// What the realtime socket has been through this run, for the Developer
     /// section's connection panel.
     ws_stats: Mutex<WsStats>,
-    /// Cached space list (membership, members, presence) for the UI.
+    /// Cached space list (membership, members, presence) for the UI. Starts as
+    /// the list saved by the last run (`saved_spaces.rs`).
     spaces: Arc<Mutex<Vec<Space>>>,
     /// Space keyrings by space id, newest key first. In memory only, like the
     /// UMK — recovered from the server-side wrapped keyring on reconcile, and
@@ -874,6 +882,7 @@ impl SyncClient {
         let id_map = Arc::new(Mutex::new(IdMap::load(Arc::clone(&db))));
         let pending_work = Arc::new(Mutex::new(PendingWork::load(Arc::clone(&db))));
         let sync_state = SyncStateStore::load(Arc::clone(&db));
+        let saved = saved_spaces::load(&db, sync_state.user_id());
         let limits = sync_state.data.limits;
         let sync_state = Arc::new(Mutex::new(sync_state));
 
@@ -962,6 +971,7 @@ impl SyncClient {
             catching_up: std::sync::atomic::AtomicBool::new(false),
             fresh_capture: Mutex::new(None),
             blob_budget: Arc::new(Mutex::new(None)),
+            signing_out: AtomicBool::new(false),
             in_flight: Arc::new(Mutex::new(HashSet::new())),
             removed_this_run: Arc::new(Mutex::new(HashMap::new())),
             blob_merges: Arc::new(Mutex::new(HashSet::new())),
@@ -974,7 +984,7 @@ impl SyncClient {
             sync_state,
             ws_stats: Mutex::new(WsStats::default()),
             status,
-            spaces: Arc::new(Mutex::new(Vec::new())),
+            spaces: Arc::new(Mutex::new(saved)),
             space_keys: Arc::new(Mutex::new(HashMap::new())),
             joined: Arc::new(Mutex::new(None)),
             send_filters: Arc::new(Mutex::new(send_filters)),
@@ -1690,6 +1700,7 @@ impl SyncClient {
                 self.id_map.lock().reset();
                 self.outbox.lock().reset();
                 self.pending_work.lock().reset();
+                self.forget_spaces();
                 signed_sync::reset(&self.db);
                 state.reset_for_new_account();
                 // Invites and space activity are addressed to a person, so the
@@ -1900,10 +1911,9 @@ impl SyncClient {
         http.set_user_id(stored_user.clone());
         http.set_device_id(stored_device.clone());
 
-        let boot = http
-            .bootstrap(None)
-            .await
-            .map_err(RestoreError::from_api_restore)?;
+        // Neither needs the other's answer, so they go out together.
+        let (boot, wrapped) = tokio::join!(http.bootstrap(None), http.get_device_wrapped_umk());
+        let boot = boot.map_err(RestoreError::from_api_restore)?;
 
         // Recover the UMK from the device wrap — no password involved.
         //
@@ -1913,11 +1923,7 @@ impl SyncClient {
         // outage or a half-finished deploy costs this attempt and not the
         // session: the keychain still holds working credentials, and the retry
         // loop uses them.
-        let wrapped = match http
-            .get_device_wrapped_umk()
-            .await
-            .map_err(RestoreError::from_api_restore)?
-        {
+        let wrapped = match wrapped.map_err(RestoreError::from_api_restore)? {
             crate::sync::client::DeviceWrap::Present(wrapped) => wrapped,
             crate::sync::client::DeviceWrap::Absent => {
                 return Err(RestoreError::Terminal(
@@ -2029,6 +2035,7 @@ impl SyncClient {
     /// Through the app handle rather than an `Arc<Self>`, because the session
     /// setup paths hold a plain `&self`.
     fn install_hooks(&self, http: &Arc<SyncHttpClient>) {
+        self.signing_out.store(false, Ordering::SeqCst);
         let app = self.app.clone();
         http.set_suspended_hook(Arc::new(move |why| {
             let sync = app.state::<crate::state::AppState>().sync_client.lock().clone();
@@ -2055,6 +2062,9 @@ impl SyncClient {
     /// teardown runs on a thread of its own rather than under whichever locks
     /// the caller holds.
     pub(crate) fn end_session_revoked(self: &Arc<Self>) {
+        if self.signing_out.load(Ordering::SeqCst) {
+            return;
+        }
         let me = Arc::clone(self);
         std::thread::spawn(move || {
             log::warn!(target: "sync", "this device was revoked; signing out");
@@ -2194,6 +2204,7 @@ impl SyncClient {
                     // says why, on a build that prints nowhere.
                     log::warn!(target: "sync", "session restore refused: {e}");
                     crate::health::note("sync restore: refused", e.message());
+                    self.forget_spaces_if_signed_out();
                     let _ = self.app.emit("sync:restore-gave-up", serde_json::Value::Null);
                 }
             }
@@ -2292,6 +2303,7 @@ impl SyncClient {
                             "sync restore: gave up",
                             &format!("after {attempt} retries: {e}"),
                         );
+                        self.forget_spaces_if_signed_out();
                         // The Account screen is showing "reconnecting" on the
                         // strength of this loop. Say when it stops, or that is
                         // where the screen stays and the user is left with no
@@ -2303,6 +2315,27 @@ impl SyncClient {
             }
             self.restore_retrying.store(false, Ordering::SeqCst);
         });
+    }
+
+    /// The user signs out: take this device off the account, then forget the
+    /// session. Signing out never waits long for a server that does not answer.
+    pub async fn sign_out(&self) {
+        self.remove_this_device().await;
+        self.logout();
+    }
+
+    /// Remove this device's row from the account. Signing out deletes the key
+    /// the row is known by, so the next sign-in could only add another one.
+    async fn remove_this_device(&self) {
+        let Some(http) = self.http().filter(|h| h.is_authenticated()) else { return };
+        let Some(device) = http.device_id() else { return };
+        self.signing_out.store(true, Ordering::SeqCst);
+        self.stop_ws_listener();
+        match tokio::time::timeout(SIGN_OUT_WAIT, http.revoke_device(&device)).await {
+            Ok(Ok(())) => {}
+            Ok(Err(e)) => log::warn!(target: "sync", "this device stays in the account's list: {e}"),
+            Err(_) => log::warn!(target: "sync", "this device stays in the account's list: no answer"),
+        }
     }
 
     /// Clear all in-memory state and delete keychain entries.
@@ -2330,7 +2363,7 @@ impl SyncClient {
             }
             keyrings.clear();
         }
-        self.spaces.lock().clear();
+        self.forget_spaces();
 
         let user_id = self
             .user
@@ -4791,7 +4824,7 @@ earlier: Vec::new(),
         before: (Option<String>, Option<String>),
         after: (Option<String>, Option<String>),
     ) {
-        let space_name = after.0.or(before.0).unwrap_or_else(|| "a space".into());
+        let space_name = after.0.or(before.0).unwrap_or_else(|| "a group".into());
         let actor_name = after.1.or(before.1).unwrap_or_else(|| "Someone".into());
         let me = self.current_user().map(|u| u.user_id).unwrap_or_default();
         let by_me = actor_id == me;
@@ -4853,7 +4886,7 @@ earlier: Vec::new(),
             .iter()
             .find(|s| s.id == space_id)
             .map(|s| s.name.clone())
-            .unwrap_or_else(|| "a space".into());
+            .unwrap_or_else(|| "a group".into());
         let what = if entry_type == "note" { "note" } else { "item" };
         crate::notifications::raise(
             &self.app,
@@ -4862,9 +4895,9 @@ earlier: Vec::new(),
                 // same removal twice.
                 format!("space-removed:{space_id}:{entry_type}:{client_id}"),
                 crate::notifications::NotificationKind::SpaceActivity,
-                format!("A space owner removed your {what} from \"{space_name}\""),
+                format!("A group owner removed your {what} from \"{space_name}\""),
             )
-            .with_body("You still have your copy. It is only out of that space.")
+            .with_body("You still have your copy. It is only out of that group.")
             .with_data("space_id", space_id.to_string()),
         );
     }
@@ -4885,7 +4918,7 @@ earlier: Vec::new(),
             .iter()
             .find(|s| s.id == space_id)
             .map(|s| s.name.clone())
-            .unwrap_or_else(|| "a space".into());
+            .unwrap_or_else(|| "a group".into());
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
@@ -5102,8 +5135,28 @@ earlier: Vec::new(),
     /// The cached space list (refreshed by [`Self::reconcile_spaces`]).
     pub fn spaces(&self) -> Vec<Space> {
         let mut spaces = self.spaces.lock().clone();
-        self.stamp_keys(&mut spaces);
+        // Until the server has answered this is the last run's list, and so is
+        // its `has_key`: no key is held yet, which does not mean one is missing.
+        if self.joined.lock().is_some() {
+            self.stamp_keys(&mut spaces);
+        }
         spaces
+    }
+
+    /// Drop the space list, here and on disk: nobody is signed in to see it.
+    fn forget_spaces(&self) {
+        saved_spaces::clear(&self.db);
+        if !std::mem::take(&mut *self.spaces.lock()).is_empty() {
+            let _ = self.app.emit("space:list-changed", serde_json::Value::Null);
+        }
+    }
+
+    /// For a restore that ended without a session. The user may have signed in
+    /// by hand meanwhile, and that list is not this one's to drop.
+    pub(crate) fn forget_spaces_if_signed_out(&self) {
+        if self.current_user().is_none() {
+            self.forget_spaces();
+        }
     }
 
     /// Refresh `has_key` against the keyrings held right now.
@@ -5206,17 +5259,7 @@ earlier: Vec::new(),
         let mut newest = since;
         for item in list.announcements {
             newest = newest.max(item.created_at);
-            let mut n = crate::notifications::Notification::new(
-                format!("announcement:{}", item.id),
-                crate::notifications::NotificationKind::from_wire(&item.kind),
-                item.title,
-            )
-            .with_body(item.body);
-            n.data = item.data;
-            // The server's own timestamp, so a device that was closed for a week
-            // files each message under the day it was sent.
-            n.created_at = item.created_at;
-            crate::notifications::raise(&self.app, n);
+            crate::notifications::raise_announcement(&self.app, item);
         }
         // Only after the rows are in the store: a crash between the two would
         // otherwise skip messages the user never saw.
@@ -5547,7 +5590,7 @@ earlier: Vec::new(),
         let space_key = self
             .space_current_key(space_id)
             .ok_or_else(|| {
-                "This space has not handed you its key yet, so you cannot post here.".to_string()
+                "This group has not handed you its key yet, so you cannot post here.".to_string()
             })?;
 
         // Same envelope as an entry: a fresh key per comment, wrapped under the
@@ -5688,7 +5731,7 @@ earlier: Vec::new(),
             .into_iter()
             .find(|s| s.id == space_id)
             .map(|s| s.name)
-            .unwrap_or_else(|| "a space".to_string());
+            .unwrap_or_else(|| "a group".to_string());
         let body = match flushed {
             0 => "You can read it now, and share into it.".to_string(),
             1 => "You can read it now. The item you shared there has gone out.".to_string(),
@@ -5717,7 +5760,7 @@ earlier: Vec::new(),
     fn note_space_key_rejected(&self, space_id: &str, wrapped_by: &str) {
         let spaces = self.spaces();
         let space = spaces.iter().find(|s| s.id == space_id);
-        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a space".to_string());
+        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
         let sender = space
             .and_then(|s| s.members.iter().find(|m| m.user_id == wrapped_by))
             .map(|m| m.display_name.clone())
@@ -5732,7 +5775,7 @@ earlier: Vec::new(),
             )
             .with_body(format!(
                 "It does not match the key the owner published, so it was not used. \
-                 It came from {sender}. The space stays unreadable until the owner sends a new key."
+                 It came from {sender}. The group stays unreadable until the owner sends a new key."
             ))
             .with_data("space_id", space_id.to_string()),
         );
@@ -5757,7 +5800,7 @@ earlier: Vec::new(),
                 )
                 .with_body(
                     "This happens when someone resets their account. It can also mean that someone is posing as them. \
-                     Open a space you share, find them under People, and compare codes before you share more.",
+                     Open a group you share, find them under People, and compare codes before you share more.",
                 ),
             );
         }
@@ -5803,7 +5846,7 @@ earlier: Vec::new(),
         }
         let spaces = self.spaces();
         let space = spaces.iter().find(|s| s.id == c.space_id);
-        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a space".to_string());
+        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
         let author = space
             .and_then(|s| s.members.iter().find(|m| m.user_id == c.author_id))
             .map(|m| m.display_name.clone())
@@ -5824,7 +5867,7 @@ earlier: Vec::new(),
                 crate::notifications::NotificationKind::SpaceActivity,
                 title,
             )
-            .with_body("Open the space to read it.")
+            .with_body("Open the group to read it.")
             .with_data("space_id", c.space_id.clone()),
         );
     }
@@ -5950,7 +5993,7 @@ earlier: Vec::new(),
             .iter()
             .find(|s| s.id == space_id)
             .map(|s| s.name.clone())
-            .unwrap_or_else(|| "a space".to_string());
+            .unwrap_or_else(|| "a group".to_string());
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
@@ -6306,9 +6349,13 @@ earlier: Vec::new(),
             }
         }
         self.stamp_keys(&mut out);
-        *self.spaces.lock() = out.clone();
+        let before = std::mem::replace(&mut *self.spaces.lock(), out.clone());
         let joined: HashSet<String> = out.iter().map(|s| s.id.clone()).collect();
         let known = self.joined.lock().replace(joined.clone());
+        if before != out {
+            saved_spaces::save(&self.db, &me, &out);
+            let _ = self.app.emit("space:list-changed", serde_json::Value::Null);
+        }
         for id in &arrived {
             let _ = self.app.emit("space:key-received", serde_json::json!({ "space_id": id }));
             newly_keyed = true;

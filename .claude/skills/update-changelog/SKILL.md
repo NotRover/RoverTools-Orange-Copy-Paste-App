@@ -125,8 +125,8 @@ out, padded), and the target (one specific sentence, what changed and why it mat
 - Target: `History stays smooth to scroll even with thousands of entries.`
 
 **A fix with a genuine gotcha (the rare two-sentence case):**
-- Target: `Spaces you already belong to no longer show up as new invites on every
-  launch. Existing spaces are recognized on startup instead of re-announced.`
+- Target: `Groups you already belong to no longer show up as new invites on every
+  launch. Existing groups are recognized on startup instead of re-announced.`
 
 The second sentence earns its place only because "no longer shows as new" leaves the
 reader wondering what happens instead. When one sentence answers that, stop at one.

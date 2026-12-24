@@ -219,7 +219,7 @@ export const GroupsButton: React.FC<{
           setOpen((v) => !v);
         }}
         disabled={disabled}
-        data-tooltip="Groups"
+        data-tooltip="Labels"
         data-tooltip-pos="below"
       >
         <TagIcon size={13} strokeWidth={2} />

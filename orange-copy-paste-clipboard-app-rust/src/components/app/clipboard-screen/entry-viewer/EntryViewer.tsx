@@ -31,6 +31,9 @@ import { groupColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
+import { MemberFaces } from "../../spaces-screen/MemberFaces";
+import { spaceLook } from "../../spaces-screen/SpaceAvatar";
+import { useSpacePeople } from "../../../../hooks/useSpacePeople";
 import OwnerChip from "../entry-card/OwnerChip";
 import CardMenu from "../../card-menu/CardMenu";
 import {
@@ -50,7 +53,6 @@ import {
   IconCloudOff,
   IconCloudUp,
   IconDots,
-  IconShare,
   IconZoomIn,
   IconZoomOut,
 } from "@tabler/icons-react";
@@ -201,17 +203,16 @@ const EntryViewer: React.FC<{
   syncState?: EntrySyncState;
   /** Set only when the entry arrived from another member of a space. */
   owner?: EntryOwner;
-  /** Spaces this entry is shared into, by name. */
-  sharedSpaceNames?: string[];
-  /** Of those, the ones still waiting on a key. */
-  waitingSpaceNames?: string[];
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
   onSetGroups?: (id: string, groups: string[]) => void;
+  /** Add a new group to the list. */
+  onAddGroup?: (name: string) => void;
   availableGroups?: string[];
-  /** Spaces this account belongs to, for the share submenu. */
+  /** Spaces this account belongs to, for the share submenu and the chips. */
   spaces?: Space[];
   signedIn?: boolean;
+  /** Spaces this entry is shared into. */
   itemSpaceIds?: string[];
   onToggleSpace?: (spaceId: string) => void;
   /** Whether a copy of this entry exists on the server. */
@@ -224,11 +225,10 @@ const EntryViewer: React.FC<{
   isInClipboard = false,
   syncState,
   owner,
-  sharedSpaceNames = [],
-  waitingSpaceNames = [],
   onDelete,
   onPin,
   onSetGroups,
+  onAddGroup,
   availableGroups = [],
   spaces,
   signedIn,
@@ -237,6 +237,7 @@ const EntryViewer: React.FC<{
   inCloud,
   onToggleCloud,
 }) => {
+  const people = useSpacePeople(!!signedIn && !!itemSpaceIds?.length);
   const [copied, setCopied] = useState(false);
   const [renaming, setRenaming] = useState(false);
   // Rich text gets a source view, plain text a wrap switch, images an
@@ -593,17 +594,32 @@ const EntryViewer: React.FC<{
             </span>
           );
         })}
-        {sharedSpaceNames.map((name) => (
-          <span
-            key={name}
-            className={`card-type-chip cv-chip--shared${waitingSpaceNames.includes(name) ? " cv-chip--waiting" : ""}`}
-          >
-            <IconShare size={9} />
-            <span className="card-type-label">
-              {waitingSpaceNames.includes(name) ? `${name} (no key yet)` : name}
+        {itemSpaceIds?.map((id) => {
+          const space = spaces?.find((s) => s.id === id);
+          const look = spaceLook(id, space?.icon, space?.color);
+          const name = space?.name ?? "a group";
+          const waiting = space && !space.has_key;
+          return (
+            <span
+              key={id}
+              className={`card-type-chip ${waiting ? "cv-chip--waiting" : "space-tint"}`}
+              style={{ "--space-hue": look.color.fill } as React.CSSProperties}
+              data-tooltip={waiting ? `Waiting for the key to group: ${name}` : `Shared to group: ${name}`}
+            >
+              <look.icon.Icon size={12} />
+              <span className="card-type-label">
+                {waiting ? `${name} (no key yet)` : name}
+              </span>
+              {people && space && (
+                <MemberFaces
+                  members={people.members.get(id) ?? []}
+                  selfUserId={people.me}
+                  memberCount={space.member_count}
+                />
+              )}
             </span>
-          </span>
-        ))}
+          );
+        })}
         {syncState === "synced" && (
           <span className="card-type-chip cv-chip--synced">
             <IconCloudCheck size={10} />
@@ -693,6 +709,7 @@ const EntryViewer: React.FC<{
         }}
         availableGroups={availableGroups}
         entryGroups={entry.groups}
+        onAddGroup={onAddGroup}
         onToggleGroup={(group) => {
           if (!onSetGroups) return;
           onSetGroups(

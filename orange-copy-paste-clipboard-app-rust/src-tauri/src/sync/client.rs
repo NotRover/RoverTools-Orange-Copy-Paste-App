@@ -899,6 +899,13 @@ pub struct AnnouncementOut {
     #[serde(default)]
     pub data: std::collections::BTreeMap<String, String>,
     pub created_at: u64,
+    #[serde(default)]
+    pub expires_at: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+struct AnnouncementImageResponse {
+    presigned_get_url: String,
 }
 
 #[derive(Debug, Deserialize)]
@@ -2284,6 +2291,19 @@ impl SyncHttpClient {
             self.authed(Method::GET, &format!("/api/v1/announcements?since={since}"))
         })
         .await
+    }
+
+    /// The picture an announcement carries.
+    pub async fn announcement_image(&self, id: &str) -> Result<Vec<u8>, String> {
+        if !crate::sync::is_canonical_uuid(id) {
+            return Err("announcement id has an unexpected shape".into());
+        }
+        let answer: AnnouncementImageResponse = self
+            .get_json("announcement image", || {
+                self.authed(Method::GET, &format!("/api/v1/announcements/{id}/image"))
+            })
+            .await?;
+        self.download_blob_bytes(&answer.presigned_get_url).await
     }
 
     /// Send an addressed invite for a space we own (also emails the code).

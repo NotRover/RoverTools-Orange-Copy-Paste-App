@@ -8,6 +8,7 @@
 
 use tauri::{Emitter, Manager, State};
 
+use crate::notifications::store::ANNOUNCEMENT_PREFIX;
 use crate::notifications::{Notification, NotificationKind};
 use crate::state::AppState;
 
@@ -57,6 +58,24 @@ pub fn notifications_dismiss(app: tauri::AppHandle, id: String) {
 pub fn notifications_clear_read(app: tauri::AppHandle) {
     let changed = app.state::<AppState>().notifications.lock().clear_read();
     commit(&app, changed);
+}
+
+/// The picture of a notice, as a data URL.
+#[tauri::command]
+pub async fn notifications_image(app: tauri::AppHandle, id: String) -> Result<String, String> {
+    use base64::Engine;
+    let (sync, mime) = {
+        let state = app.state::<AppState>();
+        let sync = state.sync_client.lock().clone();
+        let mime = state.notifications.lock().all().iter().find(|n| n.id == id).and_then(|n| n.data.get("image").cloned());
+        (sync, mime)
+    };
+    let http = sync.and_then(|s| s.http()).ok_or("Not signed in.")?;
+    let mime = mime
+        .filter(|m| matches!(m.as_str(), "image/png" | "image/jpeg" | "image/webp"))
+        .ok_or("This notice has no picture.")?;
+    let bytes = http.announcement_image(id.trim_start_matches(ANNOUNCEMENT_PREFIX)).await?;
+    Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(bytes)))
 }
 
 /// Bring the feed in line with the server.

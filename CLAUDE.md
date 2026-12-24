@@ -63,7 +63,9 @@ A user copies text/images/files (or writes notes) on one device and sees them on
 
 **Core sync flow:** client authenticates with Supabase → bootstraps the account → unwraps the User Master Key → registers a device → pushes and pulls encrypted entries, merging an item that two devices changed → receives live updates over a WebSocket. Deletes travel as tombstones.
 
-**Sharing:** one primitive, the **Space** - persistent, live, any number of members, and a user can be in several at once. Each space has a random **Space Key** (kept as a keyring, newest first) distributed to members via X25519 key wrapping.
+**Sharing:** one primitive, the **Group** - persistent, live, any number of members, and a user can be in several at once. Each group has a random **Group Key** (kept as a keyring, newest first) distributed to members via X25519 key wrapping.
+
+**Two names to know:** a **group** on screen is a `space` in code, routes and tables, and a **label** on screen is a `group` in code and stored data. Use the screen names in anything a person reads. Why: root `docs/architecture.md`, "Names in the app and in code".
 
 Specifics (models, quotas, exact payloads) change — **treat the code as source of truth.**
 
@@ -79,8 +81,8 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `components/app/clipboard-screen/ClipboardScreen.tsx` — history UI: grouping, sorting, filtering, bulk ops.
 - `components/app/clipboard-screen/entry-card/EntryCard.tsx` — per-entry rendering/interactions.
 - `components/app/notes-screen/NotesScreen.tsx` — notes CRUD/editor, grouping, bulk actions.
-- `components/app/spaces-screen/SpacesScreen.tsx` — Spaces: shared feed, create/join, invites, members, per-space auto-copy and send filters.
-- `components/app/account-screen/AccountScreen.tsx` — sync auth (login/signup/Google), cloud sync mode (realtime/manual), devices/presence, storage. No sharing UI - that lives on the Spaces screen.
+- `components/app/spaces-screen/SpacesScreen.tsx` — Groups: shared feed, create/join, invites, members, per-group auto-copy and send filters.
+- `components/app/account-screen/AccountScreen.tsx` — sync auth (login/signup/Google), cloud sync mode (realtime/manual), devices/presence, storage. No sharing UI - that lives on the Groups screen.
 - `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the shared `scr-*`/`set-section-*` styles other screens reuse.
 - `components/app/shortcuts-screen/ShortcutsScreen.tsx` — hotkey reference.
 - `components/paste-popup/PastePopup.tsx`, `components/copy-popup/CopyPopup.tsx` — quick-paste + capture popups.
@@ -110,7 +112,7 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `realtime.py` — WebSocket endpoint, in-process hub, Redis pub/sub fan-out, presence.
 - `auth/` — profiles, devices, public-key registration, bootstrap; Supabase token verification (`tokens.py`).
 - `sync/` — push/pull/cursor; the write rules are one database function (`sql.py`). `user_settings/` — encrypted settings blob.
-- `spaces/` — spaces, invites, and space-key distribution.
+- `spaces/` — groups, invites, and group-key distribution.
 - `blobs/` — presigned upload/download (`s3.py`), quota. `admin/` — named admins, audit log, user management, ops. `accounts/` — plans and account limits. `tracing/` — action log and delivery receipts. `operating_settings.py` — limits and switches, changeable without a deploy. `keys/` — account identities and pins. `signed_objects.py` — checks signed items and lists; `spaces/member_lists.py` stores the lists.
 - `announcements/` — server-authored messages to users. `web/` — human-facing HTML pages (`templates/`).
 - `migrations/versions/` — Alembic, currently through `0025`. Which of them a given database has actually seen is a separate question — see the deploy-never-migrates note above. `tests/` — pytest, one module per domain (`test_auth`, `test_sync`, `test_blobs`, `test_spaces_invites`, `test_announcements`, `test_web`, and others).
@@ -150,7 +152,7 @@ What you need before you have read any of it — shapes and prohibitions, no val
 - Preserve popup boundary **clamping** and reliable hide behavior.
 - Keep pin/clear semantics stable: **clear-all must preserve pinned entries**.
 - Don't regress file-backed image behavior or large-image performance.
-- Keep group operations consistent across clipboard entries **and** notes.
+- Keep label operations consistent across clipboard entries **and** notes.
 - Sync must never echo a merge back as a new push, and must skip self-device entries.
 - `id_map.json` (and `entry_states()` on top of it) is **this device's** record of what it pushed or pulled — never a view of the account. Anything account-wide (removing cloud copies, quota, reconciliation) must ask the server; a row another device pushed is invisible locally. See bug #7 in `docs/bugfix-history.md`.
 - Be careful with autostart while running `tauri dev` (dev-path startup entries can break launches without Vite).

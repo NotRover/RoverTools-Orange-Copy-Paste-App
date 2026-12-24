@@ -405,7 +405,7 @@ const FeedCardMenu: React.FC<{
           onClick={closeAfter(onRemove)}
         >
           <IconBan size={13} />
-          <span>Remove from space</span>
+          <span>Remove from group</span>
         </button>
       )}
       {onDeleteForMe && (
@@ -461,7 +461,7 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
     }
     return (
       <>
-        This stops sharing it to {space}. It leaves the space for everyone else,
+        This stops sharing it to {space}. It leaves the group for everyone else,
         but your own copy stays in your clipboard.
       </>
     );
@@ -471,7 +471,7 @@ function removeFromSpaceMessage(o: Omit<RemoveOrigin, "run">): React.ReactNode {
     return (
       <>
         This stops sharing these <span className="cdd-hi">{count}</span> items to{" "}
-        {space}. They leave the space for everyone else, but your own copies stay
+        {space}. They leave the group for everyone else, but your own copies stay
         in your clipboard.
       </>
     );
@@ -785,24 +785,24 @@ function removedText(
     // cost this device locally. Ours can genuinely be deleted, and the two are
     // worth telling apart: one is recoverable from its author, the other is not.
     return incoming
-      ? `You took this ${what} out of the space`
+      ? `You took this ${what} out of the group`
       : content_gone
         ? `You deleted this ${what}`
         : `You stopped sharing this ${what} here`;
   // Only the space owner may take down an item they did not write, so an
   // unresolvable name is still worth saying that much about.
   const who =
-    remover?.display_name?.trim() || (by_author ? "A member" : "A space owner");
+    remover?.display_name?.trim() || (by_author ? "A member" : "A group owner");
   if (byMe === false)
     return by_author
       ? `${who} stopped sharing this ${what}`
-      : `${who} took this ${what} out of the space`;
+      : `${who} took this ${what} out of the group`;
   // No actor on the record, so nothing may be claimed about who.
   return by_author
     ? content_gone && !incoming
       ? `Removed this ${what}`
       : `Stopped sharing this ${what} here`
-    : `This ${what} was taken out of the space`;
+    : `This ${what} was taken out of the group`;
 }
 
 /** What is left after an item is taken out of a space.
@@ -1433,7 +1433,7 @@ const ReadOnlyNotePanel: React.FC<{
               ? sharer
                 ? `${sharer} shared this note. Only they can edit it.`
                 : "Shared with you. Only the author can edit it."
-              : "Your note, as this space sees it. Edit it on the Notes screen."}
+              : "Your note, as this group sees it. Edit it on the Notes screen."}
           </span>
         </div>
 
@@ -1475,7 +1475,7 @@ const CreateForm: React.FC<{
       <input
         ref={inputRef}
         className="sp-inline-input"
-        placeholder="Space name"
+        placeholder="Group name"
         value={name}
         onChange={(e) => setName(e.target.value)}
         onKeyDown={(e) => {
@@ -1777,7 +1777,7 @@ const SpaceSettings: React.FC<{
             control has to explain it. */}
         {!space.has_key && (
           <div className="sp-waiting">
-            <span className="sp-waiting-title">Waiting for this space's key</span>
+            <span className="sp-waiting-title">Waiting for this group's key</span>
             <span className="sp-waiting-desc">
               {waitingReason} The feed stays empty until then. You can still
               choose to share items here and they go out as soon as the key
@@ -1798,7 +1798,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-desc">
                 {autocopy
                   ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this space, they just do not touch your clipboard."}
+                  : "Items still appear in this group, they just do not touch your clipboard."}
               </span>
             </span>
             <input
@@ -1827,8 +1827,8 @@ const SpaceSettings: React.FC<{
                 {filter.enabled
                   ? space.has_key
                     ? "New items from any of your devices that match the rules below are shared here. Older items are untouched."
-                    : "New items from any of your devices that match the rules below are held until this space's key arrives, then sent."
-                  : "Off. Only items you share by hand go into this space."}
+                    : "New items from any of your devices that match the rules below are held until this group's key arrives, then sent."
+                  : "Off. Only items you share by hand go into this group."}
               </span>
             </span>
             <input
@@ -1901,13 +1901,13 @@ const SpaceSettings: React.FC<{
               <CardDivider />
               <div className="cs-card-section">
                 <SectionLabel
-                  name="Groups"
+                  name="Labels"
                   count={filter.groups.length}
-                  hint="any group"
+                  hint="any label"
                 />
                 {availableGroups.length === 0 ? (
                   <p className="sp-filter-empty">
-                    You have no groups yet. Tag items with a group to filter by
+                    You have no labels yet. Tag items with a label to filter by
                     it.
                   </p>
                 ) : (
@@ -1919,7 +1919,7 @@ const SpaceSettings: React.FC<{
                        a silent empty list that behaved like "everything". */
                     leading={
                       <FilterChip
-                        label="Any group"
+                        label="Any label"
                         on={filter.groups.length === 0}
                         onToggle={() => onFilter({ ...filter, groups: [] })}
                       />
@@ -1927,8 +1927,8 @@ const SpaceSettings: React.FC<{
                   />
                 )}
                 <p className="sp-filter-empty">
-                  An item is checked once, when it is created. A group picked
-                  in the copy popup counts. A group added later does not share
+                  An item is checked once, when it is created. A label picked
+                  in the copy popup counts. A label added later does not share
                   the item.
                 </p>
               </div>
@@ -1980,7 +1980,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-title">Show removed items</span>
               <span className="sp-toggle-desc">
                 {showRemoved
-                  ? "Items taken out of this space leave a line saying who removed them and when."
+                  ? "Items taken out of this group leave a line saying who removed them and when."
                   : "Removed items disappear from the feed with no trace."}
               </span>
             </span>
@@ -2032,7 +2032,7 @@ const SpaceSettings: React.FC<{
                     {!m.has_space_key && (
                       <span
                         className="sp-badge sp-badge--warn"
-                        data-tooltip="They cannot read this space yet. The owner's app hands over the key and keeps retrying until it lands."
+                        data-tooltip="They cannot read this group yet. The owner's app hands over the key and keeps retrying until it lands."
                         data-tooltip-pos="below"
                       >
                         waiting for key
@@ -2169,7 +2169,7 @@ const SpaceSettings: React.FC<{
             onClick={armDelete}
             onBlur={() => setArmed(false)}
           >
-            {armed ? "Confirm delete?" : "Delete space"}
+            {armed ? "Confirm delete?" : "Delete group"}
           </button>
         ) : (
           <button
@@ -2177,7 +2177,7 @@ const SpaceSettings: React.FC<{
             className="sp-btn sp-btn--danger"
             onClick={onLeave}
           >
-            Leave space
+            Leave group
           </button>
         )}
         <span className="sp-danger-note">
@@ -2200,7 +2200,7 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
     <header className="sp-rules-head">
       <span className="sp-rules-avatar sp-rules-avatar--ghost" />
       <span className="sp-rules-head-text">
-        <span className="sp-rules-name">No space selected</span>
+        <span className="sp-rules-name">No group selected</span>
         <span className="sp-rules-sub">
           {hasSpaces ? "Pick one from the list" : "Create or join one to start"}
         </span>
@@ -2215,14 +2215,14 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
         </p>
         <p className="sp-rules-ghost-row">
           Share new items out automatically from all your devices, narrowed by
-          clipboard type and group. Off by default, so only what you share by
+          clipboard type and label. Off by default, so only what you share by
           hand goes out.
         </p>
       </div>
       <div className="sp-settings-block">
         <div className="sp-settings-label">People</div>
         <p className="sp-rules-ghost-row">
-          Who is in the space, who is online, and the invite code.
+          Who is in the group, who is online, and the invite code.
         </p>
       </div>
     </div>
@@ -2592,21 +2592,16 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     return counts;
   }, [entryShares]);
 
-  // Sections only appear when they split something: a solo account has nobody
-  // else online anywhere, and one "Quiet" header over the whole list says
-  // nothing. Your own presence does not count - it is true everywhere.
+  // Split by whether another member is online. Your own presence does not
+  // count - it is true everywhere. A section with no spaces is left out.
   const spaceGroups = useMemo(() => {
     const shown = spaces.filter((s) => !pendingGone.has(`space:${s.id}`));
     const live = (s: Space) =>
       s.members.some((m) => m.online && m.user_id !== selfUserId);
-    const active = shown.filter(live);
-    const quiet = shown.filter((s) => !live(s));
-    if (active.length === 0 || quiet.length === 0)
-      return [{ title: "All", spaces: shown }];
     return [
-      { title: "Active now", spaces: active },
-      { title: "Quiet", spaces: quiet },
-    ];
+      { title: "Active now", spaces: shown.filter(live) },
+      { title: "Quiet", spaces: shown.filter((s) => !live(s)) },
+    ].filter((group) => group.spaces.length > 0);
   }, [spaces, selfUserId, pendingGone]);
 
   // Panel drag. Widths are measured off the screen box rather than the panel
@@ -2777,7 +2772,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       const spaceId = selected.id;
       const proceed = () => {
         deferDestructive(
-          "Removed from the space",
+          "Removed from the group",
           async () => {
             try {
               await invoke("space_remove_entry", {
@@ -2786,7 +2781,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                 entryType,
               });
             } catch (e) {
-              setSpaceError(errMsg(e, "Could not remove it from the space."));
+              setSpaceError(errMsg(e, "Could not remove it from the group."));
               throw e;
             } finally {
               // Re-read before returning: the hint is released the moment this
@@ -2797,7 +2792,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           {
             key: "space-remove-entry",
             hides: [`share:${entryType}:${clientId}:${spaceId}`],
-            errorPrefix: "Could not remove from the space",
+            errorPrefix: "Could not remove from the group",
           },
         );
       };
@@ -2949,8 +2944,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     };
   }, [refreshShares]);
 
-  // Space events. Presence only moved a dot, so it re-reads the cached list
-  // instead of paying for a full reconcile.
+  // Space events. Presence only moved a dot, and a changed list is already in
+  // the cache, so both re-read that instead of paying for a full reconcile.
   useEffect(() => {
     const unlisteners: Array<() => void> = [];
     let cancelled = false;
@@ -2960,13 +2955,15 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         else unlisteners.push(fn);
       });
     };
-    track(
-      listen("space:presence-changed", () => {
-        invoke<Space[]>("spaces_cached")
-          .then(setSpaces)
-          .catch(() => {});
-      }),
-    );
+    for (const event of ["space:presence-changed", "space:list-changed"]) {
+      track(
+        listen(event, () => {
+          invoke<Space[]>("spaces_cached")
+            .then(setSpaces)
+            .catch(() => {});
+        }),
+      );
+    }
     track(listen("space:membership-changed", reloadSpaces));
     // The owner restyled a space; the values live on the space.
     track(listen("space:updated", reloadSpaces));
@@ -2980,7 +2977,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           (sp) => sp.id === event.payload.space_id,
         )?.name;
         showToast(
-          name ? `${name} is ready` : "Space key arrived",
+          name ? `${name} is ready` : "Group key arrived",
           "success",
           { key: `space-key:${event.payload.space_id}` },
         );
@@ -2996,7 +2993,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           (sp) => sp.id === event.payload.space_id,
         )?.name;
         showToast(
-          `The key sent for ${name ?? "a space"} does not match the one its owner published, so it was not used.`,
+          `The key sent for ${name ?? "a group"} does not match the one its owner published, so it was not used.`,
           "error",
           { key: `space-key-bad:${event.payload.space_id}` },
         );
@@ -3263,8 +3260,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     const proceed = () => {
       deferDestructive(
         keys.length === 1
-          ? "Removed from the space"
-          : `Removed ${keys.length} items from the space`,
+          ? "Removed from the group"
+          : `Removed ${keys.length} items from the group`,
         async () => {
           try {
             for (const key of keys) {
@@ -3276,7 +3273,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
               });
             }
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not remove it from the space."));
+            setSpaceError(errMsg(e, "Could not remove it from the group."));
             throw e;
           } finally {
             // Re-read before returning: the hints are released the moment this
@@ -3287,7 +3284,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         {
           key: "space-remove-entry",
           hides: keys.map((k) => `share:${k}:${spaceId}`),
-          errorPrefix: "Could not remove from the space",
+          errorPrefix: "Could not remove from the group",
         },
       );
     };
@@ -3435,7 +3432,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         setSelectedId(space.id);
         setShowCreate(false);
       } catch (e) {
-        setListError(errMsg(e, "Could not create the space."));
+        setListError(errMsg(e, "Could not create the group."));
       } finally {
         setFormLoading(false);
       }
@@ -3486,12 +3483,12 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       setSpaceError(null);
       setSelectedId((cur) => (cur === spaceId ? null : cur));
       deferDestructive(
-        "Left the space",
+        "Left the group",
         async () => {
           try {
             await invoke("space_leave", { spaceId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not leave the space."));
+            setSpaceError(errMsg(e, "Could not leave the group."));
             throw e;
           } finally {
             await reloadSpaces();
@@ -3502,7 +3499,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           hides: [`space:${spaceId}`],
           // Reopen it, unless another space was picked while the toast was up.
           onUndo: () => setSelectedId((cur) => cur ?? spaceId),
-          errorPrefix: "Could not leave the space",
+          errorPrefix: "Could not leave the group",
         },
       );
     },
@@ -3514,12 +3511,12 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
       setSpaceError(null);
       setSelectedId((cur) => (cur === spaceId ? null : cur));
       deferDestructive(
-        "Space deleted",
+        "Group deleted",
         async () => {
           try {
             await invoke("space_delete", { spaceId });
           } catch (e) {
-            setSpaceError(errMsg(e, "Could not delete the space."));
+            setSpaceError(errMsg(e, "Could not delete the group."));
             throw e;
           } finally {
             await reloadSpaces();
@@ -3529,7 +3526,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
           key: "space-membership",
           hides: [`space:${spaceId}`],
           onUndo: () => setSelectedId((cur) => cur ?? spaceId),
-          errorPrefix: "Could not delete the space",
+          errorPrefix: "Could not delete the group",
         },
       );
     },
@@ -3971,7 +3968,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             rightSlot={rightSlot}
             searchQuery={search}
             onSearchChange={setSearch}
-            searchPlaceholder="Search in space..."
+            searchPlaceholder="Search in group..."
             searchInputRef={searchRef}
           />
         )}
@@ -4076,8 +4073,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                         : activeFilterCount > 0
                           ? "No items match the current filters"
                           : feedFilter !== "all"
-                            ? `No ${feedFilter} items in this space`
-                            : "Right-click an item and pick Share to space, or turn on auto-share in space settings."}
+                            ? `No ${feedFilter} items in this group`
+                            : "Right-click an item and pick Share to group, or turn on auto-share in group settings."}
                     </span>
                     {activeFilterCount > 0 && (
                       <button
@@ -4290,12 +4287,12 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             <div className="sp-no-selection-inner">
               <IconUsers size={40} />
               <span className="sp-no-selection-title">
-                {spaces.length === 0 ? "No spaces yet" : "Pick a space"}
+                {spaces.length === 0 ? "No groups yet" : "Pick a group"}
               </span>
               <span className="sp-no-selection-sub">
                 {spaces.length === 0
-                  ? "A space shares clipboard items and notes with other people, live and end-to-end encrypted. Create one, or join with an invite code."
-                  : "Choose a space on the right to see what is shared in it."}
+                  ? "A group shares clipboard items and notes with other people, live and end-to-end encrypted. Create one, or join with an invite code."
+                  : "Choose a group on the left to see what is shared in it."}
               </span>
             </div>
           </div>
@@ -4368,7 +4365,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             setDragging("list");
           }}
           onDoubleClick={() => setListWidth(LIST_PANE.def)}
-          aria-label="Resize the space list"
+          aria-label="Resize the group list"
           data-tooltip="Drag to resize"
           data-tooltip-pos="right"
         />
@@ -4389,7 +4386,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                   ? "Not signed in"
                   : syncConnected === false
                     ? "Offline"
-                    : "No spaces yet"}
+                    : "No groups yet"}
               </span>
               <span className="sp-panel-empty-sub">
                 {!signedIn
@@ -4397,23 +4394,21 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                   : syncConnected === false
                     ? "Reconnecting..."
                     : pendingJoins.length > 0
-                      ? "Waiting to be let into the space you asked to join."
-                      : "Create a space, or join one with an invite code."}
+                      ? "Waiting to be let into the group you asked to join."
+                      : "Create a group, or join one with an invite code."}
               </span>
             </div>
           ) : (
             <div className="sp-space-section">
               {spaceGroups.map((group) => (
                 <React.Fragment key={group.title}>
-                  {spaceGroups.length > 1 && (
-                    <div className="sp-space-group">
-                      {group.title}
-                      <span className="sp-space-group-n">
-                        {group.spaces.length}
-                      </span>
-                      <span className="sp-space-group-rule" />
-                    </div>
-                  )}
+                  <div className="sp-space-group">
+                    {group.title}
+                    <span className="sp-space-group-n">
+                      {group.spaces.length}
+                    </span>
+                    <span className="sp-space-group-rule" />
+                  </div>
                   {group.spaces.map((space) => {
                     const isActive = space.id === selectedId;
                     const rules = filterRuleCount(sendFilters[space.id]);
@@ -4445,9 +4440,9 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                           {space.is_owner && (
                             <span
                               className="sp-owner-crown"
-                              data-tooltip="You own this space"
+                              data-tooltip="You own this group"
                               data-tooltip-pos="left"
-                              aria-label="You own this space"
+                              aria-label="You own this group"
                             >
                               <IconCrown size={13} />
                             </span>
@@ -4502,7 +4497,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                           {p.space_name}
                         </span>
                         <span className="sp-space-card-meta">
-                          Waiting for someone in this space to let you in
+                          Waiting for someone in this group to let you in
                         </span>
                       </span>
                     </div>
@@ -4568,7 +4563,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                 }}
                 data-tooltip={
                   signedIn
-                    ? "Create a new space"
+                    ? "Create a new group"
                     : "Sign in on the Account screen first"
                 }
                 data-tooltip-pos="top"
@@ -4623,8 +4618,8 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
         count={removeConfirm ? removeConfirm.mine + removeConfirm.received : 1}
         title={
           removeConfirm && removeConfirm.mine + removeConfirm.received > 1
-            ? `Remove ${removeConfirm.mine + removeConfirm.received} items from space?`
-            : "Remove from space?"
+            ? `Remove ${removeConfirm.mine + removeConfirm.received} items from group?`
+            : "Remove from group?"
         }
         confirmLabel="Remove"
         message={removeConfirm ? removeFromSpaceMessage(removeConfirm) : null}

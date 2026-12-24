@@ -359,6 +359,7 @@ pub async fn sync_restore_session(
     // Local state only, so this answer does not wait on the network. Nothing
     // stored is a real sign-out and the password field is correct.
     if !sync.has_stored_session() {
+        sync.forget_spaces_if_signed_out();
         return Ok(idle());
     }
 
@@ -372,7 +373,7 @@ pub async fn sync_logout(
 ) -> Result<(), String> {
     let sync = state.sync_client.lock().clone();
     if let Some(sync) = sync {
-        sync.logout();
+        sync.sign_out().await;
     }
     Ok(())
 }
@@ -1648,12 +1649,12 @@ fn invite_refusal(err: crate::sync::client::ApiError) -> String {
     let detail = strip_call_tag(&err.message);
     match err.status {
         Some(404) if detail.to_lowercase().contains("space") => {
-            "That space no longer exists. Refresh the list and try again.".to_string()
+            "That group no longer exists. Refresh the list and try again.".to_string()
         }
         Some(404) => "No account uses that email yet. Ask them to sign up first.".to_string(),
-        Some(409) => "They are already in this space.".to_string(),
+        Some(409) => "They are already in this group.".to_string(),
         Some(400) => "That is your own email.".to_string(),
-        Some(403) => "Only the owner can invite people to this space.".to_string(),
+        Some(403) => "Only the owner can invite people to this group.".to_string(),
         Some(401) => "Your session expired. Sign in again on the Account screen.".to_string(),
         Some(429) => "Too many invites just now. Try again in a moment.".to_string(),
         _ => "Could not send the invite. Check the email address and your connection, then try again.".to_string(),

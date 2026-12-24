@@ -409,10 +409,10 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className={`card-share-icon${waitingSpaceNames.length > 0 ? " card-share-icon--waiting" : ""}`}
             data-tooltip={
               waitingSpaceNames.length === sharedSpaceNames.length
-                ? `Waiting for the key to ${waitingSpaceNames.join(", ")}`
+                ? `Waiting for the key to group${waitingSpaceNames.length > 1 ? "s" : ""}: ${waitingSpaceNames.join(", ")}`
                 : waitingSpaceNames.length > 0
-                  ? `Shared to ${sharedSpaceNames.join(", ")}. Still waiting for the key to ${waitingSpaceNames.join(", ")}.`
-                  : `Shared to ${sharedSpaceNames.join(", ")}`
+                  ? `Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}. Still waiting for the key to ${waitingSpaceNames.join(", ")}.`
+                  : `Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}`
             }
           >
             <IconShare size={14} stroke={2.5} />

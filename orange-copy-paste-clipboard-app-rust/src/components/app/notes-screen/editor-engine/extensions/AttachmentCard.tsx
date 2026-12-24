@@ -72,7 +72,7 @@ export function kindLabel(kind: Kind): string {
     case "document": return "Document";
     case "folder": return "Folder";
     case "file": return "File";
-    case "group": return "Group";
+    case "group": return "Label";
     case "missing": return "Missing";
     default: return "Text";
   }
@@ -314,7 +314,7 @@ export const GroupBody: React.FC<{
   const rest = info.entries.length - rows.length;
 
   if (info.entries.length === 0) {
-    return <div className="ee-card-empty">No entries in this group yet</div>;
+    return <div className="ee-card-empty">No entries in this label yet</div>;
   }
   return (
     <>

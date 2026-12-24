@@ -79,7 +79,7 @@ const SECTIONS: ShortcutSection[] = [
     entries: [
       { keys: ["P"], description: "Pin / unpin the copied entry" },
       { keys: ["S"], description: "Save / unsave the copied entry" },
-      { keys: ["G"], description: "Open the groups picker" },
+      { keys: ["G"], description: "Open the label picker" },
       { keys: ["K"], description: "Mark the copied entry as a secret, or not" },
       { keys: ["Del"], description: "Delete from history" },
       { keys: ["Esc"], description: "Close the open picker, or the popup" },
@@ -92,13 +92,13 @@ const SECTIONS: ShortcutSection[] = [
       { keys: ["Click"], description: "Copy entry to clipboard" },
       {
         keys: ["Right-click"],
-        description: "Open context menu (Copy, Pin, Save, Groups, Delete)",
+        description: "Open context menu (Copy, Pin, Save, Labels, Delete)",
       },
       {
         keys: ["Type chip"],
         description: "Expand / collapse multiple-file list",
       },
-      { keys: ["+N chip"], description: "Show overflow group tags" },
+      { keys: ["+N chip"], description: "Show the labels that did not fit" },
     ],
   },
   {
@@ -121,57 +121,57 @@ const SECTIONS: ShortcutSection[] = [
     ],
   },
   {
-    title: "Groups",
+    title: "Labels",
     icon: <TagIcon size={13} strokeWidth={2} />,
     entries: [
       {
-        keys: ["Groups menu"],
-        description: "Assign or remove group tags from an entry (right-click)",
+        keys: ["Labels menu"],
+        description: "Add or remove labels on an entry (right-click)",
       },
       {
-        keys: ["Groups btn"],
-        description: "Open Group Manager to add, rename or delete groups",
+        keys: ["Labels btn"],
+        description: "Open Manage labels to add, rename or delete labels",
       },
       {
         keys: ["Click chip"],
-        description: "Select a group. Input switches to rename mode.",
+        description: "Select a label. Input switches to rename mode.",
       },
       {
         keys: ["Click chip again"],
-        description: "Deselect group / return to add mode",
+        description: "Deselect label / return to add mode",
       },
       {
         keys: ["Click outside"],
-        description: "Deselect group without changes",
+        description: "Deselect label without changes",
       },
       { keys: ["Enter"], description: "Confirm add or rename" },
       {
         keys: ["Delete button"],
-        description: "Delete group. Undo available for 5 seconds via toast.",
+        description: "Delete label. Undo available for 5 seconds via toast.",
       },
       {
         keys: ["Color swatches"],
-        description: "Change the color of a selected group",
+        description: "Change the color of a selected label",
       },
     ],
   },
   {
-    title: "System Groups",
+    title: "System Labels",
     icon: <SystemGroupsIcon />,
     entries: [
       {
         keys: ["Pinned"],
         description:
-          "System group. Shows entries currently pinned to the popup.",
+          "System label. Shows entries currently pinned to the popup.",
       },
       {
         keys: ["Saved"],
-        description: "System group. Shows entries saved to survive restarts.",
+        description: "System label. Shows entries saved to survive restarts.",
       },
       {
         keys: ["Reserved"],
         description:
-          '"pinned" and "saved" cannot be used as custom group names',
+          '"pinned" and "saved" cannot be used as custom label names',
       },
     ],
   },

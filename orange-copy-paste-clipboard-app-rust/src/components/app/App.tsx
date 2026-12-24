@@ -37,11 +37,15 @@ import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
+import NoticeBar from "./notices/NoticeBar";
+import NoticeDialog from "./notices/NoticeDialog";
+import { waitingNotice } from "./notices/notice";
 import { initAttachmentResolver } from "./notes-screen/editor-engine";
 import { configureSounds, playCue, type Cue } from "../../sounds";
 import ToastNotification from "./toast/ToastNotification";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import { shouldConfirmDelete, disableSyncDeleteConfirm } from "../../confirmDelete";
+import { SYSTEM_GROUPS } from "../../groupNames";
 import {
   APP_TOAST_DISMISS_EVENT,
   APP_TOAST_EVENT,
@@ -78,7 +82,7 @@ import "./App.css";
 const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
-  spaces: "Spaces",
+  spaces: "Groups",
   shortcuts: "Shortcuts",
   account: "Account",
   settings: "Settings",
@@ -88,7 +92,6 @@ import { isClipboardLayout } from "./topbar/Topbar";
 import { isSortMode } from "./sort-options";
 
 const GROUPS_STORAGE_KEY = "sc-groups";
-const SYSTEM_GROUPS = ["pinned", "saved", "secret"];
 
 function sanitizeGroups(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
@@ -329,6 +332,16 @@ const App: React.FC = () => {
   const [syncActivity, setSyncActivity] = useState(false);
   // Received shared-space invites still awaiting a response.
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  // The notice being read in full. A critical one opens by itself.
+  const [openedNotice, setOpenedNotice] = useState<AppNotification | null>(null);
+  const barNotice = waitingNotice(notifications, "important");
+  const shownNotice = openedNotice ?? waitingNotice(notifications, "critical");
+  const closeNotice = useCallback((id: string) => {
+    setOpenedNotice(null);
+    // At once, so the notice cannot show again while the write is on its way.
+    setNotifications((all) => all.map((n) => (n.id === id ? { ...n, read: true } : n)));
+    invoke("notifications_mark_read", { ids: [id] }).catch(() => {});
+  }, []);
   // Whether there is an account behind the app at all, as opposed to whether
   // its socket happens to be up. Drives what the notification centre offers on
   // an invite: buttons, or a line telling the user to sign in.
@@ -1123,7 +1136,7 @@ const App: React.FC = () => {
         ),
       );
       deferDestructive(
-        `Group "${name}" deleted`,
+        `Label "${name}" deleted`,
         async () => {
           removeGroupColor(name);
           // Both sides, like the rename path below: a group is one thing across
@@ -1149,7 +1162,7 @@ const App: React.FC = () => {
               ),
             );
           },
-          errorPrefix: "Could not delete the group",
+          errorPrefix: "Could not delete the label",
         },
       );
     },
@@ -1532,6 +1545,7 @@ const App: React.FC = () => {
       />
 
       <NotificationsPopout
+        onOpenNotice={setOpenedNotice}
         open={notifOpen}
         anchorX={notifAnchor.x}
         anchorY={notifAnchor.y}
@@ -1569,6 +1583,16 @@ const App: React.FC = () => {
         </div>
 
         <OfflineBar offline={signedIn && syncConnected === false} />
+        {barNotice && (
+          <NoticeBar
+            notice={barNotice}
+            onOpen={() => setOpenedNotice(barNotice)}
+            onClose={() => closeNotice(barNotice.id)}
+          />
+        )}
+        {shownNotice && (
+          <NoticeDialog notice={shownNotice} onClose={() => closeNotice(shownNotice.id)} />
+        )}
 
         {health && (
           <div className="app-degraded" role="alert">

@@ -39,6 +39,7 @@ const REFRESH_ON = [
   "sync:history-merged",
   "sync:notes-merged",
   "space:membership-changed",
+  "space:list-changed",
   "sync:status-changed",
   // A key arriving flips has_key, which is what tells a waiting share from a
   // delivered one.
@@ -256,7 +257,7 @@ export function useSpaceShares(): SpaceShares {
     };
     return {
       namesFor: cached((ids) =>
-        ids.map((sid) => spaces.find((s) => s.id === sid)?.name ?? "a space"),
+        ids.map((sid) => spaces.find((s) => s.id === sid)?.name ?? "a group"),
       ),
       waitingNamesFor: cached((ids) =>
         ids

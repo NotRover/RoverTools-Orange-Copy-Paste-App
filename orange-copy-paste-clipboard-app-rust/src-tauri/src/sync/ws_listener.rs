@@ -355,6 +355,8 @@ impl WsListener {
                     "sync:device-presence",
                     &serde_json::json!({ "device_id": msg.payload.get("device_id"), "online": true }),
                 );
+                // It may have signed in just now, and not be in the list yet.
+                let _ = self.app.emit("sync:devices-changed", ());
             }
             // A member of one of our spaces came online or went fully
             // offline. Update the cached members so the presence dots
@@ -385,6 +387,8 @@ impl WsListener {
                     if let Some(sync) = self.sync_client() {
                         sync.end_session_revoked();
                     }
+                } else {
+                    let _ = self.app.emit("sync:devices-changed", ());
                 }
             }
             // The server's live channel may have missed something.
@@ -559,7 +563,7 @@ impl WsListener {
                                     .iter()
                                     .find(|sp| sp.id == space_id)
                                     .map(|sp| sp.name.clone())
-                                    .unwrap_or_else(|| "a space".to_string());
+                                    .unwrap_or_else(|| "a group".to_string());
                                 sync.note_join_approved(&space_id, &name);
                                 let _ = sync.flush_and_pull().await;
                             });
@@ -593,29 +597,9 @@ impl WsListener {
             // `pull_announcements` on their next refresh, and the shared
             // `announcement:<id>` key makes both paths landing a no-op.
             "announcement:new" => {
-                let p = &msg.payload;
-                if let (Some(id), Some(title)) = (
-                    p.get("id").and_then(|v| v.as_str()),
-                    p.get("title").and_then(|v| v.as_str()),
-                ) {
-                    let kind = p.get("kind").and_then(|v| v.as_str()).unwrap_or("");
-                    let mut n = crate::notifications::Notification::new(
-                        format!("announcement:{id}"),
-                        crate::notifications::NotificationKind::from_wire(kind),
-                        title,
-                    )
-                    .with_body(p.get("body").and_then(|v| v.as_str()).unwrap_or(""));
-                    if let Some(ts) = p.get("created_at").and_then(|v| v.as_u64()) {
-                        n.created_at = ts;
-                    }
-                    if let Some(map) = p.get("data").and_then(|v| v.as_object()) {
-                        for (k, v) in map {
-                            if let Some(text) = v.as_str() {
-                                n.data.insert(k.clone(), text.to_string());
-                            }
-                        }
-                    }
-                    crate::notifications::raise(&self.app, n);
+                match serde_json::from_value(msg.payload.clone()) {
+                    Ok(item) => crate::notifications::raise_announcement(&self.app, item),
+                    Err(e) => log::warn!(target: "sync", "announcement not understood: {e}"),
                 }
             }
             // Application-level keepalive — reply so the server refreshes our

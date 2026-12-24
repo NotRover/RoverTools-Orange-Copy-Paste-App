@@ -19,9 +19,9 @@ To install and use the app, download it from the [releases page](https://github.
 
 **Clipboard screen**
 - Entries grouped by day under collapsible headers, in tiles, grid or single-column view.
-- Search, and filters by type, date, group, cloud state and space. Sort by newest, oldest, A to Z, Z to A, or type.
-- Groups you can create, rename, recolor and delete. `Pinned` and `Saved` are built in and cannot be renamed.
-- Up to 10 pins, which survive **Clear all**. Bulk selection for delete, pin and group changes, a right-click menu on each card, and an undo after **Clear all**.
+- Search, and filters by type, date, label, cloud state and group. Sort by newest, oldest, A to Z, Z to A, or type.
+- Labels you can create, rename, recolor and delete. `Pinned` and `Saved` are built in and cannot be renamed.
+- Up to 10 pins, which survive **Clear all**. Bulk selection for delete, pin and label changes, a right-click menu on each card, and an undo after **Clear all**.
 - A marker on the entry that is currently on the system clipboard.
 - A built-in video player for video entries.
 
@@ -31,7 +31,7 @@ To install and use the app, download it from the [releases page](https://github.
 - Cards in the list render from the stored JSON, without an editor instance per card.
 - Export as a `.md` file or copy as Markdown. Export is a one-way conversion, not the storage format.
 - Attachments are saved in the app's data folder and referenced from the note, so the note stays small.
-- Clipboard entries and groups can be embedded in a note. Notes share pins, groups, search and bulk actions with clipboard entries.
+- Clipboard entries and labels can be embedded in a note. Notes share pins, labels, search and bulk actions with clipboard entries.
 
 **Popups and window**
 - The capture popup shows what was just captured; the paste popup lists recent and pinned entries. Both open at the cursor, stay inside the screen, and follow the main window's theme.
@@ -44,7 +44,7 @@ To install and use the app, download it from the [releases page](https://github.
 **Sync (optional)**
 - Sign in with email and password or Google. Each computer registers as a device and can be revoked.
 - Encrypted sync of history, notes and settings, with live updates and an offline queue that uploads when you reconnect.
-- Sharing through **spaces**: live, any number of members, and a person can be in several. Each space has its own key.
+- Sharing through **groups**: live, any number of members, and a person can be in several. Each group has its own key.
 - End-to-end encryption throughout. Keys live in memory, wiped when dropped, and in the system credential store; never on disk in plain form, and never on the server. The design is explained in the [security model](https://orange-copy-paste-app.pages.dev/docs/security/).
 - Optional encryption at rest: a Settings switch encrypts the text of history and notes in the local database with a key kept in the credential store, with or without an account.
 
@@ -92,7 +92,7 @@ src/                               the interface (React)
 |  |  |- App.tsx                   shell: routing, theme, event wiring
 |  |  |- clipboard-screen/         timeline, entry cards, search, groups, bulk actions
 |  |  |- notes-screen/             notes list and editor (editor-engine/ has its own SPEC.md)
-|  |  |- spaces-screen/            shared feed: spaces, invites, members, per-space rules
+|  |  |- spaces-screen/            shared feed: groups, invites, members, per-group rules
 |  |  |- account-screen/           sign-in, sync mode, devices, storage
 |  |  |- settings-screen/          preferences, and the section styles other screens share
 |  |  `- shortcuts-screen/         hotkey reference

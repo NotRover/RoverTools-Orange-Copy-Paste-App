@@ -1050,6 +1050,7 @@ pub fn run() {
             crate::notes::commands::export_note_text,
             crate::notifications::commands::notifications_list,
             crate::notifications::commands::notifications_refresh,
+            crate::notifications::commands::notifications_image,
             crate::notifications::commands::notifications_mark_read,
             crate::notifications::commands::notifications_mark_all_read,
             crate::notifications::commands::notifications_dismiss,

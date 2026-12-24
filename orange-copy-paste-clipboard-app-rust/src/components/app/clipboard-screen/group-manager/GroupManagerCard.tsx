@@ -9,15 +9,12 @@ import {
   setGroupColorIndex,
 } from "../../../../types";
 import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
+import { groupNameProblem, MAX_GROUP_LENGTH } from "../../../../groupNames";
 import "./GroupManagerCard.css";
 
 const TagIconEl = <TagIcon />;
 const SaveIconEl = <SaveStarIcon size={11} filled />;
 const KeyIconEl = <KeyIcon size={11} strokeWidth={2.4} />;
-
-const SYSTEM_GROUPS = ["pinned", "saved", "secret"];
-const MIN_GROUP_LENGTH = 4;
-const MAX_GROUP_LENGTH = 14;
 
 interface GroupManagerCardProps {
   groups: string[];
@@ -81,22 +78,11 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     trimmed: string,
     excludeFromDuplicateCheck?: string,
   ): string | null => {
-    const trimmedLower = trimmed.toLowerCase();
     if (!trimmed) return isRenaming ? "Name required" : null;
-    if (trimmed.includes(" ")) return "One word only";
-    if (trimmed.length < MIN_GROUP_LENGTH)
-      return `Min ${MIN_GROUP_LENGTH} characters`;
-    if (trimmed.length > MAX_GROUP_LENGTH)
-      return `Max ${MAX_GROUP_LENGTH} characters`;
-    if (SYSTEM_GROUPS.includes(trimmedLower)) return "Reserved name";
-    if (
-      groups.some(
-        (g) =>
-          g !== excludeFromDuplicateCheck && g.toLowerCase() === trimmedLower,
-      )
-    )
-      return "Already exists";
-    return null;
+    return groupNameProblem(
+      trimmed,
+      groups.filter((g) => g !== excludeFromDuplicateCheck),
+    );
   };
 
   const handleSubmit = () => {
@@ -163,7 +149,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     <div className="gm-card" ref={cardRef}>
       <div className="gm-header">
         {TagIconEl}
-        <span className="gm-title">Manage Groups</span>
+        <span className="gm-title">Manage Labels</span>
         <span className="gm-count">{groups.length}</span>
       </div>
 
@@ -270,7 +256,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
                   setInputValue("");
                   setError("");
                 }}
-                title="Delete group"
+                title="Delete label"
               >
                 <CloseIcon size={10} />
               </button>
@@ -306,7 +292,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
           ref={inputRef}
           type="text"
           className={`gm-add-input${error ? " gm-add-input--error" : ""}`}
-          placeholder={isRenaming ? "Rename group..." : "New group name..."}
+          placeholder={isRenaming ? "Rename label..." : "New label name..."}
           value={inputValue}
           onChange={(e) => {
             setInputValue(e.target.value);

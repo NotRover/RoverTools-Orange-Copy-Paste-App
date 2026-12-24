@@ -503,7 +503,7 @@ export function useSearchFilter(
         out.push(cloudFilter === "in" ? "In cloud" : "Local only");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a space" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
       }
       for (const s of cloud.spaces) {
         if (selectedSpaceIds.has(s.id)) out.push(s.name);
@@ -598,9 +598,9 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
   const groupsSection = groups.length > 0 && (
     <div className="cs-card-section">
       <SectionLabel
-        name="Groups"
+        name="Labels"
         count={sf.sectionCounts.groups}
-        hint="any group"
+        hint="any label"
       />
       <GroupChips
         groups={groups}

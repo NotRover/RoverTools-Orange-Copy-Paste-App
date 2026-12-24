@@ -756,6 +756,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 onDelete={handleDelete}
                 onPin={onPin}
                 onSetGroups={onSetGroups}
+                onAddGroup={onAddGroup}
                 onBack={() => {
                   captureScrollAnchor();
                   setEditingId(null);
@@ -784,6 +785,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
             onToggleSave={() => {}}
             availableGroups={availableGroups}
             entryGroups={menuNote.groups}
+            onAddGroup={onAddGroup}
             onToggleGroup={(group) => {
               const next = menuNote.groups.includes(group)
                 ? menuNote.groups.filter((g) => g !== group)

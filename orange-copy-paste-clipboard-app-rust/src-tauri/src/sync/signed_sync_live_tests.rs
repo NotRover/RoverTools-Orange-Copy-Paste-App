@@ -590,6 +590,13 @@ fn rows(rt: &tokio::runtime::Runtime, d: &Dev) -> HashMap<String, (u32, bool)> {
     own.map(|e| (e.client_id, (e.format.unwrap_or(2), e.deleted_at.is_some()))).collect()
 }
 
+/// The same, after what the app's timer does: a pull, which also tries again to
+/// move what did not fit. The server counts an upload nobody finished for a while.
+fn rows_after_pull(rt: &tokio::runtime::Runtime, d: &Dev) -> HashMap<String, (u32, bool)> {
+    let _ = rt.block_on(d.sync().flush_and_pull());
+    rows(rt, d)
+}
+
 /// Three accounts with items from before format 3. The author is in two spaces
 /// whose owners update later, and has two devices that move the account at once.
 #[test]
@@ -639,7 +646,8 @@ fn live_account_move() {
     let bytes: Vec<u8> = (0..90_000u32).map(|i| (i % 253) as u8).collect();
     let large = author.image(&bytes, &[&one]);
     let answer = owner.write("by the owner", &[&one]);
-    // Together nearly all the storage there is, set below: one fits beside them.
+    // Together most of the storage there is, set below: two more fit beside them,
+    // since stopping the app halfway can leave one upload that nothing uses.
     let full: Vec<String> = (0..4u32)
         .map(|n| author.image(&(0..180_000u32).map(|i| (i % 241 + n) as u8).collect::<Vec<_>>(), &[]))
         .collect();
@@ -664,7 +672,7 @@ fn live_account_move() {
     for d in [&author, &second] {
         d.state().notes.lock().delete(&id_of(&mine_only)); // lost, not deleted
     }
-    world.storage(json!({ "default_blob_quota_bytes": 1024 * 1024 }));
+    world.storage(json!({ "default_blob_quota_bytes": 1200 * 1024 }));
     world.set("v3_enabled", json!(true));
     author.wire.lose_answer.store(true, Ordering::SeqCst);
     author.launch(rt);
@@ -681,7 +689,7 @@ fn live_account_move() {
         [&private, &mine_only, &gone].iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     until("the pictures of a nearly full account move", || {
-        let rows = rows(rt, &author);
+        let rows = rows_after_pull(rt, &author);
         full.iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     let now = rows(rt, &author);
@@ -704,7 +712,7 @@ fn live_account_move() {
     owner.launch(rt);
     owner.online(rt);
     until("the items in One move", || {
-        let rows = rows(rt, &author);
+        let rows = rows_after_pull(rt, &author);
         [&in_one, &meanwhile, &small, &large].iter().all(|k| rows[&id_of(k)].0 == 3)
     });
     assert_eq!(rows(rt, &author)[&id_of(&in_both)].0, 2, "Two has not updated");
@@ -994,4 +1002,78 @@ fn live_key_while_the_owner_is_away() {
     for d in [owner, member, leaver, late] {
         d.close();
     }
+}
+
+/// The rest of signing out is left alone here: it clears this computer's stored
+/// session, which belongs to the installed app.
+#[test]
+#[ignore = "needs a throwaway backend; see the top of this file"]
+fn live_signing_out_removes_the_device() {
+    let world = World::start();
+    let (rt, base, auth) = (&world.rt, &world.base, &world.auth);
+    let account = world.account("owner");
+    let leaving = dev(rt, base, auth, "leaving", 20, &account, [1; 32]);
+    let staying = dev(rt, base, auth, "staying", 21, &account, [1; 32]);
+    for d in [&leaving, &staying] {
+        d.launch(rt);
+        d.online(rt);
+    }
+    let gone = leaving.http.device_id().unwrap();
+    let listed = || rt.block_on(staying.http.list_devices()).unwrap().into_iter().map(|d| d.id).collect::<Vec<_>>();
+    assert!(listed().contains(&gone));
+
+    let told = Arc::new(AtomicBool::new(false));
+    let heard = Arc::clone(&told);
+    tauri::Listener::listen(&leaving.app, "sync:device-revoked", move |_| heard.store(true, Ordering::SeqCst));
+    let changed = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&changed);
+    tauri::Listener::listen(&staying.app, "sync:devices-changed", move |_| seen.store(true, Ordering::SeqCst));
+    rt.block_on(leaving.sync().remove_this_device());
+    until("the other device hears of it", || changed.load(Ordering::SeqCst));
+    let left = listed();
+    assert!(!left.contains(&gone) && left.contains(&staying.http.device_id().unwrap()), "{left:?}");
+    // A request that was still running learns the same thing, and stays quiet.
+    assert!(rt.block_on(leaving.http.pull_entries(None, 1)).is_err());
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(!told.load(Ordering::SeqCst), "it was not removed by somebody else");
+
+    for d in [leaving, staying] {
+        d.close();
+    }
+}
+
+#[test]
+#[ignore = "needs a throwaway backend; see the top of this file"]
+fn live_notice_with_a_picture() {
+    use base64::Engine;
+    let world = World::start();
+    let (rt, base, auth) = (&world.rt, &world.base, &world.auth);
+    let account = world.account("reader");
+    let reader = dev(rt, base, auth, "reader", 22, &account, [1; 32]);
+    reader.launch(rt);
+    reader.online(rt);
+
+    let picture = b"\x89PNG\r\n\x1a\nnot much of one";
+    let title = format!("Notice {}", uuid::Uuid::new_v4());
+    let send = json!({
+        "title": title, "body": "Short", "level": "critical", "details": "## More", "ttl_ms": 60_000,
+        "image": base64::engine::general_purpose::STANDARD.encode(picture),
+    });
+    rt.block_on(world.admin.call(reqwest::Method::POST, "/announcements", send));
+
+    let feed = || reader.app.state::<AppState>().notifications.lock().all().to_vec();
+    until("the notice arrives over the socket", || feed().iter().any(|n| n.title == title));
+    let live = feed().into_iter().find(|n| n.title == title).unwrap();
+    assert_eq!((live.data["level"].as_str(), live.data["details"].as_str()), ("critical", "## More"));
+    assert!(live.data["expires_at"].parse::<u64>().unwrap() > live.created_at);
+
+    // The refresh hands over the same notice. It must not look like a change.
+    reader.app.state::<AppState>().notifications.lock().mark_read(&[live.id.clone()]);
+    rt.block_on(reader.sync().pull_announcements());
+    let again: Vec<_> = feed().into_iter().filter(|n| n.title == title).collect();
+    assert_eq!(again.len(), 1);
+    assert!(again[0].read && again[0].data == live.data);
+
+    let id = live.id.trim_start_matches("announcement:");
+    assert_eq!(rt.block_on(reader.http.announcement_image(id)).unwrap(), picture);
 }

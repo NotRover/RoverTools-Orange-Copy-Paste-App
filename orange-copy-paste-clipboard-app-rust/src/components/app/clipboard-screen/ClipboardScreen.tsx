@@ -494,14 +494,10 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               : undefined
           }
           owner={entryOwners[`clipboard:${viewingEntry.id}`]}
-          sharedSpaceNames={spaceShares.namesFor("clipboard", viewingEntry.id)}
-          waitingSpaceNames={spaceShares.waitingNamesFor(
-            "clipboard",
-            viewingEntry.id,
-          )}
           onDelete={onDelete}
           onPin={onPin}
           onSetGroups={onSetGroups}
+          onAddGroup={onAddGroup}
           availableGroups={availableGroups}
           spaces={spaceShares.spaces}
           signedIn={spaceShares.signedIn}
@@ -540,7 +536,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       <ConfirmDeleteDialog
         open={secretShare !== null}
         title="Share a secret?"
-        message={`Members of ${secretShareSpace ?? "this space"} will be able to show it.`}
+        message={`Members of ${secretShareSpace ?? "this group"} will be able to show it.`}
         confirmLabel="Share"
         noOptOut
         onCancel={() => setSecretShare(null)}
@@ -786,6 +782,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                             onPin={onPin}
                             availableGroups={availableGroups}
                             onSetGroups={onSetGroups}
+                            onAddGroup={onAddGroup}
                             isSelecting={multiSelect.isSelecting}
                             isSelected={multiSelect.selectedIds.has(entry.id)}
                             onToggleSelect={multiSelect.toggleSelect}

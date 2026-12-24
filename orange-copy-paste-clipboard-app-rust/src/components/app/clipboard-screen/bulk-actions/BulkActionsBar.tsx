@@ -237,11 +237,11 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           <button
             className={`bulk-popup-chip${groupsOpen ? " bulk-popup-chip--groups-active" : ""}`}
             onClick={() => setGroupsOpen((v) => !v)}
-            data-tooltip="Assign groups"
+            data-tooltip="Assign labels"
             data-tooltip-pos="below"
           >
             <TagIcon size={10} strokeWidth={2} />
-            <span>Groups</span>
+            <span>Labels</span>
             <ChevronDownIcon
               size={8}
               className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
@@ -252,7 +252,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <div className="bulk-popup-groups-flyout">
               <div className="bulk-popup-flyout-header">
                 <TagIcon size={9} strokeWidth={2} />
-                <span>Assign Groups</span>
+                <span>Assign Labels</span>
               </div>
               <div className="bulk-popup-flyout-chips">
                 {availableGroups.map((group) => {
@@ -292,7 +292,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           <button
             className={`bulk-popup-chip${spacesOpen ? " bulk-popup-chip--groups-active" : ""}`}
             onClick={() => setSpacesOpen((v) => !v)}
-            data-tooltip="Share with a space"
+            data-tooltip="Share with a group"
             data-tooltip-pos="below"
           >
             <IconShare size={10} />
@@ -307,7 +307,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <div className="bulk-popup-groups-flyout">
               <div className="bulk-popup-flyout-header">
                 <IconShare size={9} />
-                <span>Share to space</span>
+                <span>Share to group</span>
               </div>
               <div className="bulk-popup-flyout-spaces">
                 {spaces.map((space) => {
@@ -321,7 +321,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                       className={`bulk-popup-space-row${active ? " bulk-popup-space-row--active" : ""}${waiting ? " bulk-popup-space-row--waiting" : ""}`}
                       data-tooltip={
                         waiting
-                          ? "Waiting for this space's key. Your choice is kept and sent when it arrives."
+                          ? "Waiting for this group's key. Your choice is kept and sent when it arrives."
                           : undefined
                       }
                       data-tooltip-pos={waiting ? "left" : undefined}
@@ -413,7 +413,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         <button
           className="bulk-popup-chip bulk-popup-chip--delete"
           onClick={thenExit(onBulkRemoveFromSpace)}
-          data-tooltip="Remove selected from this space"
+          data-tooltip="Remove selected from this group"
           data-tooltip-pos="below"
         >
           <IconBan size={10} />

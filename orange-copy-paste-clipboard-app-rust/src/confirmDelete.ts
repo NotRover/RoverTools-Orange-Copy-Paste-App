@@ -187,7 +187,7 @@ const hi = (t: string): MessagePart => ({ t, hi: true });
 function joinSpaces(names: string[]): string {
   if (names.length === 1) return names[0];
   if (names.length === 2) return `${names[0]} and ${names[1]}`;
-  return `${names.length} spaces`;
+  return `${names.length} groups`;
 }
 
 /** Name the spaces once ("in {A}"), highlighted; empty when none are known. */
@@ -198,7 +198,7 @@ function inSpaces(names: string[]): MessagePart[] {
 /** Back-reference to the spaces: the name when there is one, else a plain
  *  "those spaces" that names nothing and so is not highlighted. */
 function thoseSpaces(names: string[]): MessagePart {
-  return names.length === 1 ? hi(names[0]) : plain("those spaces");
+  return names.length === 1 ? hi(names[0]) : plain("those groups");
 }
 
 /**

@@ -145,6 +145,13 @@ pub fn raise(app: &tauri::AppHandle, notification: Notification) {
     raise_cued(app, notification, None);
 }
 
+/// Raise a message from the server. Both ways one arrives, the socket and the
+/// next refresh, come through here: the same message twice must make the same
+/// row, or the second would count as a change and alert again.
+pub fn raise_announcement(app: &tauri::AppHandle, item: crate::sync::client::AnnouncementOut) {
+    raise(app, item.into());
+}
+
 /// [`raise`], with the sound named rather than inferred.
 ///
 /// Only for rows whose kind is too broad to sound right: "a space became

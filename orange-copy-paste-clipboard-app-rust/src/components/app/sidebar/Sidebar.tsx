@@ -66,10 +66,10 @@ const Sidebar: React.FC<SidebarProps> = ({
                                 "#6b7280";
 
   const syncTooltip =
-    syncState === "connected" ? "Spaces - Synced" :
-    syncState === "syncing"   ? "Spaces - Syncing..." :
-    syncState === "offline"   ? "Spaces - Signed in, cannot reach the server" :
-                                "Spaces - Not signed in";
+    syncState === "connected" ? "Groups - Synced" :
+    syncState === "syncing"   ? "Groups - Syncing..." :
+    syncState === "offline"   ? "Groups - Signed in, cannot reach the server" :
+                                "Groups - Not signed in";
 
   return (
   <aside className="sidebar">

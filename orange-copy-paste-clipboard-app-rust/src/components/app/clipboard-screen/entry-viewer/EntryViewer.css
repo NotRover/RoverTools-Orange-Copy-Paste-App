@@ -271,9 +271,23 @@
 
 /* Sharing and sync are icon-only on a card, for want of room. Given a label,
    they need chip colours the card never had to define. */
-.cv-chip--shared {
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-  color: var(--accent);
+/* Faces cut to fit inside a chip. */
+.cv-meta .card-type-chip .mf-pile {
+  margin-right: -3px;
+}
+
+.cv-meta .mf-face {
+  width: 14px;
+  height: 14px;
+}
+
+.cv-meta .mf-pic {
+  font-size: 6.5px;
+}
+
+.cv-meta .mf-online {
+  width: 5px;
+  height: 5px;
 }
 
 .cv-chip--waiting {

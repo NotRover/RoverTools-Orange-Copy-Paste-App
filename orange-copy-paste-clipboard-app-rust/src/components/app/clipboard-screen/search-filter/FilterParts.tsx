@@ -377,7 +377,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
             }
           >
             <IconShare size={11} />
-            In a space
+            In a group
             {counts?.shared !== undefined && (
               <span className="cs-seg-count">{counts.shared}</span>
             )}

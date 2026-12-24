@@ -1,10 +1,10 @@
 # Orange Copy Paste
 
-A clipboard manager for Windows, macOS and Linux. It keeps a searchable history of what you copy, pastes any recent entry with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a number key, and has notes next to your history. With an optional account, history and notes sync to your other computers and can be shared with other people in spaces. Everything that syncs is **end-to-end encrypted**: the server stores it and relays it, but cannot read it.
+A clipboard manager for Windows, macOS and Linux. It keeps a searchable history of what you copy, pastes any recent entry with <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> and a number key, and has notes next to your history. With an optional account, history and notes sync to your other computers and can be shared with other people in groups. Everything that syncs is **end-to-end encrypted**: the server stores it and relays it, but cannot read it.
 
 ![The clipboard history screen](docs/images/clipboard-history.png)
 
-It works offline and without an account. Sync and spaces are the only parts that need one.
+It works offline and without an account. Sync and groups are the only parts that need one.
 
 ## Install
 
@@ -19,7 +19,7 @@ Then follow [Install and first run](https://orange-copy-paste-app.pages.dev/docs
 
 <p>
   <img src="docs/images/quick-paste.png" alt="The quick-paste popup" width="44%">
-  <img src="docs/images/spaces.png" alt="A shared space" width="54%">
+  <img src="docs/images/spaces.png" alt="A shared group" width="54%">
 </p>
 
 ---
@@ -70,9 +70,9 @@ flowchart TB
 2. The app fetches your encrypted master key from the server and opens it with the key that stayed behind.
 3. It registers this computer as a device.
 4. Items are encrypted on the computer, then pushed and pulled. When two devices change the same item, the app merges the changes, and keeps both texts if a note was rewritten on both.
-5. A WebSocket brings live changes from your other devices and from your spaces.
+5. A WebSocket brings live changes from your other devices and from your groups.
 
-Deletes travel as markers on the item, not as a delete request, so a delete reaches devices that were offline. **Sharing** has one building block, the **space**: live, any number of members, and a person can be in several. Each space has its own random key, locked separately for each member.
+Deletes travel as markers on the item, not as a delete request, so a delete reaches devices that were offline. **Sharing** has one building block, the **group**: live, any number of members, and a person can be in several. Each group has its own random key, locked separately for each member.
 
 Exact routes, payloads, event names and key derivation are in the [server's architecture doc](https://github.com/NotRover/RoverTools-Orange-Copy-Paste-Backend/blob/main/docs/architecture.md), which owns the contract. What the server can and cannot see is in the [security model](https://orange-copy-paste-app.pages.dev/docs/security/).
 

@@ -120,7 +120,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
           {sharedSpaceNames.length > 0 && (
             <span
               className="ns-card-sync ns-card-sync--shared"
-              data-tooltip={`Shared to ${sharedSpaceNames.join(", ")}`}
+              data-tooltip={`Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}`}
             >
               <IconShare size={15} />
               {sharedSpaceNames.length > 1 && (

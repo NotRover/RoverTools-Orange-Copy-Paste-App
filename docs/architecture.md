@@ -24,19 +24,31 @@ store: it never holds a key that could open anything it persists, which is why i
 stateless about content and strict about identity. The website is documentation only - it
 describes product behavior and links to the homes below, it enforces nothing.
 
+### Names in the app and in code
+
+Two features were renamed after 0.7.1. Only the text people read changed:
+
+| In the app and the docs | In code, routes, tables, events and saved data | It was called |
+|---|---|---|
+| **Group**: a live feed shared with other people | `space` (`/spaces`, `space_id`, `space:rekey`, `SpacesScreen.tsx`) | Space |
+| **Label**: a name and color on your own entries and notes | `group` (`groups`, `sc-groups`, `GroupManagerCard.tsx`) | Group |
+
+The old names stay in code because installed apps send and store them. So `groups` in code
+always means labels, never the shared feed.
+
 ## 2. Which doc answers which question
 
 | Question | Doc |
 |----------|-----|
 | What does the API look like - routes, payloads, DDL, socket events, the crypto envelope? | `orange-copy-paste-clipboard-backend/docs/architecture.md` |
 | How does the app work inside - state, Tauri commands, events, persistence, the sync engine? | `orange-copy-paste-clipboard-app-rust/docs/architecture.md` |
-| Who may do what to an entry or inside a space, and where is it enforced? | `permissions.md` |
+| Who may do what to an entry or inside a group, and where is it enforced? | `permissions.md` |
 | Has this broken before, and why? | `orange-copy-paste-clipboard-app-rust/docs/bugfix-history.md` |
 | How does a release get cut? | `releasing.md` |
 | How do I reach, recover, harden, and deploy the self-hosted VPS? | `orange-copy-paste-clipboard-backend/docs/DEPLOY.md` |
 | How do I work in this repo? | `CLAUDE.md` at the workspace root |
 | Where do end users learn to install and use the app? | `orange-copy-paste-clipboard-website/` - the public docs + marketing site |
-| How is a space key handed over / how does join approval work, and why was the design chosen? | website Developers section - `/docs/developers/design/*` (decision records with inline sequence diagrams) |
+| How is a group key handed over / how does join approval work, and why was the design chosen? | website Developers section - `/docs/developers/design/*` (decision records with inline sequence diagrams) |
 
 The backend doc is the source of truth for anything crossing the wire. When it and this
 page disagree, the backend doc wins; when the backend doc and the code disagree, the code
@@ -55,17 +67,17 @@ alone, so it has no home in either doc. Preserve them across any change to eithe
 | 4 | **The UMK never leaves the device in the clear, and neither does the password.** In memory only, unwrapped at login from the password, the address and `kdf_salt`, cleared on lock or exit. The server holds only the wrapped envelope; Supabase holds only a separate login key derived from the password. |
 | 5 | **Tombstones always propagate.** The server takes a deletion over any stored version, and a `deleted_at` on a received entry is honoured. One exception, on the client: a note edited here and not yet sent stays, and is sent again. The server forgets a tombstone once every device has seen it. A device away for longer reads the whole account before it sends anything, and drops what is no longer there. |
 | 6 | **The capture pipeline is untouched by sync.** The clipboard watcher and the suppress-flag flow are not modified by sync logic. Sync is a post-capture side effect. |
-| 7 | **Pins and groups sync both ways.** A pin or group change on one device reaches every other device holding that entry. |
-| 8 | **Removing a member rotates the Space Key.** Removal, or a member leaving, asks the owner's client for a new key. The remaining members keep the current one until it arrives. Rotation is best-effort by design - never document or present it as airtight. With signed sharing on, the owner's app signs the new member list and the new key together. |
+| 7 | **Pins and labels sync both ways.** A pin or label change on one device reaches every other device holding that entry. |
+| 8 | **Removing a member rotates the Group Key.** Removal, or a member leaving, asks the owner's client for a new key. The remaining members keep the current one until it arrives. Rotation is best-effort by design - never document or present it as airtight. With signed sharing on, the owner's app signs the new member list and the new key together. |
 | 9 | **The cursor advances only on confirmed receipt.** `POST /sync/cursor` is called after entries are decrypted and merged, never before. |
 | 10 | **The id mapping survives restarts.** Losing `client_id -> server_id` duplicates every entry on the next push. |
-| 11 | **Sharing is always opt-in.** No entry carries a space id unless the user shared it or that space's send filter is on and matches. Nothing enters a space by default. |
+| 11 | **Sharing is always opt-in.** No entry carries a group id unless the user shared it or that group's send filter is on and matches. Nothing enters a group by default. |
 | 12 | **File sync is size-gated on both sides.** A `kind: 'file'` entry over 5 MB total is not pushed, and the server refuses it anyway (413 from `request-upload`). |
-| 13 | **Leaving a space stops future sharing.** Its id is dropped from the client's share records and its keyring dropped and zeroized, so no later entry is tagged with it. Copies already in members' local stores are unaffected. |
+| 13 | **Leaving a group stops future sharing.** Its id is dropped from the client's share records and its keyring dropped and zeroized, so no later entry is tagged with it. Copies already in members' local stores are unaffected. |
 | 14 | **Settings sync is encrypted.** The blob is sealed under the UMK before `PUT /settings`. The server never sees a plaintext preference. |
 | 15 | **Device-local settings are never synced.** `sync_enabled`, `sync_server_url`, `sync_mode`, `space_autocopy:*`, autostart and window geometry stay out of the blob. |
 | 16 | **Settings sync is debounced.** Batched, at most one push every 2 seconds. Never on a keystroke. |
-| 17 | **Content is never encrypted under the UMK or a Space Key.** Every entry gets its own CEK; those keys only wrap it. A push whose envelope carries no `"personal"` wrap is unreadable by its own author. |
+| 17 | **Content is never encrypted under the UMK or a Group Key.** Every entry gets its own CEK; those keys only wrap it. A push whose envelope carries no `"personal"` wrap is unreadable by its own author. |
 | 18 | **Keyrings grow at the front and are never replaced.** A rekey prepends; dropping older keys makes every entry written under them permanently unreadable. |
 | 19 | **Tombstones keep their `space_ids`.** A delete must reach the same members the entry did, or their copies never disappear. |
 | 20 | **An edit names the version it started from.** The server refuses one made on an older version and returns its own copy; the client merges the two. Neither side drops a change without saying so. |

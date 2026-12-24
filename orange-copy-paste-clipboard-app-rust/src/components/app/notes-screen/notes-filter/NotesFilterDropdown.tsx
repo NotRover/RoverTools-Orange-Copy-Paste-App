@@ -326,7 +326,7 @@ export function useNotesFilter(
         out.push(cloudFilter === "in" ? "In cloud" : "Local only");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a space" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
       }
       for (const s of cloud.spaces) {
         if (selectedSpaceIds.has(s.id)) out.push(s.name);
@@ -486,9 +486,9 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
               <CardDivider />
               <div className="cs-card-section">
                 <SectionLabel
-                  name="Groups"
+                  name="Labels"
                   count={nf.sectionCounts.groups}
-                  hint="any group"
+                  hint="any label"
                 />
                 <GroupChips
                   groups={availableGroups}

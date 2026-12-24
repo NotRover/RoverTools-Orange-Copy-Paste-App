@@ -63,6 +63,8 @@ interface EntryCardProps {
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
   availableGroups?: string[];
   onSetGroups?: (id: string, groups: string[]) => void;
+  /** Add a new group to the list. */
+  onAddGroup?: (name: string) => void;
   /** Multi-select mode: whether any selection is active. */
   isSelecting?: boolean;
   /** Whether this specific card is selected. */
@@ -109,6 +111,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   onPin,
   availableGroups = [],
   onSetGroups,
+  onAddGroup,
   isSelecting = false,
   isSelected = false,
   onToggleSelect,
@@ -553,6 +556,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         }}
         availableGroups={availableGroups}
         entryGroups={entryGroups}
+        onAddGroup={onAddGroup}
         onToggleGroup={(group) => {
           if (!onSetGroups) return;
           const current = entryGroups;

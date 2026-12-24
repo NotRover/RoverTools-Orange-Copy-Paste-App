@@ -49,7 +49,7 @@ const SLOT_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
 const CUE_TESTS = [
   { cue: "arrived" as const, label: "Arrived" },
   { cue: "knock" as const, label: "Invite" },
-  { cue: "unlocked" as const, label: "Space ready" },
+  { cue: "unlocked" as const, label: "Group ready" },
   { cue: "refused" as const, label: "Refused" },
 ];
 
@@ -652,7 +652,7 @@ const SettingsScreen: React.FC = () => {
           <div className="set-group">
             <ToggleRow
               label="Copy popup"
-              desc="Show what the copy shortcut saved, with options to pin or group it. When off, the shortcut still saves to history."
+              desc="Show what the copy shortcut saved, with options to pin or label it. When off, the shortcut still saves to history."
               active={copyPopup}
               defaultActive={DEFAULTS.copyPopup}
               onToggle={() => void setPopupEnabled("copy", !copyPopup)}
@@ -705,8 +705,8 @@ const SettingsScreen: React.FC = () => {
               }
             />
             <ToggleRow
-              label="Confirm before removing from a space"
-              desc="Ask first when taking an item out of a space, since it is removed for everyone in that space."
+              label="Confirm before removing from a group"
+              desc="Ask first when taking an item out of a group, since it is removed for everyone in that group."
               active={confirmSpaceRemove}
               defaultActive={DEFAULTS.confirmSpaceRemove}
               onToggle={() =>
@@ -846,7 +846,7 @@ const SettingsScreen: React.FC = () => {
                     <ChangedMark show={sound !== DEFAULTS.sound} />
                   </span>
                   <span className="set-row-desc">
-                    Shared items, invites, and spaces opening up.
+                    Shared items, invites, and groups opening up.
                   </span>
                 </div>
                 <button
@@ -933,7 +933,7 @@ const SettingsScreen: React.FC = () => {
           <div className="set-group">
             <ToggleRow
               label="Keep history across restarts"
-              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a space, are always kept. Applies to this PC only."
+              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a group, are always kept. Applies to this PC only."
               active={keepHistory}
               defaultActive={DEFAULTS.keepHistory}
               onToggle={handleKeepToggle}
@@ -959,7 +959,7 @@ const SettingsScreen: React.FC = () => {
             />
             <ToggleRow
               label="Auto-save copied entries"
-              desc="Automatically add every new clipboard entry to the Saved group. Applies to this PC only."
+              desc="Automatically add every new clipboard entry to the Saved label. Applies to this PC only."
               active={autosave}
               defaultActive={DEFAULTS.autosave}
               onToggle={() => toggleBoolSetting(autosave, setAutosave, "autosave")}

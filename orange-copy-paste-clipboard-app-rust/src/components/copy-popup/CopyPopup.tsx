@@ -572,7 +572,7 @@ const CopyPopup: React.FC = () => {
     () =>
       entrySpaceIds.map((id) => {
         const s = spaces.find((sp) => sp.id === id);
-        return { id, name: s?.name ?? "a space", waiting: s ? !s.has_key : false };
+        return { id, name: s?.name ?? "a group", waiting: s ? !s.has_key : false };
       }),
     [entrySpaceIds, spaces],
   );
@@ -587,7 +587,7 @@ const CopyPopup: React.FC = () => {
   const shareBlocked = !signedIn
     ? "Sign in on the Account screen to share."
     : spaces.length === 0
-      ? "Create a space on the Spaces screen first."
+      ? "Create a group on the Groups screen first."
       : null;
 
   // The header chip row, capped: the type pill leads, then pin / Saved / groups /
@@ -644,7 +644,7 @@ const CopyPopup: React.FC = () => {
           className={`popup-chip popup-chip--space${s.waiting ? " is-waiting" : ""}`}
           title={
             s.waiting
-              ? "Waiting for this space's key. It goes out when the key arrives."
+              ? "Waiting for this group's key. It goes out when the key arrives."
               : undefined
           }
         >
@@ -776,7 +776,7 @@ const CopyPopup: React.FC = () => {
           {/* Groups picker — Saved sits at the top as the one special group. */}
           {picker === "groups" && (
             <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Groups</div>
+              <div className="popup-picker-head">Labels</div>
               <div className="popup-picker-list">
                 <button
                   className={`popup-picker-item popup-picker-item--saved${saved ? " is-on" : ""}`}
@@ -810,7 +810,7 @@ const CopyPopup: React.FC = () => {
                   ref={newGroupRef}
                   className="popup-picker-input"
                   type="text"
-                  placeholder="New group"
+                  placeholder="New label"
                   value={newGroup}
                   spellCheck={false}
                   onChange={(e) => setNewGroup(e.target.value)}
@@ -828,10 +828,10 @@ const CopyPopup: React.FC = () => {
           {/* Share-to-space picker */}
           {picker === "spaces" && (
             <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Share to space</div>
+              <div className="popup-picker-head">Share to group</div>
               {secret && (
                 <div className="popup-picker-note">
-                  Members of the space can show this secret.
+                  Members of the group can show this secret.
                 </div>
               )}
               {shareBlocked ? (
@@ -849,7 +849,7 @@ const CopyPopup: React.FC = () => {
                         title={
                           sp.has_key
                             ? undefined
-                            : "Waiting for this space's key. Your choice is kept and sent when it arrives."
+                            : "Waiting for this group's key. Your choice is kept and sent when it arrives."
                         }
                       >
                         <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
@@ -881,7 +881,7 @@ const CopyPopup: React.FC = () => {
               onClick={() => setPicker((p) => (p === "groups" ? null : "groups"))}
               disabled={!entryId}
             >
-              <span>Groups</span>
+              <span>Labels</span>
               <TagIcon size={13} />
             </button>
 

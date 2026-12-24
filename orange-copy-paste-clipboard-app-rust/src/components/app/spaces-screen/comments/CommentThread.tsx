@@ -665,7 +665,7 @@ const CommentThread: React.FC<{
                         onClick={() => handleDelete(c)}
                         aria-label="Delete comment"
                         data-tooltip={
-                          c.is_mine ? "Delete" : "Delete as space owner"
+                          c.is_mine ? "Delete" : "Delete as group owner"
                         }
                         data-tooltip-pos="left"
                       >

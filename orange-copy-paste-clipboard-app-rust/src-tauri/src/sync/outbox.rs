@@ -110,9 +110,9 @@ impl Refusal {
         match self {
             Self::EntryTooLarge => "Too big to sync. It stays on this device.",
             Self::AccountFull => "Your account is full. Remove some synced items to make room.",
-            Self::NotYourEntry => "Only the member who wrote this can change it in the space.",
+            Self::NotYourEntry => "Only the member who wrote this can change it in the group.",
             Self::NotAMember => {
-                "You are no longer in a space this item is shared in. Stop sharing it there, then try again."
+                "You are no longer in a group this item is shared in. Stop sharing it there, then try again."
             }
             Self::InvalidBlob => "The server could not find the uploaded file. Try again.",
             Self::FileTooLarge => {

@@ -199,6 +199,8 @@ interface NoteEditorProps {
   onDelete: (id: string) => void;
   onPin: (id: string, pin: boolean) => void;
   onSetGroups: (id: string, groups: string[]) => void;
+  /** Add a new group to the list. */
+  onAddGroup: (name: string) => void;
   onBack: () => void;
   /** Whether the editor is filling the screen rather than sharing it with the
    *  list. Owned by the screen, which persists the choice. */
@@ -308,6 +310,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   onDelete,
   onPin,
   onSetGroups,
+  onAddGroup,
   onBack,
   fullscreen = false,
   onToggleFullscreen,
@@ -1299,7 +1302,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${openMenu === "embed" ? " ns-fmt-btn--active" : ""}`}
                   onClick={() => toggleMenu("embed")}
-                  data-tooltip="Insert a clipboard entry or a group"
+                  data-tooltip="Insert a clipboard entry or a label"
                   data-tooltip-pos="below"
                 >
                   <IconCards size={15} />
@@ -1312,7 +1315,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   <div className="ns-ip-search-row">
                     <input
                       className="ns-picker-input ns-ip-search"
-                      placeholder="Search clipboard and groups"
+                      placeholder="Search clipboard and labels"
                       value={embedSearch}
                       onChange={(e) => {
                         setEmbedSearch(e.target.value);
@@ -1334,7 +1337,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     className="ns-ip-list"
                     id="ns-ip-list"
                     role="listbox"
-                    aria-label="Clipboard entries and groups"
+                    aria-label="Clipboard entries and labels"
                     ref={embedListRef}
                     onScroll={onEmbedListScroll}
                   >
@@ -1347,8 +1350,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     ) : (
                       <>
                         {groupRows.length > 0 && (
-                          <div role="group" aria-label="Groups">
-                            <div className="ns-ip-section">Groups</div>
+                          <div role="group" aria-label="Labels">
+                            <div className="ns-ip-section">Labels</div>
                             {groupRows.map((row, i) => {
                               if (row.kind !== "group") return null;
                               const info = groupInfos.get(row.name);
@@ -1583,6 +1586,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
           onPin={(shouldPin) => onPin(note.id, shouldPin)}
           availableGroups={availableGroups}
           entryGroups={note.groups}
+          onAddGroup={onAddGroup}
           onToggleGroup={toggleGroup}
         />
       </div>

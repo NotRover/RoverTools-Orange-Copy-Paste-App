@@ -13,6 +13,7 @@ import { BellIcon } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import type { AppNotification, NotificationKind } from "../../../types";
+import { isNotice } from "../notices/notice";
 import "./NotificationsPopout.css";
 
 interface NotificationsPopoutProps {
@@ -27,6 +28,8 @@ interface NotificationsPopoutProps {
   /** Take the user to the space this notification is about. With an id, open
    *  that specific space; without one, just show the Spaces screen. */
   onOpenSpaces: (spaceId?: string) => void;
+  /** Show a message from the server in full. */
+  onOpenNotice: (notice: AppNotification) => void;
   /** Answering an invite needs an account. Signed out, say so instead of
       offering buttons whose only outcome is an error. */
   signedIn: boolean;
@@ -35,7 +38,7 @@ interface NotificationsPopoutProps {
 /** Chip label per category, in the order they are offered. */
 const CHIPS: Array<{ key: string; label: string; kinds: NotificationKind[] }> = [
   { key: "invites", label: "Invites", kinds: ["space_invite"] },
-  { key: "spaces", label: "Spaces", kinds: ["space_activity"] },
+  { key: "spaces", label: "Groups", kinds: ["space_activity"] },
   { key: "sync", label: "Sync", kinds: ["sync_warning"] },
   { key: "news", label: "News", kinds: ["announcement"] },
   { key: "reminders", label: "Reminders", kinds: ["reminder"] },
@@ -103,6 +106,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   onClose,
   onRefresh,
   onOpenSpaces,
+  onOpenNotice,
   signedIn,
 }) => {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -362,7 +366,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
             <BellIcon size={26} />
             <p className="ntf-empty-title">You are all caught up</p>
             <p className="ntf-empty-body">
-              Space invites and sync warnings show up here.
+              Group invites and sync warnings show up here.
             </p>
           </div>
         )}
@@ -377,23 +381,30 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
               // user (invite_id, "Join") and a request from someone else this
               // user may approve (request_id, "Accept").
               const isJoinRequest = actionable && !!n.data.request_id;
-              // A row about a space opens it, unless it is still asking a
+              // A notice opens in full. A row about a space opens it, unless it is still asking a
               // question - answering an invite must not be a side effect of
               // trying to read it.
-              const linked = !actionable && !!n.data.space_id;
+              const open = isNotice(n)
+                ? () => {
+                    onClose();
+                    onOpenNotice(n);
+                  }
+                : !actionable && n.data.space_id
+                  ? () => onOpenSpaces(n.data.space_id)
+                  : undefined;
               return (
                 <div
                   key={n.id}
-                  className={`ntf-row${n.read ? "" : " unread"}${linked ? " ntf-row--link" : ""}`}
-                  role={linked ? "button" : undefined}
-                  tabIndex={linked ? 0 : undefined}
-                  onClick={linked ? () => onOpenSpaces(n.data.space_id) : undefined}
+                  className={`ntf-row${n.read ? "" : " unread"}${open ? " ntf-row--link" : ""}`}
+                  role={open ? "button" : undefined}
+                  tabIndex={open ? 0 : undefined}
+                  onClick={open}
                   onKeyDown={
-                    linked
+                    open
                       ? (e) => {
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
-                            onOpenSpaces(n.data.space_id);
+                            open();
                           }
                         }
                       : undefined

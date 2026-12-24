@@ -19,6 +19,9 @@ const READ_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 /// Hard cap on stored notifications, applied after the age sweep.
 const MAX_STORED: usize = 500;
 
+/// Starts the id of every row the server wrote.
+pub const ANNOUNCEMENT_PREFIX: &str = "announcement:";
+
 /// What raised the notification. Drives the icon, the filter chip it lands
 /// under, and which actions the row offers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -102,6 +105,27 @@ impl Notification {
     pub fn with_data(mut self, key: &str, value: impl Into<String>) -> Self {
         self.data.insert(key.to_string(), value.into());
         self
+    }
+}
+
+impl From<crate::sync::client::AnnouncementOut> for Notification {
+    /// `data` carries what makes a notice more than a line: `level`, `details`,
+    /// `image` and, added here, `expires_at`.
+    fn from(item: crate::sync::client::AnnouncementOut) -> Self {
+        let mut n = Self::new(
+            format!("{ANNOUNCEMENT_PREFIX}{}", item.id),
+            NotificationKind::from_wire(&item.kind),
+            item.title,
+        )
+        .with_body(item.body);
+        n.data = item.data;
+        if let Some(end) = item.expires_at {
+            n = n.with_data("expires_at", end.to_string());
+        }
+        // The server's own timestamp, so a device that was closed for a week
+        // files each message under the day it was sent.
+        n.created_at = item.created_at;
+        n
     }
 }
 
@@ -463,6 +487,19 @@ mod tests {
             NotificationKind::SpaceInvite,
             "Design team",
         )
+    }
+
+    #[test]
+    fn a_notice_arriving_twice_is_one_row_with_its_level_and_end() {
+        let wire = r###"{"id":"n1","kind":"announcement","title":"T","body":"B","created_at":5,
+            "expires_at":9,"data":{"level":"critical","details":"## D","image":"image/png"}}"###;
+        let read = || Notification::from(serde_json::from_str::<crate::sync::client::AnnouncementOut>(wire).unwrap());
+        let mut store = NotificationStore::new();
+        assert!(store.upsert(read()));
+        assert!(!store.upsert(read()));
+        let n = &store.all()[0];
+        assert_eq!((n.id.as_str(), n.created_at), ("announcement:n1", 5));
+        assert_eq!((n.data["level"].as_str(), n.data["expires_at"].as_str()), ("critical", "9"));
     }
 
     #[test]
