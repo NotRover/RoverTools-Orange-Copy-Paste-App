@@ -22,8 +22,10 @@ import type {
 import {
   classifyFileEntry,
   coalesce,
-  removeLabelColor,
-  renameLabelColor,
+  LABEL_COLORS_STORAGE_KEY,
+  LABEL_ICONS_STORAGE_KEY,
+  removeLabelLook,
+  renameLabelLook,
   scheduleSettingsSync,
   NAVIGATE_EVENT,
 } from "../../types";
@@ -127,6 +129,10 @@ type StorageSetting = { key: string; valid: (v: string) => boolean; empty?: stri
 // kept and collected (so Rust sees it was emptied here), never applied.
 // Every user edit to one of these keys is followed by scheduleSettingsSync().
 // Only the labels roam: they name tags that entries carry to every device.
+function isNonEmptyMap(v: string): boolean {
+  const o = parse(v);
+  return !!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length > 0;
+}
 const ROAMING_STORAGE: Record<string, StorageSetting> = {
   label_names: {
     key: LABELS_STORAGE_KEY,
@@ -134,11 +140,13 @@ const ROAMING_STORAGE: Record<string, StorageSetting> = {
     empty: "[]",
   },
   label_colors: {
-    key: "sc-label-colors",
-    valid: (v) => {
-      const o = parse(v);
-      return !!o && typeof o === "object" && !Array.isArray(o) && Object.keys(o).length > 0;
-    },
+    key: LABEL_COLORS_STORAGE_KEY,
+    valid: isNonEmptyMap,
+    empty: "{}",
+  },
+  label_icons: {
+    key: LABEL_ICONS_STORAGE_KEY,
+    valid: isNonEmptyMap,
     empty: "{}",
   },
 };
@@ -1139,7 +1147,7 @@ const App: React.FC = () => {
       deferDestructive(
         `Label "${name}" deleted`,
         async () => {
-          removeLabelColor(name);
+          removeLabelLook(name);
           // Both sides, like the rename path below: a label is one thing across
           // clipboard entries and notes, so deleting it from one and leaving it
           // on the other makes it reappear in the notes filter with no way to
@@ -1178,7 +1186,7 @@ const App: React.FC = () => {
         return next;
       });
       scheduleSettingsSync();
-      renameLabelColor(oldName, newName);
+      renameLabelLook(oldName, newName);
       await invoke("rename_label_in_entries", { oldName, newName });
       await invoke("rename_label_in_notes", { oldName, newName });
       const history = await invoke<ClipboardEntry[]>("get_history");

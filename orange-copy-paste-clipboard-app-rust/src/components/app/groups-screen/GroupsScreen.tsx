@@ -78,6 +78,7 @@ import type {
   DatePreset,
   OwnerFilter,
 } from "../clipboard-screen/search-filter/FilterParts";
+import { LabelIcon } from "../../LabelIcon";
 import {
   IconArrowDownLeft,
   IconArrowUpRight,
@@ -89,21 +90,21 @@ import {
   IconClipboard,
   IconCloud,
   IconCopy,
+  IconDoorEnter,
   IconFile,
   IconFilter,
-  IconKey,
   IconLayoutGrid,
   IconMessageCircle,
   IconMessageCircleFilled,
   IconPinFilled,
-  IconPlus,
   IconSearch,
   IconShare,
   IconCrown,
   IconUsers,
   IconX,
   IconNote as NoteIcon,
-  IconLock as LockSimpleIcon,
+  IconLock as LockSimpleIcon,
+  IconUsersPlus,
 } from "@tabler/icons-react";
 import { createPortal } from "react-dom";
 import "../card-menu/CardMenu.css";
@@ -1305,7 +1306,7 @@ const NoteFeedCard: React.FC<{
                     className="ns-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <span className="ns-chip-dot" />
+                    <LabelIcon name={g} size={12} />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -1412,7 +1413,7 @@ const ReadOnlyNotePanel: React.FC<{
                     className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <span className="ns-chip-dot" />
+                    <LabelIcon name={g} size={12} />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -1798,7 +1799,7 @@ const GroupSettings: React.FC<{
               <span className="sp-toggle-desc">
                 {autocopy
                   ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this label, they just do not touch your clipboard."}
+                  : "Items still appear in this group, they just do not touch your clipboard."}
               </span>
             </span>
             <input
@@ -2222,7 +2223,7 @@ const RulesPlaceholder: React.FC<{ hasGroups: boolean }> = ({ hasGroups }) => (
       <div className="sp-settings-block">
         <div className="sp-settings-label">People</div>
         <p className="sp-rules-ghost-row">
-          Who is in the label, who is online, and the invite code.
+          Who is in the group, who is online, and the invite code.
         </p>
       </div>
     </div>
@@ -4074,7 +4075,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                           ? "No items match the current filters"
                           : feedFilter !== "all"
                             ? `No ${feedFilter} items in this group`
-                            : "Right-click an item and pick Share to label, or turn on auto-share in label settings."}
+                            : "Right-click an item and pick Share to group, or turn on auto-share in group settings."}
                     </span>
                     {activeFilterCount > 0 && (
                       <button
@@ -4395,7 +4396,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                     ? "Reconnecting..."
                     : pendingJoins.length > 0
                       ? "Waiting to be let into the group you asked to join."
-                      : "Create a label, or join one with an invite code."}
+                      : "Create a group, or join one with an invite code."}
               </span>
             </div>
           ) : (
@@ -4568,7 +4569,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 }
                 data-tooltip-pos="top"
               >
-                <IconPlus size={11} />
+                <IconUsersPlus size={14} />
                 Create
               </button>
               <button
@@ -4587,7 +4588,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 }
                 data-tooltip-pos="top"
               >
-                <IconKey size={11} />
+                <IconDoorEnter size={14} />
                 Join
               </button>
             </div>

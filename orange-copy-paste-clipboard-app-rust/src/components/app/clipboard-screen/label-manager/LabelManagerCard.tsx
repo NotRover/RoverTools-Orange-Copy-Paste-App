@@ -3,11 +3,14 @@ import { useClickOutside } from "../../../../hooks/useClickOutside";
 import type { ClipboardEntry } from "../../../../types";
 import { PinIcon } from "../../../entry-types/EntryTypePill";
 import {
-  LABEL_COLORS,
   labelColor,
-  labelColorIndex,
-  setLabelColorIndex,
+  labelColorKey,
+  labelHasLook,
+  labelIconKey,
+  setLabelLook,
 } from "../../../../types";
+import { LabelIcon } from "../../../LabelIcon";
+import { LookPicker } from "../../groups-screen/GroupAvatar";
 import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
 import { labelNameProblem, MAX_LABEL_LENGTH } from "../../../../labelNames";
 import "./LabelManagerCard.css";
@@ -36,6 +39,8 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState("");
   const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
+  // Looks are read from localStorage on render; a pick bumps this to redraw.
+  const [, setLookVersion] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const labelListRef = useRef<HTMLDivElement>(null);
@@ -143,7 +148,6 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
   };
 
   const selectedGc = selectedLabel ? labelColor(selectedLabel) : null;
-  const selectedColorIdx = selectedLabel ? labelColorIndex(selectedLabel) : -1;
 
   return (
     <div className="gm-card" ref={cardRef}>
@@ -224,10 +228,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
                     }}
                     onClick={() => handleSelectLabel(label)}
                   >
-                    <span
-                      className="gm-chip-dot"
-                      style={{ background: gc.fg }}
-                    />
+                    <LabelIcon name={label} size={13} />
                     <span className="gm-chip-name">{label}</span>
                     <span className="gm-chip-count">{count}</span>
                   </button>
@@ -243,10 +244,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
           <div className="gm-divider" />
           <div className="gm-detail-panel">
             <div className="gm-detail-row">
-              <span
-                className="gm-detail-dot"
-                style={{ background: selectedGc.fg }}
-              />
+              <LabelIcon name={selectedLabel} size={16} />
               <span className="gm-detail-label">{selectedLabel}</span>
               <button
                 className="gm-detail-delete"
@@ -262,23 +260,18 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
               </button>
             </div>
 
-            {/* Color picker */}
-            <div className="gm-detail-colors">
-              {LABEL_COLORS.map((c, i) => (
-                <button
-                  key={i}
-                  className={`gm-color-swatch${i === selectedColorIdx ? " gm-color-swatch--active" : ""}`}
-                  style={{ background: c.fg }}
-                  onClick={() => {
-                    setLabelColorIndex(selectedLabel, i);
-                    // Force re-render by deselecting/reselecting
-                    setSelectedLabel(null);
-                    requestAnimationFrame(() =>
-                      setSelectedLabel(selectedLabel),
-                    );
-                  }}
-                />
-              ))}
+            <div className="gm-look">
+              <LookPicker
+                icon={labelIconKey(selectedLabel)}
+                color={labelColorKey(selectedLabel)}
+                hue={selectedGc.fg}
+                dot
+                reset={labelHasLook(selectedLabel) ? "Back to the tag icon and default color" : undefined}
+                onPick={(change) => {
+                  setLabelLook(selectedLabel, change);
+                  setLookVersion((v) => v + 1);
+                }}
+              />
             </div>
           </div>
         </>

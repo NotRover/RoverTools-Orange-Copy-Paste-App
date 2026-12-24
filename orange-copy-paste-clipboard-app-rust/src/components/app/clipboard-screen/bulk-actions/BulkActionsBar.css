@@ -285,14 +285,6 @@
   filter: brightness(1.08);
 }
 
-.bulk-popup-flyout-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  opacity: 0.7;
-}
-
 /* Chip labels are capped because they sit inline in a wrapping grid. */
 .bulk-popup-flyout-name {
   max-width: 80px;

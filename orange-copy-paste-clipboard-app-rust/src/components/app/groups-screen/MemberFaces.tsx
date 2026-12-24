@@ -1,7 +1,7 @@
 import React from "react";
 import type { GroupMember } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
-import { personHue } from "./GroupAvatar";
+import { personHue } from "../../../looks";
 import "./memberFaces.css";
 
 /** Most faces a pile shows; the rest become "+N". */

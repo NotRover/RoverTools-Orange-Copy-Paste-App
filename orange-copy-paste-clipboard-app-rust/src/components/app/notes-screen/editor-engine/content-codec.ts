@@ -15,12 +15,23 @@ export function parseStoredContent(raw: string): JSONContent {
   try {
     const parsed = JSON.parse(text);
     if (parsed && typeof parsed === "object" && parsed.type === "doc") {
-      return migrate(parsed as JSONContent);
+      return migrate(renameOldNodes(parsed as JSONContent));
     }
   } catch {
     // fall through
   }
   return emptyDoc();
+}
+
+// Up to app 0.7.1 labels were `group` in code, so a note written then,
+// or pulled from a device still on it, names its label nodes `groupRef` and
+// `groupCard`. The app's own notes were converted once at launch; this covers the rest.
+const OLD_NODE_NAMES: Record<string, string> = { groupRef: "labelRef", groupCard: "labelCard" };
+function renameOldNodes(node: JSONContent): JSONContent {
+  const type = node.type && OLD_NODE_NAMES[node.type];
+  const content = Array.isArray(node.content) ? node.content.map(renameOldNodes) : node.content;
+  if (!type && content === node.content) return node;
+  return { ...node, ...(type ? { type } : {}), ...(content ? { content } : {}) };
 }
 
 // Images used to be block nodes. They are inline now, so an image sitting

@@ -1,6 +1,5 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { labelColor } from "../../../types";
 import type { Group } from "../../../types";
 import { IconCloudOff, IconCloudUp, IconPencil, IconShare } from "@tabler/icons-react";
 import {
@@ -22,6 +21,7 @@ import { useGroupPeople } from "../../../hooks/useGroupPeople";
 import { labelNameProblem } from "../../../labelNames";
 import { SidePicker } from "./SidePicker";
 import "./CardMenu.css";
+import { LabelIcon } from "../../LabelIcon";
 
 interface CardMenuProps {
   open: boolean;
@@ -389,10 +389,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
                     name: label,
                     active: entryLabels.includes(label),
                     mark: (
-                      <span
-                        className="card-menu-label-dot"
-                        style={{ background: labelColor(label).fg }}
-                      />
+                      <LabelIcon name={label} size={13} />
                     ),
                     onPick: () => onToggleLabel(label),
                   }))}

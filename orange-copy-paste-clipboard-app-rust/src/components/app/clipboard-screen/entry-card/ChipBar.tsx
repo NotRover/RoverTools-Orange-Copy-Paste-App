@@ -20,6 +20,7 @@ import {
 } from "../../../entry-types/EntryTypePill";
 import { ExpandIcon, CheckIcon, ClipboardIcon, KeyIcon } from "../../../icons";
 import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare, IconShieldCheck } from "@tabler/icons-react";
+import { LabelIcon } from "../../../LabelIcon";
 
 const CHIP_GAP_PX = 4;
 
@@ -345,7 +346,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
         className="card-type-chip card-type-chip--label"
         style={{ background: gc.bg, color: gc.fg }}
       >
-        <span className="card-label-dot" />
+        <LabelIcon name={label} size={12} />
         <span className="card-type-label">{label}</span>
       </span>
     );
@@ -489,7 +490,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
                 className="card-type-chip card-type-chip--label"
                 style={{ background: gc.bg, color: gc.fg }}
               >
-                <span className="card-label-dot" />
+                <LabelIcon name={g} size={12} />
                 <span className="card-type-label">{g}</span>
               </span>
             );

@@ -85,6 +85,7 @@ import {
   useToolbarMenu,
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
+import { LabelIcon } from "../../../LabelIcon";
 // The note's own right-click menu, anchored under the bar's button rather
 // than at a cursor - the same thing the clipboard and Groups reading panels
 // do with theirs.
@@ -946,7 +947,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <span className="ns-chip-dot" />
+                    <LabelIcon name={g} size={12} />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -1395,12 +1396,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className="ns-ip-chip"
                                         style={{ color: labelColor(row.name).fg }}
                                       >
-                                        <span
-                                          className="ns-ip-chip-dot"
-                                          style={{
-                                            background: labelColor(row.name).fg,
-                                          }}
-                                        />
+                                        <LabelIcon name={row.name} size={12} />
                                         <span className="ns-ip-chip-name">
                                           {row.label}
                                         </span>

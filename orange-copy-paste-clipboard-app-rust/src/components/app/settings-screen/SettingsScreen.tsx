@@ -706,7 +706,7 @@ const SettingsScreen: React.FC = () => {
             />
             <ToggleRow
               label="Confirm before removing from a group"
-              desc="Ask first when taking an item out of a label, since it is removed for everyone in that label."
+              desc="Ask first when taking an item out of a group, since it is removed for everyone in that group."
               active={confirmGroupRemove}
               defaultActive={DEFAULTS.confirmGroupRemove}
               onToggle={() =>
@@ -933,7 +933,7 @@ const SettingsScreen: React.FC = () => {
           <div className="set-group">
             <ToggleRow
               label="Keep history across restarts"
-              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a label, are always kept. Applies to this PC only."
+              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a group, are always kept. Applies to this PC only."
               active={keepHistory}
               defaultActive={DEFAULTS.keepHistory}
               onToggle={handleKeepToggle}

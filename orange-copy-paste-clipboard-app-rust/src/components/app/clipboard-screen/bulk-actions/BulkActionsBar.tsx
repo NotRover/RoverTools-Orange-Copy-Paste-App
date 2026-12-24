@@ -19,6 +19,7 @@ import {
   ChevronDownIcon,
 } from "../../../icons";
 import "./BulkActionsBar.css";
+import { LabelIcon } from "../../../LabelIcon";
 
 interface BulkActionsBarProps {
   selectedCount: number;
@@ -272,10 +273,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         else onBulkAddLabel?.(label);
                       }}
                     >
-                      <span
-                        className="bulk-popup-flyout-dot"
-                        style={{ background: gc.fg }}
-                      />
+                      <LabelIcon name={label} size={13} />
                       <span className="bulk-popup-flyout-name">{label}</span>
                     </button>
                   );

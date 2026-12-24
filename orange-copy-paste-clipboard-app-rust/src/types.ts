@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { sharedNow } from "./clock";
+import { LOOK_COLORS, LOOK_ICONS, tint } from "./looks";
 
 //  Shared types and utilities
 
@@ -464,91 +465,118 @@ export const LABEL_COLORS: { bg: string; fg: string }[] = [
   { bg: "rgba(236, 72, 153, 0.12)", fg: "#ec4899" }, // pink
 ];
 
-const LABEL_COLORS_STORAGE_KEY = "sc-label-colors";
+export const LABEL_COLORS_STORAGE_KEY = "sc-label-colors";
+export const LABEL_ICONS_STORAGE_KEY = "sc-label-icons";
 
-function readLabelColorMap(): Record<string, number> {
+/** A label's colour choice: an index into LABEL_COLORS (the palette before
+ *  Material colours) or a LOOK_COLORS key. */
+type LabelColorChoice = number | string;
+
+function readMap<T>(key: string, keep: (v: unknown) => v is T): Record<string, T> {
   try {
-    const raw = JSON.parse(
-      localStorage.getItem(LABEL_COLORS_STORAGE_KEY) ?? "{}",
-    ) as unknown;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-      return {};
-    }
-
-    const parsed: Record<string, number> = {};
-    for (const [key, value] of Object.entries(raw)) {
-      if (typeof value !== "number" || !Number.isFinite(value)) continue;
-      parsed[key] = value;
-    }
-    return parsed;
+    const raw = JSON.parse(localStorage.getItem(key) ?? "{}") as unknown;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+    const out: Record<string, T> = {};
+    for (const [k, v] of Object.entries(raw)) if (keep(v)) out[k] = v;
+    return out;
   } catch {
     return {};
   }
 }
 
-function normalizeColorIndex(index: number): number {
-  const paletteSize = LABEL_COLORS.length;
-  if (paletteSize <= 0) return 0;
-  const rounded = Math.trunc(index);
-  return ((rounded % paletteSize) + paletteSize) % paletteSize;
+const isColorChoice = (v: unknown): v is LabelColorChoice =>
+  (typeof v === "number" && Number.isFinite(v)) || (typeof v === "string" && v !== "");
+const isIconKey = (v: unknown): v is string => typeof v === "string" && v !== "";
+
+/** Write a label map, or drop the key once it is empty, then let it roam. */
+function writeMap(key: string, map: Record<string, unknown>): void {
+  try {
+    if (Object.keys(map).length) localStorage.setItem(key, JSON.stringify(map));
+    else localStorage.setItem(key, "{}");
+    scheduleSettingsSync();
+  } catch {
+    // Ignore storage failures so the UI does not crash.
+  }
 }
 
-export function labelColorIndex(name: string): number {
-  const map = readLabelColorMap();
-  if (Object.prototype.hasOwnProperty.call(map, name)) {
-    return normalizeColorIndex(map[name]);
-  }
+function paletteIndex(index: number): number {
+  const n = LABEL_COLORS.length;
+  return ((Math.trunc(index) % n) + n) % n;
+}
 
-  const paletteSize = LABEL_COLORS.length;
-  if (paletteSize <= 0) return 0;
-
+/** The palette colour an unpicked label has always had, from its name. */
+function nameColor(name: string): { bg: string; fg: string } {
   let hash = 0;
-  for (let i = 0; i < name.length; i++) {
-    hash = (hash * 31 + name.charCodeAt(i)) | 0;
-  }
-  return Math.abs(hash) % paletteSize;
+  for (let i = 0; i < name.length; i++) hash = (hash * 31 + name.charCodeAt(i)) | 0;
+  return LABEL_COLORS[Math.abs(hash) % LABEL_COLORS.length];
 }
 
+/** A label's colour: its Material choice, its palette choice from before, or
+ *  the palette colour from its name. */
 export function labelColor(name: string): { bg: string; fg: string } {
-  const fallback = { bg: "rgba(59, 130, 246, 0.12)", fg: "#3b82f6" };
-  return LABEL_COLORS[labelColorIndex(name)] ?? fallback;
+  const choice = readMap(LABEL_COLORS_STORAGE_KEY, isColorChoice)[name];
+  if (typeof choice === "string") {
+    const c = LOOK_COLORS.find((x) => x.key === choice);
+    if (c) return { bg: tint(c.fill), fg: c.fill };
+  } else if (typeof choice === "number") {
+    return LABEL_COLORS[paletteIndex(choice)];
+  }
+  return nameColor(name);
 }
 
-export function setLabelColorIndex(name: string, index: number): void {
-  try {
-    const map = readLabelColorMap();
-    map[name] = normalizeColorIndex(index);
-    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
-    scheduleSettingsSync();
-  } catch {
-    // Ignore storage failures so the UI does not crash.
+/** The LOOK_COLORS key a label has chosen, or null for any other colour. */
+export function labelColorKey(name: string): string | null {
+  const choice = readMap(LABEL_COLORS_STORAGE_KEY, isColorChoice)[name];
+  return typeof choice === "string" && LOOK_COLORS.some((x) => x.key === choice) ? choice : null;
+}
+
+/** What a label shows: `dot`, or a LOOK_ICONS key. Its choice, else the tag. */
+export function labelIconKey(name: string): string {
+  const key = readMap(LABEL_ICONS_STORAGE_KEY, isIconKey)[name];
+  return key && (key === "dot" || LOOK_ICONS.some((x) => x.key === key)) ? key : "tag";
+}
+
+/** Whether a label has an icon or colour of its own. */
+export function labelHasLook(name: string): boolean {
+  return (
+    name in readMap(LABEL_COLORS_STORAGE_KEY, isColorChoice) ||
+    name in readMap(LABEL_ICONS_STORAGE_KEY, isIconKey)
+  );
+}
+
+/** Set a label's icon and/or colour; an empty key clears that choice. */
+export function setLabelLook(name: string, change: { icon?: string; color?: string }): void {
+  if (change.color !== undefined) {
+    const colors = readMap(LABEL_COLORS_STORAGE_KEY, isColorChoice);
+    if (change.color) colors[name] = change.color;
+    else delete colors[name];
+    writeMap(LABEL_COLORS_STORAGE_KEY, colors);
+  }
+  if (change.icon !== undefined) {
+    const icons = readMap(LABEL_ICONS_STORAGE_KEY, isIconKey);
+    if (change.icon) icons[name] = change.icon;
+    else delete icons[name];
+    writeMap(LABEL_ICONS_STORAGE_KEY, icons);
   }
 }
 
-export function removeLabelColor(name: string): void {
-  try {
-    const map = readLabelColorMap();
-    delete map[name];
-    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
-    scheduleSettingsSync();
-  } catch {
-    // Ignore storage failures so the UI does not crash.
-  }
+export function removeLabelLook(name: string): void {
+  setLabelLook(name, { icon: "", color: "" });
 }
 
-export function renameLabelColor(oldName: string, newName: string): void {
-  try {
-    const map = readLabelColorMap();
-    // Always preserve the resolved color — even if it was hash-based
-    const idx = Object.prototype.hasOwnProperty.call(map, oldName)
-      ? map[oldName]
-      : labelColorIndex(oldName);
-    map[newName] = normalizeColorIndex(idx);
-    delete map[oldName];
-    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
-    scheduleSettingsSync();
-  } catch {
-    // Ignore storage failures so the UI does not crash.
+/** Carry a label's look to its new name. An unpicked colour is kept as it
+ *  looked, since the colour from the name would change with the name. */
+export function renameLabelLook(oldName: string, newName: string): void {
+  const colors = readMap(LABEL_COLORS_STORAGE_KEY, isColorChoice);
+  colors[newName] =
+    colors[oldName] ?? LABEL_COLORS.indexOf(nameColor(oldName));
+  delete colors[oldName];
+  writeMap(LABEL_COLORS_STORAGE_KEY, colors);
+  const icons = readMap(LABEL_ICONS_STORAGE_KEY, isIconKey);
+  if (oldName in icons) {
+    icons[newName] = icons[oldName];
+    delete icons[oldName];
+    writeMap(LABEL_ICONS_STORAGE_KEY, icons);
   }
 }
 

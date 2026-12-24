@@ -32,7 +32,7 @@ import { sanitizeHtml } from "../sanitize-html";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import { MemberFaces } from "../../groups-screen/MemberFaces";
-import { groupLook } from "../../groups-screen/GroupAvatar";
+import { groupLook } from "../../../../looks";
 import { useGroupPeople } from "../../../../hooks/useGroupPeople";
 import OwnerChip from "../entry-card/OwnerChip";
 import CardMenu from "../../card-menu/CardMenu";
@@ -73,6 +73,7 @@ import { ZoomImage } from "../../../common/ZoomImage";
 import { stepZoom } from "../../view-toolbar/ViewToolbar";
 import "../entry-card/EntryCard.css";
 import "./EntryViewer.css";
+import { LabelIcon } from "../../../LabelIcon";
 
 const COPIED_FEEDBACK_MS = 1600;
 
@@ -589,7 +590,7 @@ const EntryViewer: React.FC<{
               className="card-type-chip card-type-chip--label"
               style={{ background: gc.bg, color: gc.fg }}
             >
-              <span className="card-label-dot" />
+              <LabelIcon name={g} size={12} />
               <span className="card-type-label">{g}</span>
             </span>
           );

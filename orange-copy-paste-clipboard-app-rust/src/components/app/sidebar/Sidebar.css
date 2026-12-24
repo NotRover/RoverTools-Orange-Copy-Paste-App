@@ -113,8 +113,21 @@
   color: var(--accent);
 }
 
-/* Sync in progress — gentle pulse on the cloud status icon. */
-.nav-btn--syncing {
+/* Sync status on the Groups icon. The ring in the sidebar's own colour keeps
+   the dot apart from the icon strokes under it. */
+.nav-sync-dot {
+  position: absolute;
+  right: 7px;
+  bottom: 7px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
+  pointer-events: none;
+}
+
+/* Sync in progress: a gentle pulse on the status dot. */
+.nav-btn--syncing .nav-sync-dot {
   animation: sidebar-sync-pulse 1.1s ease-in-out infinite;
 }
 

@@ -976,14 +976,16 @@
 }
 
 .sp-action-btn--primary {
+  /* A deeper shade of the app's orange (--accent, #ff3e1c), so the white
+     label reads clearly and the button does not glare beside Join. */
   border-color: transparent;
-  background: var(--cta, var(--accent));
+  background: #d9300f;
   color: #fff;
 }
 
 .sp-action-btn--primary:hover:not(:disabled) {
   border-color: transparent;
-  background: var(--cta-hover, var(--accent-hover));
+  background: #ec3614;
   color: #fff;
 }
 

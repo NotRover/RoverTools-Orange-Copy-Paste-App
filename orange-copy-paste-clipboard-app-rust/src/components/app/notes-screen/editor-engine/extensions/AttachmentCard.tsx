@@ -31,12 +31,15 @@ import {
   fileNameFromPath,
   filePaths,
   labelColor,
+  labelIconKey,
   isImageFile,
   resolveImageSrc,
   truncateText,
   type ClipboardEntry,
   type DisplayKind,
 } from "../../../../../types";
+import { LOOK_ICONS } from "../../../../../looks";
+import { DotMark } from "../../../../LabelIcon";
 import { timeAgoFor } from "../../../../../hooks/useRelativeTime";
 import { stripHtml } from "../../notes-utils";
 import { SecretContent, secretTitle } from "../../../../entry-types/SecretContent";
@@ -131,7 +134,7 @@ export function labelInfo(name: string, entries: ClipboardEntry[]): LabelInfo {
   return {
     name,
     label: name,
-    Icon: TagIcon,
+    Icon: LOOK_ICONS.find((x) => x.key === labelIconKey(name))?.Icon ?? DotMark,
     style: { "--k-bg": c.bg, "--k-fg": c.fg } as React.CSSProperties,
     entries: list,
   };

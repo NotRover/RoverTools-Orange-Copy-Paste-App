@@ -98,8 +98,18 @@
   transform: scale(1.1);
 }
 
-.group-look-swatch.is-on {
-  box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--text);
+.group-look-swatch {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 15px;
+}
+
+/* The chosen colour carries a tick; the shadow keeps it readable on the
+   light swatches (yellow, mint, grey). */
+.group-look-swatch.is-on svg {
+  filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.55));
 }
 
 .group-look-icons {

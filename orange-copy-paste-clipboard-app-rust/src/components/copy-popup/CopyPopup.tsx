@@ -49,6 +49,7 @@ import {
 import "./copyPopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
+import { LabelIcon } from "../LabelIcon";
 
 // Window-height budget (logical px), width fixed at Rust COPY_POPUP_W. The
 // preview is flex:1, so these only need to give it enough room — a little slack
@@ -629,7 +630,7 @@ const CopyPopup: React.FC = () => {
       label: g,
       node: (
         <span className="popup-chip popup-chip--label" style={{ color: c.fg, background: c.bg }}>
-          <span className="popup-chip-dot" style={{ background: c.fg }} />
+          <LabelIcon name={g} size={12} />
           {g}
         </span>
       ),
@@ -789,7 +790,6 @@ const CopyPopup: React.FC = () => {
                 </button>
                 {pickerLabels.map((g) => {
                   const on = labels.includes(g);
-                  const c = labelColor(g);
                   return (
                     <button
                       key={g}
@@ -798,7 +798,7 @@ const CopyPopup: React.FC = () => {
                       onClick={() => toggleLabel(g)}
                     >
                       <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
-                      <span className="popup-chip-dot" style={{ background: c.fg }} />
+                      <LabelIcon name={g} size={12} />
                       <span className="popup-picker-name">{g}</span>
                     </button>
                   );

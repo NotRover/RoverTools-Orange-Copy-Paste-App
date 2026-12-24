@@ -209,13 +209,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cs-chip-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  flex-shrink: 0;
-}
-
 /* Shared card styles (used by filter card + options card) */
 
 .cs-card-section {

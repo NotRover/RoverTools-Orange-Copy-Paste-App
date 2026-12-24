@@ -1816,7 +1816,7 @@ The rule: what describes the account's data roams; how a device behaves or looks
 on that device.
 
 **Roams:**
-- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `label_names`, `label_colors`.
+- From `localStorage` (`ROAMING_STORAGE` in `App.tsx`): `label_names`, `label_colors`, `label_icons`.
   Entries and notes carry their labels to every device, so the list and its colors
   have to match.
 - From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `group_send_filters`,
@@ -2735,7 +2735,8 @@ image or received-files folder is deleted once the write dropping its row has la
 | Sort preference    | `localStorage.sc-sort`                 | `"newest"` / `"oldest"` / `"a-z"` / `"z-a"` / `"type"`           | On change                | On mount           |
 | Paste slot count   | `localStorage.sc-paste-slots`          | `"3"` - `"10"`                                                   | On change                | On popup show      |
 | Label names        | `localStorage.sc-labels`               | JSON string array                                                | On label edits           | On mount           |
-| Label colors       | `localStorage.sc-label-colors`         | JSON object (`label -> palette index`)                           | On color change          | On mount           |
+| Label colors       | `localStorage.sc-label-colors`         | JSON object (`label -> LOOK_COLORS key`, or a palette index from before) | On color change | On render |
+| Label icons        | `localStorage.sc-label-icons`          | JSON object (`label -> LOOK_ICONS key` or `dot`); unset shows `tag` | On icon change           | On render          |
 
 **Importing the pre-SQLite files** (`storage/import.rs`). A build before `app.db`
 kept `history.bin`, `pinned_entries.bin`, `notes.bin` and `notifications.bin`

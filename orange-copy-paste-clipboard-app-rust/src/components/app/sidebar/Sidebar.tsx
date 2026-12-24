@@ -1,10 +1,5 @@
 import React from "react";
-import {
-  IconCloudCheck,
-  IconCloudExclamation,
-  IconCloudOff,
-  IconCloudUp,
-} from "@tabler/icons-react";
+import { IconUsers } from "@tabler/icons-react";
 import AccountStatus from "./AccountStatus";
 import type { AppScreen, AppTheme, SyncIndicator } from "../../../types";
 import {
@@ -46,20 +41,9 @@ const Sidebar: React.FC<SidebarProps> = ({
 }) => {
   const groupsActive = screen === "groups";
 
-  // The icon carries the sync status, so each state has to be readable on its
-  // own - a signed-out cloud that looks like every other inactive nav icon says
-  // nothing, and reading "connected" with no account behind it is worse.
-  const syncIcon =
-    syncState === "connected" ? <IconCloudCheck   size={20} /> :
-    syncState === "syncing"   ? <IconCloudUp size={20} /> :
-    syncState === "offline"   ? <IconCloudExclamation size={20} /> :
-                                <IconCloudOff   size={20}  />;
-
-  // Status colour — suppressed while the Groups screen is active, which has its
-  // own active style. Signed out is deliberately muted rather than uncoloured:
-  // no colour reads as "no status", and this is a status.
+  // The dot on the Groups icon carries the sync status. Signed out is a muted
+  // grey rather than no dot: no dot would read as "no status", and this is one.
   const syncColor =
-    groupsActive              ? undefined :
     syncState === "connected" ? "#22c55e" :
     syncState === "syncing"   ? "#3b82f6" :
     syncState === "offline"   ? "#f59e0b" :
@@ -112,9 +96,9 @@ const Sidebar: React.FC<SidebarProps> = ({
         onClick={() => onNavigate("groups")}
         data-tooltip={syncTooltip}
         data-tooltip-pos="right"
-        style={syncColor ? { color: syncColor } : undefined}
       >
-        {syncIcon}
+        <IconUsers size={20} />
+        <span className="nav-sync-dot" style={{ background: syncColor }} aria-hidden />
       </button>
       <button
         className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}

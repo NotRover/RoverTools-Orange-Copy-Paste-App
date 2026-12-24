@@ -12,6 +12,7 @@ import { labelColor } from "../../../../types";
 import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
 import { CloseIcon, FilterIcon } from "../../../icons";
 import "./SearchFilter.css";
+import { LabelIcon } from "../../../LabelIcon";
 
 /* Shared filter parts.
  *
@@ -270,9 +271,7 @@ export const LabelChips: React.FC<LabelChipsProps> = ({
           onToggle={() => onToggle(g)}
           count={counts?.[g]}
           color={c}
-          icon={
-            <span className="cs-chip-dot" style={{ background: c.fg }} />
-          }
+          icon={<LabelIcon name={g} size={13} />}
         />
       );
     })}

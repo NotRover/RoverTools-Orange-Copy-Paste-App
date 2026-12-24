@@ -10,6 +10,7 @@ import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import NotePreview from "../NotePreview";
 import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare } from "@tabler/icons-react";
 import "./note-card.css";
+import { LabelIcon } from "../../../LabelIcon";
 
 interface NoteCardProps {
   note: Note;
@@ -108,7 +109,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
                   className="ns-chip"
                   style={{ background: c.bg, color: c.fg }}
                 >
-                  <span className="ns-chip-dot" />
+                  <LabelIcon name={g} size={12} />
                   <span className="ns-chip-label">{g}</span>
                 </span>
               );

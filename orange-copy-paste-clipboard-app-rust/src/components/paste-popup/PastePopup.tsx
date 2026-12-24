@@ -52,6 +52,7 @@ import {
 import "./pastePopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
+import { LabelIcon } from "../LabelIcon";
 
 type Tab = "recent" | "pinned";
 
@@ -850,7 +851,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
       label: g,
       node: (
         <span className="paste-preview-label" style={{ background: gc.bg, color: gc.fg }}>
-          <span className="paste-preview-label-dot" />
+          <LabelIcon name={g} size={12} />
           <span className="paste-preview-label-label">{g}</span>
         </span>
       ),
