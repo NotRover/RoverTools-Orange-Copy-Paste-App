@@ -5,6 +5,32 @@ per-release files in [`changelog/`](changelog/) by
 `.github/scripts/gen-changelog.sh` on each release. Do not edit by hand; edit the
 source file in `changelog/` instead.
 
+## 0.8.0 (minor, stable) - 2026-12-24
+
+Spaces are now called groups, and the old groups are now labels. Labels can also have their own icon and color.
+
+### New
+- Give a label an icon and a color from the label manager, or keep a plain dot. The icon shows everywhere the label does.
+- Share an item from its menu through a searchable list of your groups, each shown with its icon and members.
+- Messages from the Orange Copy Paste team show in a bar at the top, and open in full when you click them.
+- Click a device on the Account screen to see its details.
+
+### Improved
+- Spaces are now called groups, and what used to be called groups are now labels, so each name says what it does. Your spaces, groups and items carry over unchanged.
+- Your group list shows as soon as the app opens, without waiting for sign-in to finish.
+- The Groups button in the sidebar shows two people, with a dot for sync status: green when synced, blue while syncing, amber when offline.
+- Create and Join on the Groups screen have clearer icons, and Create uses a deeper orange.
+
+### Fixed
+- Signing out now removes this device from your account, and the Account screen updates its device list on its own.
+
+### Internal
+- Code now says group and label too; saved data and notes from 0.7.1 are converted on first launch, tested on a copy of a real install.
+- Needs server 3.0.0 (renamed routes and tables, migration 0026); apply the migration and merge backend PR #63 right after this release.
+- Shared icon and color set moved to looks.ts; new label_icons roaming setting.
+
+---
+
 ## 0.7.1 (patch, stable) - 2026-12-23
 
 This release fixes two sync problems from 0.7.0. Versions before 0.7.0 no longer sync, so update every computer you use.
