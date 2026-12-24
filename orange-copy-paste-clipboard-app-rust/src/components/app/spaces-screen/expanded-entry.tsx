@@ -5,7 +5,7 @@
  * entry, so this wears the clipboard viewer's body styles (the `cv-*` classes
  * in EntryViewer.css) and the shared toolbar's control styles. It is a separate
  * module rather than a call into EntryViewer because that viewer is wired to
- * actions this screen has no business offering - pin, delete, groups, cloud -
+ * actions this screen has no business offering - pin, delete, labels, cloud -
  * and a space item is read-only.
  */
 

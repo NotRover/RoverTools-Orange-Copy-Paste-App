@@ -219,7 +219,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
 
   // Day headers, computed from the already-sorted feed so a group break is just
   // a change of label between neighbours.
-  const groups = useMemo(() => {
+  const labels = useMemo(() => {
     const out: Array<{ label: string; rows: AppNotification[] }> = [];
     for (const n of visible) {
       const label = dayLabel(n.created_at);
@@ -361,7 +361,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       )}
 
       <div className="ntf-list">
-        {groups.length === 0 && (
+        {labels.length === 0 && (
           <div className="ntf-empty">
             <BellIcon size={26} />
             <p className="ntf-empty-title">You are all caught up</p>
@@ -371,7 +371,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
           </div>
         )}
 
-        {groups.map((g) => (
+        {labels.map((g) => (
           <div key={g.label}>
             <div className="ntf-day">{g.label}</div>
             {g.rows.map((n) => {

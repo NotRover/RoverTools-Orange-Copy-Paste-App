@@ -277,7 +277,7 @@ fn migrate_legacy_app_data(app: &tauri::AppHandle) -> Option<(&'static str, Stri
 /// The profile is keyed by the identifier too, but it lives under local app
 /// data rather than `app_data_dir`, so the app-data copy never reached it and
 /// the rename reset every preference React keeps in `localStorage`: theme,
-/// layouts, sort orders, groups, filters, pane widths. `Local Storage` is the
+/// layouts, sort orders, labels, filters, pane widths. `Local Storage` is the
 /// only part that holds user data - the app keeps nothing in IndexedDB, cookies
 /// or caches - and the leveldb `LOCK` file is left behind; leveldb makes its own.
 ///
@@ -992,19 +992,19 @@ pub fn run() {
             crate::clipboard::commands::stat_files,
             crate::clipboard::commands::get_setting,
             crate::clipboard::commands::set_setting,
-            crate::clipboard::commands::set_entry_groups,
+            crate::clipboard::commands::set_entry_labels,
             crate::clipboard::commands::entry_set_secret,
             crate::clipboard::commands::entry_reveal,
             crate::clipboard::commands::secret_search,
-            crate::clipboard::commands::entry_set_label,
+            crate::clipboard::commands::entry_set_name,
             crate::clipboard::commands::secret_formats_get,
             crate::clipboard::commands::secret_formats_set,
-            crate::clipboard::commands::purge_group_from_entries,
-            crate::clipboard::commands::rename_group_in_entries,
+            crate::clipboard::commands::purge_label_from_entries,
+            crate::clipboard::commands::rename_label_in_entries,
             crate::clipboard::commands::bulk_delete_entries,
             crate::clipboard::commands::bulk_pin_entries,
-            crate::clipboard::commands::bulk_add_group,
-            crate::clipboard::commands::bulk_remove_group,
+            crate::clipboard::commands::bulk_add_label,
+            crate::clipboard::commands::bulk_remove_label,
             crate::clipboard::commands::get_active_clipboard_ids,
             crate::runtime::hotkeys::hotkeys_get,
             crate::runtime::hotkeys::hotkeys_set_shortcut,
@@ -1040,9 +1040,9 @@ pub fn run() {
             crate::notes::commands::delete_note,
             crate::notes::commands::pin_note,
             crate::notes::commands::unpin_note,
-            crate::notes::commands::set_note_groups,
-            crate::notes::commands::purge_group_from_notes,
-            crate::notes::commands::rename_group_in_notes,
+            crate::notes::commands::set_note_labels,
+            crate::notes::commands::purge_label_from_notes,
+            crate::notes::commands::rename_label_in_notes,
             crate::notes::commands::save_note_image,
             crate::notes::commands::save_note_file,
             crate::notes::commands::open_note_attachment,

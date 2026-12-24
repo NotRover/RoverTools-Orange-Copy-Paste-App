@@ -42,9 +42,9 @@ pub struct Note {
     /// Whether this note is pinned to the top of the list.
     #[serde(default)]
     pub pinned: bool,
-    /// User-defined group tags (shared with clipboard groups).
+    /// User-defined label tags (shared with clipboard labels).
     #[serde(default)]
-    pub groups: Vec<String>,
+    pub labels: Vec<String>,
     /// Whether the row on disk holds this note's text sealed (section 7.1).
     /// Set by the write that stored it, never a request.
     #[serde(default)]
@@ -68,7 +68,7 @@ impl Note {
             created_at: now,
             updated_at: now,
             pinned: false,
-            groups: Vec::new(),
+            labels: Vec::new(),
             encrypted: false,
         }
     }
@@ -76,7 +76,7 @@ impl Note {
 
 // ── NoteStore ───────────────────────────────────────────────────────
 
-const SELECT_NOTE: &str = "id, title, content, created_at, updated_at, pinned, groups, enc";
+const SELECT_NOTE: &str = "id, title, content, created_at, updated_at, pinned, labels, enc";
 
 /// One `notes` row as the struct, in [`SELECT_NOTE`] order. `Ok(None)` is a
 /// sealed row this launch cannot open, logged and left in the table.
@@ -84,7 +84,7 @@ fn row_to_note(r: &rusqlite::Row<'_>, cipher: Option<&Cipher>) -> rusqlite::Resu
     let id: String = r.get(0)?;
     let mut title: String = r.get(1)?;
     let mut content: String = r.get(2)?;
-    let groups: String = r.get(6)?;
+    let labels: String = r.get(6)?;
     let encrypted: bool = r.get(7)?;
     if encrypted {
         let opened = cipher
@@ -108,7 +108,7 @@ fn row_to_note(r: &rusqlite::Row<'_>, cipher: Option<&Cipher>) -> rusqlite::Resu
         created_at: r.get::<_, i64>(3)? as u64,
         updated_at: r.get::<_, i64>(4)? as u64,
         pinned: r.get(5)?,
-        groups: serde_json::from_str(&groups).unwrap_or_default(),
+        labels: serde_json::from_str(&labels).unwrap_or_default(),
         encrypted,
     }))
 }
@@ -126,11 +126,11 @@ fn upsert_note(tx: &rusqlite::Transaction<'_>, n: &Note, cipher: Option<&Cipher>
     let title = seal("title", &n.title)?;
     let content = seal("content", &n.content)?;
     tx.execute(
-        "INSERT INTO notes (id, title, content, created_at, updated_at, pinned, groups, enc)
+        "INSERT INTO notes (id, title, content, created_at, updated_at, pinned, labels, enc)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
          ON CONFLICT(id) DO UPDATE SET title = excluded.title, content = excluded.content,
              created_at = excluded.created_at, updated_at = excluded.updated_at,
-             pinned = excluded.pinned, groups = excluded.groups, enc = excluded.enc",
+             pinned = excluded.pinned, labels = excluded.labels, enc = excluded.enc",
         params![
             n.id,
             title,
@@ -138,7 +138,7 @@ fn upsert_note(tx: &rusqlite::Transaction<'_>, n: &Note, cipher: Option<&Cipher>
             n.created_at as i64,
             n.updated_at as i64,
             n.pinned,
-            serde_json::to_string(&n.groups).unwrap_or_else(|_| "[]".into()),
+            serde_json::to_string(&n.labels).unwrap_or_else(|_| "[]".into()),
             cipher.is_some(),
         ],
     )?;
@@ -226,7 +226,7 @@ impl NoteStore {
         landed
     }
 
-    /// Write the pin flag and groups of these notes, the columns the metadata
+    /// Write the pin flag and labels of these notes, the columns the metadata
     /// mutations change, without copying their content.
     fn write_metas(&mut self, ids: &[String]) -> bool {
         if ids.is_empty() {
@@ -243,14 +243,14 @@ impl NoteStore {
                 (
                     n.id.clone(),
                     n.pinned,
-                    serde_json::to_string(&n.groups).unwrap_or_else(|_| "[]".into()),
+                    serde_json::to_string(&n.labels).unwrap_or_else(|_| "[]".into()),
                 )
             })
             .collect();
         db.write("write note metadata", |tx| {
-            let mut st = tx.prepare("UPDATE notes SET pinned = ?1, groups = ?2 WHERE id = ?3")?;
-            for (id, pinned, groups) in &rows {
-                st.execute(params![pinned, groups, id])?;
+            let mut st = tx.prepare("UPDATE notes SET pinned = ?1, labels = ?2 WHERE id = ?3")?;
+            for (id, pinned, labels) in &rows {
+                st.execute(params![pinned, labels, id])?;
             }
             Ok(())
         })
@@ -363,34 +363,34 @@ impl NoteStore {
         found
     }
 
-    /// Set groups on a note.
-    pub fn set_groups(&mut self, id: &str, groups: Vec<String>) -> bool {
-        let found = self.with_note(id, |n| n.groups = groups);
+    /// Set labels on a note.
+    pub fn set_labels(&mut self, id: &str, labels: Vec<String>) -> bool {
+        let found = self.with_note(id, |n| n.labels = labels);
         if found {
             self.write_metas(&[id.to_string()]);
         }
         found
     }
 
-    /// Remove a group name from all notes.
-    pub fn purge_group(&mut self, group: &str) {
+    /// Remove a label name from all notes.
+    pub fn purge_label(&mut self, label: &str) {
         let mut changed = Vec::new();
         for n in &mut self.notes {
-            let before = n.groups.len();
-            n.groups.retain(|g| g != group);
-            if n.groups.len() != before {
+            let before = n.labels.len();
+            n.labels.retain(|g| g != label);
+            if n.labels.len() != before {
                 changed.push(n.id.clone());
             }
         }
         self.write_metas(&changed);
     }
 
-    /// Rename a group across all notes.
-    pub fn rename_group(&mut self, old_name: &str, new_name: &str) {
+    /// Rename a label across all notes.
+    pub fn rename_label(&mut self, old_name: &str, new_name: &str) {
         let mut changed = Vec::new();
         for n in &mut self.notes {
             let mut hit = false;
-            for g in &mut n.groups {
+            for g in &mut n.labels {
                 if g == old_name {
                     *g = new_name.to_string();
                     hit = true;
@@ -448,8 +448,8 @@ mod tests {
         let b = store.create();
         assert!(store.update(&a.id, "Title".into(), "<p>body</p>".into()));
         assert!(store.pin(&b.id));
-        assert!(store.set_groups(&a.id, vec!["Work".into()]));
-        store.rename_group("Work", "Office");
+        assert!(store.set_labels(&a.id, vec!["Work".into()]));
+        store.rename_label("Work", "Office");
         let c = store.create();
         assert!(store.delete(&c.id));
 
@@ -458,7 +458,7 @@ mod tests {
         assert_eq!(again.all().len(), 2);
         let a2 = again.find(&a.id).unwrap();
         assert_eq!(a2.title, "Title");
-        assert_eq!(a2.groups, vec!["Office"]);
+        assert_eq!(a2.labels, vec!["Office"]);
         assert!(again.find(&b.id).unwrap().pinned);
         assert!(again.find(&c.id).is_none());
     }

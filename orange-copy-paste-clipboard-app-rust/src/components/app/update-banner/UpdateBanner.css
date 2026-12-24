@@ -105,7 +105,7 @@
 }
 
 /* No box, no scroll well — just a hairline and the curated notes below it. The
-   notes are a short lead sentence and a few grouped bullets, so they sit on the
+   notes are a short lead sentence and a few labelled bullets, so they sit on the
    strip and read at a glance without a scroll pit. */
 .app-update-notes {
   margin: 9px 0 2px;

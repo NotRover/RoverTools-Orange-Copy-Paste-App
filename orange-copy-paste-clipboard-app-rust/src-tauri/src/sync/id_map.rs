@@ -110,7 +110,7 @@ struct IdMapData {
     /// Which space an entry belongs to is sync bookkeeping, not a user tag, so
     /// it lives here next to the server ids rather than in the entry model —
     /// history.bin is a compact (positional) MessagePack array, and it also
-    /// keeps machine ids out of the group chips the user sees.
+    /// keeps machine ids out of the label chips the user sees.
     /// The old file held plain lists, which `import_file` reads on its own.
     #[serde(skip)]
     entry_shares: HashMap<String, ShareStates>,

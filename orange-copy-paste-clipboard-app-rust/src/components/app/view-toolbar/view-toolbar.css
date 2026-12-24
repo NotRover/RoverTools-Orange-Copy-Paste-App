@@ -57,7 +57,7 @@
   flex-shrink: 0;
 }
 
-/* Grouping, not decoration: it separates how you are looking at the item from
+/* Labeling, not decoration: it separates how you are looking at the item from
    what you can do with it. The margin has to beat the row's gap, or the rule
    reads as one more item in the run rather than a break in it. */
 .vt-sep {

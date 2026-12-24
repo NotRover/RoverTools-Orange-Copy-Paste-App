@@ -267,10 +267,10 @@ fn finish_bulk_update(state: &State<'_, AppState>, ids: &[String]) {
     }
 }
 
-/// Shared body of the bulk group commands: apply `mutate` per entry, emit
-/// `clipboard:entry-groups-changed` with the entry's resulting groups, then
+/// Shared body of the bulk label commands: apply `mutate` per entry, emit
+/// `clipboard:entry-labels-changed` with the entry's resulting labels, then
 /// persist and sync. Returns the number of entries changed.
-fn bulk_modify_groups(
+fn bulk_modify_labels(
     ids: &[String],
     state: &State<'_, AppState>,
     app: &tauri::AppHandle,
@@ -282,8 +282,8 @@ fn bulk_modify_groups(
         if mutate(&mut hist, id) {
             if let Some(e) = hist.find(id) {
                 let _ = app.emit(
-                    "clipboard:entry-groups-changed",
-                    serde_json::json!({ "id": id, "groups": e.groups }),
+                    "clipboard:entry-labels-changed",
+                    serde_json::json!({ "id": id, "labels": e.labels }),
                 );
             }
             changed += 1;
@@ -364,56 +364,56 @@ pub fn bulk_pin_entries(
     changed
 }
 
-/// Add a single group to multiple entries (without replacing existing groups).
+/// Add a single label to multiple entries (without replacing existing labels).
 /// Returns the number of entries changed.
 #[tauri::command]
-pub fn bulk_add_group(
+pub fn bulk_add_label(
     ids: Vec<String>,
-    group: String,
+    label: String,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> u32 {
-    bulk_modify_groups(&ids, &state, &app, |hist, id| hist.add_group(id, &group))
+    bulk_modify_labels(&ids, &state, &app, |hist, id| hist.add_label(id, &label))
 }
 
-/// Remove a single group from multiple entries.
+/// Remove a single label from multiple entries.
 /// Returns the number of entries changed.
 #[tauri::command]
-pub fn bulk_remove_group(
+pub fn bulk_remove_label(
     ids: Vec<String>,
-    group: String,
+    label: String,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> u32 {
-    bulk_modify_groups(&ids, &state, &app, |hist, id| hist.remove_group(id, &group))
+    bulk_modify_labels(&ids, &state, &app, |hist, id| hist.remove_label(id, &label))
 }
 
-/// Set the groups for a clipboard entry.
+/// Set the labels for a clipboard entry.
 #[tauri::command]
-pub fn set_entry_groups(
+pub fn set_entry_labels(
     id: String,
-    groups: Vec<String>,
+    labels: Vec<String>,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
 ) -> bool {
-    change_groups(id, groups, window.label() == "copy-popup", state, app)
+    change_labels(id, labels, window.label() == "copy-popup", state, app)
 }
 
 /// `capturing` when the copy popup asks, for the entry it opened for.
-fn change_groups(
+fn change_labels(
     id: String,
-    groups: Vec<String>,
+    labels: Vec<String>,
     capturing: bool,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> bool {
     let was_secret = state.history.lock().find(&id).is_some_and(|e| e.is_secret());
-    let success = state.history.lock().set_groups(&id, groups.clone());
+    let success = state.history.lock().set_labels(&id, labels.clone());
     if success {
         let _ = app.emit(
-            "clipboard:entry-groups-changed",
-            serde_json::json!({ "id": id, "groups": groups }),
+            "clipboard:entry-labels-changed",
+            serde_json::json!({ "id": id, "labels": labels }),
         );
         let entry = state.history.lock().find(&id).cloned();
         // Becoming a secret, or no longer one, changes what the windows may
@@ -423,7 +423,7 @@ fn change_groups(
         }
         let sync = state.sync_client.lock().clone();
         match (entry, sync) {
-            (Some(entry), Some(s)) if capturing => s.on_capture_groups(entry),
+            (Some(entry), Some(s)) if capturing => s.on_capture_labels(entry),
             (Some(entry), Some(s)) => s.on_update_clipboard_entry(entry),
             _ => {}
         }
@@ -441,46 +441,46 @@ pub fn entry_set_secret(
     app: tauri::AppHandle,
 ) -> Result<ClipboardEntry, String> {
     use crate::clipboard::history::EntryKind;
-    use crate::clipboard::secret::SECRET_GROUP;
+    use crate::clipboard::secret::SECRET_LABEL;
     let Some(entry) = find_entry_by_id(&state, &id) else {
         return Err("That item is no longer in your history.".into());
     };
     if secret && !matches!(entry.kind, EntryKind::Text | EntryKind::Html) {
         return Err("Only text can be marked as a secret.".into());
     }
-    let mut groups: Vec<String> = entry.groups.into_iter().filter(|g| g != SECRET_GROUP).collect();
+    let mut labels: Vec<String> = entry.labels.into_iter().filter(|g| g != SECRET_LABEL).collect();
     if secret {
-        groups.push(SECRET_GROUP.to_string());
+        labels.push(SECRET_LABEL.to_string());
     }
-    if !change_groups(id.clone(), groups, false, state.clone(), app) {
+    if !change_labels(id.clone(), labels, false, state.clone(), app) {
         return Err("That item is no longer in your history.".into());
     }
     find_entry_by_id(&state, &id).ok_or_else(|| "That item is no longer in your history.".into())
 }
 
 /// Longest name an entry may have, in characters.
-const MAX_LABEL_CHARS: usize = 80;
+const MAX_NAME_CHARS: usize = 80;
 
 /// Name an entry, or clear its name with an empty one. A secret shows its
 /// name as its title, in place of the text it hides. The name rides in the
 /// entry's encrypted metadata, so it syncs with the entry. Returns the entry
 /// as the windows may see it.
 #[tauri::command]
-pub fn entry_set_label(
+pub fn entry_set_name(
     id: String,
-    label: String,
+    name: String,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<ClipboardEntry, String> {
-    let label = label.trim();
-    if label.chars().count() > MAX_LABEL_CHARS {
-        return Err(format!("Use a name of {MAX_LABEL_CHARS} characters or fewer."));
+    let name = name.trim();
+    if name.chars().count() > MAX_NAME_CHARS {
+        return Err(format!("Use a name of {MAX_NAME_CHARS} characters or fewer."));
     }
-    if label.chars().any(char::is_control) {
+    if name.chars().any(char::is_control) {
         return Err("A name can't contain line breaks or tabs.".into());
     }
-    let value = (!label.is_empty()).then(|| label.to_string());
-    let found = state.history.lock().set_label(&id, value);
+    let value = (!name.is_empty()).then(|| name.to_string());
+    let found = state.history.lock().set_name(&id, value);
     let entry = found
         .then(|| find_entry_by_id(&state, &id))
         .flatten()
@@ -591,21 +591,21 @@ pub fn secret_formats_set(
     Ok(secret_formats_view(&settings))
 }
 
-/// Remove a group tag from every entry that has it.
+/// Remove a label tag from every entry that has it.
 #[tauri::command]
-pub fn purge_group_from_entries(group: String, state: State<'_, AppState>) -> bool {
-    state.history.lock().purge_group(&group);
+pub fn purge_label_from_entries(label: String, state: State<'_, AppState>) -> bool {
+    state.history.lock().purge_label(&label);
     true
 }
 
-/// Rename a group across all entries that have it.
+/// Rename a label across all entries that have it.
 #[tauri::command]
-pub fn rename_group_in_entries(
+pub fn rename_label_in_entries(
     old_name: String,
     new_name: String,
     state: State<'_, AppState>,
 ) -> bool {
-    state.history.lock().rename_group(&old_name, &new_name);
+    state.history.lock().rename_label(&old_name, &new_name);
     true
 }
 

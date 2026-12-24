@@ -351,7 +351,7 @@ fn a_file_is_sealed_once_and_again_only_when_it_must_be() {
     let first = send(&mut owner, &mut s, &draft);
     // This device made the key and nobody lost it: new metadata may go under it.
     draft.file = FilePart::Keep;
-    draft.metadata = b"new group";
+    draft.metadata = b"new label";
     let second = send(&mut owner, &mut s, &draft);
     assert_eq!((&second.blob_key, &second.shares), (&first.blob_key, &first.shares));
     bob.sync(&s);
@@ -383,7 +383,7 @@ fn a_file_is_sealed_once_and_again_only_when_it_must_be() {
     let gone = send(&mut owner, &mut s, &draft);
     assert_eq!(gone.blob_key, first.blob_key);
     draft.only_pin_or_spaces = false;
-    draft.metadata = b"secret group";
+    draft.metadata = b"secret label";
     assert_eq!(owner.vault.seal(&draft, NOW).unwrap_err(), VaultError::NeedsFile);
     let file = owner.vault.seal_file(clip(15), b"picture").unwrap();
     draft.file = FilePart::New { file: &file, blob_key: "k2" };

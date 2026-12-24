@@ -17,7 +17,7 @@ import {
   deriveDisplayKind,
   fileCount,
   fileNameFromPath,
-  groupColor,
+  labelColor,
   htmlPlainText,
   isImageFile as isImagePath,
   isUrl,
@@ -96,7 +96,7 @@ function entryText(entry: ClipboardEntry): string {
   if (entry.type === "html") return htmlPlainText(entry.content);
   if (entry.type === "file")
     return getFilePaths(entry.content).map(fileNameFromPath).join(" ");
-  if (entry.type === "image") return entry.label ?? "image";
+  if (entry.type === "image") return entry.name ?? "image";
   return entry.content;
 }
 
@@ -806,7 +806,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
 
   const kindLabel = deriveDisplayKind(entry);
   // The size/count sits in a corner badge on the preview box, not in the pill
-  // row, so the row is only pills (type + Saved + groups).
+  // row, so the row is only pills (type + Saved + labels).
   let measure: string | null = null;
   const isLink = entry.type === "text" && isUrl(entry.content.trim());
   if (entry.secret) {
@@ -820,7 +820,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
     measure = dims;
   }
 
-  // One line of chips: the type pill leads, then Saved and the custom groups.
+  // One line of chips: the type pill leads, then Saved and the custom labels.
   // Only the first few are shown; the rest collapse into a "+N" whose tooltip
   // names them, so the row never wraps.
   const chips: { key: string; label: string; node: React.ReactNode }[] = [
@@ -831,7 +831,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
   if (isLink) {
     chips.push({ key: "link", label: "link", node: <span className="paste-preview-metabit">link</span> });
   }
-  if (entry.groups.includes("Saved")) {
+  if (entry.labels.includes("Saved")) {
     chips.push({
       key: "saved",
       label: "Saved",
@@ -843,15 +843,15 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
       ),
     });
   }
-  for (const g of entry.groups.filter((g) => g !== "Saved" && g !== "Secret")) {
-    const gc = groupColor(g);
+  for (const g of entry.labels.filter((g) => g !== "Saved" && g !== "Secret")) {
+    const gc = labelColor(g);
     chips.push({
       key: `g:${g}`,
       label: g,
       node: (
-        <span className="paste-preview-group" style={{ background: gc.bg, color: gc.fg }}>
-          <span className="paste-preview-group-dot" />
-          <span className="paste-preview-group-label">{g}</span>
+        <span className="paste-preview-label" style={{ background: gc.bg, color: gc.fg }}>
+          <span className="paste-preview-label-dot" />
+          <span className="paste-preview-label-label">{g}</span>
         </span>
       ),
     });

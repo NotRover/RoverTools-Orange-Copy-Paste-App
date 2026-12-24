@@ -11,9 +11,9 @@ import { Decoration, DecorationSet } from "@tiptap/pm/view";
 
 const ATOMS = new Set([
   "clipEmbed",
-  "groupRef",
+  "labelRef",
   "clipCard",
-  "groupCard",
+  "labelCard",
   "fileCard",
   "image",
 ]);

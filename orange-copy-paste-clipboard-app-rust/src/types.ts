@@ -13,17 +13,17 @@ export interface ClipboardEntry {
   timestamp: number;
   /** Whether this entry is pinned and persists across restarts. */
   pinned: boolean;
-  /** User-defined group tags assigned to this entry. */
-  groups: string[];
+  /** User-defined label tags assigned to this entry. */
+  labels: string[];
   /** Optional display label (e.g. "Image Mar 17, 2:45 PM" for clipboard images). */
-  label?: string;
+  name?: string;
   /**
    * Whether the row on this PC's disk is encrypted (Settings > Data). Set by
    * Rust from the write that stored it; absent means false.
    */
   encrypted?: boolean;
   /**
-   * Set when the entry is a secret (the reserved "Secret" group). Rust then
+   * Set when the entry is a secret (the reserved "Secret" label). Rust then
    * sends `content` empty; the text comes only from `entry_reveal`.
    */
   secret?: SecretHint;
@@ -51,8 +51,8 @@ export interface Note {
   /** Unix epoch in milliseconds. */
   updated_at: number;
   pinned: boolean;
-  /** User-defined group tags (shared with clipboard groups). */
-  groups: string[];
+  /** User-defined label tags (shared with clipboard labels). */
+  labels: string[];
 }
 
 export type AppScreen = "clipboard" | "notes" | "spaces" | "shortcuts" | "account" | "settings";
@@ -231,8 +231,8 @@ export interface SendFilter {
   enabled: boolean;
   /** Entry kinds that flow; empty = all kinds. */
   kinds: string[];
-  /** Local group names that flow; empty = all groups. */
-  groups: string[];
+  /** Local label names that flow; empty = all labels. */
+  labels: string[];
   /** Which content flows automatically. */
   content: "clipboard" | "notes" | "both";
 }
@@ -448,9 +448,9 @@ export interface SyncConnection {
   configured: boolean;
 }
 
-// ── Group tag colors ────────────────────────────────────────────────
+// ── Label tag colors ────────────────────────────────────────────────
 
-export const GROUP_COLORS: { bg: string; fg: string }[] = [
+export const LABEL_COLORS: { bg: string; fg: string }[] = [
   { bg: "rgba(245, 158, 11, 0.12)", fg: "#f59e0b" }, // amber
   { bg: "rgba(239, 68, 68, 0.12)", fg: "#ef4444" }, // red
   { bg: "rgba(244, 63, 94, 0.12)", fg: "#f43f5e" }, // rose
@@ -464,12 +464,12 @@ export const GROUP_COLORS: { bg: string; fg: string }[] = [
   { bg: "rgba(236, 72, 153, 0.12)", fg: "#ec4899" }, // pink
 ];
 
-const GROUP_COLORS_STORAGE_KEY = "sc-group-colors";
+const LABEL_COLORS_STORAGE_KEY = "sc-label-colors";
 
-function readGroupColorMap(): Record<string, number> {
+function readLabelColorMap(): Record<string, number> {
   try {
     const raw = JSON.parse(
-      localStorage.getItem(GROUP_COLORS_STORAGE_KEY) ?? "{}",
+      localStorage.getItem(LABEL_COLORS_STORAGE_KEY) ?? "{}",
     ) as unknown;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
       return {};
@@ -487,19 +487,19 @@ function readGroupColorMap(): Record<string, number> {
 }
 
 function normalizeColorIndex(index: number): number {
-  const paletteSize = GROUP_COLORS.length;
+  const paletteSize = LABEL_COLORS.length;
   if (paletteSize <= 0) return 0;
   const rounded = Math.trunc(index);
   return ((rounded % paletteSize) + paletteSize) % paletteSize;
 }
 
-export function groupColorIndex(name: string): number {
-  const map = readGroupColorMap();
+export function labelColorIndex(name: string): number {
+  const map = readLabelColorMap();
   if (Object.prototype.hasOwnProperty.call(map, name)) {
     return normalizeColorIndex(map[name]);
   }
 
-  const paletteSize = GROUP_COLORS.length;
+  const paletteSize = LABEL_COLORS.length;
   if (paletteSize <= 0) return 0;
 
   let hash = 0;
@@ -509,43 +509,43 @@ export function groupColorIndex(name: string): number {
   return Math.abs(hash) % paletteSize;
 }
 
-export function groupColor(name: string): { bg: string; fg: string } {
+export function labelColor(name: string): { bg: string; fg: string } {
   const fallback = { bg: "rgba(59, 130, 246, 0.12)", fg: "#3b82f6" };
-  return GROUP_COLORS[groupColorIndex(name)] ?? fallback;
+  return LABEL_COLORS[labelColorIndex(name)] ?? fallback;
 }
 
-export function setGroupColorIndex(name: string, index: number): void {
+export function setLabelColorIndex(name: string, index: number): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     map[name] = normalizeColorIndex(index);
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
   }
 }
 
-export function removeGroupColor(name: string): void {
+export function removeLabelColor(name: string): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     delete map[name];
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
   }
 }
 
-export function renameGroupColor(oldName: string, newName: string): void {
+export function renameLabelColor(oldName: string, newName: string): void {
   try {
-    const map = readGroupColorMap();
+    const map = readLabelColorMap();
     // Always preserve the resolved color — even if it was hash-based
     const idx = Object.prototype.hasOwnProperty.call(map, oldName)
       ? map[oldName]
-      : groupColorIndex(oldName);
+      : labelColorIndex(oldName);
     map[newName] = normalizeColorIndex(idx);
     delete map[oldName];
-    localStorage.setItem(GROUP_COLORS_STORAGE_KEY, JSON.stringify(map));
+    localStorage.setItem(LABEL_COLORS_STORAGE_KEY, JSON.stringify(map));
     scheduleSettingsSync();
   } catch {
     // Ignore storage failures so the UI does not crash.
@@ -830,8 +830,8 @@ export function fileCount(entry: ClipboardEntry): number {
 /** Display name for a clipboard image entry, prefixed with its unique ID.
  *  Uses the persisted label when available, otherwise derives one from the timestamp. */
 export function imageDisplayName(entry: ClipboardEntry): string {
-  const name = entry.label
-    ? entry.label
+  const name = entry.name
+    ? entry.name
     : (() => {
         const d = new Date(entry.timestamp);
         const month = d.toLocaleString(undefined, { month: "short" });

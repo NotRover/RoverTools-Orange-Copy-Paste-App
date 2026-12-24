@@ -70,7 +70,7 @@ pub(crate) struct CopyPopupPayload {
     /// The entry's current state, sent up front so the popup renders its chips on
     /// the first paint instead of fetching them after it is already on screen.
     pub pinned: bool,
-    pub groups: Vec<String>,
+    pub labels: Vec<String>,
     /// Space ids this entry is already shared into (empty for a fresh capture).
     pub shares: Vec<String>,
     /// Set for a secret, whose `content` is then sent empty (see
@@ -78,7 +78,7 @@ pub(crate) struct CopyPopupPayload {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub secret: Option<crate::clipboard::secret::SecretHint>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
+    pub name: Option<String>,
 }
 
 /// Payload emitted with the `"paste-popup:entries"` event.

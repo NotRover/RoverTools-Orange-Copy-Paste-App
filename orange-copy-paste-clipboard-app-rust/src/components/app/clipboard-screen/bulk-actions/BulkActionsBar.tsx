@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { groupColor } from "../../../../types";
+import { labelColor } from "../../../../types";
 import type { Space } from "../../../../types";
 import {
   IconBan,
@@ -39,10 +39,10 @@ interface BulkActionsBarProps {
   onBulkTogglePin?: () => void;
   allSaved?: boolean;
   onBulkToggleSave?: () => void;
-  onBulkAddGroup?: (group: string) => void;
-  onBulkRemoveGroup?: (group: string) => void;
-  availableGroups?: string[];
-  commonGroups?: string[];
+  onBulkAddLabel?: (label: string) => void;
+  onBulkRemoveLabel?: (label: string) => void;
+  availableLabels?: string[];
+  commonLabels?: string[];
   /** Take the selection out of the space being viewed. Spaces feed only. */
   onBulkRemoveFromSpace?: () => void;
   /** Spaces this account belongs to. Empty hides the share chip. */
@@ -70,10 +70,10 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   onBulkTogglePin,
   allSaved,
   onBulkToggleSave,
-  onBulkAddGroup,
-  onBulkRemoveGroup,
-  availableGroups = [],
-  commonGroups = [],
+  onBulkAddLabel,
+  onBulkRemoveLabel,
+  availableLabels = [],
+  commonLabels = [],
   onBulkRemoveFromSpace,
   spaces = [],
   commonSpaceIds = [],
@@ -81,22 +81,22 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   onBulkSync,
   onBulkUnsync,
 }) => {
-  const [groupsOpen, setGroupsOpen] = useState(false);
+  const [labelsOpen, setLabelsOpen] = useState(false);
   const [spacesOpen, setSpacesOpen] = useState(false);
   const [cloudOpen, setCloudOpen] = useState(false);
-  const groupsWrapRef = useRef<HTMLDivElement>(null);
+  const labelsWrapRef = useRef<HTMLDivElement>(null);
   const spacesWrapRef = useRef<HTMLDivElement>(null);
   const cloudWrapRef = useRef<HTMLDivElement>(null);
 
   // An action ends select mode once it has run. One-shot chips exit at once.
-  // The groups and spaces menus let you tick several, so they exit when the
+  // The labels and spaces menus let you tick several, so they exit when the
   // menu closes, and only if something was ticked.
   const thenExit = (fn?: () => void) => () => {
     fn?.();
     onExitSelectMode();
   };
   const ticked = useRef(false);
-  const menuOpen = groupsOpen || spacesOpen;
+  const menuOpen = labelsOpen || spacesOpen;
   useEffect(() => {
     if (menuOpen || !ticked.current) return;
     ticked.current = false;
@@ -117,31 +117,31 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
     return () => document.removeEventListener("mousedown", handler, true);
   }, [cloudOpen]);
 
-  // Close groups flyout on outside click
+  // Close labels flyout on outside click
   useEffect(() => {
-    if (!groupsOpen) return;
+    if (!labelsOpen) return;
     const handler = (e: MouseEvent) => {
       if (
-        groupsWrapRef.current &&
-        !groupsWrapRef.current.contains(e.target as Node)
+        labelsWrapRef.current &&
+        !labelsWrapRef.current.contains(e.target as Node)
       ) {
-        setGroupsOpen(false);
+        setLabelsOpen(false);
       }
     };
     document.addEventListener("mousedown", handler, true);
     return () => document.removeEventListener("mousedown", handler, true);
-  }, [groupsOpen]);
+  }, [labelsOpen]);
 
   useEffect(() => {
-    if (!groupsOpen) return;
+    if (!labelsOpen) return;
     const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setGroupsOpen(false);
+      if (e.key === "Escape") setLabelsOpen(false);
     };
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-  }, [groupsOpen]);
+  }, [labelsOpen]);
 
-  // Same dismiss behaviour as the groups flyout, on the other wrapper.
+  // Same dismiss behaviour as the labels flyout, on the other wrapper.
   useEffect(() => {
     if (!spacesOpen) return;
     const onDown = (e: MouseEvent) => {
@@ -164,7 +164,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   }, [spacesOpen]);
 
   const allSelected = selectedCount === totalCount && totalCount > 0;
-  const hasGroups = availableGroups.length > 0 && !!onBulkAddGroup;
+  const hasLabels = availableLabels.length > 0 && !!onBulkAddLabel;
   const canShare = spaces.length > 0 && !!onBulkToggleSpace;
 
   return (
@@ -231,12 +231,12 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
       </button>
       )}
 
-      {/* Groups chip + flyout */}
-      {hasGroups && (
-        <div className="bulk-popup-groups-wrap" ref={groupsWrapRef}>
+      {/* Labels chip + flyout */}
+      {hasLabels && (
+        <div className="bulk-popup-labels-wrap" ref={labelsWrapRef}>
           <button
-            className={`bulk-popup-chip${groupsOpen ? " bulk-popup-chip--groups-active" : ""}`}
-            onClick={() => setGroupsOpen((v) => !v)}
+            className={`bulk-popup-chip${labelsOpen ? " bulk-popup-chip--labels-active" : ""}`}
+            onClick={() => setLabelsOpen((v) => !v)}
             data-tooltip="Assign labels"
             data-tooltip-pos="below"
           >
@@ -244,23 +244,23 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <span>Labels</span>
             <ChevronDownIcon
               size={8}
-              className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
+              className={`bulk-popup-chevron${labelsOpen ? " bulk-popup-chevron--open" : ""}`}
             />
           </button>
 
-          {groupsOpen && (
-            <div className="bulk-popup-groups-flyout">
+          {labelsOpen && (
+            <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
                 <TagIcon size={9} strokeWidth={2} />
                 <span>Assign Labels</span>
               </div>
               <div className="bulk-popup-flyout-chips">
-                {availableGroups.map((group) => {
-                  const active = commonGroups.includes(group);
-                  const gc = groupColor(group);
+                {availableLabels.map((label) => {
+                  const active = commonLabels.includes(label);
+                  const gc = labelColor(label);
                   return (
                     <button
-                      key={group}
+                      key={label}
                       className="bulk-popup-flyout-chip"
                       style={{
                         background: active ? gc.bg : undefined,
@@ -268,15 +268,15 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                       }}
                       onClick={() => {
                         ticked.current = true;
-                        if (active) onBulkRemoveGroup?.(group);
-                        else onBulkAddGroup?.(group);
+                        if (active) onBulkRemoveLabel?.(label);
+                        else onBulkAddLabel?.(label);
                       }}
                     >
                       <span
                         className="bulk-popup-flyout-dot"
                         style={{ background: gc.fg }}
                       />
-                      <span className="bulk-popup-flyout-name">{group}</span>
+                      <span className="bulk-popup-flyout-name">{label}</span>
                     </button>
                   );
                 })}
@@ -288,9 +288,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
 
       {/* Share to space chip + flyout */}
       {canShare && (
-        <div className="bulk-popup-groups-wrap" ref={spacesWrapRef}>
+        <div className="bulk-popup-labels-wrap" ref={spacesWrapRef}>
           <button
-            className={`bulk-popup-chip${spacesOpen ? " bulk-popup-chip--groups-active" : ""}`}
+            className={`bulk-popup-chip${spacesOpen ? " bulk-popup-chip--labels-active" : ""}`}
             onClick={() => setSpacesOpen((v) => !v)}
             data-tooltip="Share with a group"
             data-tooltip-pos="below"
@@ -304,7 +304,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           </button>
 
           {spacesOpen && (
-            <div className="bulk-popup-groups-flyout">
+            <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
                 <IconShare size={9} />
                 <span>Share to group</span>
@@ -348,9 +348,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
 
       {/* Cloud chip: upload the selection, or take it back off the server. */}
       {(onBulkSync || onBulkUnsync) && (
-        <div className="bulk-popup-groups-wrap" ref={cloudWrapRef}>
+        <div className="bulk-popup-labels-wrap" ref={cloudWrapRef}>
           <button
-            className={`bulk-popup-chip${cloudOpen ? " bulk-popup-chip--groups-active" : ""}`}
+            className={`bulk-popup-chip${cloudOpen ? " bulk-popup-chip--labels-active" : ""}`}
             onClick={() => setCloudOpen((v) => !v)}
             data-tooltip="Upload or remove from your account"
             data-tooltip-pos="below"
@@ -364,7 +364,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           </button>
 
           {cloudOpen && (
-            <div className="bulk-popup-groups-flyout">
+            <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
                 <IconCloud size={9} />
                 <span>Cloud copy</span>

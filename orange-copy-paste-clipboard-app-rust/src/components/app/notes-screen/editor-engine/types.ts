@@ -4,7 +4,7 @@
 
 export type AlignValue = "left" | "center" | "right" | "justify";
 
-/** How a clip or group reference enters the note: a chip in the sentence or
+/** How a clip or label reference enters the note: a chip in the sentence or
  *  a card on its own row. */
 export type EmbedForm = "chip" | "card";
 
@@ -35,7 +35,7 @@ export type EditorCommand =
   | { kind: "tableDeleteColumn" }
   | { kind: "insertText"; text: string }
   | { kind: "clipEmbed"; id: string; as: EmbedForm }
-  | { kind: "groupEmbed"; name: string; as: EmbedForm }
+  | { kind: "labelEmbed"; name: string; as: EmbedForm }
   | { kind: "fileCard"; href: string; name: string; size: number | null }
   | { kind: "align"; value: AlignValue }
   | { kind: "textColor"; value: string | null }

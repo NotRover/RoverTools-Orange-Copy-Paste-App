@@ -1,4 +1,4 @@
-//! Notes module – persistent note storage with group tagging.
+//! Notes module – persistent note storage with label tagging.
 
 pub mod commands;
 pub mod store;

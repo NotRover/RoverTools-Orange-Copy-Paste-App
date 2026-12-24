@@ -29,19 +29,19 @@ export {
 } from "./attachment-url";
 
 // Pieces the note toolbar's insert picker renders to preview exactly what a
-// clip or a group will look like once it is in the note. Shared with the
+// clip or a label will look like once it is in the note. Shared with the
 // node views and the read-only preview on purpose: a look-alike would drift.
 export {
   AttachmentCard,
   EntryBody,
-  GroupBody,
+  LabelBody,
   KindIcon,
   entryKind,
   entryMeta,
   entryTitle,
-  groupInfo,
-  type GroupInfo,
+  labelInfo,
+  type LabelInfo,
 } from "./extensions/AttachmentCard";
 export { ClipChip } from "./extensions/ClipEmbed";
-export { GroupChip } from "./extensions/GroupRef";
-export { groupMeta } from "./extensions/GroupCard";
+export { LabelChip } from "./extensions/LabelRef";
+export { labelMeta } from "./extensions/LabelCard";

@@ -1,6 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { groupColor } from "../../../types";
+import { labelColor } from "../../../types";
 import type { Space } from "../../../types";
 import { IconCloudOff, IconCloudUp, IconPencil, IconShare } from "@tabler/icons-react";
 import {
@@ -19,7 +19,7 @@ import {
 import { MemberFaces } from "../spaces-screen/MemberFaces";
 import { SpaceAvatar } from "../spaces-screen/SpaceAvatar";
 import { useSpacePeople } from "../../../hooks/useSpacePeople";
-import { groupNameProblem } from "../../../groupNames";
+import { labelNameProblem } from "../../../labelNames";
 import { SidePicker } from "./SidePicker";
 import "./CardMenu.css";
 
@@ -43,14 +43,14 @@ interface CardMenuProps {
   /** Name this item, or rename it. Absent leaves the row off the menu (only
    *  secrets have a title to name). */
   onRename?: () => void;
-  /** Available user-defined groups. */
-  availableGroups: string[];
-  /** Groups currently assigned to this entry. */
-  entryGroups: string[];
-  /** Toggle a group on/off for this entry. */
-  onToggleGroup: (group: string) => void;
-  /** Add a new group to the list. Absent leaves the menu with the groups there are. */
-  onAddGroup?: (name: string) => void;
+  /** Available user-defined labels. */
+  availableLabels: string[];
+  /** Labels currently assigned to this entry. */
+  entryLabels: string[];
+  /** Toggle a label on/off for this entry. */
+  onToggleLabel: (label: string) => void;
+  /** Add a new label to the list. Absent leaves the menu with the labels there are. */
+  onAddLabel?: (name: string) => void;
   /** Open this item in the full view. Absent leaves the row off the menu.
    *  Clipboard entries use this; notes still expand in place below. */
   onView?: () => void;
@@ -96,10 +96,10 @@ const CardMenu: React.FC<CardMenuProps> = ({
   isSecret = false,
   onToggleSecret,
   onRename,
-  availableGroups,
-  entryGroups,
-  onToggleGroup,
-  onAddGroup,
+  availableLabels,
+  entryLabels,
+  onToggleLabel,
+  onAddLabel,
   onView,
   onSelect,
   isExpandable,
@@ -116,8 +116,8 @@ const CardMenu: React.FC<CardMenuProps> = ({
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
-  // One side menu slot: only groups or spaces can be open at a time.
-  const [flyoutOpen, setFlyoutOpen] = useState<"groups" | "spaces" | null>(null);
+  // One side menu slot: only labels or spaces can be open at a time.
+  const [flyoutOpen, setFlyoutOpen] = useState<"labels" | "spaces" | null>(null);
   const people = useSpacePeople(open && !!onToggleSpace && signedIn);
 
   const closeAfter = (fn: () => void) => () => {
@@ -199,7 +199,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
 
   if (!open) return null;
 
-  const hasGroups = availableGroups.length > 0 || !!onAddGroup;
+  const hasLabels = availableLabels.length > 0 || !!onAddLabel;
   // The row stays on the menu when sharing is unavailable: hiding it made the
   // feature look absent rather than switched off, so it shows the reason.
   const showShare = !!onToggleSpace;
@@ -296,11 +296,11 @@ const CardMenu: React.FC<CardMenuProps> = ({
 
       {/* Share to space submenu */}
       {showShare && (
-        <div className="card-menu-groups-wrapper">
+        <div className="card-menu-labels-wrapper">
           <button
             /* aria-disabled, not disabled: a disabled button fires no mouse
                events, so the tooltip explaining why would never show. */
-            className={`card-menu-item${flyoutOpen === "spaces" ? " card-menu-item--groups-toggle-active" : ""}${shareBlocked ? " card-menu-item--off" : ""}`}
+            className={`card-menu-item${flyoutOpen === "spaces" ? " card-menu-item--labels-toggle-active" : ""}${shareBlocked ? " card-menu-item--off" : ""}`}
             aria-disabled={!!shareBlocked}
             data-tooltip={shareBlocked ?? undefined}
             data-tooltip-pos="left"
@@ -364,47 +364,47 @@ const CardMenu: React.FC<CardMenuProps> = ({
         </div>
       )}
 
-      {/* Groups submenu */}
-      {hasGroups && (
+      {/* Labels submenu */}
+      {hasLabels && (
         <>
           {/* <div className="card-menu-separator" /> */}
-          <div className="card-menu-groups-wrapper">
+          <div className="card-menu-labels-wrapper">
             <button
-              className={`card-menu-item${flyoutOpen === "groups" ? " card-menu-item--groups-toggle-active" : ""}`}
+              className={`card-menu-item${flyoutOpen === "labels" ? " card-menu-item--labels-toggle-active" : ""}`}
               onClick={() =>
-                setFlyoutOpen((v) => (v === "groups" ? null : "groups"))
+                setFlyoutOpen((v) => (v === "labels" ? null : "labels"))
               }
             >
               <TagIcon size={13} />
               <span style={{ flex: 1 }}>Labels</span>
               <ChevronRightIcon className="card-menu-chevron" />
             </button>
-            {flyoutOpen === "groups" && (
+            {flyoutOpen === "labels" && (
               <div ref={flyoutRef} className="card-menu-side">
                 <SidePicker
                   label="Labels"
-                  placeholder={onAddGroup ? "Find or add a label" : "Find a label"}
-                  rows={availableGroups.map((group) => ({
-                    key: group,
-                    name: group,
-                    active: entryGroups.includes(group),
+                  placeholder={onAddLabel ? "Find or add a label" : "Find a label"}
+                  rows={availableLabels.map((label) => ({
+                    key: label,
+                    name: label,
+                    active: entryLabels.includes(label),
                     mark: (
                       <span
-                        className="card-menu-group-dot"
-                        style={{ background: groupColor(group).fg }}
+                        className="card-menu-label-dot"
+                        style={{ background: labelColor(label).fg }}
                       />
                     ),
-                    onPick: () => onToggleGroup(group),
+                    onPick: () => onToggleLabel(label),
                   }))}
                   emptyText="No labels yet. Type a name to add one."
                   onAdd={
-                    onAddGroup &&
+                    onAddLabel &&
                     ((name) => {
-                      onAddGroup(name);
-                      onToggleGroup(name);
+                      onAddLabel(name);
+                      onToggleLabel(name);
                     })
                   }
-                  addProblem={(name) => groupNameProblem(name, availableGroups)}
+                  addProblem={(name) => labelNameProblem(name, availableLabels)}
                 />
               </div>
             )}

@@ -85,7 +85,7 @@ fn capture_clipboard_change(
     }
 
     // The toast goes up before anything touches the disk. A push writes its
-    // row through to the database, and with it the "Saved" group and the sync
+    // row through to the database, and with it the "Saved" label and the sync
     // queue, each a committed transaction; put after those, the popup lagged
     // the copy by every fsync in between. It only needs the kind, which is
     // known here. The lock is not held across it: the window calls below hop
@@ -121,7 +121,7 @@ pub(crate) fn after_capture(
 
 /// A repeat copy moved an existing entry to the top. The UI moves its card,
 /// and the new timestamp goes up as an ordinary update to the same id, so
-/// other devices reorder too. No "Saved" group: autosave already ran when the
+/// other devices reorder too. No "Saved" label: autosave already ran when the
 /// entry was first captured, and the user may have taken it out since.
 fn after_moved_entry(app: &tauri::AppHandle, entry: &ClipboardEntry) {
     let state: tauri::State<'_, AppState> = app.state();
@@ -134,7 +134,7 @@ fn after_moved_entry(app: &tauri::AppHandle, entry: &ClipboardEntry) {
 }
 
 /// Post-capture bookkeeping shared by the watcher and the copy shortcut:
-/// autosave grouping, frontend event, debounced persistence, and the sync
+/// autosave labelling, frontend event, debounced persistence, and the sync
 /// hook (invariant: only called after a confirmed push into history — the
 /// SyncClient does all network work).
 pub(crate) fn after_new_entry(
@@ -143,9 +143,9 @@ pub(crate) fn after_new_entry(
     entry: &ClipboardEntry,
 ) {
     let state: tauri::State<'_, AppState> = app.state();
-    // If autosave is enabled, add the "Saved" group to the new entry.
+    // If autosave is enabled, add the "Saved" label to the new entry.
     if state.autosave.load(Ordering::Relaxed) {
-        history.lock().add_group(&entry.id, "Saved");
+        history.lock().add_label(&entry.id, "Saved");
     }
     crate::clipboard::commands::allow_entry_assets(app, entry);
     let _ = app.emit("clipboard:new-entry", entry);

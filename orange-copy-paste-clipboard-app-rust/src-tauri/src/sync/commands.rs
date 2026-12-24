@@ -421,7 +421,7 @@ pub fn sync_get_entry_states(
 
 /// Which shared spaces each entry belongs to, keyed `"clipboard:{id}"` /
 /// `"note:{id}"` with server group ids as values.  The Sync screen joins this
-/// against its feed; entries themselves only carry user-chosen group names.
+/// against its feed; entries themselves only carry user-chosen label names.
 #[tauri::command]
 pub fn sync_get_entry_shares(
     state: State<'_, AppState>,
@@ -1749,7 +1749,7 @@ pub async fn sync_revoke_invite(
 /// Only what describes the account's data roams; how a device behaves or looks
 /// is that device's choice. `space_send_filters` rides here so a space's
 /// send rule follows the user across devices without the server seeing the
-/// plaintext group names it references. `secret_formats` roams so a secret is
+/// plaintext label names it references. `secret_formats` roams so a secret is
 /// labelled the same on every device. The auto-copy toggles, `sync_mode`,
 /// `os_notifications` and the popup shortcuts are per-device.
 pub(crate) const ROAMING_JSON_KEYS: &[&str] = &[
@@ -1782,7 +1782,7 @@ const NO_LONGER_ROAMING: &[&str] = &[
 ];
 
 /// An empty value never roams: an older build sent `""` for an unset layout
-/// and `"[]"` for no groups, and applying those wiped this PC's choice.
+/// and `"[]"` for no labels, and applying those wiped this PC's choice.
 fn is_unset(v: &serde_json::Value) -> bool {
     v.is_null() || matches!(v.as_str(), Some("" | "[]" | "{}"))
 }
@@ -1793,7 +1793,7 @@ fn is_unset(v: &serde_json::Value) -> bool {
 /// base (first sync, or a new account) nothing counts as changed here, so the
 /// account wins and local values only fill keys it lacks.
 ///
-/// A value emptied here since the base (the last group deleted, say) is not
+/// A value emptied here since the base (the last label deleted, say) is not
 /// sent, so the blob keeps the account's value, but that value is not put back
 /// here either while the account still holds what the base did. Emptied means
 /// the key is here with an empty value: an absent key (localStorage wiped
@@ -2192,10 +2192,10 @@ mod tests {
     #[test]
     fn empty_values_are_never_pushed_or_applied() {
         let server = map(json!({
-            "key_b": "", "group_names": "[]", "group_colors": "{}", "key_c": null, "key_a": "dark"
+            "key_b": "", "label_names": "[]", "label_colors": "{}", "key_c": null, "key_a": "dark"
         }));
         let local = map(json!({
-            "key_b": "tiles", "group_names": "[\"Work\"]", "group_colors": "{}", "key_c": "", "key_a": ""
+            "key_b": "tiles", "label_names": "[\"Work\"]", "label_colors": "{}", "key_c": "", "key_a": ""
         }));
         let base = map(json!({ "key_a": "light" }));
 
@@ -2204,25 +2204,25 @@ mod tests {
 
             assert_eq!(
                 merged,
-                map(json!({ "key_b": "tiles", "group_names": "[\"Work\"]", "key_a": "dark" }))
+                map(json!({ "key_b": "tiles", "label_names": "[\"Work\"]", "key_a": "dark" }))
             );
             assert_eq!(apply, map(json!({ "key_a": "dark" })));
         }
     }
 
-    /// The last group deleted here: the empty list is not sent, and the
+    /// The last label deleted here: the empty list is not sent, and the
     /// account's old list must not come back while it still matches the base.
     /// A newer list from another PC still applies.
     #[test]
     fn a_value_emptied_here_is_not_put_back() {
-        let base = map(json!({ "group_names": "[\"Work\"]" }));
-        let local = map(json!({ "group_names": "[]" }));
+        let base = map(json!({ "label_names": "[\"Work\"]" }));
+        let local = map(json!({ "label_names": "[]" }));
 
         let (merged, apply) = merge_settings(&base, &local, Some(&base));
         assert_eq!(merged, base);
         assert!(apply.is_empty());
 
-        let newer = map(json!({ "group_names": "[\"Home\"]" }));
+        let newer = map(json!({ "label_names": "[\"Home\"]" }));
         let (_, apply) = merge_settings(&newer, &local, Some(&base));
         assert_eq!(apply, newer);
     }
@@ -2231,7 +2231,7 @@ mod tests {
     /// emptied one, so the account's value comes back.
     #[test]
     fn an_absent_key_takes_the_account_value() {
-        let base = map(json!({ "group_names": "[\"Work\"]", "key_a": "dark" }));
+        let base = map(json!({ "label_names": "[\"Work\"]", "key_a": "dark" }));
         let local = map(json!({}));
 
         let (merged, apply) = merge_settings(&base, &local, Some(&base));

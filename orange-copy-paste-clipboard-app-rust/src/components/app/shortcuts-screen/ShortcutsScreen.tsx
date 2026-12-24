@@ -6,7 +6,7 @@ import {
   CopyIcon,
   PinIcon,
   TagIcon,
-  SystemGroupsIcon,
+  SystemLabelsIcon,
   SearchIcon,
 } from "../../icons";
 import { ALT, MOD } from "../../../platform";
@@ -157,7 +157,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "System Labels",
-    icon: <SystemGroupsIcon />,
+    icon: <SystemLabelsIcon />,
     entries: [
       {
         keys: ["Pinned"],

@@ -32,7 +32,7 @@ import {
   fileNameFromPath,
   deriveDisplayKind,
   fileCount,
-  groupColor,
+  labelColor,
 } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
 import { EntryTypePill, TYPE_LABELS } from "../../entry-types/EntryTypePill";
@@ -67,7 +67,7 @@ import {
   DateSection,
   FilterCardShell,
   FilterChip,
-  GroupChips,
+  LabelChips,
   OwnerChips,
   SectionLabel,
   TypeGrid,
@@ -227,7 +227,7 @@ function formatInviteCode(code: string): string {
 const DEFAULT_FILTER: SendFilter = {
   enabled: false,
   kinds: [],
-  groups: [],
+  labels: [],
   content: "both",
 };
 
@@ -239,7 +239,7 @@ function filterRuleCount(f: SendFilter | undefined): number {
   let n = 0;
   if (f.content !== "both") n++;
   if (f.kinds.length > 0) n++;
-  if (f.groups.length > 0) n++;
+  if (f.labels.length > 0) n++;
   return n;
 }
 
@@ -991,7 +991,7 @@ const ClipFeedCard: React.FC<{
           ? htmlPlainText(entry.content)
           : entry.type === "file"
             ? filePaths(entry.content).map(fileNameFromPath).join(", ")
-            : (entry.label ?? "");
+            : (entry.name ?? "");
     return (
       <>
         <div
@@ -1072,14 +1072,14 @@ const ClipFeedCard: React.FC<{
           src={thumbSrc(entry, convertFileSrc)}
           decoding="async"
           style={imageStyle(imageSize)}
-          alt={entry.label ?? "Image"}
+          alt={entry.name ?? "Image"}
           className="card-media-img"
         />
       </div>
     );
     preview = (
       <p className="card-text card-text--image-name">
-        {entry.label ?? "Image"}
+        {entry.name ?? "Image"}
       </p>
     );
   } else if (entry.type === "file") {
@@ -1297,8 +1297,8 @@ const NoteFeedCard: React.FC<{
               )}
               <OwnerBadge owner={owner} incoming={incoming} />
               <CommentChip mark={comments} clientId={note.id} entryType="note" />
-              {note.groups.map((g) => {
-                const c = groupColor(g);
+              {note.labels.map((g) => {
+                const c = labelColor(g);
                 return (
                   <span
                     key={g}
@@ -1338,7 +1338,7 @@ const NoteFeedCard: React.FC<{
  * One shared note, read whole.
  *
  * Wears the notes editor's own chrome - the same bar, the same title field, the
- * same group row, the same footer - so a note that arrived from a space reads
+ * same label row, the same footer - so a note that arrived from a space reads
  * exactly like a note of your own. The difference is that nothing here is
  * editable, which the bar under the header says in words rather than leaving
  * for someone to discover by typing.
@@ -1402,14 +1402,14 @@ const ReadOnlyNotePanel: React.FC<{
             value={deriveNoteTitle(note.title, note.content)}
             readOnly
           />
-          {note.groups.length > 0 && (
-            <div className="ns-title-groups">
-              {note.groups.slice(0, 3).map((g) => {
-                const c = groupColor(g);
+          {note.labels.length > 0 && (
+            <div className="ns-title-labels">
+              {note.labels.slice(0, 3).map((g) => {
+                const c = labelColor(g);
                 return (
                   <span
                     key={g}
-                    className="ns-editor-group-chip"
+                    className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
                     <span className="ns-chip-dot" />
@@ -1417,9 +1417,9 @@ const ReadOnlyNotePanel: React.FC<{
                   </span>
                 );
               })}
-              {note.groups.length > 3 && (
-                <span className="ns-title-groups-more">
-                  +{note.groups.length - 3}
+              {note.labels.length > 3 && (
+                <span className="ns-title-labels-more">
+                  +{note.labels.length - 3}
                 </span>
               )}
             </div>
@@ -1564,7 +1564,7 @@ const SpaceSettings: React.FC<{
   onAppearance: (change: { icon?: string; color?: string }) => void;
   filter: SendFilter;
   onFilter: (next: SendFilter) => void;
-  availableGroups: string[];
+  availableLabels: string[];
   onInvite: (email: string) => Promise<void>;
   onRemoveMember: (userId: string) => void;
   onLeave: () => void;
@@ -1582,7 +1582,7 @@ const SpaceSettings: React.FC<{
   onAppearance,
   filter,
   onFilter,
-  availableGroups,
+  availableLabels,
   onInvite,
   onRemoveMember,
   onLeave,
@@ -1712,14 +1712,14 @@ const SpaceSettings: React.FC<{
     onFilter({ ...filter, kinds });
   };
 
-  const toggleGroup = (g: string) => {
-    const groups = filter.groups.includes(g)
-      ? filter.groups.filter((x) => x !== g)
-      : [...filter.groups, g];
-    onFilter({ ...filter, groups });
+  const toggleLabel = (g: string) => {
+    const labels = filter.labels.includes(g)
+      ? filter.labels.filter((x) => x !== g)
+      : [...filter.labels, g];
+    onFilter({ ...filter, labels });
   };
 
-  const selectedGroups = useMemo(() => new Set(filter.groups), [filter.groups]);
+  const selectedLabels = useMemo(() => new Set(filter.labels), [filter.labels]);
 
   return (
     <div className="sp-settings">
@@ -1798,7 +1798,7 @@ const SpaceSettings: React.FC<{
               <span className="sp-toggle-desc">
                 {autocopy
                   ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this group, they just do not touch your clipboard."}
+                  : "Items still appear in this label, they just do not touch your clipboard."}
               </span>
             </span>
             <input
@@ -1902,26 +1902,26 @@ const SpaceSettings: React.FC<{
               <div className="cs-card-section">
                 <SectionLabel
                   name="Labels"
-                  count={filter.groups.length}
+                  count={filter.labels.length}
                   hint="any label"
                 />
-                {availableGroups.length === 0 ? (
+                {availableLabels.length === 0 ? (
                   <p className="sp-filter-empty">
                     You have no labels yet. Tag items with a label to filter by
                     it.
                   </p>
                 ) : (
-                  <GroupChips
-                    groups={availableGroups}
-                    selected={selectedGroups}
-                    onToggle={toggleGroup}
+                  <LabelChips
+                    labels={availableLabels}
+                    selected={selectedLabels}
+                    onToggle={toggleLabel}
                     /* The neutral state as a chip you can see and click, not
                        a silent empty list that behaved like "everything". */
                     leading={
                       <FilterChip
                         label="Any label"
-                        on={filter.groups.length === 0}
-                        onToggle={() => onFilter({ ...filter, groups: [] })}
+                        on={filter.labels.length === 0}
+                        onToggle={() => onFilter({ ...filter, labels: [] })}
                       />
                     }
                   />
@@ -2222,7 +2222,7 @@ const RulesPlaceholder: React.FC<{ hasSpaces: boolean }> = ({ hasSpaces }) => (
       <div className="sp-settings-block">
         <div className="sp-settings-label">People</div>
         <p className="sp-rules-ghost-row">
-          Who is in the group, who is online, and the invite code.
+          Who is in the label, who is online, and the invite code.
         </p>
       </div>
     </div>
@@ -2306,7 +2306,7 @@ interface SpacesScreenProps {
   entries: ClipboardEntry[];
   notes: Note[];
   syncConnected: boolean | null;
-  availableGroups: string[];
+  availableLabels: string[];
   onCopyEntry: (id: string) => void;
   /** Delete a received item's local copy ("Delete for me"). Shares the app's
    *  guarded, undoable delete, so the feed matches the clipboard screen. */
@@ -2323,7 +2323,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   entries,
   notes,
   syncConnected,
-  availableGroups,
+  availableLabels,
   onCopyEntry,
   onDeleteEntry,
   onDeleteNote,
@@ -2601,7 +2601,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
     return [
       { title: "Active now", spaces: shown.filter(live) },
       { title: "Quiet", spaces: shown.filter((s) => !live(s)) },
-    ].filter((group) => group.spaces.length > 0);
+    ].filter((label) => label.spaces.length > 0);
   }, [spaces, selfUserId, pendingGone]);
 
   // Panel drag. Widths are measured off the screen box rather than the panel
@@ -3123,7 +3123,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
   }, [loaded, spaces, selectedId]);
 
   // Membership is server truth: an item is in a space when the share record
-  // says so. Local group names are tags, and tagging shares nothing.
+  // says so. Local label names are tags, and tagging shares nothing.
   const allFeedItems = useMemo((): FeedItem[] => {
     if (!selected) return [];
     const inSpace = (shareKey: string) =>
@@ -4074,7 +4074,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                           ? "No items match the current filters"
                           : feedFilter !== "all"
                             ? `No ${feedFilter} items in this group`
-                            : "Right-click an item and pick Share to group, or turn on auto-share in group settings."}
+                            : "Right-click an item and pick Share to label, or turn on auto-share in label settings."}
                     </span>
                     {activeFilterCount > 0 && (
                       <button
@@ -4341,7 +4341,7 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
             onAppearance={(change) => handleSetAppearance(selected.id, change)}
             filter={selectedFilter}
             onFilter={(next) => handleSetFilter(selected.id, next)}
-            availableGroups={availableGroups}
+            availableLabels={availableLabels}
             onInvite={(email) => handleInvite(selected.id, email)}
             onRemoveMember={(uid) => handleRemoveMember(selected.id, uid)}
             onLeave={() => handleLeave(selected.id)}
@@ -4395,21 +4395,21 @@ const SpacesScreen: React.FC<SpacesScreenProps> = ({
                     ? "Reconnecting..."
                     : pendingJoins.length > 0
                       ? "Waiting to be let into the group you asked to join."
-                      : "Create a group, or join one with an invite code."}
+                      : "Create a label, or join one with an invite code."}
               </span>
             </div>
           ) : (
             <div className="sp-space-section">
-              {spaceGroups.map((group) => (
-                <React.Fragment key={group.title}>
+              {spaceGroups.map((label) => (
+                <React.Fragment key={label.title}>
                   <div className="sp-space-group">
-                    {group.title}
+                    {label.title}
                     <span className="sp-space-group-n">
-                      {group.spaces.length}
+                      {label.spaces.length}
                     </span>
                     <span className="sp-space-group-rule" />
                   </div>
-                  {group.spaces.map((space) => {
+                  {label.spaces.map((space) => {
                     const isActive = space.id === selectedId;
                     const rules = filterRuleCount(sendFilters[space.id]);
                     return (

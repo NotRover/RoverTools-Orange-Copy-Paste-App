@@ -262,8 +262,8 @@ struct ImageMergeMeta {
     server_id: String,
     blob_key: String,
     mime: String,
-    label: Option<String>,
-    groups: Vec<String>,
+    name: Option<String>,
+    labels: Vec<String>,
     /// Spaces this entry was shared into, recorded alongside its server id so
     /// an image lands under the right space like every other entry.
     space_ids: Vec<String>,
@@ -288,8 +288,8 @@ struct FilesMergeMeta {
     client_id: String,
     server_id: String,
     blob_key: String,
-    label: Option<String>,
-    groups: Vec<String>,
+    name: Option<String>,
+    labels: Vec<String>,
     /// Spaces this entry was shared into, recorded alongside its server id so a
     /// file entry lands under the right space like every other entry.
     space_ids: Vec<String>,
@@ -682,7 +682,7 @@ pub struct SyncClient {
     receipts: Arc<Receipts>,
     /// A pull the server asked for is already waiting its turn.
     catching_up: std::sync::atomic::AtomicBool,
-    /// The clipboard entry captured last. See [`Self::on_capture_groups`].
+    /// The clipboard entry captured last. See [`Self::on_capture_labels`].
     fresh_capture: Mutex<Option<String>>,
     /// Blob storage still available, as last known.  `None` until a quota
     /// check has run.  See [`BlobBudget`].
@@ -2525,24 +2525,24 @@ impl SyncClient {
 
     pub fn on_new_clipboard_entry(&self, entry: ClipboardEntry) {
         let key = format!("clipboard:{}", entry.id);
-        // Off the store, not the caller's copy: autosave has added its group.
-        let groups = {
+        // Off the store, not the caller's copy: autosave has added its label.
+        let labels = {
             let state = self.app.state::<crate::state::AppState>();
             let history = state.history.lock();
-            history.find(&entry.id).map_or(entry.groups, |e| e.groups.clone())
+            history.find(&entry.id).map_or(entry.labels, |e| e.labels.clone())
         };
         *self.fresh_capture.lock() = Some(entry.id);
-        self.apply_send_rules(&key, &groups, entry.kind.label(), SendFilter::includes_clipboard);
+        self.apply_send_rules(&key, &labels, entry.kind.label(), SendFilter::includes_clipboard);
         self.queue_push(&key, PushOrigin::Automatic, false, self.captured(&key));
     }
 
-    /// Groups set in the copy popup, on the entry it opened for. The popup is
-    /// part of making that entry, so its groups count for the send rules too.
+    /// Labels set in the copy popup, on the entry it opened for. The popup is
+    /// part of making that entry, so its labels count for the send rules too.
     /// On any other entry this is an ordinary edit, which rules never look at.
-    pub fn on_capture_groups(&self, entry: ClipboardEntry) {
+    pub fn on_capture_labels(&self, entry: ClipboardEntry) {
         if self.fresh_capture.lock().as_deref() == Some(entry.id.as_str()) {
             let key = format!("clipboard:{}", entry.id);
-            self.apply_send_rules(&key, &entry.groups, entry.kind.label(), SendFilter::includes_clipboard);
+            self.apply_send_rules(&key, &entry.labels, entry.kind.label(), SendFilter::includes_clipboard);
         }
         self.on_update_clipboard_entry(entry);
     }
@@ -2596,7 +2596,7 @@ impl SyncClient {
 
     pub fn on_new_note(&self, note: Note) {
         let key = format!("note:{}", note.id);
-        self.apply_send_rules(&key, &note.groups, "note", SendFilter::includes_notes);
+        self.apply_send_rules(&key, &note.labels, "note", SendFilter::includes_notes);
         self.queue_push(&key, PushOrigin::Automatic, false, self.captured(&key));
     }
 
@@ -2629,10 +2629,10 @@ impl SyncClient {
     /// Send rules look at an item once, here, as it is created on this device.
     /// What they decide is recorded, and from then on only the user changes it:
     /// an edit never shares an item, and an item taken out stays out.
-    fn apply_send_rules(&self, key: &str, groups: &[String], kind: &str, want: fn(&SendFilter) -> bool) {
+    fn apply_send_rules(&self, key: &str, labels: &[String], kind: &str, want: fn(&SendFilter) -> bool) {
         // Send rules never share a secret; only a share the user made by hand
         // does.
-        if self.umk.lock().is_none() || crate::clipboard::secret::is_secret_groups(groups) {
+        if self.umk.lock().is_none() || crate::clipboard::secret::is_secret_labels(labels) {
             return;
         }
         let targets: Vec<String> = {
@@ -2644,7 +2644,7 @@ impl SyncClient {
                     f.enabled
                         && want(f)
                         && (f.kinds.is_empty() || f.kinds.iter().any(|k| k == kind))
-                        && (f.groups.is_empty() || f.groups.iter().any(|g| groups.contains(g)))
+                        && (f.labels.is_empty() || f.labels.iter().any(|g| labels.contains(g)))
                         && joined.as_ref().is_none_or(|j| j.contains(*sid))
                 })
                 .map(|(sid, _)| sid.clone())
@@ -2739,7 +2739,7 @@ impl SyncClient {
     /// - A change to an item already in the outbox, which is going out anyway.
     /// - An edit to an item already on the server. The choice to publish that
     ///   one was made when it was uploaded; skipping the edit would leave the
-    ///   server holding an older pin, group set or note body while the card
+    ///   server holding an older pin, label set or note body while the card
     ///   still reads "Synced" - a badge that says up to date about a copy that
     ///   is not.
     fn skips_automatic_push(&self, origin: PushOrigin, key: &str) -> bool {
@@ -3252,15 +3252,15 @@ impl SyncClient {
                     .unwrap_or(serde_json::Value::Null);
                 (FileKey::Content(content_key), from_space, content, meta)
             };
-            let mut groups: Vec<String> = meta
-                .get("groups")
+            let mut labels: Vec<String> = meta
+                .get("labels")
                 .and_then(|g| serde_json::from_value(g.clone()).ok())
                 .unwrap_or_default();
             let field = |name: &str| meta.get(name).and_then(|v| v.as_str()).unwrap_or_default().to_string();
             let theirs = View {
                 pinned: e.pinned,
-                groups: groups.clone(),
-                label: field("label"),
+                labels: labels.clone(),
+                name: field("name"),
                 title: field("title"),
                 text: if is_note { content.clone() } else { String::new() },
             };
@@ -3277,14 +3277,14 @@ impl SyncClient {
             // Autosave marks what arrives, not only what this device copies:
             // an entry from another member is the one thing here nobody can
             // get back, and a clear takes out everything not Saved. The
-            // sender's own group list is theirs, so "Saved" may already be in
+            // sender's own label list is theirs, so "Saved" may already be in
             // it.
             if !is_note
                 && from_space
                 && state.autosave.load(Ordering::Relaxed)
-                && !groups.iter().any(|g| g == "Saved")
+                && !labels.iter().any(|g| g == "Saved")
             {
-                groups.push("Saved".to_string());
+                labels.push("Saved".to_string());
             }
             // Checked again after the decrypt: a removal can land while it runs.
             if keep_out.is_some() && self.removed_this_run.lock().contains_key(&key) {
@@ -3311,7 +3311,7 @@ impl SyncClient {
                     created_at: e.created_at,
                     updated_at: e.updated_at.max(floor),
                     pinned: e.pinned,
-                    groups,
+                    labels,
                     encrypted: false,
                 });
                 drop(notes);
@@ -3320,7 +3320,7 @@ impl SyncClient {
                 report(Outcome::Applied, None);
             } else {
                 let kind = EntryKind::from_label(e.kind.as_deref().unwrap_or("text"));
-                let label = meta.get("label").and_then(|l| l.as_str()).map(str::to_string);
+                let name = meta.get("name").and_then(|l| l.as_str()).map(str::to_string);
                 // A small v3 image is in the item itself.
                 let mut stored = false;
                 if kind == EntryKind::Image && opened.is_some() {
@@ -3375,8 +3375,8 @@ impl SyncClient {
                                     server_id: e.server_id.clone(),
                                     blob_key,
                                     mime,
-                                    label,
-                                    groups,
+                                    name,
+                                    labels,
                                     space_ids: e.space_ids.clone(),
                                     created_at: e.created_at,
                                     pinned: e.pinned,
@@ -3429,8 +3429,8 @@ impl SyncClient {
                                     client_id: e.client_id.clone(),
                                     server_id: e.server_id.clone(),
                                     blob_key,
-                                    label,
-                                    groups,
+                                    name,
+                                    labels,
                                     space_ids: e.space_ids.clone(),
                                     created_at: e.created_at,
                                     pinned: e.pinned,
@@ -3460,8 +3460,8 @@ impl SyncClient {
                     content,
                     timestamp: e.created_at,
                     pinned: e.pinned,
-                    groups,
-                    label,
+                    labels,
+                    name,
                     encrypted: false,
                     content_hash: None,
                 };
@@ -3546,8 +3546,8 @@ impl SyncClient {
             let merged = old.combine(umk, id, &View::from(&mine), theirs);
             history.upsert_synced(ClipboardEntry {
                 pinned: merged.view.pinned,
-                groups: merged.view.groups,
-                label: Some(merged.view.label).filter(|l| !l.is_empty()),
+                labels: merged.view.labels,
+                name: Some(merged.view.name).filter(|l| !l.is_empty()),
                 ..mine
             });
             (merged.ours, None)
@@ -4598,7 +4598,7 @@ earlier: Vec::new(),
         states
     }
 
-    /// Server group ids per entry, for the Sync screen's feed matching.
+    /// Server label ids per entry, for the Sync screen's feed matching.
     pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
         self.id_map.lock().entry_shares()
     }
@@ -6588,8 +6588,8 @@ earlier: Vec::new(),
                 content: path.to_string_lossy().to_string(),
                 timestamp: meta.created_at,
                 pinned: meta.pinned,
-                groups: meta.groups,
-                label: meta.label,
+                labels: meta.labels,
+                name: meta.name,
                 encrypted: false,
                 content_hash: None,
             };
@@ -6651,7 +6651,7 @@ earlier: Vec::new(),
             }
             let state = app.state::<crate::state::AppState>();
             // The entry is here and every file it points at is on disk: this
-            // row is newer metadata for it (a pin, a group), not new content.
+            // row is newer metadata for it (a pin, a label), not new content.
             // Keep the files, and spend no download re-extracting them over the
             // very paths the entry, and perhaps the clipboard, point at.
             // Read out first: the check below touches the disk, which can be a
@@ -6733,8 +6733,8 @@ earlier: Vec::new(),
                 content,
                 timestamp: meta.created_at,
                 pinned: meta.pinned,
-                groups: meta.groups,
-                label: meta.label,
+                labels: meta.labels,
+                name: meta.name,
                 encrypted: false,
                 content_hash: None,
             };
@@ -6868,7 +6868,7 @@ fn accepts_row(author: Option<&str>, incoming: Option<&str>) -> bool {
 /// exit flush in that moment dropped it with Keep history off.
 ///
 /// The server's space ids place a received entry under the space it came
-/// through; the sender's group names say nothing about that. Not while the
+/// through; the sender's label names say nothing about that. Not while the
 /// outbox holds the entry or this device pushes it: what the user chose here is
 /// newer than the pulled list, and writing that back would undo it. A row that
 /// came through a space is marked remote and names who sent it.
@@ -7020,8 +7020,8 @@ fn resolve_author(
 }
 
 fn skip_label_for(entry: &ClipboardEntry) -> String {
-    if let Some(label) = entry.label.as_ref().filter(|l| !l.trim().is_empty()) {
-        return label.clone();
+    if let Some(name) = entry.name.as_ref().filter(|l| !l.trim().is_empty()) {
+        return name.clone();
     }
     // The skipped list shows on the Account screen: a secret's text never.
     if entry.is_secret() {
@@ -7147,8 +7147,8 @@ impl From<&Note> for View {
     fn from(n: &Note) -> Self {
         Self {
             pinned: n.pinned,
-            groups: n.groups.clone(),
-            label: String::new(),
+            labels: n.labels.clone(),
+            name: String::new(),
             title: n.title.clone(),
             text: n.content.clone(),
         }
@@ -7160,8 +7160,8 @@ impl From<&ClipboardEntry> for View {
     fn from(e: &ClipboardEntry) -> Self {
         Self {
             pinned: e.pinned,
-            groups: e.groups.clone(),
-            label: e.label.clone().unwrap_or_default(),
+            labels: e.labels.clone(),
+            name: e.name.clone().unwrap_or_default(),
             ..Self::default()
         }
     }
@@ -7942,7 +7942,7 @@ fn merge_note(
     let spare = merged.spare.map(|(title, content)| Note {
         title: conflict::spare_title(&title),
         content,
-        groups: mine.groups.clone(),
+        labels: mine.labels.clone(),
         ..Note::new()
     });
     let copy = spare.as_ref().map(|n| n.id.clone());
@@ -7954,7 +7954,7 @@ fn merge_note(
         title: merged.view.title,
         content: merged.view.text,
         pinned: merged.view.pinned,
-        groups: merged.view.groups,
+        labels: merged.view.labels,
         updated_at: mine.updated_at.max(their_time),
         ..mine
     });
@@ -8182,23 +8182,23 @@ fn read_item(ctx: &PushCtx, key: &str, ticket: Ticket, limits: &Limits) -> Resul
         Found::Locked => return Err(Sent::Later),
         Found::Clip(entry) => {
             let metadata = serde_json::json!({
-                "groups": entry.groups,
+                "labels": entry.labels,
                 "pinned": entry.pinned,
-                "label": entry.label,
+                "name": entry.name,
             });
             // Clipboard content is immutable: its capture time is created_at,
             // and the last-write-wins clock is when the change was made, so a
-            // pin or group edit wins server-side.
+            // pin or label edit wins server-side.
             let req = bare_request(&entry.id, "clipboard", entry.kind.label(), entry.timestamp, ticket.touched_at, entry.pinned);
             (req, View::from(&entry), ItemContent::from(entry), metadata)
         }
         Found::Note(note) => {
             let metadata = serde_json::json!({
                 "title": note.title,
-                "groups": note.groups,
+                "labels": note.labels,
                 "pinned": note.pinned,
             });
-            // The time of the change, not only the note's own: pinning, grouping
+            // The time of the change, not only the note's own: pinning, labelling
             // or sharing a note leaves its time alone, and a note uploaded again
             // is older than the tombstone that took it off the cloud. The server
             // drops either as a stale update. The note keeps its own time here.

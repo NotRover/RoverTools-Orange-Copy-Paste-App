@@ -42,7 +42,7 @@ import { isSortMode, type SortMode } from "../sort-options";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
-  GroupsButton,
+  LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
 import {
@@ -156,12 +156,12 @@ interface ClipboardScreenProps {
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
   onClearAll?: () => void;
-  /** User-defined group names. */
-  availableGroups: string[];
-  onAddGroup: (name: string) => void;
-  onDeleteGroup: (name: string) => void;
-  onRenameGroup: (oldName: string, newName: string) => void;
-  onSetGroups: (id: string, groups: string[]) => void;
+  /** User-defined label names. */
+  availableLabels: string[];
+  onAddLabel: (name: string) => void;
+  onDeleteLabel: (name: string) => void;
+  onRenameLabel: (oldName: string, newName: string) => void;
+  onSetLabels: (id: string, labels: string[]) => void;
   /** Bulk operations */
   onBulkDelete?: (ids: string[]) => void;
   onBulkCopy?: (ids: string[]) => void;
@@ -169,8 +169,8 @@ interface ClipboardScreenProps {
   onBulkUnpin?: (ids: string[]) => void;
   onBulkSave?: (ids: string[]) => void;
   onBulkUnsave?: (ids: string[]) => void;
-  onBulkAddGroup?: (ids: string[], group: string) => void;
-  onBulkRemoveGroup?: (ids: string[], group: string) => void;
+  onBulkAddLabel?: (ids: string[], label: string) => void;
+  onBulkRemoveLabel?: (ids: string[], label: string) => void;
   /** IDs of the entries currently in the OS clipboard (several after a bulk copy). */
   activeClipboardIds?: string[];
 }
@@ -183,19 +183,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   onDelete,
   onPin,
   onClearAll,
-  availableGroups,
-  onAddGroup,
-  onDeleteGroup,
-  onRenameGroup,
-  onSetGroups,
+  availableLabels,
+  onAddLabel,
+  onDeleteLabel,
+  onRenameLabel,
+  onSetLabels,
   onBulkDelete,
   onBulkCopy,
   onBulkPin,
   onBulkUnpin,
   onBulkSave,
   onBulkUnsave,
-  onBulkAddGroup,
-  onBulkRemoveGroup,
+  onBulkAddLabel,
+  onBulkRemoveLabel,
   activeClipboardIds = NO_IDS,
 }) => {
   const hotkeys = useHotkeys();
@@ -214,7 +214,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   useCardCorners(viewportRef);
 
   // The entry being read in full, if any. Held as an id rather than the entry
-  // so a live update (a group change, a sync badge) reaches the open panel.
+  // so a live update (a label change, a sync badge) reaches the open panel.
   const [viewingId, setViewingId] = useState<string | null>(null);
   const viewingEntry = viewingId
     ? (entries.find((e) => e.id === viewingId) ?? null)
@@ -313,13 +313,13 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // every other mode. Memoised so grouping/sorting only recomputes when the
   // filtered set or sort mode changes.
   const dayGroups = useMemo(() => {
-    const groups = groupByDay(sf.filteredEntries).map((g) => ({
+    const labels = groupByDay(sf.filteredEntries).map((g) => ({
       ...g,
       entries: applySortWithinGroup(g.entries, sort),
     }));
     const dir = sort === "oldest" ? 1 : -1;
-    groups.sort((a, b) => (dayStartMs(a.key) - dayStartMs(b.key)) * dir);
-    return groups;
+    labels.sort((a, b) => (dayStartMs(a.key) - dayStartMs(b.key)) * dir);
+    return labels;
   }, [sf.filteredEntries, sort]);
 
   // Flat list of all filtered entry IDs (respecting sort order) for range /
@@ -328,7 +328,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   // so counting the whole list would promise more than the button delivers.
   const clearableCount = useMemo(
     () =>
-      entries.filter((e) => !e.pinned && !e.groups.includes("Saved")).length,
+      entries.filter((e) => !e.pinned && !e.labels.includes("Saved")).length,
     [entries],
   );
 
@@ -362,7 +362,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         sf.pinnedOnly,
         sf.dateAfter,
         sf.dateBefore,
-        [...sf.selectedFilterGroups],
+        [...sf.selectedFilterLabels],
         sort,
       ]),
     [
@@ -371,7 +371,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       sf.pinnedOnly,
       sf.dateAfter,
       sf.dateBefore,
-      sf.selectedFilterGroups,
+      sf.selectedFilterLabels,
       sort,
     ],
   );
@@ -412,8 +412,8 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     };
   }, [multiSelect.isSelecting]);
 
-  // Bulk-selection state (common groups, all-pinned, all-saved) for the toolbar.
-  const { allPinned, allSaved, commonGroups } = useSelectionSummary(
+  // Bulk-selection state (common labels, all-pinned, all-saved) for the toolbar.
+  const { allPinned, allSaved, commonLabels } = useSelectionSummary(
     entries,
     multiSelect.selectedIds,
   );
@@ -460,7 +460,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     return undefined;
   }, [entries, multiSelect.selectedIds]);
 
-  const toggleGroup = (key: string) => {
+  const toggleDay = (key: string) => {
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(key)) next.delete(key);
@@ -496,9 +496,9 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
           owner={entryOwners[`clipboard:${viewingEntry.id}`]}
           onDelete={onDelete}
           onPin={onPin}
-          onSetGroups={onSetGroups}
-          onAddGroup={onAddGroup}
-          availableGroups={availableGroups}
+          onSetLabels={onSetLabels}
+          onAddLabel={onAddLabel}
+          availableLabels={availableLabels}
           spaces={spaceShares.spaces}
           signedIn={spaceShares.signedIn}
           itemSpaceIds={spaceShares.shares[`clipboard:${viewingEntry.id}`]}
@@ -559,7 +559,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 localStorage.setItem("sc-sort", s);
               }}
             />
-            <FilterDropdown sf={sf} availableGroups={availableGroups} />
+            <FilterDropdown sf={sf} availableLabels={availableLabels} />
           </>
         }
         rightSlot={
@@ -634,16 +634,16 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                       if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
                     }
                   }}
-                  onBulkAddGroup={(group) => {
-                    if (onBulkAddGroup)
-                      onBulkAddGroup([...multiSelect.selectedIds], group);
+                  onBulkAddLabel={(label) => {
+                    if (onBulkAddLabel)
+                      onBulkAddLabel([...multiSelect.selectedIds], label);
                   }}
-                  onBulkRemoveGroup={(group) => {
-                    if (onBulkRemoveGroup)
-                      onBulkRemoveGroup([...multiSelect.selectedIds], group);
+                  onBulkRemoveLabel={(label) => {
+                    if (onBulkRemoveLabel)
+                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
                   }}
-                  availableGroups={availableGroups}
-                  commonGroups={commonGroups}
+                  availableLabels={availableLabels}
+                  commonLabels={commonLabels}
                   spaces={spaceShares.spaces}
                   commonSpaceIds={commonSpaceIds}
                   onBulkToggleSpace={(spaceId, share) =>
@@ -664,12 +664,12 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               )}
             </div>
 
-            <GroupsButton
-              availableGroups={availableGroups}
+            <LabelsButton
+              availableLabels={availableLabels}
               entries={entries}
-              onAddGroup={onAddGroup}
-              onDeleteGroup={onDeleteGroup}
-              onRenameGroup={onRenameGroup}
+              onAddLabel={onAddLabel}
+              onDeleteLabel={onDeleteLabel}
+              onRenameLabel={onRenameLabel}
               disabled={multiSelect.isSelecting}
             />
 
@@ -722,7 +722,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                   {/* Day marker — click to collapse/expand */}
                   <button
                     className={`timeline-day-row${collapsed.has(group.key) ? " timeline-day-row--collapsed" : ""}`}
-                    onClick={() => toggleGroup(group.key)}
+                    onClick={() => toggleDay(group.key)}
                   >
                     <div className="timeline-day-dot" />
                     <span className="timeline-day-label">{group.label}</span>
@@ -780,9 +780,9 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                             onCopy={onCopy}
                             onDelete={onDelete}
                             onPin={onPin}
-                            availableGroups={availableGroups}
-                            onSetGroups={onSetGroups}
-                            onAddGroup={onAddGroup}
+                            availableLabels={availableLabels}
+                            onSetLabels={onSetLabels}
+                            onAddLabel={onAddLabel}
                             isSelecting={multiSelect.isSelecting}
                             isSelected={multiSelect.selectedIds.has(entry.id)}
                             onToggleSelect={multiSelect.toggleSelect}

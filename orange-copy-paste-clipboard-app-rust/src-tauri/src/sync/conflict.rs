@@ -5,7 +5,7 @@
 //! changes have to end up in what is sent next.
 //!
 //! To tell a change from no change, [`Base`] records the item as this device
-//! and the server last agreed on it. Text and group names are kept as short
+//! and the server last agreed on it. Text and label names are kept as short
 //! keyed hashes, not as themselves: the record sits in the sync tables, which
 //! encryption at rest does not cover.
 
@@ -17,8 +17,8 @@ use crate::sync::crypto::merge_tag;
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct View {
     pub pinned: bool,
-    pub groups: Vec<String>,
-    pub label: String,
+    pub labels: Vec<String>,
+    pub name: String,
     pub title: String,
     /// Notes only.
     pub text: String,
@@ -31,8 +31,8 @@ pub struct Base {
     pub ts: u64,
     pub spaces: Vec<String>,
     pinned: bool,
-    groups: Vec<String>,
-    label: String,
+    labels: Vec<String>,
+    name: String,
     title: String,
     text: String,
 }
@@ -55,8 +55,8 @@ impl Base {
             ts,
             spaces,
             pinned: v.pinned,
-            groups: v.groups.iter().map(|g| tag("group", g)).collect(),
-            label: tag("label", &v.label),
+            labels: v.labels.iter().map(|g| tag("label", g)).collect(),
+            name: tag("name", &v.name),
             title: tag("title", &v.title),
             text: tag("text", &v.text),
         }
@@ -73,7 +73,7 @@ impl Base {
         Self::of(key, id, self.ts, self.spaces.clone(), &v) == *self
     }
 
-    /// Both changes in one. A pin, a name or a group follows whoever changed
+    /// Both changes in one. A pin, a name or a label follows whoever changed
     /// it. Text that both sides changed is never blended: see [`Merged::spare`].
     pub fn combine(&self, key: &[u8; 32], id: &str, mine: &View, theirs: &View) -> Merged {
         let tag = |field: &str, value: &str| merge_tag(key, id, field, value);
@@ -87,29 +87,29 @@ impl Base {
             if !split && i_changed(field, old, m, t) { m.clone() } else { t.clone() }
         };
 
-        // A group is there when either side added it, and gone when either side
+        // A label is there when either side added it, and gone when either side
         // took it out.
-        let was = |g: &String| self.groups.contains(&tag("group", g));
-        let mut groups: Vec<String> =
-            theirs.groups.iter().filter(|g| mine.groups.contains(g) || !was(g)).cloned().collect();
-        groups.extend(mine.groups.iter().filter(|g| !theirs.groups.contains(g) && !was(g)).cloned());
+        let was = |g: &String| self.labels.contains(&tag("label", g));
+        let mut labels: Vec<String> =
+            theirs.labels.iter().filter(|g| mine.labels.contains(g) || !was(g)).cloned().collect();
+        labels.extend(mine.labels.iter().filter(|g| !theirs.labels.contains(g) && !was(g)).cloned());
 
         let view = View {
             pinned: if mine.pinned != self.pinned { mine.pinned } else { theirs.pinned },
-            groups,
-            label: if i_changed("label", &self.label, &mine.label, &theirs.label) {
-                mine.label.clone()
+            labels,
+            name: if i_changed("name", &self.name, &mine.name, &theirs.name) {
+                mine.name.clone()
             } else {
-                theirs.label.clone()
+                theirs.name.clone()
             },
             title: pick("title", &self.title, &mine.title, &theirs.title),
             text: pick("text", &self.text, &mine.text, &theirs.text),
         };
-        let same_groups = view.groups.len() == theirs.groups.len()
-            && view.groups.iter().all(|g| theirs.groups.contains(g));
-        let ours = !same_groups
-            || (view.pinned, &view.label, &view.title, &view.text)
-                != (theirs.pinned, &theirs.label, &theirs.title, &theirs.text);
+        let same_labels = view.labels.len() == theirs.labels.len()
+            && view.labels.iter().all(|g| theirs.labels.contains(g));
+        let ours = !same_labels
+            || (view.pinned, &view.name, &view.title, &view.text)
+                != (theirs.pinned, &theirs.name, &theirs.title, &theirs.text);
         Merged { view, ours, spare: split.then(|| (mine.title.clone(), mine.text.clone())) }
     }
 }
@@ -129,10 +129,10 @@ mod tests {
 
     const KEY: [u8; 32] = [3; 32];
 
-    fn note(text: &str, groups: &[&str], pinned: bool) -> View {
+    fn note(text: &str, labels: &[&str], pinned: bool) -> View {
         View {
             pinned,
-            groups: groups.iter().map(|g| g.to_string()).collect(),
+            labels: labels.iter().map(|g| g.to_string()).collect(),
             title: "List".into(),
             text: text.into(),
             ..View::default()
@@ -144,13 +144,13 @@ mod tests {
     }
 
     #[test]
-    fn a_pin_and_a_group_made_on_two_devices_both_stand() {
+    fn a_pin_and_a_label_made_on_two_devices_both_stand() {
         let old = note("milk", &["Home", "Old"], false);
         let mine = note("milk", &["Home", "Old", "Mine"], true);
         let theirs = note("milk", &["Home", "Theirs"], false);
         let got = base(&old).combine(&KEY, "a", &mine, &theirs);
         assert!(got.view.pinned);
-        assert_eq!(got.view.groups, ["Home", "Theirs", "Mine"], "Old was taken out over there");
+        assert_eq!(got.view.labels, ["Home", "Theirs", "Mine"], "Old was taken out over there");
         assert!(got.ours && got.spare.is_none());
     }
 
@@ -199,7 +199,7 @@ mod tests {
 
     /// The record is stored in the clear.
     #[test]
-    fn the_record_holds_no_text_and_no_group_name() {
+    fn the_record_holds_no_text_and_no_label_name() {
         let json = serde_json::to_string(&base(&note("milk and bread", &["Private"], false))).unwrap();
         assert!(!json.contains("milk") && !json.contains("Private") && !json.contains("List"), "{json}");
         let other = Base::of(&[4; 32], "a", 5, Vec::new(), &note("milk and bread", &["Private"], false));

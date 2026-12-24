@@ -27,7 +27,7 @@ import {
   isVideoFile,
   resolveImageSrc,
 } from "../../../../types";
-import { groupColor } from "../../../../types";
+import { labelColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
@@ -205,10 +205,10 @@ const EntryViewer: React.FC<{
   owner?: EntryOwner;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
-  onSetGroups?: (id: string, groups: string[]) => void;
-  /** Add a new group to the list. */
-  onAddGroup?: (name: string) => void;
-  availableGroups?: string[];
+  onSetLabels?: (id: string, labels: string[]) => void;
+  /** Add a new label to the list. */
+  onAddLabel?: (name: string) => void;
+  availableLabels?: string[];
   /** Spaces this account belongs to, for the share submenu and the chips. */
   spaces?: Space[];
   signedIn?: boolean;
@@ -227,9 +227,9 @@ const EntryViewer: React.FC<{
   owner,
   onDelete,
   onPin,
-  onSetGroups,
-  onAddGroup,
-  availableGroups = [],
+  onSetLabels,
+  onAddLabel,
+  availableLabels = [],
   spaces,
   signedIn,
   itemSpaceIds,
@@ -257,10 +257,10 @@ const EntryViewer: React.FC<{
   const relTime = useRelativeTime(entry.timestamp, `clipboard:${entry.id}`);
   const facts = entryFacts(entry);
   const paths = entry.type === "file" ? filePaths(entry.content) : [];
-  // "Saved" is a group in the data and a star in the UI, so it is shown as the
+  // "Saved" is a label in the data and a star in the UI, so it is shown as the
   // star and kept out of the chips - the same split the card makes.
-  const isSaved = entry.groups.includes("Saved");
-  const displayGroups = entry.groups.filter(
+  const isSaved = entry.labels.includes("Saved");
+  const displayLabels = entry.labels.filter(
     (g) => g !== "Saved" && g !== "Secret",
   );
   // The overflow menu is the card's own CardMenu, anchored under the button
@@ -581,15 +581,15 @@ const EntryViewer: React.FC<{
           </span>
         )}
         {owner && <OwnerChip owner={owner} />}
-        {displayGroups.map((g) => {
-          const gc = groupColor(g);
+        {displayLabels.map((g) => {
+          const gc = labelColor(g);
           return (
             <span
               key={g}
-              className="card-type-chip card-type-chip--group"
+              className="card-type-chip card-type-chip--label"
               style={{ background: gc.bg, color: gc.fg }}
             >
-              <span className="card-group-dot" />
+              <span className="card-label-dot" />
               <span className="card-type-label">{g}</span>
             </span>
           );
@@ -699,24 +699,24 @@ const EntryViewer: React.FC<{
         onDelete={() => onDelete(entry.id)}
         onPin={(shouldPin) => void onPin(entry.id, shouldPin)}
         onToggleSave={() => {
-          if (!onSetGroups) return;
-          onSetGroups(
+          if (!onSetLabels) return;
+          onSetLabels(
             entry.id,
             isSaved
-              ? entry.groups.filter((g) => g !== "Saved")
-              : [...entry.groups, "Saved"],
+              ? entry.labels.filter((g) => g !== "Saved")
+              : [...entry.labels, "Saved"],
           );
         }}
-        availableGroups={availableGroups}
-        entryGroups={entry.groups}
-        onAddGroup={onAddGroup}
-        onToggleGroup={(group) => {
-          if (!onSetGroups) return;
-          onSetGroups(
+        availableLabels={availableLabels}
+        entryLabels={entry.labels}
+        onAddLabel={onAddLabel}
+        onToggleLabel={(label) => {
+          if (!onSetLabels) return;
+          onSetLabels(
             entry.id,
-            entry.groups.includes(group)
-              ? entry.groups.filter((g) => g !== group)
-              : [...entry.groups, group],
+            entry.labels.includes(label)
+              ? entry.labels.filter((g) => g !== label)
+              : [...entry.labels, label],
           );
         }}
         spaces={spaces}

@@ -259,8 +259,8 @@ pub fn unpin_note(state: State<'_, AppState>, id: String) -> bool {
 }
 
 #[tauri::command]
-pub fn set_note_groups(state: State<'_, AppState>, id: String, groups: Vec<String>) -> bool {
-    let ok = state.notes.lock().set_groups(&id, groups);
+pub fn set_note_labels(state: State<'_, AppState>, id: String, labels: Vec<String>) -> bool {
+    let ok = state.notes.lock().set_labels(&id, labels);
     if ok {
         after_note_update(&state, &id);
     }
@@ -268,13 +268,13 @@ pub fn set_note_groups(state: State<'_, AppState>, id: String, groups: Vec<Strin
 }
 
 #[tauri::command]
-pub fn purge_group_from_notes(state: State<'_, AppState>, group: String) {
-    state.notes.lock().purge_group(&group);
+pub fn purge_label_from_notes(state: State<'_, AppState>, label: String) {
+    state.notes.lock().purge_label(&label);
 }
 
 #[tauri::command]
-pub fn rename_group_in_notes(state: State<'_, AppState>, old_name: String, new_name: String) {
-    state.notes.lock().rename_group(&old_name, &new_name);
+pub fn rename_label_in_notes(state: State<'_, AppState>, old_name: String, new_name: String) {
+    state.notes.lock().rename_label(&old_name, &new_name);
 }
 
 /// Export note content as a text file saved to the user's Downloads folder.

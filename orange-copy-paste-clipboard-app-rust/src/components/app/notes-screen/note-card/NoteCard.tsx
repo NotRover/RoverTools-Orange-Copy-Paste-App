@@ -1,6 +1,6 @@
 import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
-import { groupColor } from "../../../../types";
+import { labelColor } from "../../../../types";
 import { CheckIcon, PinIcon, TrashIcon } from "../../../icons";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
@@ -100,8 +100,8 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               </span>
             )}
             {owner && <OwnerChip owner={owner} />}
-            {note.groups.map((g) => {
-              const c = groupColor(g);
+            {note.labels.map((g) => {
+              const c = labelColor(g);
               return (
                 <span
                   key={g}

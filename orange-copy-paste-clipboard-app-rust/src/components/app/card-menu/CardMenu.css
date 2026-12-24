@@ -135,9 +135,9 @@
   margin: 3px 4px;
 }
 
-/* Groups toggle button */
+/* Labels toggle button */
 
-.card-menu-groups-wrapper {
+.card-menu-labels-wrapper {
   position: relative;
 }
 
@@ -149,7 +149,7 @@
   cursor: default;
 }
 
-.card-menu-item--groups-toggle-active {
+.card-menu-item--labels-toggle-active {
   background: var(--surface-hover);
 }
 
@@ -282,7 +282,7 @@
   font-size: 13px;
 }
 
-.card-menu-group-dot {
+.card-menu-label-dot {
   flex-shrink: 0;
   width: 8px;
   height: 8px;

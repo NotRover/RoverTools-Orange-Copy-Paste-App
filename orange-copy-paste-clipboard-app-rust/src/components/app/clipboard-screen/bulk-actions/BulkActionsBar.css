@@ -157,8 +157,8 @@
   color: #22c55e;
 }
 
-/* Groups — open */
-.bulk-popup-chip--groups-active {
+/* Labels — open */
+.bulk-popup-chip--labels-active {
   background: var(--surface-hover);
   color: var(--text-secondary);
 }
@@ -172,7 +172,7 @@
   color: var(--danger);
 }
 
-/* Chevron inside Groups chip */
+/* Chevron inside Labels chip */
 .bulk-popup-chevron {
   opacity: 0.55;
   transition: transform 0.15s ease;
@@ -207,13 +207,13 @@
   color: var(--text);
 }
 
-/* ── Groups flyout dropdown ── */
+/* ── Labels flyout dropdown ── */
 
-.bulk-popup-groups-wrap {
+.bulk-popup-labels-wrap {
   position: relative;
 }
 
-.bulk-popup-groups-flyout {
+.bulk-popup-labels-flyout {
   position: absolute;
   top: calc(100% + 6px);
   right: 0;

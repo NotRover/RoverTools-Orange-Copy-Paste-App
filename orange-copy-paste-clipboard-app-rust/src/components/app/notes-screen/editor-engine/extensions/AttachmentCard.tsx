@@ -1,5 +1,5 @@
 // ── Attachment card — the one shape every note attachment shares ────────
-// A clipboard entry, a group and a file all render through this component:
+// A clipboard entry, a label and a file all render through this component:
 // a 36px header (kind tile, title, meta, hover-only actions with Remove last)
 // over a body that is whatever the attachment is. Node views own the actions;
 // the read-only preview renders the same header compact, with no actions.
@@ -30,7 +30,7 @@ import {
   deriveDisplayKind,
   fileNameFromPath,
   filePaths,
-  groupColor,
+  labelColor,
   isImageFile,
   resolveImageSrc,
   truncateText,
@@ -41,7 +41,7 @@ import { timeAgoFor } from "../../../../../hooks/useRelativeTime";
 import { stripHtml } from "../../notes-utils";
 import { SecretContent, secretTitle } from "../../../../entry-types/SecretContent";
 
-export type Kind = DisplayKind | "group" | "missing";
+export type Kind = DisplayKind | "label" | "missing";
 
 // ── Kind helpers ─────────────────────────────────────────────────────────
 
@@ -58,7 +58,7 @@ export function KindIcon({ kind, size = 12 }: { kind: Kind; size?: number }) {
     case "document": return <DocumentIcon size={size} />;
     case "folder": return <FolderIcon size={size} />;
     case "file": return <FileIcon size={size} />;
-    case "group": return <TagIcon size={size} />;
+    case "label": return <TagIcon size={size} />;
     default: return <TextLinesIcon size={size} />;
   }
 }
@@ -72,7 +72,7 @@ export function kindLabel(kind: Kind): string {
     case "document": return "Document";
     case "folder": return "Folder";
     case "file": return "File";
-    case "group": return "Label";
+    case "label": return "Label";
     case "missing": return "Missing";
     default: return "Text";
   }
@@ -84,7 +84,7 @@ const MISSING_TITLE = "Removed from clipboard";
 export function entryTitle(entry: ClipboardEntry | undefined, max = 60): string {
   if (!entry) return MISSING_TITLE;
   if (entry.secret) return truncateText(secretTitle(entry), max);
-  if (entry.type === "image") return entry.label ?? "Image";
+  if (entry.type === "image") return entry.name ?? "Image";
   if (entry.type === "file") {
     const paths = filePaths(entry.content);
     if (paths.length > 1) return `${paths.length} files`;
@@ -99,9 +99,9 @@ function entryText(entry: ClipboardEntry): string {
   return (entry.type === "html" ? stripHtml(entry.content) : entry.content).trim();
 }
 
-// ── Groups ───────────────────────────────────────────────────────────────
+// ── Labels ───────────────────────────────────────────────────────────────
 
-const SYSTEM_GROUPS: Record<
+const SYSTEM_LABELS: Record<
   string,
   { label: string; Icon: React.FC<{ size?: number }>; className: string }
 > = {
@@ -109,25 +109,25 @@ const SYSTEM_GROUPS: Record<
   Saved: { label: "Saved", Icon: SaveStarIcon, className: "ee-kind--saved" },
 };
 
-export interface GroupInfo {
+export interface LabelInfo {
   name: string;
   label: string;
   Icon: React.FC<{ size?: number }>;
-  /** Colour class for system groups. */
+  /** Colour class for system labels. */
   className?: string;
-  /** Inline --k-bg/--k-fg for user groups, whose hue is derived from the name. */
+  /** Inline --k-bg/--k-fg for user labels, whose hue is derived from the name. */
   style?: React.CSSProperties;
   entries: ClipboardEntry[];
 }
 
-export function groupInfo(name: string, entries: ClipboardEntry[]): GroupInfo {
-  const sys = SYSTEM_GROUPS[name];
+export function labelInfo(name: string, entries: ClipboardEntry[]): LabelInfo {
+  const sys = SYSTEM_LABELS[name];
   const list =
     name === "pinned"
       ? entries.filter((e) => e.pinned)
-      : entries.filter((e) => e.groups.includes(name));
+      : entries.filter((e) => e.labels.includes(name));
   if (sys) return { name, label: sys.label, Icon: sys.Icon, className: sys.className, entries: list };
-  const c = groupColor(name);
+  const c = labelColor(name);
   return {
     name,
     label: name,
@@ -250,7 +250,7 @@ export const EntryBody: React.FC<{ entry: ClipboardEntry }> = ({ entry }) => {
       <img
         className="ee-card-img"
         src={resolveImageSrc(entry.content, convertFileSrc)}
-        alt={entry.label ?? "Image"}
+        alt={entry.name ?? "Image"}
         draggable={false}
       />
     );
@@ -301,16 +301,16 @@ export const EntryBody: React.FC<{ entry: ClipboardEntry }> = ({ entry }) => {
   );
 };
 
-const GROUP_ROWS = 3;
+const LABEL_ROWS = 3;
 
-/** Newest entries of a group as 30px rows. Clicking a row copies it. */
-export const GroupBody: React.FC<{
-  info: GroupInfo;
+/** Newest entries of a label as 30px rows. Clicking a row copies it. */
+export const LabelBody: React.FC<{
+  info: LabelInfo;
   onCopy?: (id: string) => void;
   copiedId?: string | null;
 }> = ({ info, onCopy, copiedId }) => {
   const [showAll, setShowAll] = useState(false);
-  const rows = showAll ? info.entries : info.entries.slice(0, GROUP_ROWS);
+  const rows = showAll ? info.entries : info.entries.slice(0, LABEL_ROWS);
   const rest = info.entries.length - rows.length;
 
   if (info.entries.length === 0) {
@@ -342,7 +342,7 @@ export const GroupBody: React.FC<{
           );
         })}
       </div>
-      {info.entries.length > GROUP_ROWS && (
+      {info.entries.length > LABEL_ROWS && (
         <button
           type="button"
           className="ee-card-more"

@@ -61,10 +61,10 @@ interface EntryCardProps {
   onCopy: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
-  availableGroups?: string[];
-  onSetGroups?: (id: string, groups: string[]) => void;
-  /** Add a new group to the list. */
-  onAddGroup?: (name: string) => void;
+  availableLabels?: string[];
+  onSetLabels?: (id: string, labels: string[]) => void;
+  /** Add a new label to the list. */
+  onAddLabel?: (name: string) => void;
   /** Multi-select mode: whether any selection is active. */
   isSelecting?: boolean;
   /** Whether this specific card is selected. */
@@ -109,9 +109,9 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   onCopy,
   onDelete,
   onPin,
-  availableGroups = [],
-  onSetGroups,
-  onAddGroup,
+  availableLabels = [],
+  onSetLabels,
+  onAddLabel,
   isSelecting = false,
   isSelected = false,
   onToggleSelect,
@@ -164,8 +164,8 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   const firstFileUrl = firstFile ? convertFileSrc(firstFile) : "";
   const imageFiles = files.filter(isImageFile);
   const isMulti = files.length > 1;
-  const entryGroups = entry.groups ?? [];
-  const displayGroups = entryGroups.filter(
+  const entryLabels = entry.labels ?? [];
+  const displayLabels = entryLabels.filter(
     (g) => g !== "Saved" && g !== "Secret",
   );
 
@@ -505,8 +505,8 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         <ChipBar
           entry={entry}
           syncState={syncState}
-          entryGroups={entryGroups}
-          displayGroups={displayGroups}
+          entryLabels={entryLabels}
+          displayLabels={displayLabels}
           isInClipboard={isInClipboard}
           isMulti={isMulti}
           files={files}
@@ -529,7 +529,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         anchorY={menuPos?.y ?? 0}
         onClose={() => setMenuPos(null)}
         isPinned={entry.pinned}
-        isSaved={entryGroups.includes("Saved")}
+        isSaved={entryLabels.includes("Saved")}
         isSecret={!!entry.secret}
         onToggleSecret={
           entry.type === "text" || entry.type === "html"
@@ -547,23 +547,23 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
         onDelete={() => onDelete(entry.id)}
         onPin={handlePin}
         onToggleSave={() => {
-          if (!onSetGroups) return;
-          const has = entryGroups.includes("Saved");
-          const newGroups = has
-            ? entryGroups.filter((g) => g !== "Saved")
-            : [...entryGroups, "Saved"];
-          onSetGroups(entry.id, newGroups);
+          if (!onSetLabels) return;
+          const has = entryLabels.includes("Saved");
+          const newLabels = has
+            ? entryLabels.filter((g) => g !== "Saved")
+            : [...entryLabels, "Saved"];
+          onSetLabels(entry.id, newLabels);
         }}
-        availableGroups={availableGroups}
-        entryGroups={entryGroups}
-        onAddGroup={onAddGroup}
-        onToggleGroup={(group) => {
-          if (!onSetGroups) return;
-          const current = entryGroups;
-          const newGroups = current.includes(group)
-            ? current.filter((g) => g !== group)
-            : [...current, group];
-          onSetGroups(entry.id, newGroups);
+        availableLabels={availableLabels}
+        entryLabels={entryLabels}
+        onAddLabel={onAddLabel}
+        onToggleLabel={(label) => {
+          if (!onSetLabels) return;
+          const current = entryLabels;
+          const newLabels = current.includes(label)
+            ? current.filter((g) => g !== label)
+            : [...current, label];
+          onSetLabels(entry.id, newLabels);
         }}
         spaces={spaces}
         signedIn={signedIn}

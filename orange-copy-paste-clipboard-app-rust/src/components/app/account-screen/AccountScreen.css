@@ -776,7 +776,7 @@
   row-gap: 6px;
   flex-wrap: wrap;
   /* Holds the buttons against the right edge once they are on a row of their
-     own, so they stay a group rather than trailing the avatar. */
+     own, so they stay a label rather than trailing the avatar. */
   margin-left: auto;
   flex: 0 0 auto;
 }

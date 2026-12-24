@@ -7,9 +7,9 @@
 //! way the engine stays a dependency swap, each row carries an `enc` flag the
 //! UI can show, and the cost is one AEAD call per column read or written.
 //!
-//! What it covers: `entries.content`, `entries.label`, `notes.title` and
+//! What it covers: `entries.content`, `entries.name`, `notes.title` and
 //! `notes.content`. What it does not: the columns the list is ordered and
-//! grouped by (timestamps, kind, pinned, groups), the sync bookkeeping, and
+//! grouped by (timestamps, kind, pinned, labels), the sync bookkeeping, and
 //! the files on disk (`images/`, `received-files/`, `note-attachments/`). The
 //! threat is a copied `app.db`, not a copied folder.
 //!
@@ -150,7 +150,7 @@ mod tests {
         assert_ne!(sealed, "hello");
         assert_eq!(c.open("entries", "id-1", "content", &sealed).unwrap(), "hello");
         assert!(c.open("entries", "id-2", "content", &sealed).is_err());
-        assert!(c.open("entries", "id-1", "label", &sealed).is_err());
+        assert!(c.open("entries", "id-1", "name", &sealed).is_err());
         assert!(c.open("notes", "id-1", "content", &sealed).is_err());
         assert!(Cipher::generate().open("entries", "id-1", "content", &sealed).is_err());
     }

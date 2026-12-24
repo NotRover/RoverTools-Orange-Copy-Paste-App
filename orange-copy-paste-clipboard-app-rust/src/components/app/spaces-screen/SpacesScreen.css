@@ -755,7 +755,7 @@
   scrollbar-gutter: stable both-edges;
 }
 
-/* ── Group sections ── */
+/* ── Label sections ── */
 
 .sp-space-section {
   margin-bottom: 8px;
@@ -800,7 +800,7 @@
   line-height: 1.5;
 }
 
-/* ── Group cards ── */
+/* ── Label cards ── */
 
 /* Section header, shown only when the list actually splits. */
 .sp-space-group {
@@ -1504,7 +1504,7 @@
   color: var(--text-muted);
 }
 
-/* Content, types and groups here are the filter card's own `cs-seg`,
+/* Content, types and labels here are the filter card's own `cs-seg`,
    `cs-type-grid` and `cs-chip`, so the picker looks the same in space rules
    as it does on every other screen. */
 

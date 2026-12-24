@@ -8,7 +8,7 @@ import {
   IconShare,
 } from "@tabler/icons-react";
 import type { DisplayKind, Space } from "../../../../types";
-import { groupColor } from "../../../../types";
+import { labelColor } from "../../../../types";
 import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
 import { CloseIcon, FilterIcon } from "../../../icons";
 import "./SearchFilter.css";
@@ -25,7 +25,7 @@ import "./SearchFilter.css";
 export type CountMap = Record<string, number>;
 
 /* ── Chip ─────────────────────────────────────────────────────────────
- * One picker shape for quick toggles, spaces and groups. Squircle, on the
+ * One picker shape for quick toggles, spaces and labels. Squircle, on the
  * theme's radius scale - a fully round pill reads as a different family
  * from the app's cards and buttons. */
 
@@ -239,20 +239,20 @@ export const TypeGrid: React.FC<TypeGridProps> = ({
   </div>
 );
 
-/* ── Groups ── */
+/* ── Labels ── */
 
-interface GroupChipsProps {
-  groups: string[];
+interface LabelChipsProps {
+  labels: string[];
   selected: Set<string>;
   onToggle: (g: string) => void;
   counts?: CountMap;
-  /** Chip placed before the groups, for a screen that needs the neutral
+  /** Chip placed before the labels, for a screen that needs the neutral
    *  state to be visible rather than implied by an empty selection. */
   leading?: React.ReactNode;
 }
 
-export const GroupChips: React.FC<GroupChipsProps> = ({
-  groups,
+export const LabelChips: React.FC<LabelChipsProps> = ({
+  labels,
   selected,
   onToggle,
   counts,
@@ -260,8 +260,8 @@ export const GroupChips: React.FC<GroupChipsProps> = ({
 }) => (
   <ChipRow>
     {leading}
-    {groups.map((g) => {
-      const c = groupColor(g);
+    {labels.map((g) => {
+      const c = labelColor(g);
       return (
         <FilterChip
           key={g}

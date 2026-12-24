@@ -104,7 +104,7 @@
   flex-shrink: 0;
 }
 
-/* Grouping, not decoration: it separates how you are looking at the entry from
+/* Labeling, not decoration: it separates how you are looking at the entry from
    what you can do with it. The margin has to beat the row's gap, or the rule
    reads as one more item in the run rather than a break in it. */
 .cv-btn-sep {
@@ -265,7 +265,7 @@
 
 /* Nothing truncates here - the strip wraps instead. On a card the group label
    is clipped at 74px because the row cannot grow; this row can. */
-.cv-meta .card-type-chip--group .card-type-label {
+.cv-meta .card-type-chip--label .card-type-label {
   max-width: none;
 }
 

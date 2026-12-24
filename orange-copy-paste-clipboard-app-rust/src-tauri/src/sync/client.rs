@@ -304,7 +304,7 @@ pub struct RegisterDeviceRequest {
     pub app_version: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub device_pubkey: Option<String>,
-    /// Salted hash of this machine's id (see `sync::device_id`). A grouping
+    /// Salted hash of this machine's id (see `sync::device_id`). A labelling
     /// hint for the device list, never proof - the server matches on
     /// `device_pubkey`.
     #[serde(skip_serializing_if = "Option::is_none")]

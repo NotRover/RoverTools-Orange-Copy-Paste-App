@@ -1152,9 +1152,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const skipped = syncStatus?.skipped ?? [];
   const skippedCount = syncStatus?.skipped_count ?? 0;
   // One row per item turns a single cause - an account out of storage, say -
-  // into hundreds of identical lines. Group by reason and name the items
+  // into hundreds of identical lines. Label by reason and name the items
   // inside each group instead.
-  const skippedGroups = React.useMemo(() => {
+  const skippedLabels = React.useMemo(() => {
     const byReason = new Map<string, typeof skipped>();
     for (const item of skipped) {
       const bucket = byReason.get(item.reason);
@@ -2050,7 +2050,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             {/* What sync refused to send, and why */}
             {showSkipped && skippedCount > 0 && (
               <div className="acct-skipped">
-                {skippedGroups.map(([reason, items]) => (
+                {skippedLabels.map(([reason, items]) => (
                     <div key={reason} className="acct-skipped-row">
                       <IconAlertCircle size={13} className="acct-skipped-icon" />
                       <span className="acct-skipped-text">

@@ -3,73 +3,73 @@ import { useClickOutside } from "../../../../hooks/useClickOutside";
 import type { ClipboardEntry } from "../../../../types";
 import { PinIcon } from "../../../entry-types/EntryTypePill";
 import {
-  GROUP_COLORS,
-  groupColor,
-  groupColorIndex,
-  setGroupColorIndex,
+  LABEL_COLORS,
+  labelColor,
+  labelColorIndex,
+  setLabelColorIndex,
 } from "../../../../types";
 import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
-import { groupNameProblem, MAX_GROUP_LENGTH } from "../../../../groupNames";
-import "./GroupManagerCard.css";
+import { labelNameProblem, MAX_LABEL_LENGTH } from "../../../../labelNames";
+import "./LabelManagerCard.css";
 
 const TagIconEl = <TagIcon />;
 const SaveIconEl = <SaveStarIcon size={11} filled />;
 const KeyIconEl = <KeyIcon size={11} strokeWidth={2.4} />;
 
-interface GroupManagerCardProps {
-  groups: string[];
+interface LabelManagerCardProps {
+  labels: string[];
   entries: ClipboardEntry[];
-  onAddGroup: (name: string) => void;
-  onDeleteGroup: (name: string) => void;
-  onRenameGroup: (oldName: string, newName: string) => void;
+  onAddLabel: (name: string) => void;
+  onDeleteLabel: (name: string) => void;
+  onRenameLabel: (oldName: string, newName: string) => void;
   onClose: () => void;
 }
 
-const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
-  groups,
+const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
+  labels,
   entries,
-  onAddGroup,
-  onDeleteGroup,
-  onRenameGroup,
+  onAddLabel,
+  onDeleteLabel,
+  onRenameLabel,
   onClose,
 }) => {
   const [inputValue, setInputValue] = useState("");
   const [error, setError] = useState("");
-  const [selectedGroup, setSelectedGroup] = useState<string | null>(null);
+  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
-  const groupListRef = useRef<HTMLDivElement>(null);
-  const prevGroupCountRef = useRef(groups.length);
+  const labelListRef = useRef<HTMLDivElement>(null);
+  const prevLabelCountRef = useRef(labels.length);
 
-  const isRenaming = selectedGroup !== null;
+  const isRenaming = selectedLabel !== null;
 
   useEffect(() => {
     inputRef.current?.focus();
   }, []);
 
   useEffect(() => {
-    const prevCount = prevGroupCountRef.current;
-    const nextCount = groups.length;
-    prevGroupCountRef.current = nextCount;
+    const prevCount = prevLabelCountRef.current;
+    const nextCount = labels.length;
+    prevLabelCountRef.current = nextCount;
 
     if (nextCount <= prevCount) return;
 
-    const listEl = groupListRef.current;
+    const listEl = labelListRef.current;
     if (!listEl) return;
 
     requestAnimationFrame(() => {
       listEl.scrollTop = listEl.scrollHeight;
     });
-  }, [groups]);
+  }, [labels]);
 
-  // Deselect if selected group was removed externally
+  // Deselect if selected label was removed externally
   useEffect(() => {
-    if (selectedGroup && !groups.includes(selectedGroup)) {
-      setSelectedGroup(null);
+    if (selectedLabel && !labels.includes(selectedLabel)) {
+      setSelectedLabel(null);
       setInputValue("");
       setError("");
     }
-  }, [groups, selectedGroup]);
+  }, [labels, selectedLabel]);
 
   // Close on outside click (this card only mounts while open)
   useClickOutside(cardRef, true, onClose);
@@ -79,9 +79,9 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     excludeFromDuplicateCheck?: string,
   ): string | null => {
     if (!trimmed) return isRenaming ? "Name required" : null;
-    return groupNameProblem(
+    return labelNameProblem(
       trimmed,
-      groups.filter((g) => g !== excludeFromDuplicateCheck),
+      labels.filter((g) => g !== excludeFromDuplicateCheck),
     );
   };
 
@@ -89,16 +89,16 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     const trimmed = inputValue.trim();
     if (!trimmed && !isRenaming) return;
 
-    if (isRenaming && selectedGroup) {
+    if (isRenaming && selectedLabel) {
       // Same name — no-op
-      if (trimmed === selectedGroup) return;
-      const err = validate(trimmed, selectedGroup);
+      if (trimmed === selectedLabel) return;
+      const err = validate(trimmed, selectedLabel);
       if (err) {
         setError(err);
         return;
       }
-      onRenameGroup(selectedGroup, trimmed);
-      setSelectedGroup(trimmed);
+      onRenameLabel(selectedLabel, trimmed);
+      setSelectedLabel(trimmed);
       setInputValue(trimmed);
       setError("");
     } else {
@@ -107,7 +107,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
         setError(err);
         return;
       }
-      onAddGroup(trimmed);
+      onAddLabel(trimmed);
       setInputValue("");
       setError("");
     }
@@ -120,7 +120,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     }
     if (e.key === "Escape") {
       if (isRenaming) {
-        setSelectedGroup(null);
+        setSelectedLabel(null);
         setInputValue("");
         setError("");
       } else {
@@ -129,106 +129,106 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
     }
   };
 
-  const handleSelectGroup = (name: string) => {
-    if (selectedGroup === name) {
-      setSelectedGroup(null);
+  const handleSelectLabel = (name: string) => {
+    if (selectedLabel === name) {
+      setSelectedLabel(null);
       setInputValue("");
       setError("");
     } else {
-      setSelectedGroup(name);
+      setSelectedLabel(name);
       setInputValue(name);
       setError("");
     }
     requestAnimationFrame(() => inputRef.current?.focus());
   };
 
-  const selectedGc = selectedGroup ? groupColor(selectedGroup) : null;
-  const selectedColorIdx = selectedGroup ? groupColorIndex(selectedGroup) : -1;
+  const selectedGc = selectedLabel ? labelColor(selectedLabel) : null;
+  const selectedColorIdx = selectedLabel ? labelColorIndex(selectedLabel) : -1;
 
   return (
     <div className="gm-card" ref={cardRef}>
       <div className="gm-header">
         {TagIconEl}
         <span className="gm-title">Manage Labels</span>
-        <span className="gm-count">{groups.length}</span>
+        <span className="gm-count">{labels.length}</span>
       </div>
 
-      {/* Group list */}
+      {/* Label list */}
       <div
-        className="gm-group-list"
-        ref={groupListRef}
+        className="gm-label-list"
+        ref={labelListRef}
         onClick={(e) => {
           // Deselect when clicking the empty background of the list
           if (
             e.target === e.currentTarget ||
             (e.target as HTMLElement).classList.contains("gm-chip-list")
           ) {
-            setSelectedGroup(null);
+            setSelectedLabel(null);
             setInputValue("");
             setError("");
           }
         }}
       >
-        {/* System group: Pinned */}
-        <div className="gm-group-row gm-group-row--system">
-          <span className="gm-group-icon gm-group-icon--pinned">{PinIcon}</span>
+        {/* System label: Pinned */}
+        <div className="gm-label-row gm-label-row--system">
+          <span className="gm-label-icon gm-label-icon--pinned">{PinIcon}</span>
           <span className="gm-row-name">Pinned</span>
-          <span className="gm-group-badge">System</span>
+          <span className="gm-label-badge">System</span>
           <span className="gm-row-count">
             {entries.filter((e) => e.pinned).length}
           </span>
         </div>
 
-        {/* System group: Saved */}
-        <div className="gm-group-row gm-group-row--system">
-          <span className="gm-group-icon gm-group-icon--saved">
+        {/* System label: Saved */}
+        <div className="gm-label-row gm-label-row--system">
+          <span className="gm-label-icon gm-label-icon--saved">
             {SaveIconEl}
           </span>
           <span className="gm-row-name">Saved</span>
-          <span className="gm-group-badge">System</span>
+          <span className="gm-label-badge">System</span>
           <span className="gm-row-count">
-            {entries.filter((e) => e.groups.includes("Saved")).length}
+            {entries.filter((e) => e.labels.includes("Saved")).length}
           </span>
         </div>
 
-        {/* System group: Secret */}
-        <div className="gm-group-row gm-group-row--system">
-          <span className="gm-group-icon gm-group-icon--secret">
+        {/* System label: Secret */}
+        <div className="gm-label-row gm-label-row--system">
+          <span className="gm-label-icon gm-label-icon--secret">
             {KeyIconEl}
           </span>
           <span className="gm-row-name">Secret</span>
-          <span className="gm-group-badge">System</span>
+          <span className="gm-label-badge">System</span>
           <span className="gm-row-count">
-            {entries.filter((e) => e.groups.includes("Secret")).length}
+            {entries.filter((e) => e.labels.includes("Secret")).length}
           </span>
         </div>
 
-        {/* User groups as chips (sorted alphabetically) */}
-        {groups.length > 0 && (
+        {/* User labels as chips (sorted alphabetically) */}
+        {labels.length > 0 && (
           <div className="gm-chip-list">
-            {[...groups]
+            {[...labels]
               .sort((a, b) => a.localeCompare(b))
-              .map((group) => {
+              .map((label) => {
                 const count = entries.filter((e) =>
-                  e.groups.includes(group),
+                  e.labels.includes(label),
                 ).length;
-                const gc = groupColor(group);
-                const isSelected = selectedGroup === group;
+                const gc = labelColor(label);
+                const isSelected = selectedLabel === label;
                 return (
                   <button
-                    key={group}
+                    key={label}
                     className={`gm-chip${isSelected ? " gm-chip--selected" : ""}`}
                     style={{
                       background: isSelected ? gc.bg : undefined,
                       color: gc.fg,
                     }}
-                    onClick={() => handleSelectGroup(group)}
+                    onClick={() => handleSelectLabel(label)}
                   >
                     <span
                       className="gm-chip-dot"
                       style={{ background: gc.fg }}
                     />
-                    <span className="gm-chip-name">{group}</span>
+                    <span className="gm-chip-name">{label}</span>
                     <span className="gm-chip-count">{count}</span>
                   </button>
                 );
@@ -237,8 +237,8 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
         )}
       </div>
 
-      {/* Detail panel for selected group (color picker + delete only) */}
-      {selectedGroup && selectedGc && (
+      {/* Detail panel for selected label (color picker + delete only) */}
+      {selectedLabel && selectedGc && (
         <>
           <div className="gm-divider" />
           <div className="gm-detail-panel">
@@ -247,12 +247,12 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
                 className="gm-detail-dot"
                 style={{ background: selectedGc.fg }}
               />
-              <span className="gm-detail-label">{selectedGroup}</span>
+              <span className="gm-detail-label">{selectedLabel}</span>
               <button
                 className="gm-detail-delete"
                 onClick={() => {
-                  onDeleteGroup(selectedGroup);
-                  setSelectedGroup(null);
+                  onDeleteLabel(selectedLabel);
+                  setSelectedLabel(null);
                   setInputValue("");
                   setError("");
                 }}
@@ -264,17 +264,17 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
 
             {/* Color picker */}
             <div className="gm-detail-colors">
-              {GROUP_COLORS.map((c, i) => (
+              {LABEL_COLORS.map((c, i) => (
                 <button
                   key={i}
                   className={`gm-color-swatch${i === selectedColorIdx ? " gm-color-swatch--active" : ""}`}
                   style={{ background: c.fg }}
                   onClick={() => {
-                    setGroupColorIndex(selectedGroup, i);
+                    setLabelColorIndex(selectedLabel, i);
                     // Force re-render by deselecting/reselecting
-                    setSelectedGroup(null);
+                    setSelectedLabel(null);
                     requestAnimationFrame(() =>
-                      setSelectedGroup(selectedGroup),
+                      setSelectedLabel(selectedLabel),
                     );
                   }}
                 />
@@ -299,7 +299,7 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
             if (error) setError("");
           }}
           onKeyDown={handleKeyDown}
-          maxLength={MAX_GROUP_LENGTH}
+          maxLength={MAX_LABEL_LENGTH}
         />
         <button
           className="gm-add-btn"
@@ -314,4 +314,4 @@ const GroupManagerCard: React.FC<GroupManagerCardProps> = ({
   );
 };
 
-export default GroupManagerCard;
+export default LabelManagerCard;

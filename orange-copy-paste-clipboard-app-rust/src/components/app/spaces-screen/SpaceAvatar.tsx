@@ -67,7 +67,7 @@ export const SPACE_ICONS: { key: string; label: string; Icon: IconType }[] = [
   { key: "rocket", label: "Rocket", Icon: MdOutlineRocketLaunch },
   { key: "work", label: "Work", Icon: MdWorkOutline },
   { key: "home", label: "Home", Icon: MdOutlineHome },
-  { key: "groups", label: "People", Icon: MdOutlineGroups },
+  { key: "labels", label: "People", Icon: MdOutlineGroups },
   { key: "school", label: "School", Icon: MdOutlineSchool },
   { key: "code", label: "Code", Icon: MdCode },
   { key: "idea", label: "Idea", Icon: MdOutlineLightbulb },

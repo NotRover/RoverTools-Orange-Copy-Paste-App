@@ -238,7 +238,7 @@ export function deleteMessage(origin: DeleteOrigin, count: number): MessagePart[
     ];
   }
 
-  // Plural. State each group once, count-qualified.
+  // Plural. State each label once, count-qualified.
   if (r === 0) {
     if (s === 0) {
       return [
@@ -272,7 +272,7 @@ export function deleteMessage(origin: DeleteOrigin, count: number): MessagePart[
     ];
   }
 
-  // Mixed ownership: state each group once with its own count.
+  // Mixed ownership: state each label once with its own count.
   const parts: MessagePart[] = [
     plain("Of these "),
     hi(String(count)),

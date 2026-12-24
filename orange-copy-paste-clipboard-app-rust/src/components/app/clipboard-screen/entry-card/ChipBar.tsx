@@ -9,7 +9,7 @@ import type { ClipboardEntry } from "../../../../types";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
-import { deriveDisplayKind, groupColor } from "../../../../types";
+import { deriveDisplayKind, labelColor } from "../../../../types";
 import {
   ImageIcon,
   FileIcon,
@@ -27,8 +27,8 @@ interface ChipBarProps {
   entry: ClipboardEntry;
   /** Cloud badge state, resolved from Rust's sync bookkeeping. */
   syncState?: EntrySyncState;
-  entryGroups: string[];
-  displayGroups: string[];
+  entryLabels: string[];
+  displayLabels: string[];
   isInClipboard: boolean;
   isMulti: boolean;
   files: string[];
@@ -49,8 +49,8 @@ interface ChipBarProps {
 const ChipBar: React.FC<ChipBarProps> = ({
   entry,
   syncState,
-  entryGroups,
-  displayGroups,
+  entryLabels,
+  displayLabels,
   isInClipboard,
   isMulti,
   files,
@@ -66,10 +66,10 @@ const ChipBar: React.FC<ChipBarProps> = ({
 }) => {
   const [showHiddenChips, setShowHiddenChips] = useState(false);
   const [visibleBaseCount, setVisibleBaseCount] = useState(0);
-  const [visibleGroupCount, setVisibleGroupCount] = useState(0);
+  const [visibleLabelCount, setVisibleLabelCount] = useState(0);
 
   const footerChipsRef = useRef<HTMLDivElement>(null);
-  const groupMeasureRefs = useRef<Array<HTMLSpanElement | null>>([]);
+  const labelMeasureRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const typeMeasureRef = useRef<HTMLElement | null>(null);
   const pinMeasureRef = useRef<HTMLSpanElement | null>(null);
   const savedMeasureRef = useRef<HTMLSpanElement | null>(null);
@@ -82,20 +82,20 @@ const ChipBar: React.FC<ChipBarProps> = ({
     key: "pinned" | "saved" | "clipboard";
     width: 0;
   }> = [];
-  if (entryGroups.includes("Saved"))
+  if (entryLabels.includes("Saved"))
     optionalBases.push({ key: "saved", width: 0 });
   if (entry.pinned) optionalBases.push({ key: "pinned", width: 0 });
   if (isInClipboard) optionalBases.push({ key: "clipboard", width: 0 });
 
   const visibleBases = optionalBases.slice(0, visibleBaseCount);
   const hiddenBases = optionalBases.slice(visibleBaseCount);
-  const visibleGroups = displayGroups.slice(0, visibleGroupCount);
-  const hiddenGroups = displayGroups.slice(visibleGroupCount);
-  const totalHiddenCount = hiddenBases.length + hiddenGroups.length;
+  const visibleLabels = displayLabels.slice(0, visibleLabelCount);
+  const hiddenLabels = displayLabels.slice(visibleLabelCount);
+  const totalHiddenCount = hiddenBases.length + hiddenLabels.length;
 
   // Most cards have only the type chip, which always shows. Measuring forces a
   // layout for each card as it mounts, which is what a fast scroll waits on.
-  const hasOptional = optionalBases.length + displayGroups.length > 0;
+  const hasOptional = optionalBases.length + displayLabels.length > 0;
 
   const measureChipOverflow = useCallback(() => {
     const chipContainer = footerChipsRef.current;
@@ -108,7 +108,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
     const containerWidth = chipContainer.clientWidth - ownerWidth;
     if (containerWidth <= 0) {
       setVisibleBaseCount(0);
-      setVisibleGroupCount(0);
+      setVisibleLabelCount(0);
       return;
     }
 
@@ -122,18 +122,18 @@ const ChipBar: React.FC<ChipBarProps> = ({
     // Measure optional base chips
     // Same order as `optionalBases` above - the counts index into both.
     const baseWidths: number[] = [];
-    if (entryGroups.includes("Saved"))
+    if (entryLabels.includes("Saved"))
       baseWidths.push(widthOf(savedMeasureRef.current));
     if (entry.pinned) baseWidths.push(widthOf(pinMeasureRef.current));
     if (isInClipboard) baseWidths.push(widthOf(clipboardMeasureRef.current));
 
     const overflowWidth = widthOf(overflowMeasureRef.current);
-    const groupWidths = displayGroups.map((_, i) =>
-      widthOf(groupMeasureRefs.current[i]),
+    const labelWidths = displayLabels.map((_, i) =>
+      widthOf(labelMeasureRefs.current[i]),
     );
 
-    // All optional chip widths in order: bases then groups
-    const allOptionalWidths = [...baseWidths, ...groupWidths];
+    // All optional chip widths in order: bases then labels
+    const allOptionalWidths = [...baseWidths, ...labelWidths];
 
     // Try fitting everything (no overflow button needed)
     let fitAll = true;
@@ -152,7 +152,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
     if (fitAll) {
       setVisibleBaseCount(baseWidths.length);
-      setVisibleGroupCount(displayGroups.length);
+      setVisibleLabelCount(displayLabels.length);
       return;
     }
 
@@ -162,11 +162,11 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
     if (budget <= 0) {
       setVisibleBaseCount(0);
-      setVisibleGroupCount(0);
+      setVisibleLabelCount(0);
       return;
     }
 
-    // Fit base chips first, then group chips
+    // Fit base chips first, then label chips
     let baseFit = 0;
     let fitCount = 0;
     for (const w of baseWidths) {
@@ -181,19 +181,19 @@ const ChipBar: React.FC<ChipBarProps> = ({
       baseFit++;
     }
 
-    let groupFit = 0;
-    for (const w of groupWidths) {
+    let labelFit = 0;
+    for (const w of labelWidths) {
       if (w <= 0) continue;
       const needed = (fitCount > 0 ? CHIP_GAP_PX : 0) + w;
       if (needed > budget) break;
       budget -= needed;
       fitCount++;
-      groupFit++;
+      labelFit++;
     }
 
     setVisibleBaseCount(baseFit);
-    setVisibleGroupCount(Math.max(0, Math.min(groupFit, displayGroups.length)));
-  }, [displayGroups, entry.pinned, entryGroups, isInClipboard, owner, hasOptional]);
+    setVisibleLabelCount(Math.max(0, Math.min(labelFit, displayLabels.length)));
+  }, [displayLabels, entry.pinned, entryLabels, isInClipboard, owner, hasOptional]);
 
   useEffect(() => {
     setShowHiddenChips(false);
@@ -305,7 +305,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
     ) : null;
 
   const renderSavedChip = (withMeasureRef = false) =>
-    entryGroups.includes("Saved") ? (
+    entryLabels.includes("Saved") ? (
       <span
         ref={withMeasureRef ? savedMeasureRef : undefined}
         className="card-type-chip card-type-chip--saved"
@@ -326,27 +326,27 @@ const ChipBar: React.FC<ChipBarProps> = ({
       </span>
     ) : null;
 
-  const renderGroupChip = (
-    group: string,
+  const renderLabelChip = (
+    label: string,
     key: string,
     measureIndex?: number,
   ) => {
-    const gc = groupColor(group);
+    const gc = labelColor(label);
     return (
       <span
         key={key}
         ref={
           measureIndex !== undefined
             ? (node) => {
-                groupMeasureRefs.current[measureIndex] = node;
+                labelMeasureRefs.current[measureIndex] = node;
               }
             : undefined
         }
-        className="card-type-chip card-type-chip--group"
+        className="card-type-chip card-type-chip--label"
         style={{ background: gc.bg, color: gc.fg }}
       >
-        <span className="card-group-dot" />
-        <span className="card-type-label">{group}</span>
+        <span className="card-label-dot" />
+        <span className="card-type-label">{label}</span>
       </span>
     );
   };
@@ -365,12 +365,12 @@ const ChipBar: React.FC<ChipBarProps> = ({
               <OwnerChip owner={owner} />
             </span>
           )}
-          {visibleGroups.length > 0 &&
-            visibleGroups.map((g) => renderGroupChip(g, g))}
+          {visibleLabels.length > 0 &&
+            visibleLabels.map((g) => renderLabelChip(g, g))}
           {totalHiddenCount > 0 && (
             <button
               type="button"
-              className={`card-type-chip card-type-chip--group-overflow card-type-chip--group-overflow-btn${showHiddenChips ? " active" : ""}`}
+              className={`card-type-chip card-type-chip--label-overflow card-type-chip--label-overflow-btn${showHiddenChips ? " active" : ""}`}
               data-tooltip={
                 showHiddenChips ? "Hide" : `show ${totalHiddenCount} more`
               }
@@ -391,13 +391,13 @@ const ChipBar: React.FC<ChipBarProps> = ({
               {renderSavedChip(true)}
               {renderPinnedChip(true)}
               {renderClipboardChip(true)}
-              {displayGroups.map((g, idx) =>
-                renderGroupChip(g, `measure-${g}-${idx}`, idx),
+              {displayLabels.map((g, idx) =>
+                renderLabelChip(g, `measure-${g}-${idx}`, idx),
               )}
               <button
                 ref={overflowMeasureRef}
                 type="button"
-                className="card-type-chip card-type-chip--group-overflow card-type-chip--group-overflow-btn"
+                className="card-type-chip card-type-chip--label-overflow card-type-chip--label-overflow-btn"
               >
                 +99
               </button>
@@ -474,22 +474,22 @@ const ChipBar: React.FC<ChipBarProps> = ({
       </div>
       {showHiddenChips && totalHiddenCount > 0 && (
         <div
-          className="card-hidden-groups"
+          className="card-hidden-labels"
           onClick={(e) => e.stopPropagation()}
         >
           {hiddenBases.some((b) => b.key === "saved") && renderSavedChip()}
           {hiddenBases.some((b) => b.key === "pinned") && renderPinnedChip()}
           {hiddenBases.some((b) => b.key === "clipboard") &&
             renderClipboardChip()}
-          {hiddenGroups.map((g) => {
-            const gc = groupColor(g);
+          {hiddenLabels.map((g) => {
+            const gc = labelColor(g);
             return (
               <span
                 key={g}
-                className="card-type-chip card-type-chip--group"
+                className="card-type-chip card-type-chip--label"
                 style={{ background: gc.bg, color: gc.fg }}
               >
-                <span className="card-group-dot" />
+                <span className="card-label-dot" />
                 <span className="card-type-label">{g}</span>
               </span>
             );

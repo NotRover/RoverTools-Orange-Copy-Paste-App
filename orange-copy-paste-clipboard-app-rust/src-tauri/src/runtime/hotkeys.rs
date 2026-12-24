@@ -467,10 +467,10 @@ fn show_copy_popup(app: &tauri::AppHandle, entry: &ClipboardEntry) {
             // A secret's text never goes to a window unasked.
             content: if entry.is_secret() { String::new() } else { entry.content.clone() },
             pinned: entry.pinned,
-            groups: entry.groups.clone(),
+            labels: entry.labels.clone(),
             shares,
             secret: entry.is_secret().then(|| crate::clipboard::secret::hint_for(entry)),
-            label: entry.label.clone(),
+            name: entry.name.clone(),
         };
         let _ = win.emit("clipboard:copied", &payload);
     }

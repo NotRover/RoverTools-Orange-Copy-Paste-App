@@ -56,7 +56,7 @@ pub struct AppState {
     /// When `true`, show notifications for paste operations.
     pub notif_paste: Arc<AtomicBool>,
     /// When `true` (the default), every new clipboard entry is automatically
-    /// added to the "Saved" group so it persists across restarts.
+    /// added to the "Saved" label so it persists across restarts.
     pub autosave: Arc<AtomicBool>,
     /// When `true` (the default), copying content already in history moves
     /// that entry to the top instead of adding a second one.

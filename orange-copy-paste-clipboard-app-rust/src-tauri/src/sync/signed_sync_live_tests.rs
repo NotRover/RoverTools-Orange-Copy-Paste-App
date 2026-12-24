@@ -174,8 +174,8 @@ impl Dev {
             content: format!("data:image/png;base64,{}", B64.encode(bytes)),
             timestamp: now_ms(),
             pinned: false,
-            groups: Vec::new(),
-            label: None,
+            labels: Vec::new(),
+            name: None,
             encrypted: false,
             content_hash: None,
         };

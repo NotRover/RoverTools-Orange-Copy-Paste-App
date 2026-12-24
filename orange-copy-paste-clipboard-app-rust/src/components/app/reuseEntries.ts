@@ -6,10 +6,10 @@ function same(a: ClipboardEntry, b: ClipboardEntry): boolean {
     a.content === b.content &&
     a.timestamp === b.timestamp &&
     a.pinned === b.pinned &&
-    a.label === b.label &&
+    a.name === b.name &&
     !!a.encrypted === !!b.encrypted &&
-    a.groups.length === b.groups.length &&
-    a.groups.every((g, i) => g === b.groups[i]) &&
+    a.labels.length === b.labels.length &&
+    a.labels.every((g, i) => g === b.labels[i]) &&
     a.secret?.token === b.secret?.token &&
     a.secret?.prefix === b.secret?.prefix &&
     a.secret?.tail === b.secret?.tail &&

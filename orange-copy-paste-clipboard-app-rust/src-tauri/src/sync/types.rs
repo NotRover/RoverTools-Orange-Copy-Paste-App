@@ -169,7 +169,7 @@ pub struct SpaceJoinRequest {
 
 /// Per-space send filter: which of the user's entries auto-flow into the
 /// space. Lives in the encrypted settings blob (roams across devices; the
-/// server never sees it — it names plaintext local groups). Disabled means
+/// server never sees it — it names plaintext local labels). Disabled means
 /// explicit shares only, the default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub struct SendFilter {
@@ -178,9 +178,9 @@ pub struct SendFilter {
     /// Entry kinds that flow ("text", "image", "file", "html"...); empty = all.
     #[serde(default)]
     pub kinds: Vec<String>,
-    /// Local group names that flow; empty = all.
+    /// Local label names that flow; empty = all.
     #[serde(default)]
-    pub groups: Vec<String>,
+    pub labels: Vec<String>,
     /// "clipboard" | "notes" | "both" — which content types flow.
     #[serde(default = "SendFilter::default_content")]
     pub content: String,

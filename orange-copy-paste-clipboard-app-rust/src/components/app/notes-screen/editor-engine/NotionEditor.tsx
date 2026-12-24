@@ -53,9 +53,9 @@ import {
   subscribeAttachmentResolver,
 } from "./attachment-url";
 import { ClipEmbed } from "./extensions/ClipEmbed";
-import { GroupRef } from "./extensions/GroupRef";
+import { LabelRef } from "./extensions/LabelRef";
 import { ClipCard } from "./extensions/ClipCard";
-import { GroupCard } from "./extensions/GroupCard";
+import { LabelCard } from "./extensions/LabelCard";
 import { FileCard } from "./extensions/FileCard";
 import { ResolvedImage } from "./extensions/ImageView";
 import { Callout } from "./extensions/Callout";
@@ -78,7 +78,7 @@ export interface NotionEditorHandle {
   applyCommand: (cmd: EditorCommand) => void;
   insertText: (text: string) => void;
   insertClipEmbed: (id: string, as: EmbedForm) => void;
-  insertGroupEmbed: (name: string, as: EmbedForm) => void;
+  insertLabelEmbed: (name: string, as: EmbedForm) => void;
   insertLink: (url: string, text?: string) => void;
   getContent: () => string;
   getActiveState: () => ActiveState;
@@ -243,9 +243,9 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
         SelectionHighlight,
         MultiSelect,
         ClipEmbed,
-        GroupRef,
+        LabelRef,
         ClipCard,
-        GroupCard,
+        LabelCard,
         FileCard,
         // Inline, so the caret can sit beside an image and a drag selection can
         // sweep across it. As a block atom the only way next to one was the
@@ -411,8 +411,8 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
             case "clipEmbed":
               c.insertContent(clipNode(cmd.id, cmd.as)).run();
               break;
-            case "groupEmbed":
-              c.insertContent(groupNode(cmd.name, cmd.as)).run();
+            case "labelEmbed":
+              c.insertContent(labelNode(cmd.name, cmd.as)).run();
               break;
             case "fileCard":
               c.insertContent({
@@ -426,8 +426,8 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
           editor?.chain().focus().insertContent(text).run(),
         insertClipEmbed: (id, as) =>
           editor?.chain().focus().insertContent(clipNode(id, as)).run(),
-        insertGroupEmbed: (name, as) =>
-          editor?.chain().focus().insertContent(groupNode(name, as)).run(),
+        insertLabelEmbed: (name, as) =>
+          editor?.chain().focus().insertContent(labelNode(name, as)).run(),
         insertLink: (url, text) => {
           if (!editor) return;
           const { empty } = editor.state.selection;
@@ -607,10 +607,10 @@ function clipNode(id: string, as: EmbedForm) {
     ? { type: "clipCard", attrs: { id } }
     : { type: "clipEmbed", attrs: { id } };
 }
-function groupNode(name: string, as: EmbedForm) {
+function labelNode(name: string, as: EmbedForm) {
   return as === "card"
-    ? { type: "groupCard", attrs: { name } }
-    : { type: "groupRef", attrs: { name } };
+    ? { type: "labelCard", attrs: { name } }
+    : { type: "labelRef", attrs: { name } };
 }
 
 function activeStateFor(editor: Editor | null): ActiveState {

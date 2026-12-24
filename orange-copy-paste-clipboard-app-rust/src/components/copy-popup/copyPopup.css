@@ -253,7 +253,7 @@ body {
   gap: 2px;
 }
 
-/* Sets the destructive action apart from Pin/Groups/Share. */
+/* Sets the destructive action apart from Pin/Labels/Share. */
 .popup-menu-divider {
   width: 1px;
   align-self: stretch;
@@ -302,14 +302,14 @@ body {
 /* Hover / open: a soft tint of the role colour behind it, colouring the label. */
 .popup-menu-item--pin:not(:disabled):hover,
 .popup-menu-item--pin.popup-menu-item--active,
-.popup-menu-item--groups:not(:disabled):hover,
-.popup-menu-item--groups.popup-menu-item--active {
+.popup-menu-item--labels:not(:disabled):hover,
+.popup-menu-item--labels.popup-menu-item--active {
   background: var(--accent-dim);
   color: var(--accent);
 }
 
 .popup-menu-item--pin.popup-menu-item--active:not(:disabled):hover,
-.popup-menu-item--groups.popup-menu-item--active:not(:disabled):hover {
+.popup-menu-item--labels.popup-menu-item--active:not(:disabled):hover {
   background: var(--accent-dim-strong);
 }
 
@@ -412,15 +412,15 @@ body {
   border: 1px solid transparent;
 }
 
-/* Saved is the one special group: a green star pill, the way the app shows it. */
+/* Saved is the one special label: a green star pill, the way the app shows it. */
 .popup-chip--saved {
   color: var(--success);
   background: rgba(34, 197, 94, 0.12);
   border: 1px solid transparent;
 }
 
-/* Custom groups carry their own colour, set inline from groupColor(). */
-.popup-chip--group {
+/* Custom labels carry their own colour, set inline from labelColor(). */
+.popup-chip--label {
   border: 1px solid transparent;
 }
 
@@ -445,7 +445,7 @@ body {
   border: 1px solid var(--border);
 }
 
-/* ── Groups / Share picker ── */
+/* ── Labels / Share picker ── */
 
 /* The picker takes over the content slot, so it fills it (flex:1) the same way
    the preview does, with its list scrolling inside. */
@@ -514,7 +514,7 @@ body {
   color: var(--accent);
 }
 
-/* Same checkbox the app uses on its space/group rows: an empty bordered box that
+/* Same checkbox the app uses on its space/label rows: an empty bordered box that
    fills with the accent when the row is selected. */
 .popup-picker-check {
   display: inline-flex;
@@ -567,7 +567,7 @@ body {
   color: var(--text-muted);
 }
 
-/* Saved sits at the top of the Groups picker as the one special group. */
+/* Saved sits at the top of the Labels picker as the one special label. */
 .popup-picker-item--saved {
   color: #eab308;
 }
