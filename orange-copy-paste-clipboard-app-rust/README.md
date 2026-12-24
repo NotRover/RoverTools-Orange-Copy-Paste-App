@@ -92,7 +92,7 @@ src/                               the interface (React)
 |  |  |- App.tsx                   shell: routing, theme, event wiring
 |  |  |- clipboard-screen/         timeline, entry cards, search, groups, bulk actions
 |  |  |- notes-screen/             notes list and editor (editor-engine/ has its own SPEC.md)
-|  |  |- spaces-screen/            shared feed: groups, invites, members, per-group rules
+|  |  |- groups-screen/            shared feed: groups, invites, members, per-group rules
 |  |  |- account-screen/           sign-in, sync mode, devices, storage
 |  |  |- settings-screen/          preferences, and the section styles other screens share
 |  |  `- shortcuts-screen/         hotkey reference

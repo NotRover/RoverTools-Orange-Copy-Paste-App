@@ -65,7 +65,7 @@ A user copies text/images/files (or writes notes) on one device and sees them on
 
 **Sharing:** one primitive, the **Group** - persistent, live, any number of members, and a user can be in several at once. Each group has a random **Group Key** (kept as a keyring, newest first) distributed to members via X25519 key wrapping.
 
-**Two names to know:** a **group** on screen is a `space` in code, routes and tables, and a **label** on screen is a `group` in code and stored data. Use the screen names in anything a person reads. Why: root `docs/architecture.md`, "Names in the app and in code".
+**Names:** a **group** is `group` and a **label** is `label`, on screen and in code alike. Until app 0.7.1 the code called them `space` and `group`, and an entry's name `label`; older docs, changelogs and the format 3 signed texts still say so. Why: root `docs/architecture.md`, "Names in the app and in code".
 
 Specifics (models, quotas, exact payloads) change — **treat the code as source of truth.**
 
@@ -81,7 +81,7 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `components/app/clipboard-screen/ClipboardScreen.tsx` — history UI: grouping, sorting, filtering, bulk ops.
 - `components/app/clipboard-screen/entry-card/EntryCard.tsx` — per-entry rendering/interactions.
 - `components/app/notes-screen/NotesScreen.tsx` — notes CRUD/editor, grouping, bulk actions.
-- `components/app/spaces-screen/SpacesScreen.tsx` — Groups: shared feed, create/join, invites, members, per-group auto-copy and send filters.
+- `components/app/groups-screen/GroupsScreen.tsx` — Groups: shared feed, create/join, invites, members, per-group auto-copy and send filters.
 - `components/app/account-screen/AccountScreen.tsx` — sync auth (login/signup/Google), cloud sync mode (realtime/manual), devices/presence, storage. No sharing UI - that lives on the Groups screen.
 - `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the shared `scr-*`/`set-section-*` styles other screens reuse.
 - `components/app/shortcuts-screen/ShortcutsScreen.tsx` — hotkey reference.
@@ -112,10 +112,10 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `realtime.py` — WebSocket endpoint, in-process hub, Redis pub/sub fan-out, presence.
 - `auth/` — profiles, devices, public-key registration, bootstrap; Supabase token verification (`tokens.py`).
 - `sync/` — push/pull/cursor; the write rules are one database function (`sql.py`). `user_settings/` — encrypted settings blob.
-- `spaces/` — groups, invites, and group-key distribution.
-- `blobs/` — presigned upload/download (`s3.py`), quota. `admin/` — named admins, audit log, user management, ops. `accounts/` — plans and account limits. `tracing/` — action log and delivery receipts. `operating_settings.py` — limits and switches, changeable without a deploy. `keys/` — account identities and pins. `signed_objects.py` — checks signed items and lists; `spaces/member_lists.py` stores the lists.
+- `groups/` — groups, invites, and group-key distribution.
+- `blobs/` — presigned upload/download (`s3.py`), quota. `admin/` — named admins, audit log, user management, ops. `accounts/` — plans and account limits. `tracing/` — action log and delivery receipts. `operating_settings.py` — limits and switches, changeable without a deploy. `keys/` — account identities and pins. `signed_objects.py` — checks signed items and lists; `groups/member_lists.py` stores the lists.
 - `announcements/` — server-authored messages to users. `web/` — human-facing HTML pages (`templates/`).
-- `migrations/versions/` — Alembic, currently through `0025`. Which of them a given database has actually seen is a separate question — see the deploy-never-migrates note above. `tests/` — pytest, one module per domain (`test_auth`, `test_sync`, `test_blobs`, `test_spaces_invites`, `test_announcements`, `test_web`, and others).
+- `migrations/versions/` — Alembic, currently through `0026`. Which of them a given database has actually seen is a separate question — see the deploy-never-migrates note above. `tests/` — pytest, one module per domain (`test_auth`, `test_sync`, `test_blobs`, `test_groups_invites`, `test_announcements`, `test_web`, and others).
 
 ## Cross-System Contract
 
@@ -172,7 +172,7 @@ What you need before you have read any of it — shapes and prohibitions, no val
 
 **Client — the Rust/React boundary**
 - Rust owns state, persistence, and **all** crypto; React is UI. Never reimplement encryption, key handling, or merge logic in TypeScript.
-- Frontend → Rust: `invoke<T>("command_name", { camelCaseArgs })` from `@tauri-apps/api/core`. Commands are snake_case and domain-prefixed (`spaces_list`, `space_set_send_filter`, `get_setting`); register new ones in `lib.rs`.
+- Frontend → Rust: `invoke<T>("command_name", { camelCaseArgs })` from `@tauri-apps/api/core`. Commands are snake_case and domain-prefixed (`groups_list`, `group_set_send_filter`, `get_setting`); register new ones in `lib.rs`.
 - Tauri commands return `Result<T, String>` — surface errors as strings, don't panic in command paths.
 - Rust → Frontend: events are namespaced `domain:event` in kebab-case (`clipboard:new-entry`, `sync:history-merged`, `sync:status-changed`). Match that shape for new events and update both sides together.
 - Shared TS shapes live in `src/types.ts`; keep them in sync with the serde structs they mirror.

@@ -6,6 +6,9 @@ backend's `docs/architecture.md`, sections 7.6 and 5).
 
 Fixed examples of every object are in `testdata/golden.json`.
 
+The labels that name a group say `space`, the code's old word for a group. They are part of
+what is signed and sealed, so they keep it for as long as format 3 is read.
+
 ## Rules for all objects
 
 - Integers are big-endian. `u8`, `u16`, `u32`, `u64`.

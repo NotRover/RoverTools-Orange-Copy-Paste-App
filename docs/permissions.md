@@ -43,7 +43,7 @@ group (`id_map.is_remote`, surfaced to the UI as `useRemoteEntryKeys`).
 | Remove from cloud | card menu, bulk bar | yes | **hidden** | `sync_unpush_entries` skips |
 | Remove everything from cloud | Account screen | yes | **never reached** | `sync_unpush_all` builds from `owned_keys`; `spawn_delete_entry` refuses `OwnedOnly` |
 | Share to a group | card menu, bulk bar | yes | **hidden** | push guard |
-| Remove from a group | Groups feed, bulk bar | yes (unshare) | owner only | backend `remove_entry_from_space` |
+| Remove from a group | Groups feed, bulk bar | yes (unshare) | owner only | backend `remove_entry_from_group` |
 | Comment on it | Groups detail panel | yes | yes | backend `_require_member` |
 | Delete a comment | Groups detail panel | yes (your own) | owner only | backend `delete_comment` |
 
@@ -117,7 +117,7 @@ Two things keep that window short:
 - **An invite carries the key** wrapped for the invitee, so an invited member holds it the
   moment they accept.
 
-`Space.has_key` carries the state to the UI. It is stamped from the live keyring on every
+`Group.has_key` carries the state to the UI. It is stamped from the live keyring on every
 read, since the key can land at any moment.
 
 **Sharing into a group is never blocked on the key.** The choice is recorded right away.
@@ -146,10 +146,10 @@ members on a third member's item raises nothing. Neither does a join request on 
 you are only a member of.
 
 **A key that does not match is refused, not retried.** Since any member may distribute, a
-recipient checks the ring against `spaces.key_fingerprint` - written by the owner alone when
+recipient checks the ring against `groups.key_fingerprint` - written by the owner alone when
 it mints - before adopting it. A correctly wrapped *wrong* key unwraps fine and then decrypts
 nothing, which is the failure this catches. Nothing about waiting fixes it, so the client
-reports it (`space:key-rejected`); the owner removing whoever sent it rekeys the group.
+reports it (`group:key-rejected`); the owner removing whoever sent it rekeys the group.
 
 ## 3. Who pays for what
 
@@ -196,22 +196,22 @@ Client, Rust - the enforcement that matters, since only Rust can push:
   of the tombstone branch in `merge_pulled`. This is what makes "keep the local
   copy" true when the device's own tombstone comes back.
 - `notes/commands.rs` - `update_note` refuses outright.
-- `sync/commands.rs` - `space_comment_add`, which delegates to
-  `add_space_comment` in `sync/mod.rs`; its refusal is built on
-  `space_current_key` returning `None`. Commenting needs something readable to
+- `sync/commands.rs` - `group_comment_add`, which delegates to
+  `add_group_comment` in `sync/mod.rs`; its refusal is built on
+  `group_current_key` returning `None`. Commenting needs something readable to
   comment on, so it is gated on the key. Sharing is not:
-  `space_set_entry_shares` records the intent either way,
+  `group_set_entry_shares` records the intent either way,
   `plan_shares` never sends to a keyless group, and
   `flush_pending_shares` sends it when the key lands.
-- `sync/mod.rs` - `stamp_keys`, which sets `Space::has_key` from the live
+- `sync/mod.rs` - `stamp_keys`, which sets `Group::has_key` from the live
   keyring on every read. It is what the UI below draws from, and it is stamped
   rather than stored because the key can arrive at any moment.
-- `sync/mod.rs` - `reconcile_spaces`, which decides who may hand a key over (any
+- `sync/mod.rs` - `reconcile_groups`, which decides who may hand a key over (any
   keyholder), who may mint one (the owner), and refuses a ring whose newest key
   does not match the group's published fingerprint.
 - `sync/mod.rs` - `note_comment`, the one place that decides a comment is worth
   interrupting for: not ours, and either on an entry we wrote or naming us.
-  `note_space_readable` and `note_space_key_rejected` are the other two rows.
+  `note_group_readable` and `note_group_key_rejected` are the other two rows.
 - `sync/mod.rs` - `note_join_requested`, raised only for a group whose
   `i_can_approve` is set, and `note_join_approved` for the requester's own side.
   `wrap_ring_for` is the shared half: approving and pre-wrapping an invite are
@@ -219,46 +219,46 @@ Client, Rust - the enforcement that matters, since only Rust can push:
 
 Client, React - hides what is not allowed, so nothing dead is on screen:
 
-- `hooks/useSpaceShares.ts` - `useRemoteEntryKeys()` is the one source for
+- `hooks/useGroupShares.ts` - `useRemoteEntryKeys()` is the one source for
   "someone else wrote this".
 - `ClipboardScreen.tsx`, `NotesScreen.tsx` - pass `undefined` for the cloud and
   share callbacks on others' entries; bulk actions filter to `selectedOwnIds`.
 - `NoteEditor.tsx` - `readOnly` + `ownerName`.
-- `SpacesScreen.tsx` - `canRemoveKey` (`is_owner || !remote`) gates both the
+- `GroupsScreen.tsx` - `canRemoveKey` (`is_owner || !remote`) gates both the
   feed's remove item and what bulk select will act on.
 - `comments/CommentThread.tsx` - a comment's delete button is drawn on
   `is_mine || isOwner`. Commenting itself is ungated in the UI: everyone in the
   group may, so there is nothing to hide.
-- `SpacesScreen.tsx`, `card-menu/CardMenu.tsx`,
-  `clipboard-screen/bulk-actions/BulkActionsBar.tsx` - `space.has_key` marks a
+- `GroupsScreen.tsx`, `card-menu/CardMenu.tsx`,
+  `clipboard-screen/bulk-actions/BulkActionsBar.tsx` - `group.has_key` marks a
   group still waiting on its key rather than disabling it. The share rows stay
   clickable and say "waiting", and the group panel explains the wait once.
-  `useSpaceShares.waitingNamesFor` dims the entry's share chip until it goes out.
+  `useGroupShares.waitingNamesFor` dims the entry's share chip until it goes out.
 
 Backend - the only place a rule survives a modified client:
 
-- `spaces/service.py` - `remove_entry_from_space` narrows to the caller's own
+- `groups/service.py` - `remove_entry_from_group` narrows to the caller's own
   rows for non-owners, and answers a non-member with the same 404 as a missing
   entry; owner-only checks on the rest of the group routes.
-- `spaces/service.py` - `distribute_keys` lets a non-owner write only a member
+- `groups/service.py` - `distribute_keys` lets a non-owner write only a member
   row that holds no wrap, and never the owner's row; everything else in the
   request is skipped, and all of it if the owner has replaced the key it carries.
 - `sync/sql.py` - `sync_push()`: a push that adds a group the
   caller is not a current member of is refused (422 `not_a_member`). This is what
   "Share an entry into the group" rests on server-side.
-- `sync/sql.py` - `sync_push()`: a push may only name a blob the caller uploaded; `blobs/service.py:_shares_space_with_blob` only counts
+- `sync/sql.py` - `sync_push()`: a push may only name a blob the caller uploaded; `blobs/service.py:_shares_group_with_blob` only counts
   rows written by the blob's owner.
-- `spaces/service.py` - `_require_member` is the whole gate for reading and
+- `groups/service.py` - `_require_member` is the whole gate for reading and
   writing comments: a group is a room, and everyone in it can talk.
   `delete_comment` is the narrower one, author or group owner.
-- `spaces/service.py` - `may_approve` is the single definition of who may answer
+- `groups/service.py` - `may_approve` is the single definition of who may answer
   a join request (owner, or member with `members_can_approve`). It is what
-  `join_requests._require_approver` gates on and what `SpaceOut.i_can_approve`
+  `join_requests._require_approver` gates on and what `GroupOut.i_can_approve`
   is derived from, so the client renders the rule rather than restating it.
-- `spaces/join_requests.py` - a code or a join link now raises a request instead
+- `groups/join_requests.py` - a code or a join link now raises a request instead
   of a membership. This is the one place a leaked code is stopped, and it covers
   links by construction: `/join/{code}` only hands the code to the app, which
-  calls the same `POST /spaces/join`.
+  calls the same `POST /groups/join`.
 
 ## 5. What the server does not enforce
 
@@ -327,9 +327,9 @@ in the backend's `docs/architecture.md` (section 7.1 and the API conventions).
 | Replace the password envelope, save or clear the recovery envelope | the account holder with the UMK unlocked | backend `auth/service.py` `enforce_umk_proof`; trust on first use for accounts with no proof yet |
 | Wrap the UMK for a device | the same, and only for an unrevoked device of the same account | backend `store_wrapped_umk` |
 | Publish the account's format 3 identity | the same; the first one stays until an account reset | backend `keys/service.py` `set_identity` |
-| Publish a group's next member list | the group's owner, signed with their identity | backend `spaces/member_lists.py` `publish_list`; every member's app checks it again |
+| Publish a group's next member list | the group's owner, signed with their identity | backend `groups/member_lists.py` `publish_list`; every member's app checks it again |
 | Accept a person's changed identity | the user, on their own device, after comparing codes | app `person_security_confirm`; the server has no say |
-| Send the Group Key to a member who is waiting | any listed member | backend `spaces/member_lists.py` `send_wraps`, which never replaces a wrap for a non-owner |
+| Send the Group Key to a member who is waiting | any listed member | backend `groups/member_lists.py` `send_wraps`, which never replaces a wrap for a non-owner |
 | Revoke a device | the same | backend `revoke_device`; the device is refused at once (`device_revoked`) and its sockets are closed |
 | Start over with a new key | whoever opened a Supabase password-recovery link for the account | backend `set_wrapped_umk` with `reset: true`, gated on the token's `amr` method `recovery` |
 | Call a device-scoped route or open the socket | the account's own, unrevoked device | backend `dependencies.py` `check_device` |

@@ -26,15 +26,28 @@ describes product behavior and links to the homes below, it enforces nothing.
 
 ### Names in the app and in code
 
-Two features were renamed after 0.7.1. Only the text people read changed:
+Each feature has one name, the same in the app, the docs, the code, the routes, the
+tables, the events and the saved data:
 
-| In the app and the docs | In code, routes, tables, events and saved data | It was called |
+| Name | What it is | Until app 0.7.1 the code called it |
 |---|---|---|
-| **Group**: a live feed shared with other people | `space` (`/spaces`, `space_id`, `space:rekey`, `SpacesScreen.tsx`) | Space |
-| **Label**: a name and color on your own entries and notes | `group` (`groups`, `sc-groups`, `GroupManagerCard.tsx`) | Group |
+| **Group** | A live feed shared with other people. `group` (`/groups`, `group_id`, `group:rekey`, `GroupsScreen.tsx`). | `space` |
+| **Label** | A name and color on your own entries and notes. `label` (`labels`, `sc-labels`, `LabelManagerCard.tsx`). | `group` |
+| **Name** | The name an entry can be given. `name` (`entry_set_name`). | `label` |
 
-The old names stay in code because installed apps send and store them. So `groups` in code
-always means labels, never the shared feed.
+**The shift, decided 2026-12-24.** Until app 0.7.1 and server 2.3.3 the code kept the old names, so
+`groups` meant labels and `space` meant a group. The next app release and server 3.0.0 rename them all
+at once, with no copy of the old names left to answer, so an older app cannot reach the
+server (`min_app_version`). What carries the old names forward:
+
+- **On the device:** schema step 6 (`src-tauri/src/storage/renames.rs`) renames the columns,
+  vault keys, deletion records, notifications and sync state, and the next launch reseals
+  every entry and note. `settings.json`, the roaming settings and localStorage move once.
+- **On the server:** migration `0026` renames the tables, columns, indexes and constraints.
+- **Still old:** the eight signed texts of encryption format 3 (`kdf/space-share` and the
+  rest in `FORMAT.md`) say `space`, because they are part of what is signed. They change only
+  with format 4. Item details already on the server keep `groups` and `label` until each item
+  is sealed again, and the app reads both until then.
 
 ## 2. Which doc answers which question
 
@@ -63,7 +76,7 @@ alone, so it has no home in either doc. Preserve them across any change to eithe
 |---|---|
 | 1 | **The local store is readable without the network.** `app.db` is plain by default; with encryption at rest on, its text columns are sealed under a key held in that PC's own keychain, never under the account's keys. Nothing on disk needs the server, the account or a password to open. The sync encryption boundary is the network. |
 | 2 | **Sync is always optional.** The app is fully functional with no account, no network and no server. Nothing in the capture, search, paste or notes paths may block on it. |
-| 3 | **The server never sees plaintext or any key.** `encrypted_content` and `encrypted_metadata` are sealed on-device before any network call, and `wrapped_keys` / `wrapped_space_keys` stay opaque - the server holds no private key that could open either. |
+| 3 | **The server never sees plaintext or any key.** `encrypted_content` and `encrypted_metadata` are sealed on-device before any network call, and `wrapped_keys` / `wrapped_group_keys` stay opaque - the server holds no private key that could open either. |
 | 4 | **The UMK never leaves the device in the clear, and neither does the password.** In memory only, unwrapped at login from the password, the address and `kdf_salt`, cleared on lock or exit. The server holds only the wrapped envelope; Supabase holds only a separate login key derived from the password. |
 | 5 | **Tombstones always propagate.** The server takes a deletion over any stored version, and a `deleted_at` on a received entry is honoured. One exception, on the client: a note edited here and not yet sent stays, and is sent again. The server forgets a tombstone once every device has seen it. A device away for longer reads the whole account before it sends anything, and drops what is no longer there. |
 | 6 | **The capture pipeline is untouched by sync.** The clipboard watcher and the suppress-flag flow are not modified by sync logic. Sync is a post-capture side effect. |
@@ -75,11 +88,11 @@ alone, so it has no home in either doc. Preserve them across any change to eithe
 | 12 | **File sync is size-gated on both sides.** A `kind: 'file'` entry over 5 MB total is not pushed, and the server refuses it anyway (413 from `request-upload`). |
 | 13 | **Leaving a group stops future sharing.** Its id is dropped from the client's share records and its keyring dropped and zeroized, so no later entry is tagged with it. Copies already in members' local stores are unaffected. |
 | 14 | **Settings sync is encrypted.** The blob is sealed under the UMK before `PUT /settings`. The server never sees a plaintext preference. |
-| 15 | **Device-local settings are never synced.** `sync_enabled`, `sync_server_url`, `sync_mode`, `space_autocopy:*`, autostart and window geometry stay out of the blob. |
+| 15 | **Device-local settings are never synced.** `sync_enabled`, `sync_server_url`, `sync_mode`, `group_autocopy:*`, autostart and window geometry stay out of the blob. |
 | 16 | **Settings sync is debounced.** Batched, at most one push every 2 seconds. Never on a keystroke. |
 | 17 | **Content is never encrypted under the UMK or a Group Key.** Every entry gets its own CEK; those keys only wrap it. A push whose envelope carries no `"personal"` wrap is unreadable by its own author. |
 | 18 | **Keyrings grow at the front and are never replaced.** A rekey prepends; dropping older keys makes every entry written under them permanently unreadable. |
-| 19 | **Tombstones keep their `space_ids`.** A delete must reach the same members the entry did, or their copies never disappear. |
+| 19 | **Tombstones keep their `group_ids`.** A delete must reach the same members the entry did, or their copies never disappear. |
 | 20 | **An edit names the version it started from.** The server refuses one made on an older version and returns its own copy; the client merges the two. Neither side drops a change without saying so. |
 | 21 | **A trace holds no content.** An action's id, origin, targets, result and timings may be logged and kept. Text, names, emails, keys and raw error text may not. The event catalogue both sides share lists the allowed fields. |
 | 22 | **Signed sharing trusts signatures, not the server.** With `v3_enabled` on, an item, share, removal or member list counts only if its signature fits the identity the app remembers for that person. The server checks too, to stop broken objects early, but the app never relies on it. A changed identity gets no keys until the user confirms it. |
