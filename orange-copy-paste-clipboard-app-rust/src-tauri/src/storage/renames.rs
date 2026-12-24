@@ -240,4 +240,106 @@ mod tests {
         assert!(text.contains("\"labelRef\"") && text.contains("\"labelCard\"") && !text.contains("group"));
         assert_eq!(note_text("plain text".into()), "plain text");
     }
+
+    /// Converts a copy of a real install, opened with this machine's at-rest key
+    /// (read, never written). `RENAME_COPY_DIR` names a folder holding a copied
+    /// `app.db` and `settings.json`; never point it at the app's own folder.
+    /// Prints counts only.
+    #[test]
+    #[ignore]
+    fn converts_a_copy_of_real_data() {
+        let dir = std::path::PathBuf::from(std::env::var("RENAME_COPY_DIR").expect("RENAME_COPY_DIR"));
+        assert!(!dir.to_string_lossy().contains("io.github.notrover"), "a copy, not the app's own folder");
+        let path = dir.join("app.db");
+        let (rows, named, version): (i64, i64, i64) = {
+            let raw = Connection::open(&path).unwrap();
+            let v = raw.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+            let col = if v < 6 { "label" } else { "name" };
+            let (a, b) = raw
+                .query_row(&format!("SELECT count(*), count({col}) FROM entries"), [], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap();
+            (a, b, v)
+        };
+        assert_eq!(version, 5, "start from an unconverted copy");
+        let db = crate::storage::Db::open(&path).unwrap();
+        // Test builds use their own keychain service, so read the app's by name.
+        let read = |purpose: &str| {
+            use base64::Engine;
+            let entry = keyring::Entry::new("orange-clipboard", &format!("{purpose}:_install")).unwrap();
+            let encoded = zeroize::Zeroizing::new(entry.get_password().ok()?);
+            let bytes = zeroize::Zeroizing::new(base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).ok()?);
+            let mut key = zeroize::Zeroizing::new([0u8; 32]);
+            key.copy_from_slice(&bytes);
+            Some(std::sync::Arc::new(crate::storage::cipher::Cipher::new(key)))
+        };
+        let key = read("db_key");
+        let secrets = read("secrets_key");
+        assert!(key.is_some(), "the at-rest key is in the keychain");
+        let load = || {
+            let mut h = crate::clipboard::history::ClipboardHistory::new();
+            h.attach_db(db.clone());
+            h.set_cipher(key.clone());
+            h.set_secret_cipher(secrets.clone());
+            assert!(h.load_from_db());
+            h
+        };
+        let first = load();
+        assert_eq!(first.all().len() as i64, rows, "every entry opens");
+        assert_eq!(first.all().iter().filter(|e| e.name.is_some()).count() as i64, named, "every name opens");
+        // Every name is now sealed under its new column: open each one with only that.
+        let c = key.clone().unwrap();
+        let sealed: Vec<(String, String)> = db
+            .read("names", |conn| {
+                let mut st = conn.prepare("SELECT id, name FROM entries WHERE name IS NOT NULL AND enc = 1")?;
+                let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+                rows.collect()
+            })
+            .unwrap();
+        let resealed = sealed.iter().filter(|(id, n)| c.open("entries", id, "name", n).is_ok()).count();
+        assert_eq!(resealed, sealed.len(), "every name resealed under `name`");
+        assert_eq!(load().all().len() as i64, rows, "a second launch opens them all too");
+
+        let mut notes = crate::notes::store::NoteStore::new();
+        notes.attach_db(db.clone());
+        notes.set_cipher(key.clone());
+        assert!(notes.load_from_db());
+        let flag: i64 = db.read("flag", |c| c.query_row("SELECT count(*) FROM kv WHERE key LIKE 'rewrite_%'", [], |r| r.get(0))).unwrap();
+        let old_links = notes.all().iter().filter(|n| n.content.contains("\"groupRef\"") || n.content.contains("\"groupCard\"")).count();
+
+        let (space_keys, old_state, old_notes): (i64, i64, i64) = db
+            .read("leftovers", |conn| {
+                Ok((
+                    conn.query_row("SELECT count(*) FROM sync_vault WHERE key LIKE 'space/%'", [], |r| r.get(0))?,
+                    conn.query_row("SELECT count(*) FROM kv WHERE value LIKE '%spaces_announced%' OR key = 'spaces'", [], |r| r.get(0))?,
+                    conn.query_row("SELECT count(*) FROM notifications WHERE id LIKE 'space%' OR data LIKE '%\"space_id\"%'", [], |r| r.get(0))?,
+                ))
+            })
+            .unwrap();
+        let items_old: i64 = db
+            .read("items", |conn| conn.query_row("SELECT count(*) FROM sync_vault WHERE key LIKE 'item/%' AND value LIKE '%\"spaces\"%'", [], |r| r.get(0)))
+            .unwrap();
+        let markers_old: i64 = db
+            .read("markers", |conn| conn.query_row("SELECT count(*) FROM sync_entries WHERE deleted_marker LIKE '%space_ids%'", [], |r| r.get(0)))
+            .unwrap();
+
+        let file = dir.join("settings.json");
+        let mut map: serde_json::Map<String, Value> = serde_json::from_str(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let changed = settings(&mut map);
+        let filters: std::collections::BTreeMap<String, crate::sync::types::SendFilter> =
+            serde_json::from_value(map.get(crate::sync::SEND_FILTERS_KEY).cloned().unwrap_or(Value::Object(Default::default()))).unwrap();
+        let old_keys = map.keys().filter(|k| k.starts_with("space") || k.starts_with("group_names") || k.starts_with("group_colors")).count();
+        let filter_groups = map.get(crate::sync::SEND_FILTERS_KEY).map_or(0, |f| f.to_string().matches("\"groups\"").count());
+        std::fs::write(&file, serde_json::to_string_pretty(&map).unwrap()).unwrap();
+
+        println!(
+            "entries {rows} (named {named}), resealed names {resealed}, flags left {flag}, notes {} (old links {old_links}), \
+             leftovers: space vault keys {space_keys}, old sync state {old_state}, old notifications {old_notes}, \
+             items with spaces {items_old}, markers with space_ids {markers_old}; settings changed {changed}, \
+             send filters {} with labels {}, old setting keys {old_keys}, filters still saying groups {filter_groups}",
+            notes.all().len(),
+            filters.len(),
+            filters.values().filter(|f| !f.labels.is_empty()).count(),
+        );
+        assert_eq!((flag, old_links, space_keys, old_state, old_notes, items_old, markers_old, old_keys, filter_groups), (0, 0, 0, 0, 0, 0, 0, 0, 0));
+    }
 }
