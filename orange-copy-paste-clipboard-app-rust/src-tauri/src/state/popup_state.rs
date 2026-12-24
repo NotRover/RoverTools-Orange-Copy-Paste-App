@@ -71,7 +71,7 @@ pub(crate) struct CopyPopupPayload {
     /// the first paint instead of fetching them after it is already on screen.
     pub pinned: bool,
     pub labels: Vec<String>,
-    /// Space ids this entry is already shared into (empty for a fresh capture).
+    /// Group ids this entry is already shared into (empty for a fresh capture).
     pub shares: Vec<String>,
     /// Set for a secret, whose `content` is then sent empty (see
     /// `clipboard::secret`).

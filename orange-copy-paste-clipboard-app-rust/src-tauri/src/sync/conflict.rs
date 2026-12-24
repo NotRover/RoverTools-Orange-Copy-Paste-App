@@ -29,7 +29,7 @@ pub struct View {
 pub struct Base {
     /// The `server_ts` of that version, which a push names as `base_ts`.
     pub ts: u64,
-    pub spaces: Vec<String>,
+    pub groups: Vec<String>,
     pinned: bool,
     labels: Vec<String>,
     name: String,
@@ -49,11 +49,11 @@ pub struct Merged {
 }
 
 impl Base {
-    pub fn of(key: &[u8; 32], id: &str, ts: u64, spaces: Vec<String>, v: &View) -> Self {
+    pub fn of(key: &[u8; 32], id: &str, ts: u64, groups: Vec<String>, v: &View) -> Self {
         let tag = |field: &str, value: &str| merge_tag(key, id, field, value);
         Self {
             ts,
-            spaces,
+            groups,
             pinned: v.pinned,
             labels: v.labels.iter().map(|g| tag("label", g)).collect(),
             name: tag("name", &v.name),
@@ -70,7 +70,7 @@ impl Base {
     /// Whether the pin is all that `v` may differ in from the version agreed on.
     pub fn same_but_pin(&self, key: &[u8; 32], id: &str, v: &View) -> bool {
         let v = View { pinned: self.pinned, ..v.clone() };
-        Self::of(key, id, self.ts, self.spaces.clone(), &v) == *self
+        Self::of(key, id, self.ts, self.groups.clone(), &v) == *self
     }
 
     /// Both changes in one. A pin, a name or a label follows whoever changed

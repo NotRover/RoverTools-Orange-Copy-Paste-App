@@ -24,7 +24,7 @@ fn survives_no_change(name: &str, bytes: &[u8], check: impl Fn(&[u8]) -> bool) {
 
 #[test]
 fn no_encoded_object_survives_a_change() {
-    let s = Space::new(OPEN);
+    let s = Group::new(OPEN);
     let me = &s.alice;
     let key = ContentKey::generate().unwrap();
     let (blob, blob_ref) = seal_blob(me, &key, item(9), b"file").unwrap();
@@ -34,7 +34,7 @@ fn no_encoded_object_survives_a_change() {
 
     survives_no_change("bundle", me.bundle(), |b| VerifiedBundle::parse(b).is_ok());
     survives_no_change("list", s.state.list_bytes(), |b| {
-        SpaceState::open(b, SPACE, s.owner.identity()).is_ok()
+        GroupState::open(b, GROUP, s.owner.identity()).is_ok()
     });
     let approval = sign_approval(me, &s.state, account(4).identity(), 1).unwrap();
     survives_no_change("approval", &approval, |b| {
@@ -52,12 +52,12 @@ fn no_encoded_object_survives_a_change() {
     survives_no_change("tombstone", &tomb, |b| VerifiedItem::verify(b, me.identity()).is_ok());
     let personal = wrap_personal(me, d.item, &key).unwrap();
     survives_no_change("personal wrap", &personal, |b| unwrap_personal(me, &v, b).is_ok());
-    let share = share_to_space(me, &s.state, &s.ring, d.item, &key, 1).unwrap();
+    let share = share_to_group(me, &s.state, &s.ring, d.item, &key, 1).unwrap();
     survives_no_change("share", &share, |b| {
-        open_space_share(b, me.identity(), &v, &s.state, &s.ring).is_ok()
+        open_group_share(b, me.identity(), &v, &s.state, &s.ring).is_ok()
     });
     let removal =
-        sign_space_removal(me, &s.state, (me.user(), me.code()), d.item, 2, 5).unwrap();
+        sign_group_removal(me, &s.state, (me.user(), me.code()), d.item, 2, 5).unwrap();
     survives_no_change("removal", &removal, |b| {
         VerifiedRemoval::verify(b, me.identity(), &s.state).is_ok()
     });
@@ -78,7 +78,7 @@ fn no_encoded_object_survives_a_change() {
 /// layers hold on their own, by signing the changed bytes again.
 #[test]
 fn encryption_context_holds_even_when_resigned() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let wrap = wrap_ring(&s.alice, &s.state, &s.ring, s.bob.identity()).unwrap();
     let body = wrap.len() - 64;
     // From the KEM ciphertext on, so the header still names the right parties.
@@ -97,7 +97,7 @@ fn encryption_context_holds_even_when_resigned() {
 
 #[test]
 fn oversized_input_is_refused_before_any_work() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let huge = |k: u8| {
         let mut v = vec![0u8; 2 * 1024 * 1024];
         v[..2].copy_from_slice(&[3, k]);
@@ -105,7 +105,7 @@ fn oversized_input_is_refused_before_any_work() {
     };
     assert_eq!(err(VerifiedBundle::parse(&huge(kind::BUNDLE))), Error::TooLarge);
     assert_eq!(
-        err(SpaceState::open(&huge(kind::MEMBER_LIST), SPACE, s.owner.identity())),
+        err(GroupState::open(&huge(kind::MEMBER_LIST), GROUP, s.owner.identity())),
         Error::TooLarge
     );
     assert_eq!(
@@ -130,7 +130,7 @@ fn oversized_input_is_refused_before_any_work() {
 /// T1: the server swaps a member's keys for its own.
 #[test]
 fn swapped_public_keys_get_nothing() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let mut pins = PinStore::new(s.owner.user());
     pins.pin_first(&VerifiedBundle::parse(s.alice.bundle()).unwrap(), 1).unwrap();
     let fake = AccountKeys::derive(&[0xee; 32], s.alice.user()).unwrap();
@@ -177,29 +177,29 @@ fn a_bundle_for_ourselves_is_never_accepted() {
 
 #[test]
 fn an_invented_member_gets_no_key() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let spy = account(66);
     assert_eq!(err(wrap_ring(&s.alice, &s.state, &s.ring, spy.identity())), Error::NotMember);
     // Nor can they hand one out, or sign themselves in.
-    let mut own = Space::new(CLOSED);
+    let mut own = Group::new(CLOSED);
     own.owner = account(66);
     assert_eq!(
         err(s.state.advance(own.state.list_bytes(), spy.identity())),
         Error::WrongSigner
     );
-    let ring = KeyRing::generate(SPACE).unwrap();
+    let ring = KeyRing::generate(GROUP).unwrap();
     let list = sign_first_list(&spy, CLOSED, &[Member::new(s.alice.identity())], &ring).unwrap();
     assert_eq!(err(s.state.advance(&list, s.owner.identity())), Error::WrongSigner);
-    let theirs = SpaceState::open(&list, SPACE, spy.identity()).unwrap();
+    let theirs = GroupState::open(&list, GROUP, spy.identity()).unwrap();
     let wrap = wrap_ring(&spy, &theirs, &ring, s.alice.identity()).unwrap();
     assert_eq!(err(unwrap_ring(&wrap, &s.alice, spy.identity(), &s.state)), Error::NotMember);
 }
 
-/// T2: a real member hands over a key that is not the space's.
+/// T2: a real member hands over a key that is not the group's.
 #[test]
-fn a_planted_space_key_is_refused() {
-    let s = Space::new(CLOSED);
-    let planted = KeyRing::generate(SPACE).unwrap();
+fn a_planted_group_key_is_refused() {
+    let s = Group::new(CLOSED);
+    let planted = KeyRing::generate(GROUP).unwrap();
     assert_eq!(
         err(wrap_ring(&s.alice, &s.state, &planted, s.bob.identity())),
         Error::KeyMismatch
@@ -208,7 +208,7 @@ fn a_planted_space_key_is_refused() {
     // naming the planted key, wrap under it, and show the result to Bob.
     let false_list =
         sign_first_list(&s.owner, CLOSED, &[Member::new(s.alice.identity()), Member::new(s.bob.identity())], &planted).unwrap();
-    let false_state = SpaceState::open(&false_list, SPACE, s.owner.identity()).unwrap();
+    let false_state = GroupState::open(&false_list, GROUP, s.owner.identity()).unwrap();
     let wrap = wrap_ring(&s.alice, &false_state, &planted, s.bob.identity()).unwrap();
     assert_eq!(
         err(unwrap_ring(&wrap, &s.bob, s.alice.identity(), &s.state)),
@@ -217,14 +217,14 @@ fn a_planted_space_key_is_refused() {
     // And nothing is ever shared under it.
     let key = ContentKey::generate().unwrap();
     assert_eq!(
-        err(share_to_space(&s.bob, &s.state, &planted, item(1), &key, 1)),
+        err(share_to_group(&s.bob, &s.state, &planted, item(1), &key, 1)),
         Error::KeyMismatch
     );
 }
 
 #[test]
 fn an_older_or_skipped_list_is_refused() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let first = s.state.list_bytes().to_vec();
     let ring2 = s.ring.rotate().unwrap();
     let second = s.next_list(&[&s.alice], &ring2).unwrap();
@@ -232,7 +232,7 @@ fn an_older_or_skipped_list_is_refused() {
     assert_eq!(err(s.state.advance(&first, s.owner.identity())), Error::Rollback);
 
     let third = s.next_list(&[&s.alice, &s.bob], &ring2).unwrap();
-    let mut behind = SpaceState::open(&first, SPACE, s.owner.identity()).unwrap();
+    let mut behind = GroupState::open(&first, GROUP, s.owner.identity()).unwrap();
     assert_eq!(err(behind.advance(&third, s.owner.identity())), Error::Gap);
     // A refusal changes nothing, so the right list still works afterwards.
     assert_eq!(behind.list_bytes(), first);
@@ -243,7 +243,7 @@ fn an_older_or_skipped_list_is_refused() {
 /// S4: two owner devices change the key at once.
 #[test]
 fn two_updates_with_the_same_key_number() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let (ring_a, ring_b) = (s.ring.rotate().unwrap(), s.ring.rotate().unwrap());
     let a = s.next_list(&[&s.alice], &ring_a).unwrap();
     let b = s.next_list(&[&s.alice], &ring_b).unwrap();
@@ -261,7 +261,7 @@ fn two_updates_with_the_same_key_number() {
 
 #[test]
 fn removing_someone_takes_a_new_key() {
-    let mut s = Space::new(OPEN);
+    let mut s = Group::new(OPEN);
     assert_eq!(err(s.next_list(&[&s.alice], &s.ring)), Error::RemovalNeedsNewKey);
     // The same person with new keys is a new person.
     let reset = AccountKeys::derive(&[0xee; 32], s.bob.user()).unwrap();
@@ -281,16 +281,16 @@ fn removing_someone_takes_a_new_key() {
 /// Lists the owner's own (modified) app signed with impossible contents.
 #[test]
 fn a_signed_list_still_has_to_make_sense() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let build = |members: &[(&AccountKeys, u8)], key: u32, revision: u64, approval: u8| {
         let mut w = s.owner.begin(kind::MEMBER_LIST);
-        w.bytes(&SPACE.0).u32(key).counter(revision).unwrap().u8(approval).u8(1);
+        w.bytes(&GROUP.0).u32(key).counter(revision).unwrap().u8(approval).u8(1);
         w.bytes(&[1; 32]).bytes(&[0; 32]).u16(members.len() as u16);
         for (m, role) in members {
             w.bytes(&m.user().0).bytes(&m.code().0).u8(*role);
         }
         let bytes = s.owner.finish(labels::SIG_LIST, w);
-        SpaceState::open(&bytes, SPACE, s.owner.identity()).map(|_| ())
+        GroupState::open(&bytes, GROUP, s.owner.identity()).map(|_| ())
     };
     let (o, a, b) = (&s.owner, &s.alice, &s.bob);
     assert_eq!(build(&[(o, 1), (a, 2), (b, 2)], 1, 1, 1), Ok(()));
@@ -311,28 +311,28 @@ fn a_signed_list_still_has_to_make_sense() {
 }
 
 #[test]
-fn a_list_is_bound_to_its_space() {
-    let s = Space::new(CLOSED);
-    let other = SpaceId([0x52; 16]);
+fn a_list_is_bound_to_its_group() {
+    let s = Group::new(CLOSED);
+    let other = GroupId([0x52; 16]);
     assert_eq!(
-        err(SpaceState::open(s.state.list_bytes(), other, s.owner.identity())),
-        Error::WrongSpace
+        err(GroupState::open(s.state.list_bytes(), other, s.owner.identity())),
+        Error::WrongGroup
     );
     let ring = KeyRing::generate(other).unwrap();
     let list = sign_first_list(&s.owner, CLOSED, &[], &ring).unwrap();
-    assert_eq!(err(s.fresh_state().advance(&list, s.owner.identity())), Error::WrongSpace);
+    assert_eq!(err(s.fresh_state().advance(&list, s.owner.identity())), Error::WrongGroup);
 }
 
 #[test]
 fn approvals_are_bound_and_expire_with_the_key() {
-    let mut s = Space::new(OPEN);
+    let mut s = Group::new(OPEN);
     let carol = account(4);
     let approval = sign_approval(&s.alice, &s.state, carol.identity(), 1).unwrap();
     // Claimed to be from someone else.
     assert_eq!(err(s.fresh_state().admit(&approval, s.bob.identity())), Error::WrongSigner);
 
     // Under "owner only", a member's approval is worth nothing.
-    let mut closed = Space::new(CLOSED);
+    let mut closed = Group::new(CLOSED);
     assert_eq!(
         err(sign_approval(&closed.alice, &closed.state, carol.identity(), 1)),
         Error::NotAllowedToApprove
@@ -355,7 +355,7 @@ fn approvals_are_bound_and_expire_with_the_key() {
 
 #[test]
 fn a_ring_wrap_cannot_be_moved() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let wrap = wrap_ring(&s.owner, &s.state, &s.ring, s.alice.identity()).unwrap();
     // To another recipient.
     assert_eq!(
@@ -367,14 +367,14 @@ fn a_ring_wrap_cannot_be_moved() {
         err(unwrap_ring(&wrap, &s.alice, s.bob.identity(), &s.state)),
         Error::WrongSigner
     );
-    // To another space with the same people.
-    let other = SpaceId([0x52; 16]);
+    // To another group with the same people.
+    let other = GroupId([0x52; 16]);
     let ring = KeyRing::generate(other).unwrap();
     let list = sign_first_list(&s.owner, CLOSED, &[Member::new(s.alice.identity())], &ring).unwrap();
-    let state = SpaceState::open(&list, other, s.owner.identity()).unwrap();
+    let state = GroupState::open(&list, other, s.owner.identity()).unwrap();
     assert_eq!(
         err(unwrap_ring(&wrap, &s.alice, s.owner.identity(), &state)),
-        Error::WrongSpace
+        Error::WrongGroup
     );
     // To another key number.
     let ring2 = s.ring.rotate().unwrap();
@@ -511,27 +511,27 @@ fn an_older_version_is_recognised() {
 
 #[test]
 fn a_share_cannot_be_moved() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
-    let share = share_to_space(&s.alice, &s.state, &s.ring, item(1), &key, 1).unwrap();
+    let share = share_to_group(&s.alice, &s.state, &s.ring, item(1), &key, 1).unwrap();
     let verify = |keys: &AccountKeys, record: &[u8]| VerifiedItem::verify(record, keys.identity()).unwrap();
     let one = verify(&s.alice, &seal_item(&s.alice, &key, &draft(1), b"", b"").unwrap().record);
     let two = verify(&s.alice, &seal_item(&s.alice, &key, &draft(2), b"", b"").unwrap().record);
-    let open = |author: &AccountKeys, item: &VerifiedItem, state: &SpaceState, ring: &KeyRing| {
-        open_space_share(&share, author.identity(), item, state, ring).map(|_| ())
+    let open = |author: &AccountKeys, item: &VerifiedItem, state: &GroupState, ring: &KeyRing| {
+        open_group_share(&share, author.identity(), item, state, ring).map(|_| ())
     };
     assert_eq!(open(&s.alice, &one, &s.state, &s.ring), Ok(()));
     assert_eq!(open(&s.alice, &two, &s.state, &s.ring), Err(Error::WrongItem));
     assert_eq!(open(&s.bob, &one, &s.state, &s.ring), Err(Error::WrongSigner));
 
-    // To another space, even one that has the same key bytes.
-    let other = Space::new(CLOSED);
+    // To another group, even one that has the same key bytes.
+    let other = Group::new(CLOSED);
     assert_eq!(open(&s.alice, &one, &s.state, &other.ring), Err(Error::DecryptFailed));
-    let id = SpaceId([0x52; 16]);
+    let id = GroupId([0x52; 16]);
     let ring = KeyRing::generate(id).unwrap();
     let list = sign_first_list(&s.owner, CLOSED, &[], &ring).unwrap();
-    let state = SpaceState::open(&list, id, s.owner.identity()).unwrap();
-    assert_eq!(open(&s.alice, &one, &state, &ring), Err(Error::WrongSpace));
+    let state = GroupState::open(&list, id, s.owner.identity()).unwrap();
+    assert_eq!(open(&s.alice, &one, &state, &ring), Err(Error::WrongGroup));
 
     // To a version of the item that has a new content key.
     let new_key = ContentKey::generate().unwrap();
@@ -545,52 +545,52 @@ fn a_share_cannot_be_moved() {
 
 #[test]
 fn a_former_member_is_reported_as_one() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
-    let share = share_to_space(&s.bob, &s.state, &s.ring, item(1), &key, 1).unwrap();
+    let share = share_to_group(&s.bob, &s.state, &s.ring, item(1), &key, 1).unwrap();
     let record = seal_item(&s.bob, &key, &draft(1), b"", b"").unwrap().record;
     let v = VerifiedItem::verify(&record, s.bob.identity()).unwrap();
     let ring2 = s.ring.rotate().unwrap();
     let list = s.next_list(&[&s.alice], &ring2).unwrap();
     s.state.advance(&list, s.owner.identity()).unwrap();
-    let opened = open_space_share(&share, s.bob.identity(), &v, &s.state, &ring2).unwrap();
+    let opened = open_group_share(&share, s.bob.identity(), &v, &s.state, &ring2).unwrap();
     assert!(!opened.author_is_member);
     assert_eq!(opened.key_number, 1);
     // They can no longer make a new one, and the replaced key is not used.
     assert_eq!(
-        err(share_to_space(&s.bob, &s.state, &ring2, item(1), &key, 2)),
+        err(share_to_group(&s.bob, &s.state, &ring2, item(1), &key, 2)),
         Error::NotMember
     );
     assert_eq!(
-        err(share_to_space(&s.alice, &s.state, &s.ring, item(1), &key, 2)),
+        err(share_to_group(&s.alice, &s.state, &s.ring, item(1), &key, 2)),
         Error::KeyMismatch
     );
 }
 
 #[test]
-fn removal_from_a_space() {
-    let s = Space::new(CLOSED);
+fn removal_from_a_group() {
+    let s = Group::new(CLOSED);
     let alice = (s.alice.user(), s.alice.code());
     let verify = |b: &[u8], k: &AccountKeys| VerifiedRemoval::verify(b, k.identity(), &s.state);
 
-    let own = sign_space_removal(&s.alice, &s.state, alice, item(1), 2, 5).unwrap();
+    let own = sign_group_removal(&s.alice, &s.state, alice, item(1), 2, 5).unwrap();
     let own = verify(&own, &s.alice).unwrap();
     assert!(!own.by_owner);
-    let by_owner = sign_space_removal(&s.owner, &s.state, alice, item(1), 2, 5).unwrap();
+    let by_owner = sign_group_removal(&s.owner, &s.state, alice, item(1), 2, 5).unwrap();
     assert!(verify(&by_owner, &s.owner).unwrap().by_owner);
 
     // Another member cannot, not even with a modified app.
     assert_eq!(
-        err(sign_space_removal(&s.bob, &s.state, alice, item(1), 2, 5)),
+        err(sign_group_removal(&s.bob, &s.state, alice, item(1), 2, 5)),
         Error::NotOwner
     );
-    let theirs = SpaceState::open(
+    let theirs = GroupState::open(
         &sign_first_list(&s.bob, CLOSED, &[], &s.ring).unwrap(),
-        SPACE,
+        GROUP,
         s.bob.identity(),
     )
     .unwrap();
-    let forged = sign_space_removal(&s.bob, &theirs, alice, item(1), 2, 5).unwrap();
+    let forged = sign_group_removal(&s.bob, &theirs, alice, item(1), 2, 5).unwrap();
     assert_eq!(err(verify(&forged, &s.bob)), Error::NotOwner);
 
     // Replaying the old share does not undo it; sharing again does.
@@ -626,7 +626,7 @@ fn the_account_marker_cannot_be_dropped_or_forged() {
 /// One object offered where another belongs, signed by the right person.
 #[test]
 fn object_types_do_not_mix() {
-    let s = Space::new(OPEN);
+    let s = Group::new(OPEN);
     let me = s.owner.identity();
     let key = ContentKey::generate().unwrap();
     let mut objects = [
@@ -634,8 +634,8 @@ fn object_types_do_not_mix() {
         sign_approval(&s.owner, &s.state, account(4).identity(), 1).unwrap(),
         wrap_ring(&s.owner, &s.state, &s.ring, me).unwrap(),
         seal_item(&s.owner, &key, &draft(1), b"", b"").unwrap().record,
-        share_to_space(&s.owner, &s.state, &s.ring, item(1), &key, 1).unwrap(),
-        sign_space_removal(&s.owner, &s.state, (me.user(), me.code()), item(1), 1, 1).unwrap(),
+        share_to_group(&s.owner, &s.state, &s.ring, item(1), &key, 1).unwrap(),
+        sign_group_removal(&s.owner, &s.state, (me.user(), me.code()), item(1), 1, 1).unwrap(),
     ]
     .to_vec();
     let item = VerifiedItem::verify(&objects[3], me).unwrap();
@@ -643,11 +643,11 @@ fn object_types_do_not_mix() {
     objects.push(comment.unwrap());
     for (i, o) in objects.iter().enumerate() {
         let accepted = [
-            SpaceState::open(o, SPACE, me).is_ok(),
+            GroupState::open(o, GROUP, me).is_ok(),
             s.fresh_state().admit(o, me).is_ok(),
             unwrap_ring(o, &s.owner, me, &s.state).is_ok(),
             VerifiedItem::verify(o, me).is_ok(),
-            open_space_share(o, me, &item, &s.state, &s.ring).is_ok(),
+            open_group_share(o, me, &item, &s.state, &s.ring).is_ok(),
             VerifiedRemoval::verify(o, me, &s.state).is_ok(),
             open_comment(o, me, &item, &s.state, &s.ring).is_ok(),
         ];
@@ -672,7 +672,7 @@ fn resign(keys: &AccountKeys, kind: u8, label: &str, body: &[u8]) -> Vec<u8> {
 
 #[test]
 fn a_key_and_its_number_move_together() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let next = |key_number: u32, commitment: &[u8]| {
         // The current list with revision 2, its hash, and the given key fields.
         let now = s.state.list_bytes();
@@ -695,7 +695,7 @@ fn a_key_and_its_number_move_together() {
 
 #[test]
 fn an_approval_from_a_list_we_have_not_seen_waits() {
-    let mut s = Space::new(OPEN);
+    let mut s = Group::new(OPEN);
     let mut behind = s.fresh_state();
     let list = s.next_list(&[&s.alice, &s.bob], &s.ring).unwrap();
     s.state.advance(&list, s.owner.identity()).unwrap();
@@ -744,19 +744,19 @@ fn signed_records_still_have_to_make_sense() {
 
 #[test]
 fn signed_objects_with_extra_bytes_are_refused() {
-    let s = Space::new(OPEN);
+    let s = Group::new(OPEN);
     let now = s.state.list_bytes();
     let mut body = now[50..now.len() - 64].to_vec();
     body.push(0);
     let list = resign(&s.owner, kind::MEMBER_LIST, labels::SIG_LIST, &body);
-    assert_eq!(err(SpaceState::open(&list, SPACE, s.owner.identity())), Error::Malformed);
+    assert_eq!(err(GroupState::open(&list, GROUP, s.owner.identity())), Error::Malformed);
 }
 
 /// Payloads sealed by someone who does hold the keys.
 #[test]
 fn sealed_payloads_still_have_to_make_sense() {
     use super::super::primitives::{aead_encrypt, derive_key, derive_nonce, labelled, os_random, seal};
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let real = wrap_ring(&s.alice, &s.state, &s.ring, s.bob.identity()).unwrap();
     let context = &real[..118];
     let ring = |first: u32, base: [u8; 32], keys: &[u8]| {
@@ -797,25 +797,25 @@ fn sealed_payloads_still_have_to_make_sense() {
 
 #[test]
 fn a_share_under_a_future_key_number_is_refused() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
     let old_state = s.fresh_state();
     let ring2 = s.ring.rotate().unwrap();
     let list = s.next_list(&[&s.alice, &s.bob], &ring2).unwrap();
     s.state.advance(&list, s.owner.identity()).unwrap();
-    let share = share_to_space(&s.alice, &s.state, &ring2, item(1), &key, 1).unwrap();
+    let share = share_to_group(&s.alice, &s.state, &ring2, item(1), &key, 1).unwrap();
     let record = seal_item(&s.alice, &key, &draft(1), b"", b"").unwrap().record;
     let v = VerifiedItem::verify(&record, s.alice.identity()).unwrap();
     // The device holds the new ring but has not taken the list that names it.
     assert_eq!(
-        err(open_space_share(&share, s.alice.identity(), &v, &old_state, &ring2)),
+        err(open_group_share(&share, s.alice.identity(), &v, &old_state, &ring2)),
         Error::WrongKeyNumber
     );
 }
 
 #[test]
 fn a_comment_cannot_be_moved_or_reattributed() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
     let verified = |keys: &AccountKeys, n: u8| {
         let record = seal_item(keys, &key, &draft(n), b"", b"").unwrap().record;
@@ -827,7 +827,7 @@ fn a_comment_cannot_be_moved_or_reattributed() {
     let id = CommentId([1; 16]);
     let comment = seal_comment(&s.bob, &s.state, &s.ring, &one, id, 7, b"hi").unwrap();
     assert_eq!(peek_signer(&comment).unwrap(), (s.bob.user(), s.bob.code()));
-    let open = |author: &AccountKeys, on: &VerifiedItem, state: &SpaceState, ring: &KeyRing| {
+    let open = |author: &AccountKeys, on: &VerifiedItem, state: &GroupState, ring: &KeyRing| {
         open_comment(&comment, author.identity(), on, state, ring).map(|c| c.author_is_member)
     };
     assert_eq!(open(&s.bob, &one, &s.state, &s.ring), Ok(true));
@@ -835,13 +835,13 @@ fn a_comment_cannot_be_moved_or_reattributed() {
     assert_eq!(open(&s.bob, &two, &s.state, &s.ring), Err(Error::WrongItem));
     assert_eq!(open(&s.bob, &bobs, &s.state, &s.ring), Err(Error::WrongItem));
 
-    // To another space, and under a key that is not this space's.
-    let other = SpaceId([0x52; 16]);
+    // To another group, and under a key that is not this group's.
+    let other = GroupId([0x52; 16]);
     let ring = KeyRing::generate(other).unwrap();
     let list = sign_first_list(&s.owner, CLOSED, &[], &ring).unwrap();
-    let state = SpaceState::open(&list, other, s.owner.identity()).unwrap();
-    assert_eq!(open(&s.bob, &one, &state, &ring), Err(Error::WrongSpace));
-    let planted = KeyRing::generate(SPACE).unwrap();
+    let state = GroupState::open(&list, other, s.owner.identity()).unwrap();
+    assert_eq!(open(&s.bob, &one, &state, &ring), Err(Error::WrongGroup));
+    let planted = KeyRing::generate(GROUP).unwrap();
     assert_eq!(open(&s.bob, &one, &s.state, &planted), Err(Error::DecryptFailed));
     assert_eq!(
         err(seal_comment(&s.bob, &s.state, &planted, &one, id, 7, b"hi")),
@@ -859,7 +859,7 @@ fn a_comment_cannot_be_moved_or_reattributed() {
         // Signed again by the author, the body still does not open. A higher
         // key number is refused before that.
         let body = &changed[50..changed.len() - 64];
-        let resigned = resign(&s.bob, kind::SPACE_COMMENT, labels::SIG_COMMENT, body);
+        let resigned = resign(&s.bob, kind::GROUP_COMMENT, labels::SIG_COMMENT, body);
         let refused = err(open_comment(&resigned, s.bob.identity(), &one, &s.state, &s.ring));
         let expected = if offset == 69 { Error::MissingKey } else { Error::DecryptFailed };
         assert_eq!(refused, expected);
@@ -884,7 +884,7 @@ fn a_comment_cannot_be_moved_or_reattributed() {
 
 #[test]
 fn comment_limits() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
     let record = seal_item(&s.alice, &key, &draft(1), b"", b"").unwrap().record;
     let on = VerifiedItem::verify(&record, s.alice.identity()).unwrap();

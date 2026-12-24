@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Space } from "../../../../types";
+import type { ClipboardEntry, Group } from "../../../../types";
 import type { EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import { imageStyle, type ImageSize } from "../../../../hooks/useImageSizes";
@@ -81,19 +81,19 @@ interface EntryCardProps {
   isInClipboard?: boolean;
   /** Cloud badge state for this entry, if sync is on. */
   syncState?: EntrySyncState;
-  /** Spaces this account belongs to, for the share menu. */
-  spaces?: Space[];
+  /** Groups this account belongs to, for the share menu. */
+  groups?: Group[];
   /** Whether a sync account is signed in (share row reason). */
   signedIn?: boolean;
-  /** Space ids this entry is shared into. */
-  itemSpaceIds?: string[];
-  /** Names of those spaces, for the shared indicator's tooltip. */
-  sharedSpaceNames?: string[];
-  waitingSpaceNames?: string[];
-  /** Set only when the entry arrived from another member of a space. */
+  /** Group ids this entry is shared into. */
+  itemGroupIds?: string[];
+  /** Names of those groups, for the shared indicator's tooltip. */
+  sharedGroupNames?: string[];
+  waitingGroupNames?: string[];
+  /** Set only when the entry arrived from another member of a group. */
   owner?: EntryOwner;
-  /** Share this entry into a space, or stop sharing it there. */
-  onToggleSpace?: (entryId: string, spaceId: string) => void;
+  /** Share this entry into a group, or stop sharing it there. */
+  onToggleGroup?: (entryId: string, groupId: string) => void;
   /** Whether a copy of this entry exists on the server. Read separately from
    *  `syncState`, which the badge preference can switch off. */
   inCloud?: boolean;
@@ -120,13 +120,13 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   clickAction = "copy",
   isInClipboard = false,
   syncState,
-  spaces,
+  groups,
   signedIn,
-  itemSpaceIds,
-  sharedSpaceNames,
-  waitingSpaceNames,
+  itemGroupIds,
+  sharedGroupNames,
+  waitingGroupNames,
   owner,
-  onToggleSpace,
+  onToggleGroup,
   inCloud,
   onToggleCloud,
 }) => {
@@ -516,8 +516,8 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
           justPinned={justPinned}
           copied={copied}
           relTime={relTime}
-          sharedSpaceNames={sharedSpaceNames}
-          waitingSpaceNames={waitingSpaceNames}
+          sharedGroupNames={sharedGroupNames}
+          waitingGroupNames={waitingGroupNames}
           owner={owner}
         />
       </div>
@@ -565,15 +565,15 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
             : [...current, label];
           onSetLabels(entry.id, newLabels);
         }}
-        spaces={spaces}
+        groups={groups}
         signedIn={signedIn}
         inCloud={inCloud}
         onToggleCloud={
           onToggleCloud ? (upload) => onToggleCloud(entry.id, upload) : undefined
         }
-        itemSpaceIds={itemSpaceIds}
-        onToggleSpace={
-          onToggleSpace ? (spaceId) => onToggleSpace(entry.id, spaceId) : undefined
+        itemGroupIds={itemGroupIds}
+        onToggleGroup={
+          onToggleGroup ? (groupId) => onToggleGroup(entry.id, groupId) : undefined
         }
         onView={onView ? handleView : undefined}
         onSelect={onToggleSelect ? () => onToggleSelect(entry.id) : undefined}

@@ -193,7 +193,15 @@ impl NoteStore {
             log::warn!(target: "storage", "{} notes skipped: sealed and not opened by this launch's key", total - rows.len());
         }
         advance_id_past(&rows);
+        let complete = rows.len() == total;
         self.notes = rows;
+        // A label a note mentions is a node whose type was renamed.
+        if complete && crate::clipboard::history::take_flag(&db, crate::storage::renames::REWRITE_NOTES) {
+            for note in &mut self.notes {
+                note.content = crate::storage::renames::note_text(std::mem::take(&mut note.content));
+            }
+            self.persist_all();
+        }
         true
     }
 

@@ -2,7 +2,7 @@
  *
  * Three screens show one thing at a time and put the way out, what the thing
  * is, and what you can do with it on the same row: a clipboard entry, an item
- * shared into a space, and a note in the editor. This is that row, in one
+ * shared into a group, and a note in the editor. This is that row, in one
  * place, so the three cannot drift apart. The bodies underneath are each
  * screen's own business and are styled next to them.
  *

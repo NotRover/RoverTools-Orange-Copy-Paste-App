@@ -24,9 +24,9 @@ interface NoteCardProps {
   /** Cloud state for this note. Undefined hides the badge, which is also what
    *  the badge preference does when it is switched off. */
   syncState?: EntrySyncState;
-  /** Spaces this note is shared into, for the share chip. */
-  sharedSpaceNames?: string[];
-  /** Set only when the note arrived from another member of a space. */
+  /** Groups this note is shared into, for the share chip. */
+  sharedGroupNames?: string[];
+  /** Set only when the note arrived from another member of a group. */
   owner?: EntryOwner;
 }
 
@@ -41,7 +41,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
   onDelete,
   onContextMenu,
   syncState,
-  sharedSpaceNames = [],
+  sharedGroupNames = [],
   owner,
 }) => {
   const content = note.content ?? "";
@@ -117,15 +117,15 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
           {/* Where this note went, sat next to the time exactly as on a
               clipboard card: cloud for your own devices, share for other
               people. */}
-          {sharedSpaceNames.length > 0 && (
+          {sharedGroupNames.length > 0 && (
             <span
               className="ns-card-sync ns-card-sync--shared"
-              data-tooltip={`Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}`}
+              data-tooltip={`Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`}
             >
               <IconShare size={15} />
-              {sharedSpaceNames.length > 1 && (
+              {sharedGroupNames.length > 1 && (
                 <span className="ns-card-sync-count">
-                  {sharedSpaceNames.length}
+                  {sharedGroupNames.length}
                 </span>
               )}
             </span>

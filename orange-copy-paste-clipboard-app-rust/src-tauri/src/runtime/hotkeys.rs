@@ -451,7 +451,7 @@ fn show_copy_popup(app: &tauri::AppHandle, entry: &ClipboardEntry) {
             COPY_POPUP_W as i32,
             COPY_POPUP_H as i32,
         );
-        // Spaces this entry is already in (empty for a fresh capture; non-empty
+        // Groups this entry is already in (empty for a fresh capture; non-empty
         // only when the copy deduped onto an existing, already-shared entry).
         let shares = {
             let state = app.state::<crate::state::app_state::AppState>();

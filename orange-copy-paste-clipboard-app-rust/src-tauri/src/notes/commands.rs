@@ -165,7 +165,7 @@ fn current_nanos() -> u128 {
 }
 
 /// Replace filesystem-unsafe characters with `_` and trim; returns `fallback`
-/// when the result is empty. Allows alphanumeric, `.`, `-`, `_`, and space.
+/// when the result is empty. Allows alphanumeric, `.`, `-`, `_`, and group.
 fn sanitize_filename(name: &str, fallback: &str) -> String {
     let safe: String = name
         .chars()
@@ -209,7 +209,7 @@ pub fn create_note(state: State<'_, AppState>) -> Note {
 
 #[tauri::command]
 pub fn update_note(state: State<'_, AppState>, id: String, title: String, content: String) -> bool {
-    // A note shared into a space belongs to whoever wrote it. The editor is
+    // A note shared into a group belongs to whoever wrote it. The editor is
     // read-only for those, so reaching here means something bypassed it -
     // refuse rather than let the local copy drift away from the original.
     let sync = state.sync_client.lock().clone();
@@ -226,7 +226,7 @@ pub fn update_note(state: State<'_, AppState>, id: String, title: String, conten
 
 #[tauri::command]
 pub fn delete_note(state: State<'_, AppState>, app: tauri::AppHandle, id: String) -> bool {
-    // Read before the delete: a note shared into a space leaves a placeholder,
+    // Read before the delete: a note shared into a group leaves a placeholder,
     // and the placeholder sits where the note sat.
     let entry_ts = state.notes.lock().find(&id).map(|n| n.updated_at);
     let ok = state.notes.lock().delete(&id);

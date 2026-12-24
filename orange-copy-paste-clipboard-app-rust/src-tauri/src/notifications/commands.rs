@@ -116,19 +116,19 @@ pub async fn notifications_refresh(app: tauri::AppHandle) -> Result<(), String> 
                 "pending" => {
                     let mut n = Notification::new(
                         id,
-                        NotificationKind::SpaceInvite,
+                        NotificationKind::GroupInvite,
                         format!(
                             "{} invited you to \"{}\"",
-                            invite.inviter_name, invite.space_name
+                            invite.inviter_name, invite.group_name
                         ),
                     )
                     .with_body(format!(
                         "Join to get what is shared in \"{}\", or decline to clear this.",
-                        invite.space_name
+                        invite.group_name
                     ))
                     .with_data("invite_id", invite.id.clone())
-                    .with_data("space_id", invite.space_id.clone())
-                    .with_data("space_name", invite.space_name.clone());
+                    .with_data("group_id", invite.group_id.clone())
+                    .with_data("group_name", invite.group_name.clone());
                     // Invites arrive with the server's own timestamp, so a
                     // catch-up after days offline files them under the day they
                     // were sent rather than bunching them all under "Today".

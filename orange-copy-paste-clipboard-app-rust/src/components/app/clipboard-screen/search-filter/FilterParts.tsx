@@ -7,7 +7,7 @@ import {
   IconCloudOff,
   IconShare,
 } from "@tabler/icons-react";
-import type { DisplayKind, Space } from "../../../../types";
+import type { DisplayKind, Group } from "../../../../types";
 import { labelColor } from "../../../../types";
 import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
 import { CloseIcon, FilterIcon } from "../../../icons";
@@ -15,7 +15,7 @@ import "./SearchFilter.css";
 
 /* Shared filter parts.
  *
- * Every screen that filters - clipboard, notes, and a space's send rules -
+ * Every screen that filters - clipboard, notes, and a group's send rules -
  * draws the same sections, so they live here rather than three times over.
  * These are dumb renderers on purpose: each screen counts its own items,
  * because the thing being counted differs (entries, notes, or what a rule
@@ -25,7 +25,7 @@ import "./SearchFilter.css";
 export type CountMap = Record<string, number>;
 
 /* ── Chip ─────────────────────────────────────────────────────────────
- * One picker shape for quick toggles, spaces and labels. Squircle, on the
+ * One picker shape for quick toggles, groups and labels. Squircle, on the
  * theme's radius scale - a fully round pill reads as a different family
  * from the app's cards and buttons. */
 
@@ -100,7 +100,7 @@ export const SectionLabel: React.FC<SectionLabelProps> = ({
 
 export const CardDivider: React.FC = () => <div className="cs-card-divider" />;
 
-/** The owner pair, in one place so the clipboard, notes and Spaces filters all
+/** The owner pair, in one place so the clipboard, notes and Groups filters all
  *  offer the same two chips with the same words. Picking one clears the other:
  *  they are two halves of one set, and holding both on would mean everything. */
 export const OwnerChips: React.FC<{
@@ -294,36 +294,36 @@ export const LabelChips: React.FC<LabelChipsProps> = ({
 export type OwnerFilter = "any" | "mine" | "others";
 
 export type CloudFilter = "any" | "in" | "out";
-/** Sharing filter: either state, in at least one space, or in none. */
+/** Sharing filter: either state, in at least one group, or in none. */
 export type ShareFilter = "any" | "shared" | "private";
 
 interface CloudSectionProps {
-  spaces: Space[];
+  groups: Group[];
   cloudFilter: CloudFilter;
   setCloudFilter: (v: CloudFilter) => void;
   shareFilter: ShareFilter;
   setShareFilter: (v: ShareFilter) => void;
-  selectedSpaceIds: Set<string>;
-  toggleSpace: (id: string) => void;
+  selectedGroupIds: Set<string>;
+  toggleGroup: (id: string) => void;
   count: number;
-  /** Counts for the segment options and per space. */
+  /** Counts for the segment options and per group. */
   counts?: {
     inCloud?: number;
     localOnly?: number;
     shared?: number;
     notShared?: number;
-    spaces?: CountMap;
+    groups?: CountMap;
   };
 }
 
 export const CloudSection: React.FC<CloudSectionProps> = ({
-  spaces,
+  groups,
   cloudFilter,
   setCloudFilter,
   shareFilter,
   setShareFilter,
-  selectedSpaceIds,
-  toggleSpace,
+  selectedGroupIds,
+  toggleGroup,
   count,
   counts,
 }) => (
@@ -359,9 +359,9 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
       </button>
     </div>
 
-    {/* With no spaces, "In a space" and "Not shared" are the same set - the
+    {/* With no groups, "In a group" and "Not shared" are the same set - the
         same reason the whole section is hidden when signed out. */}
-    {spaces.length > 0 && (
+    {groups.length > 0 && (
       <>
         <div className="cs-seg">
           <button
@@ -396,13 +396,13 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
         </div>
 
         <ChipRow>
-          {spaces.map((s) => (
+          {groups.map((s) => (
             <FilterChip
               key={s.id}
               label={s.name}
-              on={selectedSpaceIds.has(s.id)}
-              onToggle={() => toggleSpace(s.id)}
-              count={counts?.spaces?.[s.id]}
+              on={selectedGroupIds.has(s.id)}
+              onToggle={() => toggleGroup(s.id)}
+              count={counts?.groups?.[s.id]}
               icon={<IconShare size={10} />}
             />
           ))}

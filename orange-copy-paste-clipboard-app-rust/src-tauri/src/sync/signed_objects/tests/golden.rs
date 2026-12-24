@@ -14,7 +14,7 @@ use super::super::{
     item::{seal_blob_with, seal_item_with},
     ring::wrap_ring_with,
     settings::seal_settings_with,
-    share::{share_to_space_with, wrap_personal_with},
+    share::{share_to_group_with, wrap_personal_with},
 };
 use super::xwing_draft::unhex;
 use super::*;
@@ -27,10 +27,10 @@ fn hex(bytes: &[u8]) -> String {
 fn build() -> BTreeMap<&'static str, String> {
     let rng = &mut counter_rng("golden");
     let (owner, alice, carol) = (account(1), account(2), account(4));
-    let ring1 = KeyRing::generate_with(SPACE, rng).unwrap();
+    let ring1 = KeyRing::generate_with(GROUP, rng).unwrap();
     let ring2 = ring1.rotate_with(rng).unwrap();
     let list1 = sign_first_list(&owner, OPEN, &[Member::new(alice.identity())], &ring1).unwrap();
-    let mut state = SpaceState::open(&list1, SPACE, owner.identity()).unwrap();
+    let mut state = GroupState::open(&list1, GROUP, owner.identity()).unwrap();
     let list2 =
         sign_next_list(&owner, &state, OPEN, &[Member::new(alice.identity())], &ring2).unwrap();
     state.advance(&list2, owner.identity()).unwrap();
@@ -42,8 +42,8 @@ fn build() -> BTreeMap<&'static str, String> {
     let d = ItemDraft { kind: ItemKind::File, pinned: true, blob: Some(blob_ref), ..draft(9) };
     let sealed = seal_item_with(&alice, &key, &d, b"hello", b"{\"a\":1}", rng).unwrap();
     let personal = wrap_personal_with(&alice, d.item, &key, rng).unwrap();
-    let share = share_to_space_with(&alice, &state, &ring2, d.item, &key, 1, rng).unwrap();
-    let removal = sign_space_removal(
+    let share = share_to_group_with(&alice, &state, &ring2, d.item, &key, 1, rng).unwrap();
+    let removal = sign_group_removal(
         &owner,
         &state,
         (alice.user(), alice.code()),
@@ -91,10 +91,10 @@ fn build() -> BTreeMap<&'static str, String> {
         ("personal_wrap", hex(&personal)),
         ("pin_store", hex(&pin_store)),
         ("ring_wrap", hex(&ring_wrap)),
-        ("space_key_1", hex(ring2.key(1).unwrap().as_ref())),
-        ("space_key_2", hex(ring2.key(2).unwrap().as_ref())),
-        ("space_removal", hex(&removal)),
-        ("space_share", hex(&share)),
+        ("group_key_1", hex(ring2.key(1).unwrap().as_ref())),
+        ("group_key_2", hex(ring2.key(2).unwrap().as_ref())),
+        ("group_removal", hex(&removal)),
+        ("group_share", hex(&share)),
         ("tombstone", hex(&seal_tombstone(&alice, &tombstone(9)).unwrap())),
     ])
 }
@@ -123,18 +123,18 @@ fn stored_vectors_open() {
     let bundle = VerifiedBundle::parse(&get("bundle")).unwrap();
     assert_eq!(bundle.code().0[..], get("identity_code"));
 
-    let mut state = SpaceState::open(&get("member_list_1"), SPACE, owner.identity()).unwrap();
+    let mut state = GroupState::open(&get("member_list_1"), GROUP, owner.identity()).unwrap();
     state.advance(&get("member_list_2"), owner.identity()).unwrap();
     state.admit(&get("approval"), alice.identity()).unwrap();
     assert!(state.is_member(account(4).identity()));
     let ring = unwrap_ring(&get("ring_wrap"), &alice, owner.identity(), &state).unwrap();
-    assert_eq!(ring.key(1).unwrap()[..], get("space_key_1"));
-    assert_eq!(ring.key(2).unwrap()[..], get("space_key_2"));
+    assert_eq!(ring.key(1).unwrap()[..], get("group_key_1"));
+    assert_eq!(ring.key(2).unwrap()[..], get("group_key_2"));
 
     let v = VerifiedItem::verify(&get("item_record"), alice.identity()).unwrap();
     assert!(v.header().pinned && v.header().kind == ItemKind::File);
     let share =
-        open_space_share(&get("space_share"), alice.identity(), &v, &state, &ring).unwrap();
+        open_group_share(&get("group_share"), alice.identity(), &v, &state, &ring).unwrap();
     let own = unwrap_personal(&alice, &v, &get("personal_wrap")).unwrap();
     for key in [share.key, own] {
         assert_eq!(key.0[..], get("content_key"));
@@ -148,7 +148,7 @@ fn stored_vectors_open() {
     assert_eq!(comment.id, CommentId([0xc0; 16]));
     let settings = open_settings(&alice, &get("settings"), 3).unwrap();
     assert_eq!(settings.settings.as_slice(), b"{\"slots\":9}");
-    let removal = VerifiedRemoval::verify(&get("space_removal"), owner.identity(), &state).unwrap();
+    let removal = VerifiedRemoval::verify(&get("group_removal"), owner.identity(), &state).unwrap();
     assert!(removal.by_owner && removal.item == v.header().item);
     let tomb = VerifiedItem::verify(&get("tombstone"), alice.identity()).unwrap();
     assert_eq!(tomb.freshness(&v.mark()), Freshness::Newer);

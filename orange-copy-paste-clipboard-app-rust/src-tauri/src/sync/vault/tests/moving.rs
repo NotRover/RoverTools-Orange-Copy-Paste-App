@@ -17,7 +17,7 @@ fn old_row(n: u8, deleted: bool) -> SyncEntryOut {
         server_ts: 1,
         deleted_at: deleted.then_some(NOW),
         pinned: false,
-        space_ids: vec![],
+        group_ids: vec![],
         wrapped_keys: "{}".into(),
         blob_key: None,
         blob_size: None,
@@ -62,10 +62,10 @@ fn old_data_is_read_until_the_move_and_refused_after() {
 }
 
 #[test]
-fn a_space_is_old_until_its_first_list() {
+fn a_group_is_old_until_its_first_list() {
     let mut s = Server::default();
     let mut owner = Device::new(&mut s, 1);
-    s.new_space(HOME, user(1), &[]);
+    s.new_group(HOME, user(1), &[]);
     assert!(!owner.vault.has_list(HOME));
     owner.reconcile_with(&mut s, HOME, Some(OPEN));
     assert!(owner.vault.has_list(HOME));

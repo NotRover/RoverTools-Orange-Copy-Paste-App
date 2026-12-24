@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { labelColor } from "../../../types";
-import type { Space } from "../../../types";
+import type { Group } from "../../../types";
 import { IconCloudOff, IconCloudUp, IconPencil, IconShare } from "@tabler/icons-react";
 import {
   CheckIcon,
@@ -16,9 +16,9 @@ import {
   MultiSelectIcon,
   KeyIcon,
 } from "../../icons";
-import { MemberFaces } from "../spaces-screen/MemberFaces";
-import { SpaceAvatar } from "../spaces-screen/SpaceAvatar";
-import { useSpacePeople } from "../../../hooks/useSpacePeople";
+import { MemberFaces } from "../groups-screen/MemberFaces";
+import { GroupAvatar } from "../groups-screen/GroupAvatar";
+import { useGroupPeople } from "../../../hooks/useGroupPeople";
 import { labelNameProblem } from "../../../labelNames";
 import { SidePicker } from "./SidePicker";
 import "./CardMenu.css";
@@ -67,14 +67,14 @@ interface CardMenuProps {
   showCopy?: boolean;
   /** Show save action (default true). */
   showSave?: boolean;
-  /** Spaces this account belongs to. Empty leaves the share row disabled. */
-  spaces?: Space[];
+  /** Groups this account belongs to. Empty leaves the share row disabled. */
+  groups?: Group[];
   /** Whether a sync account is signed in, for the disabled row's reason. */
   signedIn?: boolean;
-  /** Space ids this item is already shared into. */
-  itemSpaceIds?: string[];
-  /** Share this item into a space, or stop sharing it there. */
-  onToggleSpace?: (spaceId: string) => void;
+  /** Group ids this item is already shared into. */
+  itemGroupIds?: string[];
+  /** Share this item into a group, or stop sharing it there. */
+  onToggleGroup?: (groupId: string) => void;
   /** Whether a copy of this item exists on the server. */
   inCloud?: boolean;
   /** Upload this item to the account, or take the server copy back off. */
@@ -107,18 +107,18 @@ const CardMenu: React.FC<CardMenuProps> = ({
   onToggleExpand,
   showCopy = true,
   showSave = true,
-  spaces = [],
+  groups = [],
   signedIn = false,
-  itemSpaceIds = [],
-  onToggleSpace,
+  itemGroupIds = [],
+  onToggleGroup,
   inCloud = false,
   onToggleCloud,
 }) => {
   const dropdownRef = useRef<HTMLDivElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
-  // One side menu slot: only labels or spaces can be open at a time.
-  const [flyoutOpen, setFlyoutOpen] = useState<"labels" | "spaces" | null>(null);
-  const people = useSpacePeople(open && !!onToggleSpace && signedIn);
+  // One side menu slot: only labels or groups can be open at a time.
+  const [flyoutOpen, setFlyoutOpen] = useState<"labels" | "groups" | null>(null);
+  const people = useGroupPeople(open && !!onToggleGroup && signedIn);
 
   const closeAfter = (fn: () => void) => () => {
     fn();
@@ -202,10 +202,10 @@ const CardMenu: React.FC<CardMenuProps> = ({
   const hasLabels = availableLabels.length > 0 || !!onAddLabel;
   // The row stays on the menu when sharing is unavailable: hiding it made the
   // feature look absent rather than switched off, so it shows the reason.
-  const showShare = !!onToggleSpace;
+  const showShare = !!onToggleGroup;
   const shareBlocked = !signedIn
     ? "Sign in on the Account screen to share"
-    : spaces.length === 0
+    : groups.length === 0
       ? "Create a group on the Groups screen first"
       : null;
   const cloudBlocked = signedIn ? null : "Sign in on the Account screen to sync";
@@ -273,7 +273,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
       )}
 
       {/* Cloud copy. Sits above sharing because an item has to reach the
-          account before it can reach a space. */}
+          account before it can reach a group. */}
       {onToggleCloud && (
         <button
           /* aria-disabled rather than disabled, for the same reason as the
@@ -294,30 +294,30 @@ const CardMenu: React.FC<CardMenuProps> = ({
         </button>
       )}
 
-      {/* Share to space submenu */}
+      {/* Share to group submenu */}
       {showShare && (
         <div className="card-menu-labels-wrapper">
           <button
             /* aria-disabled, not disabled: a disabled button fires no mouse
                events, so the tooltip explaining why would never show. */
-            className={`card-menu-item${flyoutOpen === "spaces" ? " card-menu-item--labels-toggle-active" : ""}${shareBlocked ? " card-menu-item--off" : ""}`}
+            className={`card-menu-item${flyoutOpen === "groups" ? " card-menu-item--labels-toggle-active" : ""}${shareBlocked ? " card-menu-item--off" : ""}`}
             aria-disabled={!!shareBlocked}
             data-tooltip={shareBlocked ?? undefined}
             data-tooltip-pos="left"
             onClick={() => {
               if (shareBlocked) return;
-              setFlyoutOpen((v) => (v === "spaces" ? null : "spaces"));
+              setFlyoutOpen((v) => (v === "groups" ? null : "groups"));
             }}
           >
             <IconShare size={13} />
             <span style={{ flex: 1 }}>Share to group</span>
-            {/* A count, not a parenthetical: the number says how many spaces this
+            {/* A count, not a parenthetical: the number says how many groups this
                 item is already in, which is state rather than part of the label.
                 Always there, empty at zero, so the menu keeps its width. */}
-            <span className="card-menu-count">{itemSpaceIds.length || ""}</span>
+            <span className="card-menu-count">{itemGroupIds.length || ""}</span>
             <ChevronRightIcon className="card-menu-chevron" />
           </button>
-          {flyoutOpen === "spaces" && (
+          {flyoutOpen === "groups" && (
             <div
               ref={flyoutRef}
               className="card-menu-side"
@@ -325,38 +325,38 @@ const CardMenu: React.FC<CardMenuProps> = ({
               <SidePicker
                 label="Groups"
                 placeholder="Find a group"
-                rows={spaces.map((space) => ({
-                  key: space.id,
-                  name: space.name,
-                  active: itemSpaceIds.includes(space.id),
+                rows={groups.map((group) => ({
+                  key: group.id,
+                  name: group.name,
+                  active: itemGroupIds.includes(group.id),
                   mark: (
-                    <SpaceAvatar
-                      id={space.id}
-                      icon={space.icon}
-                      color={space.color}
+                    <GroupAvatar
+                      id={group.id}
+                      icon={group.icon}
+                      color={group.color}
                       size="sm"
                     />
                   ),
                   extra: (
                     <>
-                      {/* A space whose key has not arrived can still be picked:
+                      {/* A group whose key has not arrived can still be picked:
                           the choice is held and sent when the key lands. */}
-                      {!space.has_key && (
+                      {!group.has_key && (
                         <span className="card-menu-pick-wait">waiting</span>
                       )}
                       {people && (
                         <MemberFaces
-                          members={people.members.get(space.id) ?? []}
+                          members={people.members.get(group.id) ?? []}
                           selfUserId={people.me}
-                          memberCount={space.member_count}
+                          memberCount={group.member_count}
                         />
                       )}
                     </>
                   ),
-                  tooltip: space.has_key
+                  tooltip: group.has_key
                     ? undefined
                     : "Waiting for this group's key. Your choice is kept and sent when it arrives.",
-                  onPick: () => onToggleSpace?.(space.id),
+                  onPick: () => onToggleGroup?.(group.id),
                 }))}
               />
             </div>

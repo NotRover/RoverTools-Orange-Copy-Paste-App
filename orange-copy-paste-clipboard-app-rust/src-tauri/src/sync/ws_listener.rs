@@ -220,7 +220,7 @@ impl WsListener {
 
         // Anything that happened while the socket was down was never delivered
         // - including the membership change that tells an owner to hand a new
-        // member their Space Key. Reconcile once on connect so a reconnect
+        // member their Group Key. Reconcile once on connect so a reconnect
         // catches up instead of waiting for the next event.
         //
         // The socket only carries entries pushed *after* it comes up, so a
@@ -237,7 +237,7 @@ impl WsListener {
             sync.schedule_settings_sync();
             tokio::runtime::Handle::current().spawn(async move {
                 sync.refresh_server_info().await;
-                sync.reconcile_spaces().await;
+                sync.reconcile_groups().await;
                 if sync.sync_mode() != crate::sync::types::SyncMode::Manual {
                     if let Err(e) = sync.flush_and_pull().await {
                         log::warn!(target: "sync:ws", "catch-up on reconnect failed: {e}");
@@ -328,8 +328,8 @@ impl WsListener {
                             crate::sync::MergeSource::Live,
                         );
                         if sync.rows_waiting() > waited {
-                            // Its author or its space's key is not known here yet.
-                            sync.handle_space_rekey();
+                            // Its author or its group's key is not known here yet.
+                            sync.handle_group_rekey();
                         }
                     }
                 }
@@ -358,7 +358,7 @@ impl WsListener {
                 // It may have signed in just now, and not be in the list yet.
                 let _ = self.app.emit("sync:devices-changed", ());
             }
-            // A member of one of our spaces came online or went fully
+            // A member of one of our groups came online or went fully
             // offline. Update the cached members so the presence dots
             // stop waiting on a manual refresh.
             "user:presence" => {
@@ -411,15 +411,15 @@ impl WsListener {
             }
             // The owner persisted a fresh wrapped keyring for us — reconcile
             // recovers it (Rust owns the identity key), then tells the UI.
-            "space:rekey" | "space:chain_changed" => {
+            "group:rekey" | "group:chain_changed" => {
                 if let Some(sync) = self.sync_client() {
-                    sync.handle_space_rekey();
+                    sync.handle_group_rekey();
                 }
             }
-            // The space owner took an entry down. Pull only matches rows that
-            // still carry the space id, so this event is the only way a member
+            // The group owner took an entry down. Pull only matches rows that
+            // still carry the group id, so this event is the only way a member
             // holding a copy hears about it.
-            "space:entry_removed" => {
+            "group:entry_removed" => {
                 if let Some(sync) = self.sync_client() {
                     // Who did it decides what the placeholder says. Older
                     // servers omit `removed_by`; treating that as "not the
@@ -430,20 +430,20 @@ impl WsListener {
                         sync.take_removals(std::slice::from_ref(&removal), trace_id);
                         sync.note_synced();
                         if sync.rows_waiting() > waited {
-                            sync.handle_space_rekey();
+                            sync.handle_group_rekey();
                         }
                     }
                 }
             }
-            // Somebody commented on an entry in a space, or took a comment
+            // Somebody commented on an entry in a group, or took a comment
             // back down. The ciphertext rides along with the event, so an open
             // thread fills in without a round trip.
-            "space:comment" => {
+            "group:comment" => {
                 if let Some(sync) = self.sync_client() {
                     let p = &msg.payload;
                     let action = p.get("action").and_then(|v| v.as_str()).unwrap_or("");
                     if action == "deleted" {
-                        let _ = self.app.emit("space:comment-removed", p);
+                        let _ = self.app.emit("group:comment-removed", p);
                     } else if let Ok(row) =
                         serde_json::from_value::<crate::sync::client::CommentOut>(p.clone())
                     {
@@ -454,73 +454,73 @@ impl WsListener {
                             // this member never received. Dropping it is the same
                             // outcome as never having been sent it.
                             if let Some(comment) = sync.decrypt_comment(&row).await {
-                                let _ = app.emit("space:comment-added", &comment);
+                                let _ = app.emit("group:comment-added", &comment);
                                 // The event only fills a thread that is already
                                 // open, so this is the only thing that reaches
-                                // someone who is not looking at the space.
+                                // someone who is not looking at the group.
                                 sync.note_comment(&comment);
                             }
                         });
                     }
                 }
             }
-            // Someone joined, left, was removed, or the space was deleted.
-            "space:membership_changed" => {
-                let _ = self.app.emit("space:membership-changed", &msg.payload);
+            // Someone joined, left, was removed, or the group was deleted.
+            "group:membership_changed" => {
+                let _ = self.app.emit("group:membership-changed", &msg.payload);
                 // Our own membership may have changed (we joined, or were
                 // removed): ask the server to re-resolve this socket's channel
-                // set so space fan-out starts/stops without a reconnect.
+                // set so group fan-out starts/stops without a reconnect.
                 let _ = write
                     .send(Message::Text(r#"{"event":"resubscribe"}"#.into()))
                     .await;
                 // The owner's reconcile (re)wraps keyrings for the current
                 // member list — including the rekey a removal leaves behind;
-                // members just refresh their cached space list. It also owns
+                // members just refresh their cached group list. It also owns
                 // the notification, which has to wait for that refreshed list
                 // to turn the ids in this payload into names.
                 if let Some(sync) = self.sync_client() {
                     let p = &msg.payload;
-                    let space_id = p.get("space_id").and_then(|v| v.as_str()).unwrap_or_default();
+                    let group_id = p.get("group_id").and_then(|v| v.as_str()).unwrap_or_default();
                     let action = p.get("action").and_then(|v| v.as_str()).unwrap_or_default();
                     let user_id = p.get("user_id").and_then(|v| v.as_str()).unwrap_or_default();
                     sync.handle_membership_changed(
-                        space_id.to_string(),
+                        group_id.to_string(),
                         action.to_string(),
                         user_id.to_string(),
                     );
                 }
             }
-            // The owner opened this space's back catalogue. Reconcile rather than
-            // backfilling straight away: it refreshes the policy this space
+            // The owner opened this group's back catalogue. Reconcile rather than
+            // backfilling straight away: it refreshes the policy this group
             // reports and then owes itself the sweep, so the live path and the
             // one that catches up at sign-in stay a single mechanism.
-            "space:history_opened" => {
+            "group:history_opened" => {
                 if let Some(sync) = self.sync_client() {
-                    if let (Some(signed), Some(id)) = (sync.signed(), msg.payload.get("space_id").and_then(|v| v.as_str())) {
+                    if let (Some(signed), Some(id)) = (sync.signed(), msg.payload.get("group_id").and_then(|v| v.as_str())) {
                         signed.history_opened(id);
                     }
                     tokio::runtime::Handle::current().spawn(async move {
-                        sync.reconcile_spaces().await;
+                        sync.reconcile_groups().await;
                     });
                 }
             }
-            // The owner changed the space's icon or colour. The values live on
-            // the space, so the UI re-reads its list.
-            "space:updated" => {
-                let _ = self.app.emit("space:updated", &msg.payload);
+            // The owner changed the group's icon or colour. The values live on
+            // the group, so the UI re-reads its list.
+            "group:updated" => {
+                let _ = self.app.emit("group:updated", &msg.payload);
             }
-            // Somebody redeemed this space's code and is waiting to be let in.
+            // Somebody redeemed this group's code and is waiting to be let in.
             // Published only to people who may approve, so anything arriving
             // here is ours to act on.
-            "space:join_requested" => {
+            "group:join_requested" => {
                 let _ = self.app.emit("sync:join-requested", &msg.payload);
                 if let Some(sync) = self.sync_client() {
                     let p = &msg.payload;
-                    if let (Some(space_id), Some(request_id)) = (
-                        p.get("space_id").and_then(|v| v.as_str()),
+                    if let (Some(group_id), Some(request_id)) = (
+                        p.get("group_id").and_then(|v| v.as_str()),
                         p.get("request_id").and_then(|v| v.as_str()),
                     ) {
-                        let space_id = space_id.to_string();
+                        let group_id = group_id.to_string();
                         let request_id = request_id.to_string();
                         let user_id = p
                             .get("user_id")
@@ -529,42 +529,42 @@ impl WsListener {
                             .to_string();
                         tokio::runtime::Handle::current().spawn(async move {
                             // Refresh first: the request carries a user id, and
-                            // only the space list can turn that into a name.
-                            let spaces = sync.reconcile_spaces().await;
-                            let who = spaces
+                            // only the group list can turn that into a name.
+                            let groups = sync.reconcile_groups().await;
+                            let who = groups
                                 .iter()
-                                .find(|sp| sp.id == space_id)
+                                .find(|sp| sp.id == group_id)
                                 .and_then(|sp| {
                                     sp.members.iter().find(|m| m.user_id == user_id)
                                 })
                                 .map(|m| m.display_name.clone())
                                 .unwrap_or_default();
-                            sync.note_join_requested(&space_id, &request_id, &who);
+                            sync.note_join_requested(&group_id, &request_id, &who);
                         });
                     }
                 }
             }
-            // Our own request was answered. An approval carries the Space Key
-            // with it, so the reconcile that follows is what makes the space
+            // Our own request was answered. An approval carries the Group Key
+            // with it, so the reconcile that follows is what makes the group
             // readable - not a later one that happens to find a wrap.
-            "space:join_decided" => {
+            "group:join_decided" => {
                 let _ = self.app.emit("sync:join-decided", &msg.payload);
                 if let Some(sync) = self.sync_client() {
                     let p = &msg.payload;
-                    if let (Some(space_id), Some(status)) = (
-                        p.get("space_id").and_then(|v| v.as_str()),
+                    if let (Some(group_id), Some(status)) = (
+                        p.get("group_id").and_then(|v| v.as_str()),
                         p.get("status").and_then(|v| v.as_str()),
                     ) {
                         if status == "approved" {
-                            let space_id = space_id.to_string();
+                            let group_id = group_id.to_string();
                             tokio::runtime::Handle::current().spawn(async move {
-                                let spaces = sync.reconcile_spaces().await;
-                                let name = spaces
+                                let groups = sync.reconcile_groups().await;
+                                let name = groups
                                     .iter()
-                                    .find(|sp| sp.id == space_id)
+                                    .find(|sp| sp.id == group_id)
                                     .map(|sp| sp.name.clone())
                                     .unwrap_or_else(|| "a group".to_string());
-                                sync.note_join_approved(&space_id, &name);
+                                sync.note_join_approved(&group_id, &name);
                                 let _ = sync.flush_and_pull().await;
                             });
                         }
@@ -583,12 +583,12 @@ impl WsListener {
                 let _ = self.app.emit("sync:invite-updated", &msg.payload);
                 if let Some(sync) = self.sync_client() {
                     let p = &msg.payload;
-                    if let (Some(invite_id), Some(status), Some(space_id)) = (
+                    if let (Some(invite_id), Some(status), Some(group_id)) = (
                         p.get("invite_id").and_then(|v| v.as_str()),
                         p.get("status").and_then(|v| v.as_str()),
-                        p.get("space_id").and_then(|v| v.as_str()),
+                        p.get("group_id").and_then(|v| v.as_str()),
                     ) {
-                        sync.note_invite_answered(invite_id, status, space_id);
+                        sync.note_invite_answered(invite_id, status, group_id);
                     }
                 }
             }

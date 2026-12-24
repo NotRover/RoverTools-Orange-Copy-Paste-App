@@ -1,5 +1,5 @@
-//! Handing an item's content key to its author's own devices and to spaces, and
-//! taking an item out of a space again.
+//! Handing an item's content key to its author's own devices and to groups, and
+//! taking an item out of a group again.
 
 use super::{
     encoding::{kind, Reader, Writer},
@@ -7,8 +7,8 @@ use super::{
     item::item_context,
     labels,
     primitives::{derive_key, open, os_random, seal, Fill, SEAL_OVERHEAD},
-    AccountKeys, ContentKey, EntryType, Error, IdentityCode, ItemId, ItemRef, KeyRing, SpaceId,
-    SpaceState, TrustedIdentity, UserId, VerifiedItem,
+    AccountKeys, ContentKey, EntryType, Error, IdentityCode, ItemId, ItemRef, KeyRing, GroupId,
+    GroupState, TrustedIdentity, UserId, VerifiedItem,
 };
 
 const SEALED_KEY_LEN: usize = 32 + SEAL_OVERHEAD;
@@ -79,27 +79,27 @@ fn open_content_key(
     Ok(key)
 }
 
-/// Share an item into a space, under its newest key. Refused unless the ring
+/// Share an item into a group, under its newest key. Refused unless the ring
 /// holds the key the owner's list names, so nothing is ever encrypted under a
 /// planted key or one already replaced.
 ///
-/// The result names only this space, so its members learn nothing about others.
-/// `share_seq` counts shares and removals of this item in this space, from 1;
+/// The result names only this group, so its members learn nothing about others.
+/// `share_seq` counts shares and removals of this item in this group, from 1;
 /// give each new one the highest number known plus one.
-pub fn share_to_space(
+pub fn share_to_group(
     author: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     item: ItemRef,
     key: &ContentKey,
     share_seq: u64,
 ) -> Result<Vec<u8>, Error> {
-    share_to_space_with(author, state, ring, item, key, share_seq, &mut os_random)
+    share_to_group_with(author, state, ring, item, key, share_seq, &mut os_random)
 }
 
-pub(super) fn share_to_space_with(
+pub(super) fn share_to_group_with(
     author: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     item: ItemRef,
     key: &ContentKey,
@@ -112,8 +112,8 @@ pub(super) fn share_to_space_with(
     if !ring.matches(state) {
         return Err(Error::KeyMismatch);
     }
-    let mut w = author.begin(kind::SPACE_SHARE);
-    w.bytes(&ring.space().0)
+    let mut w = author.begin(kind::GROUP_SHARE);
+    w.bytes(&ring.group().0)
         .u32(ring.number())
         .bytes(&item.id.0)
         .u8(item.entry_type.to_byte())
@@ -131,17 +131,17 @@ pub struct OpenedShare {
     pub key_number: u32,
     pub share_seq: u64,
     /// Whether the author is a member now. A former member still knows the old
-    /// Space Keys, so with the server's help they could add items after leaving.
+    /// Group Keys, so with the server's help they could add items after leaving.
     /// Show an item from a former member only if this device already had it.
     pub author_is_member: bool,
 }
 
 /// What a share says, once its signature has been checked. Reading it takes no
-/// Space Key, so the author's other devices can follow where an item is shared
+/// Group Key, so the author's other devices can follow where an item is shared
 /// while they wait for one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifiedShare {
-    pub space: SpaceId,
+    pub group: GroupId,
     pub key_number: u32,
     pub item: ItemRef,
     pub share_seq: u64,
@@ -166,9 +166,9 @@ fn read_share<'a>(
     author: &TrustedIdentity,
 ) -> Result<(VerifiedShare, &'a [u8], &'a [u8]), Error> {
     let (body, mut r) =
-        open_signed(bytes, kind::SPACE_SHARE, labels::SIG_SHARE, SHARE_LEN, author)?;
+        open_signed(bytes, kind::GROUP_SHARE, labels::SIG_SHARE, SHARE_LEN, author)?;
     let share = VerifiedShare {
-        space: SpaceId(r.array()?),
+        group: GroupId(r.array()?),
         key_number: r.u32()?,
         item: ItemRef { id: ItemId(r.array()?), entry_type: EntryType::from_byte(r.u8()?)? },
         commitment: r.array()?,
@@ -179,18 +179,18 @@ fn read_share<'a>(
     Ok((share, &body[..SHARE_CONTEXT_LEN], sealed))
 }
 
-/// Open an item's share in one space.
-pub fn open_space_share(
+/// Open an item's share in one group.
+pub fn open_group_share(
     bytes: &[u8],
     author: &TrustedIdentity,
     item: &VerifiedItem,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
 ) -> Result<OpenedShare, Error> {
     let (share, context, sealed) = read_share(bytes, author)?;
-    let VerifiedShare { space, key_number, item: item_ref, share_seq, commitment } = share;
-    if space != state.space() || space != ring.space() {
-        return Err(Error::WrongSpace);
+    let VerifiedShare { group, key_number, item: item_ref, share_seq, commitment } = share;
+    if group != state.group() || group != ring.group() {
+        return Err(Error::WrongGroup);
     }
     let header = item.header();
     if header.deleted {
@@ -215,25 +215,25 @@ pub fn open_space_share(
     })
 }
 
-/// A checked removal of one item from one space.
+/// A checked removal of one item from one group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct VerifiedRemoval {
-    pub space: SpaceId,
+    pub group: GroupId,
     pub author: UserId,
     pub author_code: IdentityCode,
     pub item: ItemRef,
     pub share_seq: u64,
     pub removed_at_ms: u64,
-    /// Taken down by the space's owner and not by the item's author.
+    /// Taken down by the group's owner and not by the item's author.
     pub by_owner: bool,
 }
 
-/// Take an item out of a space: the author's own, or anyone's if `signer` owns
-/// the space. `share_seq` is the highest number known for the item there, plus
+/// Take an item out of a group: the author's own, or anyone's if `signer` owns
+/// the group. `share_seq` is the highest number known for the item there, plus
 /// one.
-pub fn sign_space_removal(
+pub fn sign_group_removal(
     signer: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     author: (UserId, IdentityCode),
     item: ItemRef,
     share_seq: u64,
@@ -242,31 +242,31 @@ pub fn sign_space_removal(
     if author != (signer.user(), signer.code()) && !state.is_owner(signer.identity()) {
         return Err(Error::NotOwner);
     }
-    sign_removal(signer, state.space(), author, item, share_seq, now_ms)
+    sign_removal(signer, state.group(), author, item, share_seq, now_ms)
 }
 
-/// Take one's own item out of a space. Needs no member list, because an author
-/// may do this after leaving the space or after it was deleted.
+/// Take one's own item out of a group. Needs no member list, because an author
+/// may do this after leaving the group or after it was deleted.
 pub fn sign_own_removal(
     author: &AccountKeys,
-    space: SpaceId,
+    group: GroupId,
     item: ItemRef,
     share_seq: u64,
     now_ms: u64,
 ) -> Result<Vec<u8>, Error> {
-    sign_removal(author, space, (author.user(), author.code()), item, share_seq, now_ms)
+    sign_removal(author, group, (author.user(), author.code()), item, share_seq, now_ms)
 }
 
 fn sign_removal(
     signer: &AccountKeys,
-    space: SpaceId,
+    group: GroupId,
     author: (UserId, IdentityCode),
     item: ItemRef,
     share_seq: u64,
     now_ms: u64,
 ) -> Result<Vec<u8>, Error> {
-    let mut w = signer.begin(kind::SPACE_REMOVAL);
-    w.bytes(&space.0)
+    let mut w = signer.begin(kind::GROUP_REMOVAL);
+    w.bytes(&group.0)
         .bytes(&item_context(author.0, author.1, item))
         .counter(positive(share_seq)?)?
         .counter(now_ms)?;
@@ -274,11 +274,11 @@ fn sign_removal(
 }
 
 impl VerifiedRemoval {
-    /// Check a removal: signed by the item's author or by the space's owner.
-    pub fn verify(bytes: &[u8], signer: &TrustedIdentity, state: &SpaceState) -> Result<Self, Error> {
+    /// Check a removal: signed by the item's author or by the group's owner.
+    pub fn verify(bytes: &[u8], signer: &TrustedIdentity, state: &GroupState) -> Result<Self, Error> {
         let removal = Self::read(bytes, signer)?;
-        if removal.space != state.space() {
-            return Err(Error::WrongSpace);
+        if removal.group != state.group() {
+            return Err(Error::WrongGroup);
         }
         if removal.by_owner && !state.is_owner(signer) {
             return Err(Error::NotOwner);
@@ -287,7 +287,7 @@ impl VerifiedRemoval {
     }
 
     /// Check an author's removal of their own item. Takes no member list, so it
-    /// also works for a space this device can no longer read.
+    /// also works for a group this device can no longer read.
     pub fn verify_by_author(bytes: &[u8], author: &TrustedIdentity) -> Result<Self, Error> {
         let removal = Self::read(bytes, author)?;
         if removal.by_owner {
@@ -298,8 +298,8 @@ impl VerifiedRemoval {
 
     fn read(bytes: &[u8], signer: &TrustedIdentity) -> Result<Self, Error> {
         let (_, mut r) =
-            open_signed(bytes, kind::SPACE_REMOVAL, labels::SIG_REMOVAL, REMOVAL_LEN, signer)?;
-        let space = SpaceId(r.array()?);
+            open_signed(bytes, kind::GROUP_REMOVAL, labels::SIG_REMOVAL, REMOVAL_LEN, signer)?;
+        let group = GroupId(r.array()?);
         let author = UserId(r.array()?);
         let author_code = IdentityCode(r.array()?);
         let item = ItemRef { id: ItemId(r.array()?), entry_type: EntryType::from_byte(r.u8()?)? };
@@ -307,12 +307,12 @@ impl VerifiedRemoval {
         let removed_at_ms = r.counter()?;
         r.finish()?;
         let by_author = (author, author_code) == (signer.user(), signer.code());
-        Ok(Self { space, author, author_code, item, share_seq, removed_at_ms, by_owner: !by_author })
+        Ok(Self { group, author, author_code, item, share_seq, removed_at_ms, by_owner: !by_author })
     }
 }
 
 /// Whether a share still stands, given the highest-numbered removal known for
-/// the same author, item and space. Keep that removal: it is what stops the
+/// the same author, item and group. Keep that removal: it is what stops the
 /// server from bringing the old share back. On a tie, the removal wins.
 pub fn share_is_live(share_seq: u64, removal: Option<&VerifiedRemoval>) -> bool {
     removal.is_none_or(|r| share_seq > r.share_seq)

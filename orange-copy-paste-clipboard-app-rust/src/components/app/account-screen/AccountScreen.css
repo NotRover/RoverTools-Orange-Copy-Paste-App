@@ -1010,7 +1010,7 @@
 }
 
 /* Small status pills — one shared metric so every badge on the screen lines
-   up (space rows, members, devices, counts). Variants change color only. */
+   up (group rows, members, devices, counts). Variants change color only. */
 .acct-badge {
   display: inline-flex;
   align-items: center;

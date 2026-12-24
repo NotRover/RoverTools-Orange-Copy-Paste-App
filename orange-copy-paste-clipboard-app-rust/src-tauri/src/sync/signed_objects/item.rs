@@ -120,7 +120,7 @@ impl ContentKey {
 
     /// A public value that fixes this key. AES-GCM alone does not: one
     /// ciphertext can be built to open under two keys, which would let an author
-    /// show two spaces different content for the same item.
+    /// show two groups different content for the same item.
     pub(super) fn commitment(&self) -> [u8; 32] {
         *derive_key(&self.0, labels::KDF_CONTENT_KEY_COMMIT, &[])
     }

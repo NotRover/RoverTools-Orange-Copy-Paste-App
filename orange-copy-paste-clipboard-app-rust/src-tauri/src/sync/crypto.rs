@@ -249,7 +249,7 @@ pub fn generate_recovery_code() -> Zeroizing<String> {
 /// Canonical form of a code the user typed: dashes and spaces out, uppercased.
 ///
 /// Whatever they paste - with the dashes, without them, in lower case, with a
-/// stray space from a mail client - has to derive the same key, or a correct code
+/// stray group from a mail client - has to derive the same key, or a correct code
 /// reads as a wrong one.
 pub fn normalize_recovery_code(input: &str) -> Zeroizing<String> {
     Zeroizing::new(
@@ -366,17 +366,17 @@ pub fn sha256_hex(data: &[u8]) -> String {
     s
 }
 
-/// Fingerprint of a Space Key: the first 16 bytes of `SHA-256("space-key-v1" || key)`,
+/// Fingerprint of a Group Key: the first 16 bytes of `SHA-256("space-key-v1" || key)`,
 /// lowercase hex.
 ///
 /// The owner publishes this when it mints a key, and a member checks a keyring it
 /// was handed against it before adopting it. Without the check, another member
-/// could hand a newcomer a key that is not this space's: an unwrap with the wrong
+/// could hand a newcomer a key that is not this group's: an unwrap with the wrong
 /// wrapping key fails, but a *correctly wrapped wrong key* unwraps fine, and the
 /// victim would then silently decrypt nothing. A hash of 32 random bytes tells the
 /// server that stores it nothing about the key, and the domain prefix keeps it from
 /// ever colliding with another hash this app publishes.
-pub fn space_key_fingerprint(key: &[u8; 32]) -> String {
+pub fn group_key_fingerprint(key: &[u8; 32]) -> String {
     let mut hasher = Sha256::new();
     hasher.update(b"space-key-v1");
     hasher.update(key);
@@ -473,7 +473,7 @@ pub fn derive_identity_keypair(umk: &[u8; 32]) -> (Zeroizing<[u8; 32]>, [u8; 32]
 }
 
 /// Compute the X25519 shared secret for ECDH key exchange.  Used for
-/// wrapping space keys when distributing them to members.
+/// wrapping group keys when distributing them to members.
 ///
 /// Refuses a non-contributory result. A peer who registers a low-order public
 /// key makes every keyholder wrap the ring under an all-zero secret, readable by
@@ -808,7 +808,7 @@ mod tests {
             hex(derive_kek(&master, b"server-issued-salt").as_ref()),
             umk_proof(&seed).to_string(),
             sha256_hex(b"orange"),
-            space_key_fingerprint(&seed),
+            group_key_fingerprint(&seed),
             hex(&device_public_key(&seed)),
             hex(&derive_identity_keypair(&seed).1),
             hex(x25519_shared_secret(&seed, &device_public_key(&peer)).unwrap().as_ref()),

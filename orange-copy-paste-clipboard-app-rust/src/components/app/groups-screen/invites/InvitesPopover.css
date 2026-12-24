@@ -1,4 +1,4 @@
-/* Invites popover - anchored to the Invites button at the foot of the space
+/* Invites popover - anchored to the Invites button at the foot of the group
    list. Same shell as the notification centre popout: page ground, hairline
    border, chip row under a header, and flat rows separated by a rule rather
    than cards. The two are the same kind of object and are read the same way. */
@@ -123,7 +123,7 @@
   background: var(--surface);
 }
 
-.inv-row-space {
+.inv-row-group {
   margin: 0;
   font-size: 12px;
   font-weight: 600;
@@ -193,7 +193,7 @@
   cursor: default;
 }
 
-/* The trigger, at the foot of the space list. */
+/* The trigger, at the foot of the group list. */
 
 .sp-invites-btn {
   width: 100%;

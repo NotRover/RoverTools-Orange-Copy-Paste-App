@@ -22,9 +22,9 @@ pub const BUNDLE_LEN: usize = BUNDLE_BODY_LEN + SIGNATURE_LEN;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UserId(pub [u8; 16]);
 
-/// A space id: the 16 bytes of its UUID.
+/// A group id: the 16 bytes of its UUID.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct SpaceId(pub [u8; 16]);
+pub struct GroupId(pub [u8; 16]);
 
 /// Hash of an account's id and both public keys. Public, and safe to log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -186,9 +186,9 @@ pub fn peek_signer(bytes: &[u8]) -> Result<(UserId, IdentityCode), Error> {
         | kind::RING_WRAP
         | kind::ITEM
         | kind::TOMBSTONE
-        | kind::SPACE_SHARE
-        | kind::SPACE_REMOVAL
-        | kind::SPACE_COMMENT => Ok((UserId(r.array()?), IdentityCode(r.array()?))),
+        | kind::GROUP_SHARE
+        | kind::GROUP_REMOVAL
+        | kind::GROUP_COMMENT => Ok((UserId(r.array()?), IdentityCode(r.array()?))),
         _ => Err(Error::WrongType),
     }
 }

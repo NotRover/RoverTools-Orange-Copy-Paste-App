@@ -5,7 +5,7 @@
 //!      `"note:{client_id}"`      → `server_uuid`.
 //!
 //! It is also this device's record of which clipboard entries are in the
-//! cloud or a space, which is what keeps them across a restart with Keep
+//! cloud or a group, which is what keeps them across a restart with Keep
 //! history off.
 //!
 //! Memory holds the maps below, keyed alike; the table holds the same facts
@@ -23,24 +23,24 @@ use zeroize::Zeroizing;
 use crate::storage::Db;
 use crate::sync::conflict::Base;
 
-/// Where one entry stands in one space. A space with no state is one nobody
+/// Where one entry stands in one group. A group with no state is one nobody
 /// decided about, and nothing is ever sent there because of that.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShareState {
-    /// Shared there, with the space's key in hand when that was decided.
+    /// Shared there, with the group's key in hand when that was decided.
     Shared,
-    /// Shared there, but the space's key has not arrived. Goes out when it does.
+    /// Shared there, but the group's key has not arrived. Goes out when it does.
     Waiting,
-    /// Taken out of the space. Only the user putting it back undoes this.
+    /// Taken out of the group. Only the user putting it back undoes this.
     Removed,
 }
 
-/// Every space an entry has a state in.
+/// Every group an entry has a state in.
 pub type ShareStates = BTreeMap<String, ShareState>;
 
-/// Where a push goes: the spaces to send to with the key to wrap for each, and
-/// the spaces this account is no longer in, whose state can be dropped.
+/// Where a push goes: the groups to send to with the key to wrap for each, and
+/// the groups this account is no longer in, whose state can be dropped.
 pub struct SharePlan<K = Zeroizing<[u8; 32]>> {
     pub to: Vec<(String, K)>,
     pub left: Vec<String>,
@@ -48,23 +48,23 @@ pub struct SharePlan<K = Zeroizing<[u8; 32]>> {
 
 /// Turn share states into a [`SharePlan`], reading the keys held right now.
 ///
-/// `None` holds the push back: the entry is shared in a space whose key is not
+/// `None` holds the push back: the entry is shared in a group whose key is not
 /// here at the moment, as after a restart. A push carries the whole list of
-/// spaces, so sending without that one would take the entry out of it. A
-/// waiting space is only left out, because the entry is not there yet.
+/// groups, so sending without that one would take the entry out of it. A
+/// waiting group is only left out, because the entry is not there yet.
 pub fn plan_shares<K>(
     states: &ShareStates,
     key_of: impl Fn(&str) -> Option<K>,
     left: impl Fn(&str) -> bool,
 ) -> Option<SharePlan<K>> {
     let mut plan = SharePlan { to: Vec::new(), left: Vec::new() };
-    for (space, state) in states {
+    for (group, state) in states {
         if *state == ShareState::Removed {
             continue;
         }
-        match key_of(space) {
-            Some(key) => plan.to.push((space.clone(), key)),
-            None if left(space) => plan.left.push(space.clone()),
+        match key_of(group) {
+            Some(key) => plan.to.push((group.clone(), key)),
+            None if left(group) => plan.left.push(group.clone()),
             None if *state == ShareState::Waiting => {}
             None => return None,
         }
@@ -72,16 +72,16 @@ pub fn plan_shares<K>(
     Some(plan)
 }
 
-/// The states an old list of space ids stands for.
+/// The states an old list of group ids stands for.
 ///
 /// The old record had no word for "waiting", so the only sign is that the
 /// server never took the entry: such a share is waiting, and goes out when the
-/// space's key is here. An empty list was written both for an entry the user
+/// group's key is here. An empty list was written both for an entry the user
 /// had un-shared and for one nobody decided about. It stays "no state", which
 /// shares nothing: send rules only look at entries as they are created.
-fn states_from_list(space_ids: &[String], on_server: bool) -> ShareStates {
+fn states_from_list(group_ids: &[String], on_server: bool) -> ShareStates {
     let state = if on_server { ShareState::Shared } else { ShareState::Waiting };
-    space_ids.iter().map(|s| (s.clone(), state)).collect()
+    group_ids.iter().map(|s| (s.clone(), state)).collect()
 }
 
 /// Schema step: rewrite every `shares` list as states.
@@ -105,9 +105,9 @@ pub(crate) fn migrate_shares(conn: &rusqlite::Connection) -> rusqlite::Result<()
 struct IdMapData {
     #[serde(default)]
     entries: HashMap<String, String>,
-    /// Which spaces each entry is in, waiting for or was taken out of, keyed
+    /// Which groups each entry is in, waiting for or was taken out of, keyed
     /// like `entries`.
-    /// Which space an entry belongs to is sync bookkeeping, not a user tag, so
+    /// Which group an entry belongs to is sync bookkeeping, not a user tag, so
     /// it lives here next to the server ids rather than in the entry model —
     /// history.bin is a compact (positional) MessagePack array, and it also
     /// keeps machine ids out of the label chips the user sees.
@@ -120,9 +120,9 @@ struct IdMapData {
     #[serde(skip)]
     bases: HashMap<String, Base>,
     /// Entries another member wrote, keyed like `entries`. Set when the entry's
-    /// content key could only be unwrapped through a space keyring — our own
+    /// content key could only be unwrapped through a group keyring — our own
     /// entries always carry a "personal" wrap, so they never land here. This is
-    /// what lets a space row say whether an item came in or went out.
+    /// what lets a group row say whether an item came in or went out.
     #[serde(default)]
     remote_entries: HashSet<String>,
     /// Who wrote each entry, keyed like `entries`. Only recorded for entries
@@ -161,9 +161,9 @@ struct IdMapData {
     /// server agreeing.
     #[serde(default)]
     unpushed: HashSet<String>,
-    /// Items removed from a space, keyed like `entries`.
+    /// Items removed from a group, keyed like `entries`.
     ///
-    /// Two jobs. It is what the Spaces feed renders as a placeholder, so a
+    /// Two jobs. It is what the Groups feed renders as a placeholder, so a
     /// removal reads as "this was taken down" rather than a row silently
     /// vanishing. And it suppresses re-merge: a member who removes an item they
     /// received never pushes a tombstone (that would delete it for everyone),
@@ -175,19 +175,19 @@ struct IdMapData {
 /// A removed item, kept after its content is gone.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeletedMarker {
-    /// Spaces the item was in when it went.
-    pub space_ids: Vec<String>,
+    /// Groups the item was in when it went.
+    pub group_ids: Vec<String>,
     /// Account that wrote it, when known.
     pub owner_id: Option<String>,
     /// When it was removed, ms since epoch.
     pub deleted_at: u64,
-    /// True when its author removed it, false when a space owner took it down.
+    /// True when its author removed it, false when a group owner took it down.
     pub by_author: bool,
     /// Whether the local copy went with it.
     ///
     /// A removal takes the item away and must never be merged back — the server
-    /// still holds it, so every pull would offer it again. Leaving one space is
-    /// not that: the item is still ours, still in other spaces, and still has
+    /// still holds it, so every pull would offer it again. Leaving one group is
+    /// not that: the item is still ours, still in other groups, and still has
     /// to accept edits from our other devices. Both leave a placeholder in the
     /// feed; only this one blocks the merge.
     ///
@@ -197,9 +197,9 @@ pub struct DeletedMarker {
     pub content_gone: bool,
     /// True when this device dropped its own copy of someone else's item.
     ///
-    /// Nothing happened in the space - the item is still there for everyone
+    /// Nothing happened in the group - the item is still there for everyone
     /// else, and its author still has it. Without this the placeholder read
-    /// "taken down by a space owner", which is a different event entirely and
+    /// "taken down by a group owner", which is a different event entirely and
     /// not one that took place.
     #[serde(default)]
     pub local_only: bool,
@@ -220,61 +220,61 @@ pub struct DeletedMarker {
     /// `by_author` is a relation between two ids computed elsewhere - on the
     /// wire, from a payload that may be missing a field, or from a server row
     /// whose author id came off an arbitrary matching row. Getting it wrong
-    /// tells the reader a space owner moderated something they took down
+    /// tells the reader a group owner moderated something they took down
     /// themselves. An id can be compared against our own, which is the one
     /// question the wording actually turns on.
     #[serde(default)]
     pub removed_by: Option<String>,
-    /// Other spaces this item left, each with its own remover. The fields above
-    /// are about `space_ids` only.
+    /// Other groups this item left, each with its own remover. The fields above
+    /// are about `group_ids` only.
     #[serde(default)]
-    pub earlier: Vec<SpaceRemoval>,
+    pub earlier: Vec<GroupRemoval>,
 }
 
-/// One item leaving one space.
+/// One item leaving one group.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct SpaceRemoval {
-    pub space_id: String,
+pub struct GroupRemoval {
+    pub group_id: String,
     pub deleted_at: u64,
     pub by_author: bool,
     pub removed_by: Option<String>,
 }
 
 impl DeletedMarker {
-    /// Whether the item left this space.
-    pub fn names(&self, space_id: &str) -> bool {
-        self.space_ids.iter().any(|s| s == space_id) || self.earlier.iter().any(|r| r.space_id == space_id)
+    /// Whether the item left this group.
+    pub fn names(&self, group_id: &str) -> bool {
+        self.group_ids.iter().any(|s| s == group_id) || self.earlier.iter().any(|r| r.group_id == group_id)
     }
 
-    /// Take over what `old` says about spaces this one does not name.
+    /// Take over what `old` says about groups this one does not name.
     fn keep_from(&mut self, old: &DeletedMarker) {
         let mut earlier = old.earlier.clone();
         if !old.local_only {
-            earlier.extend(old.space_ids.iter().map(|s| SpaceRemoval {
-                space_id: s.clone(),
+            earlier.extend(old.group_ids.iter().map(|s| GroupRemoval {
+                group_id: s.clone(),
                 deleted_at: old.deleted_at,
                 by_author: old.by_author,
                 removed_by: old.removed_by.clone(),
             }));
         }
-        earlier.retain(|r| !self.names(&r.space_id));
+        earlier.retain(|r| !self.names(&r.group_id));
         self.earlier.extend(earlier);
     }
 
-    /// Forget the removal from `spaces`, keeping what happened in the others.
+    /// Forget the removal from `groups`, keeping what happened in the others.
     /// False when nothing is left.
-    fn forget_spaces(&mut self, spaces: &[String]) -> bool {
-        self.space_ids.retain(|s| !spaces.contains(s));
-        self.earlier.retain(|r| !spaces.contains(&r.space_id));
-        if self.space_ids.is_empty() && !self.earlier.is_empty() {
+    fn forget_groups(&mut self, groups: &[String]) -> bool {
+        self.group_ids.retain(|s| !groups.contains(s));
+        self.earlier.retain(|r| !groups.contains(&r.group_id));
+        if self.group_ids.is_empty() && !self.earlier.is_empty() {
             let r = self.earlier.remove(0);
-            self.space_ids = vec![r.space_id];
+            self.group_ids = vec![r.group_id];
             self.deleted_at = r.deleted_at;
             self.by_author = r.by_author;
             self.removed_by = r.removed_by;
             self.local_only = false;
         }
-        !self.space_ids.is_empty()
+        !self.group_ids.is_empty()
     }
 }
 
@@ -282,7 +282,7 @@ fn yes() -> bool {
     true
 }
 
-/// How long a removal stays in the Spaces feed: 30 days.
+/// How long a removal stays in the Groups feed: 30 days.
 const PLACEHOLDER_TTL_MS: u64 = 30 * 24 * 60 * 60 * 1000;
 
 pub struct IdMap {
@@ -389,7 +389,7 @@ fn write_keys<'a>(
     Ok(())
 }
 
-/// The spaces an entry is in or waiting to be in.
+/// The groups an entry is in or waiting to be in.
 fn active(states: &ShareStates) -> Vec<String> {
     states.iter().filter(|(_, s)| **s != ShareState::Removed).map(|(k, _)| k.clone()).collect()
 }
@@ -473,7 +473,7 @@ impl IdMap {
     }
 
     /// Drop everything. Every field here describes one account's view of the
-    /// server — server ids, who wrote what, which spaces an entry is in, what
+    /// server — server ids, who wrote what, which groups an entry is in, what
     /// was removed — and none of it survives a change of account. Carried over,
     /// it locks the new account out of its own entries: anything the previous
     /// account received stayed marked as someone else's, so it could not be
@@ -532,9 +532,9 @@ impl IdMap {
     }
 
     /// Keys of every entry any part of this record names: acknowledged by the
-    /// server, shared into a space (a share still waiting for its space key has
+    /// server, shared into a group (a share still waiting for its group key has
     /// no server row yet), or received from another member. What the exit flush
-    /// keeps with Keep history off. A received item from a space the user has
+    /// keeps with Keep history off. A received item from a group the user has
     /// since left is on no server this device can reach any more, so every
     /// field that names it counts, not only the server id.
     pub fn keep_keys(&self) -> HashSet<String> {
@@ -605,7 +605,7 @@ impl IdMap {
             return false;
         }
         let mut marker = DeletedMarker {
-            space_ids: self.shares_for(key),
+            group_ids: self.shares_for(key),
             owner_id: self.owner_of(key),
             deleted_at: crate::sync::now_ms(),
             by_author: !remote,
@@ -681,7 +681,7 @@ impl IdMap {
     /// The list any account-wide action must be built from. The obvious
     /// alternative - every key in `entries` - is wrong, because this map
     /// records what the device pushed *or pulled*, so it includes items other
-    /// members shared into a space. Sweeping those took away the user's copy of
+    /// members shared into a group. Sweeping those took away the user's copy of
     /// someone else's item in an action that only promised to clear the server.
     pub fn owned_keys(&self) -> Vec<String> {
         self.data
@@ -692,29 +692,29 @@ impl IdMap {
             .collect()
     }
 
-    /// Spaces one entry is shared into or waiting to be.
+    /// Groups one entry is shared into or waiting to be.
     pub fn shares_for(&self, client_id: &str) -> Vec<String> {
         self.data.entry_shares.get(client_id).map(active).unwrap_or_default()
     }
 
-    /// Spaces the server has one entry in, as far as this device knows. What a
-    /// tombstone names: a space that never got the item has nothing to delete.
+    /// Groups the server has one entry in, as far as this device knows. What a
+    /// tombstone names: a group that never got the item has nothing to delete.
     pub fn shared_in(&self, client_id: &str) -> Vec<String> {
         let states = self.share_states(client_id);
         states.into_iter().filter(|(_, s)| *s == ShareState::Shared).map(|(k, _)| k).collect()
     }
 
-    /// Every space one entry has a state in.
+    /// Every group one entry has a state in.
     pub fn share_states(&self, client_id: &str) -> ShareStates {
         self.data.entry_shares.get(client_id).cloned().unwrap_or_default()
     }
 
-    /// Entries still waiting for this space's key.
-    pub fn waiting_for(&self, space_id: &str) -> Vec<String> {
+    /// Entries still waiting for this group's key.
+    pub fn waiting_for(&self, group_id: &str) -> Vec<String> {
         self.data
             .entry_shares
             .iter()
-            .filter(|(_, s)| s.get(space_id) == Some(&ShareState::Waiting))
+            .filter(|(_, s)| s.get(group_id) == Some(&ShareState::Waiting))
             .map(|(k, _)| k.clone())
             .collect()
     }
@@ -784,8 +784,8 @@ impl IdMap {
         }
     }
 
-    /// Owner account id per entry key, for the Spaces feed to resolve against
-    /// the space's member list.
+    /// Owner account id per entry key, for the Groups feed to resolve against
+    /// the group's member list.
     /// Note the moment `client_id` reached this device, if it has not already
     /// been noted. Only a first arrival writes the file: an entry re-merged on
     /// every pull would otherwise keep resetting its own age to now.
@@ -810,7 +810,7 @@ impl IdMap {
     /// Record that an item is gone, keeping enough to show a placeholder and to
     /// recognise it if the server offers it again.
     ///
-    /// An earlier removal from another space keeps its own remover: one owner
+    /// An earlier removal from another group keeps its own remover: one owner
     /// taking an item down says nothing about who took it out elsewhere.
     pub fn mark_deleted(&mut self, client_id: &str, mut marker: DeletedMarker) {
         let now = marker.deleted_at;
@@ -828,12 +828,12 @@ impl IdMap {
     /// Drop placeholders old enough that nobody is still asking what happened.
     ///
     /// Nothing else removed these, so a long-lived install accumulated one per
-    /// item ever taken out of a space, forever. Age is the only fair measure —
+    /// item ever taken out of a group, forever. Age is the only fair measure —
     /// the feed shows them newest first and a months-old removal is history, not
     /// news.
     ///
     /// `local_only` records are exempt, and not for tidiness: they are the only
-    /// ones still doing work. The item they name is still in the space, so pull
+    /// ones still doing work. The item they name is still in the group, so pull
     /// keeps offering it, and the record is the sole reason it does not come
     /// back. The rest describe rows the server has already stopped handing us.
     fn prune_deleted(&mut self, now: u64) {
@@ -853,7 +853,7 @@ impl IdMap {
         self.data.deleted_markers.get(client_id).cloned()
     }
 
-    /// Every removal, for the Spaces feed's placeholders.
+    /// Every removal, for the Groups feed's placeholders.
     pub fn deleted_markers(&self) -> HashMap<String, DeletedMarker> {
         self.data.deleted_markers.clone()
     }
@@ -867,34 +867,34 @@ impl IdMap {
         }
     }
 
-    /// The item is back in `spaces`. The other spaces it left keep their
+    /// The item is back in `groups`. The other groups it left keep their
     /// placeholders, and the copy is no longer gone.
-    pub fn back_in(&mut self, client_id: &str, spaces: &[String]) {
+    pub fn back_in(&mut self, client_id: &str, groups: &[String]) {
         let Some(marker) = self.data.deleted_markers.get_mut(client_id) else { return };
         marker.content_gone = false;
-        if !marker.forget_spaces(spaces) {
+        if !marker.forget_groups(groups) {
             self.data.deleted_markers.remove(client_id);
         }
         self.touch(client_id);
         self.persist();
     }
 
-    /// Forget every removal in a space, for "clear removed items".
+    /// Forget every removal in a group, for "clear removed items".
     ///
-    /// One marker can name several spaces — an entry shared into three and then
-    /// deleted leaves a placeholder in each. Clearing one space drops only that
-    /// space's mention, so the other feeds keep theirs; the record goes when the
+    /// One marker can name several groups — an entry shared into three and then
+    /// deleted leaves a placeholder in each. Clearing one group drops only that
+    /// group's mention, so the other feeds keep theirs; the record goes when the
     /// last one does.
-    pub fn clear_deleted_in_space(&mut self, space_id: &str) -> usize {
+    pub fn clear_deleted_in_group(&mut self, group_id: &str) -> usize {
         let mut removed = 0usize;
         let dirty = &mut self.dirty;
         self.data.deleted_markers.retain(|key, m| {
-            if !m.names(space_id) {
+            if !m.names(group_id) {
                 return true;
             }
             removed += 1;
             dirty.insert(key.clone());
-            m.forget_spaces(&[space_id.to_string()])
+            m.forget_groups(&[group_id.to_string()])
         });
         if removed > 0 {
             self.persist();
@@ -914,12 +914,12 @@ impl IdMap {
             return; // every push would otherwise write a row for nothing
         }
         self.touch(client_id);
-        // A marker records that this entry left a space. Putting it back into
-        // one of those spaces is that removal being undone, so the placeholder
+        // A marker records that this entry left a group. Putting it back into
+        // one of those groups is that removal being undone, so the placeholder
         // has to go — otherwise the feed shows the live row and "stopped
         // sharing this here" side by side, describing the same entry two ways.
         // A copy this device dropped on its own (`local_only`) is not that: the
-        // entry never left the space, so nothing about it was undone.
+        // entry never left the group, so nothing about it was undone.
         let joined = active(&states);
         let stale = self
             .data
@@ -937,50 +937,50 @@ impl IdMap {
         self.persist();
     }
 
-    /// The user picked exactly these spaces for an entry. Returns the ones that
-    /// took it out of, for their placeholders; a space it was only waiting for
+    /// The user picked exactly these groups for an entry. Returns the ones that
+    /// took it out of, for their placeholders; a group it was only waiting for
     /// never had it, so it is not among them.
     pub fn choose_shares(
         &mut self,
         client_id: &str,
-        space_ids: &[String],
+        group_ids: &[String],
         has_key: impl Fn(&str) -> bool,
     ) -> Vec<String> {
         let mut taken_out = Vec::new();
         self.change_shares(client_id, |states| {
-            for (space, state) in states.iter_mut().filter(|(s, _)| !space_ids.contains(s)) {
+            for (group, state) in states.iter_mut().filter(|(s, _)| !group_ids.contains(s)) {
                 if *state == ShareState::Shared {
-                    taken_out.push(space.clone());
+                    taken_out.push(group.clone());
                 }
                 *state = ShareState::Removed;
             }
-            for space in space_ids {
-                let state = states.entry(space.clone()).or_insert(ShareState::Removed);
+            for group in group_ids {
+                let state = states.entry(group.clone()).or_insert(ShareState::Removed);
                 if *state == ShareState::Removed {
-                    *state = if has_key(space) { ShareState::Shared } else { ShareState::Waiting };
+                    *state = if has_key(group) { ShareState::Shared } else { ShareState::Waiting };
                 }
             }
         });
         taken_out
     }
 
-    /// The send rules matched these spaces for an entry just created here. An
-    /// entry that already has a state in any space is left as it is.
-    pub fn share_by_rule(&mut self, client_id: &str, space_ids: &[String], has_key: impl Fn(&str) -> bool) {
+    /// The send rules matched these groups for an entry just created here. An
+    /// entry that already has a state in any group is left as it is.
+    pub fn share_by_rule(&mut self, client_id: &str, group_ids: &[String], has_key: impl Fn(&str) -> bool) {
         if !self.data.entry_shares.contains_key(client_id) {
-            self.choose_shares(client_id, space_ids, has_key);
+            self.choose_shares(client_id, group_ids, has_key);
         }
     }
 
-    /// An entry left this space other than by the user's own choice of spaces:
-    /// a space owner took it down.
-    pub fn taken_out_of(&mut self, client_id: &str, space_id: &str) {
+    /// An entry left this group other than by the user's own choice of groups:
+    /// a group owner took it down.
+    pub fn taken_out_of(&mut self, client_id: &str, group_id: &str) {
         self.change_shares(client_id, |states| {
-            states.insert(space_id.to_string(), ShareState::Removed);
+            states.insert(group_id.to_string(), ShareState::Removed);
         });
     }
 
-    /// Take an entry out of every space it is in.
+    /// Take an entry out of every group it is in.
     pub fn end_shares(&mut self, client_id: &str) {
         self.change_shares(client_id, |states| {
             states.values_mut().for_each(|s| *s = ShareState::Removed);
@@ -988,16 +988,16 @@ impl IdMap {
     }
 
     /// The server took a push addressed to `sent`, so nothing there waits any
-    /// more. A space the user took the entry out of meanwhile stays removed.
-    /// `left` are spaces this account is no longer in.
+    /// more. A group the user took the entry out of meanwhile stays removed.
+    /// `left` are groups this account is no longer in.
     pub fn shares_sent(&mut self, client_id: &str, sent: &[String], left: &[String]) {
         self.change_shares(client_id, |states| {
-            for space in sent {
-                if let Some(state) = states.get_mut(space).filter(|s| **s == ShareState::Waiting) {
+            for group in sent {
+                if let Some(state) = states.get_mut(group).filter(|s| **s == ShareState::Waiting) {
                     *state = ShareState::Shared;
                 }
             }
-            states.retain(|space, state| *state == ShareState::Removed || !left.contains(space));
+            states.retain(|group, state| *state == ShareState::Removed || !left.contains(group));
         });
     }
 
@@ -1005,32 +1005,32 @@ impl IdMap {
     /// It decides, except for a share still waiting for a key and a removal the
     /// list agrees with: the server has not been told about the first, and has
     /// no word for the second.
-    pub fn merge_shares(&mut self, client_id: &str, space_ids: &[String]) {
+    pub fn merge_shares(&mut self, client_id: &str, group_ids: &[String]) {
         self.change_shares(client_id, |states| {
             states.retain(|_, state| *state != ShareState::Shared);
-            for space in space_ids {
-                states.insert(space.clone(), ShareState::Shared);
+            for group in group_ids {
+                states.insert(group.clone(), ShareState::Shared);
             }
         });
     }
 
     /// The server's list for an entry that does have something waiting to go out:
-    /// `base` is the list both sides started from. A space somebody added there
+    /// `base` is the list both sides started from. A group somebody added there
     /// is added here, and one they took it out of goes. What was chosen here
-    /// stands: a space added since `base`, one still waiting for its key, and a
+    /// stands: a group added since `base`, one still waiting for its key, and a
     /// removal.
-    pub fn fold_shares(&mut self, client_id: &str, base: &[String], space_ids: &[String]) {
+    pub fn fold_shares(&mut self, client_id: &str, base: &[String], group_ids: &[String]) {
         self.change_shares(client_id, |states| {
-            states.retain(|space, state| {
-                *state != ShareState::Shared || space_ids.contains(space) || !base.contains(space)
+            states.retain(|group, state| {
+                *state != ShareState::Shared || group_ids.contains(group) || !base.contains(group)
             });
-            for space in space_ids {
-                states.entry(space.clone()).or_insert(ShareState::Shared);
+            for group in group_ids {
+                states.entry(group.clone()).or_insert(ShareState::Shared);
             }
         });
     }
 
-    /// The spaces every entry is shared into or waiting to be, for the Spaces
+    /// The groups every entry is shared into or waiting to be, for the Groups
     /// screen to match its feed against.
     pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
         self.data
@@ -1063,18 +1063,18 @@ mod tests {
     fn rows_round_trip_every_field() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.merge_shares("clipboard:a", &["space-1".to_string()]);
+        m.merge_shares("clipboard:a", &["group-1".to_string()]);
         m.mark_entry_remote("clipboard:a");
         m.set_entry_owner("clipboard:a", "hasan");
         m.record_arrival("clipboard:a", 99);
         m.mark_unpushed("clipboard:b");
-        let base = Base::of(&[1; 32], "a", 7, vec!["space-1".into()], &Default::default());
+        let base = Base::of(&[1; 32], "a", 7, vec!["group-1".into()], &Default::default());
         m.set_entry_at("clipboard:a", "srv-1", Some(base.clone()));
         m.set_entry("clipboard:a", "srv-1");
         let r = reload(&m);
         assert_eq!(r.base_of("clipboard:a"), Some(&base));
         assert_eq!(r.get_server_id("clipboard:a"), Some("srv-1"));
-        assert_eq!(r.shares_for("clipboard:a"), vec!["space-1"]);
+        assert_eq!(r.shares_for("clipboard:a"), vec!["group-1"]);
         assert!(r.is_remote("clipboard:a"));
         assert_eq!(r.owner_of("clipboard:a").as_deref(), Some("hasan"));
         assert_eq!(r.entry_arrivals().get("clipboard:a"), Some(&99));
@@ -1088,18 +1088,18 @@ mod tests {
         assert_eq!(rows, 1, "a key with nothing left has no row");
     }
 
-    /// A share into a space whose key has not arrived has no server row, and a
+    /// A share into a group whose key has not arrived has no server row, and a
     /// received item may have lost its row: both still name the entry.
     #[test]
     fn keep_keys_cover_shares_and_received_items() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.choose_shares("clipboard:b", &["space-1".to_string()], |_| false);
+        m.choose_shares("clipboard:b", &["group-1".to_string()], |_| false);
         m.mark_entry_remote("clipboard:c");
-        m.choose_shares("clipboard:d", &["space-1".to_string()], |_| true);
+        m.choose_shares("clipboard:d", &["group-1".to_string()], |_| true);
         m.end_shares("clipboard:d");
         let keys = m.keep_keys();
-        assert!(!keys.contains("clipboard:d"), "taken out of its only space");
+        assert!(!keys.contains("clipboard:d"), "taken out of its only group");
         for k in ["clipboard:a", "clipboard:b", "clipboard:c"] {
             assert!(keys.contains(k), "{k}");
         }
@@ -1183,12 +1183,12 @@ mod tests {
         assert_eq!(m.share_states("clipboard:a")["s1"], ShareState::Shared);
     }
 
-    /// The bug: a share into a space with no key was recorded as nothing.
+    /// The bug: a share into a group with no key was recorded as nothing.
     #[test]
     fn a_share_without_a_key_waits_across_a_restart_until_it_is_sent() {
         let mut m = map();
         m.choose_shares("clipboard:a", &ids(&["keyed", "keyless"]), |s| s == "keyed");
-        // A push went out to the space that could be written.
+        // A push went out to the group that could be written.
         m.shares_sent("clipboard:a", &ids(&["keyed"]), &[]);
 
         let mut m = reload(&m);
@@ -1201,7 +1201,7 @@ mod tests {
     }
 
     #[test]
-    fn a_space_left_before_its_key_came_has_nothing_to_take_down() {
+    fn a_group_left_before_its_key_came_has_nothing_to_take_down() {
         let mut m = map();
         m.choose_shares("clipboard:a", &ids(&["keyless"]), |_| false);
         assert!(m.choose_shares("clipboard:a", &[], |_| false).is_empty());
@@ -1229,8 +1229,8 @@ mod tests {
         assert_eq!(m.share_states("clipboard:a")["out"], ShareState::Removed);
     }
 
-    /// Keys live in memory only, so just after a launch no space has one. A
-    /// push then must not read as taking the entry out of its spaces.
+    /// Keys live in memory only, so just after a launch no group has one. A
+    /// push then must not read as taking the entry out of its groups.
     #[test]
     fn shares_changed_on_two_devices_both_stand() {
         let mut m = map();
@@ -1250,7 +1250,7 @@ mod tests {
     }
 
     #[test]
-    fn a_plan_holds_for_a_missing_key_and_skips_a_waiting_space() {
+    fn a_plan_holds_for_a_missing_key_and_skips_a_waiting_group() {
         let states = |list: &[(&str, ShareState)]| -> ShareStates {
             list.iter().map(|(s, st)| (s.to_string(), *st)).collect()
         };
@@ -1275,7 +1275,7 @@ mod tests {
     fn an_offline_delete_blocks_the_row_coming_back() {
         let mut m = map();
         m.set_entry("clipboard:a", "srv-1");
-        m.merge_shares("clipboard:a", &["space-1".to_string()]);
+        m.merge_shares("clipboard:a", &["group-1".to_string()]);
 
         assert!(m.mark_removed_offline("clipboard:a", Some(42), false));
         m.persist();
@@ -1284,7 +1284,7 @@ mod tests {
         assert!(m.shares_for("clipboard:a").is_empty());
         let marker = m.deleted_marker("clipboard:a").expect("marker written");
         assert!(marker.local_only && marker.content_gone && marker.by_author);
-        assert_eq!(marker.space_ids, vec!["space-1".to_string()]);
+        assert_eq!(marker.group_ids, vec!["group-1".to_string()]);
         assert_eq!(marker.entry_ts, Some(42));
         let reloaded = reload(&m);
         assert!(reloaded.deleted_marker("clipboard:a").is_some());
@@ -1339,7 +1339,7 @@ mod tests {
         m.mark_deleted(
             "clipboard:b",
             DeletedMarker {
-                space_ids: vec!["space-1".to_string()],
+                group_ids: vec!["group-1".to_string()],
                 owner_id: None,
                 deleted_at: far,
                 by_author: true,
@@ -1354,9 +1354,9 @@ mod tests {
         assert!(m.deleted_marker("clipboard:a").is_some());
     }
 
-    fn left(space: &str, by: &str, gone: bool) -> DeletedMarker {
+    fn left(group: &str, by: &str, gone: bool) -> DeletedMarker {
         DeletedMarker {
-            space_ids: vec![space.into()],
+            group_ids: vec![group.into()],
             owner_id: Some("author".into()),
             deleted_at: crate::sync::now_ms(),
             by_author: by == "author",
@@ -1368,32 +1368,32 @@ mod tests {
         }
     }
 
-    /// Two spaces, two people. Neither is credited with what the other did.
+    /// Two groups, two people. Neither is credited with what the other did.
     #[test]
-    fn each_space_keeps_who_took_the_item_out_of_it() {
+    fn each_group_keeps_who_took_the_item_out_of_it() {
         let mut m = map();
         m.mark_deleted("note:a", left("s1", "owner", false));
         m.mark_deleted("note:a", left("s2", "author", true));
         let got = m.deleted_marker("note:a").unwrap();
-        assert_eq!((got.space_ids.as_slice(), got.removed_by.as_deref()), (&["s2".to_string()][..], Some("author")));
+        assert_eq!((got.group_ids.as_slice(), got.removed_by.as_deref()), (&["s2".to_string()][..], Some("author")));
         assert_eq!(got.earlier.len(), 1);
-        assert_eq!((got.earlier[0].space_id.as_str(), got.earlier[0].removed_by.as_deref()), ("s1", Some("owner")));
+        assert_eq!((got.earlier[0].group_id.as_str(), got.earlier[0].removed_by.as_deref()), ("s1", Some("owner")));
         assert!(!got.earlier[0].by_author && got.by_author);
 
-        // The same removal again changes nothing about the other space.
+        // The same removal again changes nothing about the other group.
         m.mark_deleted("note:a", left("s2", "author", true));
         assert_eq!(m.deleted_marker("note:a").unwrap().earlier.len(), 1);
 
-        // Clearing one space's placeholders leaves the other's, with its remover.
-        assert_eq!(m.clear_deleted_in_space("s2"), 1);
+        // Clearing one group's placeholders leaves the other's, with its remover.
+        assert_eq!(m.clear_deleted_in_group("s2"), 1);
         let got = m.deleted_marker("note:a").unwrap();
-        assert_eq!((got.space_ids.as_slice(), got.removed_by.as_deref()), (&["s1".to_string()][..], Some("owner")));
+        assert_eq!((got.group_ids.as_slice(), got.removed_by.as_deref()), (&["s1".to_string()][..], Some("owner")));
         assert!(!got.by_author);
     }
 
-    /// Shared again in one space, it is still gone from the other.
+    /// Shared again in one group, it is still gone from the other.
     #[test]
-    fn an_item_back_in_one_space_keeps_the_placeholder_in_the_other() {
+    fn an_item_back_in_one_group_keeps_the_placeholder_in_the_other() {
         let mut m = map();
         m.mark_deleted("note:a", left("s1", "owner", false));
         m.mark_deleted("note:a", left("s2", "author", true));

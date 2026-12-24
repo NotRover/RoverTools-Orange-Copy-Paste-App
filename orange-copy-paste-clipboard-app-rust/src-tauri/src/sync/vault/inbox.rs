@@ -3,7 +3,7 @@
 //!
 //! # Items by people who have left
 //!
-//! A former member still knows the Space Keys they were given. What can be known
+//! A former member still knows the Group Keys they were given. What can be known
 //! about their share of an item:
 //!
 //! - Made under a key they were never given: they did not make it as a member.
@@ -20,8 +20,8 @@
 use zeroize::Zeroizing;
 
 use super::super::signed_objects::{
-    open_space_share, peek_signer, unwrap_personal, BlobRef, ContentKey, Error, Freshness,
-    IdentityCode, ItemId, ItemKind, ItemRef, OpenedItem, SpaceId, TrustedIdentity, UserId,
+    open_group_share, peek_signer, unwrap_personal, BlobRef, ContentKey, Error, Freshness,
+    IdentityCode, ItemId, ItemKind, ItemRef, OpenedItem, GroupId, TrustedIdentity, UserId,
     VerifiedItem, VerifiedRemoval, VerifiedShare,
 };
 use super::{
@@ -40,8 +40,8 @@ pub enum Need {
     /// Look this person up. With `identity_changed`, the user has to accept the
     /// change first.
     Person(UserId),
-    /// Read this space's chain, or wait for its key.
-    Space(SpaceId),
+    /// Read this group's chain, or wait for its key.
+    Group(GroupId),
 }
 
 /// A file named by an item, not downloaded yet.
@@ -65,12 +65,12 @@ pub struct ReceivedItem {
     pub content: Zeroizing<Vec<u8>>,
     pub metadata: Zeroizing<Vec<u8>>,
     pub file: Option<ReceivedFile>,
-    /// The spaces it is in, as far as this account can see.
-    pub spaces: Vec<SpaceId>,
-    /// Spaces it was in and is not now, without a signed removal. The server or
+    /// The groups it is in, as far as this account can see.
+    pub groups: Vec<GroupId>,
+    /// Groups it was in and is not now, without a signed removal. The server or
     /// another device did this silently; an honest one sends the removal first.
-    pub lost_spaces: Vec<SpaceId>,
-    /// The author is not in the space any more, and it cannot be known whether
+    pub lost_groups: Vec<GroupId>,
+    /// The author is not in the group any more, and it cannot be known whether
     /// they shared this before leaving.
     pub author_left: bool,
 }
@@ -79,15 +79,15 @@ pub struct ReceivedItem {
 pub enum Outcome {
     /// Add or replace the item.
     Applied(Box<ReceivedItem>),
-    /// The version held, now in other spaces.
-    Spaces { item: ItemRef, author: UserId, spaces: Vec<SpaceId>, lost_spaces: Vec<SpaceId> },
+    /// The version held, now in other groups.
+    Groups { item: ItemRef, author: UserId, groups: Vec<GroupId>, lost_groups: Vec<GroupId> },
     /// The author deleted it. Remove it here.
     Deleted { item: ItemRef, author: UserId },
     /// Another of this account's devices hid somebody's item. Remove it here.
     Hidden(ItemRef),
-    /// Taken out of one space, by its author or the space's owner. `last` means
-    /// no space it is shared in is left: remove it, unless this account wrote it.
-    Removed { item: ItemRef, author: UserId, space: SpaceId, by_owner: bool, last: bool },
+    /// Taken out of one group, by its author or the group's owner. `last` means
+    /// no group it is shared in is left: remove it, unless this account wrote it.
+    Removed { item: ItemRef, author: UserId, group: GroupId, by_owner: bool, last: bool },
     /// Fine, and nothing to do.
     Skipped(Reason),
     /// Not acceptable, and never will be.
@@ -105,7 +105,7 @@ impl Outcome {
     pub fn receipt(&self) -> Option<(&'static str, Option<Reason>)> {
         match self {
             Self::Applied(_)
-            | Self::Spaces { .. }
+            | Self::Groups { .. }
             | Self::Deleted { .. }
             | Self::Hidden(_)
             | Self::Removed { .. } => Some(("applied", None)),
@@ -122,7 +122,7 @@ pub struct PullToken(u64);
 
 /// A share that passed, with the content key it holds.
 struct Share {
-    space: SpaceId,
+    group: GroupId,
     seq: u64,
     key_number: u32,
     bytes: Vec<u8>,
@@ -173,25 +173,25 @@ impl Vault {
     /// people shared before they left has arrived by now, so anything new from
     /// them is refused from here on.
     pub fn pull_finished(&mut self, token: PullToken) {
-        for (id, space) in &mut self.spaces {
-            for d in space.departed.values_mut() {
+        for (id, group) in &mut self.groups {
+            for d in group.departed.values_mut() {
                 if !d.settled && d.noticed <= token.0 {
                     d.settled = true;
-                    self.dirty.insert(RowKey::Space(*id));
+                    self.dirty.insert(RowKey::Group(*id));
                 }
             }
         }
     }
 
-    /// The owner opened the space's history (`space:history_opened`), so older
+    /// The owner opened the group's history (`group:history_opened`), so older
     /// items by people who left can still arrive.
-    pub fn history_opened(&mut self, space: SpaceId) {
-        if let Some(s) = self.spaces.get_mut(&space) {
+    pub fn history_opened(&mut self, group: GroupId) {
+        if let Some(s) = self.groups.get_mut(&group) {
             for d in s.departed.values_mut() {
                 d.settled = false;
                 d.noticed = 0;
             }
-            self.dirty.insert(RowKey::Space(space));
+            self.dirty.insert(RowKey::Group(group));
         }
     }
 
@@ -294,7 +294,7 @@ impl Vault {
             Err(stop) => return Err(stop),
         };
 
-        // What another space's members can open, everyone can: any key will do.
+        // What another group's members can open, everyone can: any key will do.
         let opened = if applied {
             None
         } else {
@@ -337,18 +337,18 @@ impl Vault {
         }
     }
 
-    /// Where this account's own item is shared. Read without any Space Key.
+    /// Where this account's own item is shared. Read without any Group Key.
     fn own_shares(&self, row: &SyncEntryOut, item: &VerifiedItem) -> Result<Vec<Share>, Stop> {
         let mut out = Vec::new();
-        for (space, text) in &row.shares {
+        for (group, text) in &row.shares {
             let bytes = from_base64(text).ok_or(Stop::Reject(Reason::RecordMismatch))?;
             let share = VerifiedShare::verify(&bytes, self.keys.identity())
                 .map_err(|e| Stop::Reject(e.into()))?;
-            if from_uuid(space) != Some(share.space.0) || !share.is_for(item) {
+            if from_uuid(group) != Some(share.group.0) || !share.is_for(item) {
                 return Err(Stop::Reject(Reason::RecordMismatch));
             }
             out.push(Share {
-                space: share.space,
+                group: share.group,
                 seq: share.share_seq,
                 key_number: share.key_number,
                 bytes,
@@ -371,8 +371,8 @@ impl Vault {
         let mut good = Vec::new();
         let mut wait = None;
         let mut reject = None;
-        for (space, text) in &row.shares {
-            match self.share_for_me(space, text, item, author, known) {
+        for (group, text) in &row.shares {
+            match self.share_for_me(group, text, item, author, known) {
                 Ok(share) => good.push(share),
                 Err(Stop::Wait(r, n)) => wait = wait.or(Some(Stop::Wait(r, n))),
                 Err(Stop::Reject(r)) => reject = reject.or(Some(Stop::Reject(r))),
@@ -387,55 +387,55 @@ impl Vault {
 
     fn share_for_me(
         &self,
-        space: &str,
+        group: &str,
         text: &str,
         item: &VerifiedItem,
         author: &TrustedIdentity,
         known: bool,
     ) -> Result<Share, Stop> {
         use Stop::{Reject, Wait};
-        let id = from_uuid(space).map(SpaceId).ok_or(Reject(Reason::RecordMismatch))?;
+        let id = from_uuid(group).map(GroupId).ok_or(Reject(Reason::RecordMismatch))?;
         let bytes = from_base64(text).ok_or(Reject(Reason::RecordMismatch))?;
         let claims = VerifiedShare::verify(&bytes, author).map_err(|e| Reject(e.into()))?;
-        if claims.space != id || !claims.is_for(item) {
+        if claims.group != id || !claims.is_for(item) {
             return Err(Reject(Reason::RecordMismatch));
         }
         let removed = self
             .items
             .get(&(item.header().item, author.user()))
-            .and_then(|h| h.spaces.get(&id))
+            .and_then(|h| h.groups.get(&id))
             .map_or(0, |i| i.removed);
         if claims.share_seq <= removed {
             return Err(Reject(Reason::NotShared));
         }
-        let missing = Wait(Reason::KeyMissing, Need::Space(id));
-        let Some(space) = self.spaces.get(&id) else { return Err(missing) };
-        let Some(state) = &space.state else { return Err(missing) };
+        let missing = Wait(Reason::KeyMissing, Need::Group(id));
+        let Some(group) = self.groups.get(&id) else { return Err(missing) };
+        let Some(state) = &group.state else { return Err(missing) };
 
         let author_left = !state.is_member(author);
         if author_left {
-            match space.departed.get(&author.user()) {
+            match group.departed.get(&author.user()) {
                 // This device's list may be behind the server's.
-                None => return Err(Wait(Reason::NotAMember, Need::Space(id))),
+                None => return Err(Wait(Reason::NotAMember, Need::Group(id))),
                 Some(d) if claims.key_number > d.last_key || (d.settled && !known) => {
                     return Err(Reject(Reason::FormerMember));
                 }
                 Some(_) => {}
             }
         }
-        let Some(ring) = &space.ring else { return Err(missing) };
-        let opened = open_space_share(&bytes, author, item, state, ring).map_err(|e| match e {
+        let Some(ring) = &group.ring else { return Err(missing) };
+        let opened = open_group_share(&bytes, author, item, state, ring).map_err(|e| match e {
             Error::MissingKey if claims.key_number < ring.first_number() => {
                 // From before this account joined, and the owner withholds it.
                 Reject(Reason::KeyMissing)
             }
             Error::MissingKey | Error::WrongKeyNumber => {
-                Wait(Reason::KeyMissing, Need::Space(id))
+                Wait(Reason::KeyMissing, Need::Group(id))
             }
             e => Reject(e.into()),
         })?;
         Ok(Share {
-            space: id,
+            group: id,
             seq: opened.share_seq,
             key_number: opened.key_number,
             bytes,
@@ -479,24 +479,24 @@ impl Vault {
             held.personal = personal;
         }
         held.blob_key = row.blob_key.clone();
-        let before = held.live_spaces();
-        for (space, i) in &mut held.spaces {
-            i.on_row = shares.iter().any(|s| s.space == *space);
+        let before = held.live_groups();
+        for (group, i) in &mut held.groups {
+            i.on_row = shares.iter().any(|s| s.group == *group);
         }
         for s in shares {
-            let i = held.spaces.entry(s.space).or_default();
+            let i = held.groups.entry(s.group).or_default();
             i.on_row = true;
             i.seq = i.seq.max(s.seq);
             i.key_number = s.key_number;
             i.share = s.bytes;
         }
-        let spaces = held.live_spaces();
-        let lost_spaces: Vec<SpaceId> = before
+        let groups = held.live_groups();
+        let lost_groups: Vec<GroupId> = before
             .iter()
-            .filter(|s| held.spaces.get(s).is_some_and(|i| !i.on_row && i.seq > i.removed))
+            .filter(|s| held.groups.get(s).is_some_and(|i| !i.on_row && i.seq > i.removed))
             .copied()
             .collect();
-        if !lost_spaces.is_empty() {
+        if !lost_groups.is_empty() {
             held.fresh_key = false;
         }
         if mine {
@@ -514,14 +514,14 @@ impl Vault {
                 content: opened.content,
                 metadata: opened.metadata,
                 file: h.blob.map(|blob| ReceivedFile { blob_key: row.blob_key.clone(), blob }),
-                spaces,
-                lost_spaces,
+                groups,
+                lost_groups,
                 author_left,
             })),
-            None if spaces == before && lost_spaces.is_empty() => {
+            None if groups == before && lost_groups.is_empty() => {
                 Outcome::Skipped(Reason::AlreadyHave)
             }
-            None => Outcome::Spaces { item: h.item, author: h.author, spaces, lost_spaces },
+            None => Outcome::Groups { item: h.item, author: h.author, groups, lost_groups },
         }
     }
 
@@ -540,20 +540,20 @@ impl Vault {
             .items
             .get(&(h.item, h.author))
             .is_none_or(|held| held.shown || held.mark.is_none());
-        let on_row: Vec<SpaceId> =
-            row.space_ids.iter().filter_map(|s| from_uuid(s)).map(SpaceId).collect();
+        let on_row: Vec<GroupId> =
+            row.group_ids.iter().filter_map(|s| from_uuid(s)).map(GroupId).collect();
         let held = self.remember(item, record, true);
         held.shown = false;
         held.personal.clear();
         held.blob_key = None;
         held.fresh_key = false;
-        for (space, i) in &mut held.spaces {
+        for (group, i) in &mut held.groups {
             i.share.clear();
-            i.on_row = on_row.contains(space);
+            i.on_row = on_row.contains(group);
         }
         if mine {
-            for space in on_row {
-                held.spaces.entry(space).or_default().on_row = true;
+            for group in on_row {
+                held.groups.entry(group).or_default().on_row = true;
             }
             self.hide_others(h.item);
         }
@@ -566,28 +566,28 @@ impl Vault {
         }
     }
 
-    /// Check and apply one removal, from a pull or from `space:entry_removed`.
+    /// Check and apply one removal, from a pull or from `group:entry_removed`.
     /// Apply a pull's removals before its rows.
     pub fn open_removal(&mut self, r: &RemovalOut) -> Outcome {
         self.read_removal(r).unwrap_or_else(Outcome::from)
     }
 
-    /// The server took a removal made with [`Vault::remove_from_space`].
+    /// The server took a removal made with [`Vault::remove_from_group`].
     pub fn removal_sent(
         &mut self,
-        space: SpaceId,
+        group: GroupId,
         removal: &RemovalIn,
     ) -> Result<Outcome, VaultError> {
         let bytes = decode(&removal.removal)?;
         let me = self.keys.identity().clone();
-        Ok(self.apply_removal(space, &bytes, &me).unwrap_or_else(Outcome::from))
+        Ok(self.apply_removal(group, &bytes, &me).unwrap_or_else(Outcome::from))
     }
 
     fn read_removal(&mut self, r: &RemovalOut) -> Result<Outcome, Stop> {
         use Stop::Reject;
-        let space = from_uuid(&r.space_id).map(SpaceId).ok_or(Reject(Reason::RecordMismatch))?;
+        let group = from_uuid(&r.group_id).map(GroupId).ok_or(Reject(Reason::RecordMismatch))?;
         let Some(text) = &r.removal else {
-            // A v2 space has unsigned removals only. In a v3 space, one can still
+            // A v2 group has unsigned removals only. In a v3 space, one can still
             // concern a v2 item.
             let item = from_uuid(&r.client_id).map(ItemId).zip(entry_type_from(&r.entry_type));
             let is_v3 = item.is_some_and(|(id, entry_type)| {
@@ -602,23 +602,23 @@ impl Vault {
         let bytes = from_base64(text).ok_or(Reject(Reason::RecordMismatch))?;
         let (signer, code) = peek_signer(&bytes).map_err(|e| Reject(e.into()))?;
         let signer = self.pinned_signer(signer, code)?;
-        self.apply_removal(space, &bytes, &signer)
+        self.apply_removal(group, &bytes, &signer)
     }
 
     /// `author_id` and `removed_by` beside the removal are not looked at: the
     /// signature says who acted and whose item it was.
     fn apply_removal(
         &mut self,
-        space: SpaceId,
+        group: GroupId,
         bytes: &[u8],
         signer: &TrustedIdentity,
     ) -> Result<Outcome, Stop> {
         let removal = match VerifiedRemoval::verify_by_author(bytes, signer) {
-            Ok(r) if r.space == space => r,
+            Ok(r) if r.group == group => r,
             Ok(_) => return Err(Stop::Reject(Reason::RecordMismatch)),
             Err(Error::NotOwner) => {
-                let wait = Stop::Wait(Reason::KeyMissing, Need::Space(space));
-                let state = self.spaces.get(&space).and_then(|s| s.state.as_ref()).ok_or(wait)?;
+                let wait = Stop::Wait(Reason::KeyMissing, Need::Group(group));
+                let state = self.groups.get(&group).and_then(|s| s.state.as_ref()).ok_or(wait)?;
                 VerifiedRemoval::verify(bytes, signer, state).map_err(|e| Stop::Reject(e.into()))?
             }
             Err(e) => return Err(Stop::Reject(e.into())),
@@ -628,7 +628,7 @@ impl Vault {
         // Remembered even for an item never seen: it may still come, later or
         // because the server holds it back.
         let held = self.items.entry(key).or_default();
-        let i = held.spaces.entry(space).or_default();
+        let i = held.groups.entry(group).or_default();
         if removal.share_seq <= i.removed {
             return Ok(Outcome::Skipped(Reason::AlreadyHave));
         }
@@ -646,7 +646,7 @@ impl Vault {
         if held.mark.is_some() && !(was_live && held.shown) {
             return Ok(Outcome::Skipped(Reason::AlreadyHave));
         }
-        let last = held.live_spaces().is_empty();
+        let last = held.live_groups().is_empty();
         if last && !mine {
             // The app drops its copy, so the same version may come again.
             held.applied = false;
@@ -655,7 +655,7 @@ impl Vault {
         Ok(Outcome::Removed {
             item: removal.item,
             author: removal.author,
-            space,
+            group,
             by_owner: removal.by_owner,
             last,
         })
@@ -677,10 +677,10 @@ impl Vault {
             return Ok(verified.open_blob(&key, bytes)?);
         }
         let mut problem = Error::MissingKey;
-        for (id, i) in held.spaces.iter().filter(|(_, i)| i.live()) {
-            let Some(space) = self.spaces.get(id) else { continue };
-            let (Some(state), Some(ring)) = (&space.state, &space.ring) else { continue };
-            match open_space_share(&i.share, &signer, &verified, state, ring) {
+        for (id, i) in held.groups.iter().filter(|(_, i)| i.live()) {
+            let Some(group) = self.groups.get(id) else { continue };
+            let (Some(state), Some(ring)) = (&group.state, &group.ring) else { continue };
+            match open_group_share(&i.share, &signer, &verified, state, ring) {
                 Ok(share) => return Ok(verified.open_blob(&share.key, bytes)?),
                 Err(e) => problem = e,
             }

@@ -11,7 +11,7 @@ import { IconSendFilled, IconX } from "@tabler/icons-react";
 
 import { TrashIcon } from "../../../icons";
 
-import type { SpaceComment, SpaceMember } from "../../../../types";
+import type { GroupComment, GroupMember } from "../../../../types";
 import { timeAgo } from "../../../../types";
 import { userError } from "../../../../userError";
 import { UserAvatar } from "../../../UserAvatar";
@@ -42,10 +42,10 @@ const PAGE = 20;
  *  enough to show first.
  *
  *  Plaintext, so it is memory only - nothing here reaches disk. */
-const cache = new Map<string, SpaceComment[]>();
+const cache = new Map<string, GroupComment[]>();
 
-const cacheKey = (spaceId: string, entryType: string, clientId: string) =>
-  `${spaceId}:${entryType}:${clientId}`;
+const cacheKey = (groupId: string, entryType: string, clientId: string) =>
+  `${groupId}:${entryType}:${clientId}`;
 
 type Segment =
   | { kind: "text"; text: string }
@@ -177,7 +177,7 @@ function encodeMentions(text: string, tagged: Map<string, string>): string {
 }
 
 const Composer: React.FC<{
-  members: SpaceMember[];
+  members: GroupMember[];
   selfUserId: string;
   onSend: (body: string) => Promise<void>;
 }> = ({ members, selfUserId, onSend }) => {
@@ -248,7 +248,7 @@ const Composer: React.FC<{
   };
 
   const insert = useCallback(
-    (m: SpaceMember) => {
+    (m: GroupMember) => {
       const el = areaRef.current;
       if (!el || !mention) return;
       // The brackets are the storage format's delimiters, so a name carrying
@@ -428,12 +428,12 @@ const Composer: React.FC<{
 // ── Thread ────────────────────────────────────────────────────────────
 
 const CommentThread: React.FC<{
-  spaceId: string;
+  groupId: string;
   clientId: string;
   entryType: "clipboard" | "note";
-  members: SpaceMember[];
+  members: GroupMember[];
   selfUserId: string;
-  /** Space owners moderate, so they may delete anyone's comment. */
+  /** Group owners moderate, so they may delete anyone's comment. */
   isOwner: boolean;
   /** Fires whenever the thread changes, so the feed's chip and the unread mark
    *  stay honest without a second request. `latestAt` is the newest comment
@@ -443,7 +443,7 @@ const CommentThread: React.FC<{
    *  case that owns a way to dismiss itself. */
   onClose?: () => void;
 }> = ({
-  spaceId,
+  groupId,
   clientId,
   entryType,
   members,
@@ -452,8 +452,8 @@ const CommentThread: React.FC<{
   onCountChange,
   onClose,
 }) => {
-  const key = cacheKey(spaceId, entryType, clientId);
-  const [comments, setComments] = useState<SpaceComment[]>(
+  const key = cacheKey(groupId, entryType, clientId);
+  const [comments, setComments] = useState<GroupComment[]>(
     () => cache.get(key) ?? [],
   );
   // Only the first read of a thread is a wait. After that the panel opens on
@@ -482,8 +482,8 @@ const CommentThread: React.FC<{
     let live = true;
     setLoading(!cache.has(key));
     setError(null);
-    invoke<SpaceComment[]>("space_comments_list", {
-      spaceId,
+    invoke<GroupComment[]>("group_comments_list", {
+      groupId,
       clientId,
       entryType,
     })
@@ -501,21 +501,21 @@ const CommentThread: React.FC<{
     return () => {
       live = false;
     };
-  }, [spaceId, clientId, entryType, key]);
+  }, [groupId, clientId, entryType, key]);
 
-  // Live updates. Both events reach every member of the space, so each one is
+  // Live updates. Both events reach every member of the group, so each one is
   // narrowed to this thread before it touches the list.
   useEffect(() => {
     const mine = (p: {
-      space_id?: string;
+      group_id?: string;
       client_id?: string;
       entry_type?: string;
     }) =>
-      p.space_id === spaceId &&
+      p.group_id === groupId &&
       p.client_id === clientId &&
       p.entry_type === entryType;
 
-    const added = listen<SpaceComment>("space:comment-added", (e) => {
+    const added = listen<GroupComment>("group:comment-added", (e) => {
       if (!mine(e.payload)) return;
       setComments((prev) =>
         prev.some((c) => c.id === e.payload.id) ? prev : [...prev, e.payload],
@@ -523,10 +523,10 @@ const CommentThread: React.FC<{
     });
     const removed = listen<{
       id: string;
-      space_id?: string;
+      group_id?: string;
       client_id?: string;
       entry_type?: string;
-    }>("space:comment-removed", (e) => {
+    }>("group:comment-removed", (e) => {
       if (!mine(e.payload)) return;
       setComments((prev) => prev.filter((c) => c.id !== e.payload.id));
     });
@@ -534,7 +534,7 @@ const CommentThread: React.FC<{
       void added.then((un) => un());
       void removed.then((un) => un());
     };
-  }, [spaceId, clientId, entryType]);
+  }, [groupId, clientId, entryType]);
 
   // What is on screen, which is what the chip should say: a comment inside its
   // undo window is already gone as far as the reader is concerned.
@@ -571,8 +571,8 @@ const CommentThread: React.FC<{
   const handleSend = useCallback(
     async (body: string) => {
       try {
-        const posted = await invoke<SpaceComment>("space_comment_add", {
-          spaceId,
+        const posted = await invoke<GroupComment>("group_comment_add", {
+          groupId,
           clientId,
           entryType,
           body,
@@ -585,28 +585,28 @@ const CommentThread: React.FC<{
         toastError("Could not post the comment", e);
       }
     },
-    [spaceId, clientId, entryType],
+    [groupId, clientId, entryType],
   );
 
   const handleDelete = useCallback(
-    (comment: SpaceComment) => {
+    (comment: GroupComment) => {
       deferDestructive(
         "Comment deleted",
         async () => {
-          await invoke("space_comment_delete", {
-            spaceId,
+          await invoke("group_comment_delete", {
+            groupId,
             commentId: comment.id,
           });
           setComments((prev) => prev.filter((c) => c.id !== comment.id));
         },
         {
-          key: "space-comment-delete",
+          key: "group-comment-delete",
           hides: [`comment:${comment.id}`],
           errorPrefix: "Could not delete the comment",
         },
       );
     },
-    [spaceId],
+    [groupId],
   );
 
   return (

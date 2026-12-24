@@ -25,11 +25,11 @@ Fixed examples of every object are in `testdata/golden.json`.
 | 5 | Item record | 294 |
 | 6 | Tombstone | 294 |
 | 7 | Personal wrap | 62 |
-| 8 | Space share | 251 |
-| 9 | Space removal | 211 |
+| 8 | Group share | 251 |
+| 9 | Group removal | 211 |
 | 10 | Pin store | 54 + 96 per pin |
 | 11 | Account marker | 90 |
-| 12 | Space comment | 251 + body |
+| 12 | Group comment | 251 + body |
 | 13 | Settings | 54 + settings |
 
 ## Building blocks
@@ -90,10 +90,10 @@ that.
 
 ## Member list, type 2
 
-Signed by the space owner with `sig/member-list`.
+Signed by the group owner with `sig/member-list`.
 
 ```text
-50   space              16
+50   group              16
 66   key number         4    starts at 1
 70   revision           8    starts at 1
 78   approval           1    1 = owner only, 2 = any listed member
@@ -108,12 +108,12 @@ Signed by the space owner with `sig/member-list`.
 - Members are sorted by user id with no repeats.
 - `list hash = H("hash/member-list", list without its signature)`.
 - **Key commitment.** `C(0)` is 32 zero bytes, and
-  `C(n) = H("hash/space-key-commitment", space || u32(n) || space key n || C(n-1))`.
+  `C(n) = H("hash/space-key-commitment", group || u32(n) || group key n || C(n-1))`.
   The list holds `C(key number)`.
 
 A list may follow another only if all of these hold:
 
-1. Same space and same owner.
+1. Same group and same owner.
 2. `revision` is one higher, and `previous list` is the hash of the other.
 3. `key number` is the same with the same commitment, or one higher with a different commitment.
 4. With the same key number, every earlier member is still there with the same identity code.
@@ -126,7 +126,7 @@ plus one. It has to keep every revision, because a device that was away needs ea
 Signed by the approver with `sig/approval`.
 
 ```text
-50   space              16
+50   group              16
 66   key number         4
 70   list revision      8    the list the approver was looking at
 78   admitted user      16
@@ -144,7 +144,7 @@ or admitted.
 
 ```text
 0     context: version, type, sender, sender code   50
-50    space              16
+50    group              16
 66    key number         4
 70    recipient          16
 86    recipient code     32
@@ -157,7 +157,7 @@ ss     = X-Wing shared secret
 key    = KDF(ss, "kdf/ring-wrap-key",   bytes 0..118)
 nonce  = first 12 bytes of KDF(ss, "kdf/ring-wrap-nonce", bytes 0..118)
 sealed = AES-256-GCM(key, nonce, aad = L("aad/ring-wrap", bytes 0..118), ring)
-ring   = u32(first key number) || C(first - 1) || space keys, oldest to newest
+ring   = u32(first key number) || C(first - 1) || group keys, oldest to newest
 ```
 
 The keys run from `first` to `key number` without gaps, at most 4096. The recipient computes the
@@ -227,13 +227,13 @@ c = version || type || item context || key commitment
 K = KDF(personal key, "kdf/personal-wrap-item", c)
 ```
 
-## Space share, type 8
+## Group share, type 8
 
-Signed by the author with `sig/space-share`. One for each space the item is in.
+Signed by the author with `sig/space-share`. One for each group the item is in.
 
 ```text
 0    context: version, type, author, author code   50
-50   space              16
+50   group              16
 66   key number         4
 70   item id            16
 86   entry type         1
@@ -241,21 +241,21 @@ Signed by the author with `sig/space-share`. One for each space the item is in.
 119  share sequence     8    from 1
 127  sealed key         60   SEAL(K, "aad/space-share", bytes 0..127, ck)
 
-K = KDF(space key, "kdf/space-share", bytes 0..127)
+K = KDF(group key, "kdf/space-share", bytes 0..127)
 ```
 
-## Space removal, type 9
+## Group removal, type 9
 
-Signed with `sig/space-removal` by the item's author or by the space's owner.
+Signed with `sig/space-removal` by the item's author or by the group's owner.
 
 ```text
-50   space              16
+50   group              16
 66   item context       65   the item's author, which may not be the signer
 131  share sequence     8
 139  removed at         8
 ```
 
-Shares and removals of one item in one space use one rising sequence. A share stands if its number
+Shares and removals of one item in one group use one rising sequence. A share stands if its number
 is higher than that of every removal. On a tie, the removal wins.
 
 ## Pin store, type 10
@@ -280,19 +280,19 @@ Each pin is 96 bytes, sorted by user, no repeats, at most 16384:
 58  tag             32   KDF(marker key, "kdf/account-marker", bytes 0..58)
 ```
 
-## Space comment, type 12
+## Group comment, type 12
 
 Signed by the person who wrote the comment with `sig/space-comment`.
 
 ```text
-50   space              16
+50   group              16
 66   key number         4
 70   comment id         16   a UUID chosen by the author's app
 86   item context       65   the item commented on, with its own author
 151  created at         8
 159  sealed body             SEAL(K, "aad/space-comment", bytes 0..159, body)
 
-K = KDF(space key, "kdf/space-comment", bytes 0..159)
+K = KDF(group key, "kdf/space-comment", bytes 0..159)
 ```
 
 The body is at most 8 KiB before encryption, so the object is at most 8443 bytes. A comment is never

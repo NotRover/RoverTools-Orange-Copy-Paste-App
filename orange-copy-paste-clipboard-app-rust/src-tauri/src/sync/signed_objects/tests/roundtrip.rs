@@ -33,7 +33,7 @@ fn comparison_code_is_the_same_on_both_screens() {
 
 #[test]
 fn ring_reaches_a_member_and_the_owners_other_device() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     for me in [&s.alice, &s.owner] {
         let wrap = wrap_ring(&s.owner, &s.state, &s.ring, me.identity()).unwrap();
         assert_eq!(peek_signer(&wrap).unwrap(), (s.owner.user(), s.owner.code()));
@@ -48,7 +48,7 @@ fn ring_reaches_a_member_and_the_owners_other_device() {
 
 #[test]
 fn rotation_keeps_history_and_history_can_be_withheld() {
-    let mut s = Space::new(CLOSED);
+    let mut s = Group::new(CLOSED);
     let ring2 = s.ring.rotate().unwrap();
     let list = s.next_list(&[&s.alice], &ring2).unwrap();
     assert_eq!(
@@ -75,7 +75,7 @@ fn rotation_keeps_history_and_history_can_be_withheld() {
 
 #[test]
 fn approval_admits_until_the_owner_lists_the_person() {
-    let mut s = Space::new(OPEN);
+    let mut s = Group::new(OPEN);
     let carol = account(4);
     let approval = sign_approval(&s.alice, &s.state, carol.identity(), 5).unwrap();
     s.state.admit(&approval, s.alice.identity()).unwrap();
@@ -104,19 +104,19 @@ fn approval_admits_until_the_owner_lists_the_person() {
 }
 
 #[test]
-fn item_reaches_own_devices_and_a_space() {
-    let s = Space::new(CLOSED);
+fn item_reaches_own_devices_and_a_group() {
+    let s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
     let (blob, blob_ref) = seal_blob(&s.alice, &key, item(9), b"file bytes").unwrap();
     let d = ItemDraft { blob: Some(blob_ref), ..draft(9) };
     let sealed = seal_item(&s.alice, &key, &d, b"hello", b"{}").unwrap();
     let personal = wrap_personal(&s.alice, d.item, &key).unwrap();
-    let share = share_to_space(&s.alice, &s.state, &s.ring, d.item, &key, 1).unwrap();
+    let share = share_to_group(&s.alice, &s.state, &s.ring, d.item, &key, 1).unwrap();
 
     let v = VerifiedItem::verify(&sealed.record, s.alice.identity()).unwrap();
     assert_eq!(v.header().blob, Some(blob_ref));
     let own = unwrap_personal(&s.alice, &v, &personal).unwrap();
-    let theirs = open_space_share(&share, s.alice.identity(), &v, &s.state, &s.ring).unwrap();
+    let theirs = open_group_share(&share, s.alice.identity(), &v, &s.state, &s.ring).unwrap();
     assert!(theirs.author_is_member);
     assert_eq!((theirs.share_seq, theirs.key_number), (1, 1));
     for key in [own, theirs.key] {
@@ -129,13 +129,13 @@ fn item_reaches_own_devices_and_a_space() {
 
 #[test]
 fn a_pin_change_keeps_the_file_and_every_wrap() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let key = ContentKey::generate().unwrap();
     let (blob, blob_ref) = seal_blob(&s.alice, &key, item(9), b"file").unwrap();
     let d = ItemDraft { blob: Some(blob_ref), ..draft(9) };
     let first = seal_item(&s.alice, &key, &d, b"x", b"y").unwrap();
     let personal = wrap_personal(&s.alice, d.item, &key).unwrap();
-    let share = share_to_space(&s.alice, &s.state, &s.ring, d.item, &key, 1).unwrap();
+    let share = share_to_group(&s.alice, &s.state, &s.ring, d.item, &key, 1).unwrap();
 
     let d2 = ItemDraft { pinned: true, base_version: 1, ..d };
     let second = seal_item(&s.alice, &key, &d2, b"x", b"y").unwrap();
@@ -144,7 +144,7 @@ fn a_pin_change_keeps_the_file_and_every_wrap() {
     assert_eq!(v2.freshness(&v1.mark()), Freshness::Newer);
     let key = unwrap_personal(&s.alice, &v2, &personal).unwrap();
     assert!(v2.open_blob(&key, &blob).is_ok());
-    assert!(open_space_share(&share, s.alice.identity(), &v2, &s.state, &s.ring).is_ok());
+    assert!(open_group_share(&share, s.alice.identity(), &v2, &s.state, &s.ring).is_ok());
     // The old ciphertext belongs to the old header.
     assert_eq!(err(v2.open(&key, &first.content, &first.metadata)), Error::ContentMismatch);
 }

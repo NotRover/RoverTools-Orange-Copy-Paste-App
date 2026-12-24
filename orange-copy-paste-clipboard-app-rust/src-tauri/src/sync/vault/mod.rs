@@ -2,7 +2,7 @@
 //! `super::signed_objects` and the app's network, database and screens.
 //!
 //! Pure logic: the app does every request and every write. A [`Vault`] holds the
-//! account's keys, the people it knows, its spaces and one record per item. It
+//! account's keys, the people it knows, its groups and one record per item. It
 //! turns the app's intentions into request bodies, and answers from the server
 //! into things that may be shown.
 //!
@@ -21,9 +21,9 @@
 //!   only when nothing new becomes readable by it: the content and metadata are
 //!   unchanged, or this device made the key and everyone who ever got it still
 //!   has the item. Otherwise sealing answers [`VaultError::NeedsFile`].
-//! - Every change makes a new version, also one of spaces only. The server then
+//! - Every change makes a new version, also one of groups only. The server then
 //!   refuses the second of two devices, which would otherwise overwrite each
-//!   other's list of spaces.
+//!   other's list of groups.
 //!
 //! # The outbox
 //!
@@ -39,7 +39,7 @@ mod inbox;
 mod items;
 mod people;
 mod reason;
-mod spaces;
+mod groups;
 mod state;
 pub mod wire;
 
@@ -48,7 +48,7 @@ mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::signed_objects::{AccountKeys, ItemRef, PinStore, TrustedIdentity, UserId, SpaceId};
+use super::signed_objects::{AccountKeys, ItemRef, PinStore, TrustedIdentity, UserId, GroupId};
 
 pub use account::{AccountStatus, PinsUpload};
 pub use comments::Comment;
@@ -56,16 +56,16 @@ pub use inbox::{Need, Outcome, PullToken, ReceivedFile, ReceivedItem};
 pub use items::{DeleteDraft, Draft, FilePart, SealedFile, SealedPush};
 pub use people::{PersonStatus, PersonView, Sighting};
 pub use reason::{Reason, VaultError};
-pub use spaces::{ChainReport, GapFill, KeyStatus, ListPlan, ListProposal, SpaceFacts};
+pub use groups::{ChainReport, GapFill, KeyStatus, ListPlan, ListProposal, GroupFacts};
 pub use state::{Change, SavedState, STATE_VERSION};
 
 use items::Held;
 use people::Person;
-use spaces::Space;
+use groups::Group;
 use state::{Meta, RowKey};
 
 /// Everything v3 knows on this device. No `Debug`: it holds the account's keys
-/// and the Space Keys, in memory only.
+/// and the Group Keys, in memory only.
 pub struct Vault {
     keys: AccountKeys,
     meta: Meta,
@@ -76,7 +76,7 @@ pub struct Vault {
     people: BTreeMap<UserId, Person>,
     /// Asked for, and the server returned nothing.
     absent: BTreeSet<UserId>,
-    spaces: BTreeMap<SpaceId, Space>,
+    groups: BTreeMap<GroupId, Group>,
     /// Keyed by author too: anyone can sign an item under an id they have seen.
     items: BTreeMap<(ItemRef, UserId), Held>,
     departures: u64,
@@ -99,7 +99,7 @@ impl Vault {
     }
 }
 
-/// The next number for a share or removal of one item in one space.
+/// The next number for a share or removal of one item in one group.
 ///
 /// It is a clock reading whenever that is higher than every number known. The
 /// server keeps a removal for 90 days only, so a new device of the same author

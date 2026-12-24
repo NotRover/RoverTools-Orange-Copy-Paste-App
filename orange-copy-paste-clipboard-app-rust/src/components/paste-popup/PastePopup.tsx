@@ -61,7 +61,7 @@ const WIDE_W = 540;
 
 // Height budget (logical px). The body flexes between the search bar and the
 // hint row; these figures decide how tall the *window* is asked to be so the
-// list shows as many rows as it has (up to a cap) without leaving dead space.
+// list shows as many rows as it has (up to a cap) without leaving dead group.
 // The native side shows the window at this size before React measures it, from
 // a copy of these: change `PASTE_*` in src-tauri/src/state/popup_state.rs too.
 const CHROME_H = 138; // header + search + hints + container/body padding
@@ -383,7 +383,7 @@ const PastePopup: React.FC = () => {
   }, []);
 
   // Keyboard model — see the design's "empty field pastes" rule: while the
-  // search box is empty, digits paste the numbered rows and Space toggles the
+  // search box is empty, digits paste the numbered rows and Group toggles the
   // preview; once there's a query, those keys type into it instead.
   useEffect(() => {
     if (!visible) return;
@@ -509,7 +509,7 @@ const PastePopup: React.FC = () => {
                 <b>Hover</b> a row to pin, copy, or delete
               </li>
               <li>
-                <b>Space</b> shows or hides the preview
+                <b>Group</b> shows or hides the preview
               </li>
               <li>
                 <b>Hold Alt</b> to see a secret on the selected row
@@ -544,7 +544,7 @@ const PastePopup: React.FC = () => {
         </div>
         <button
           className={`paste-preview-toggle${previewOpen ? " is-open" : ""}`}
-          data-tip={previewOpen ? "Hide preview (Space)" : "Show preview (Space)"}
+          data-tip={previewOpen ? "Hide preview (Group)" : "Show preview (Group)"}
           onMouseDown={stop}
           onClick={togglePreview}
         >

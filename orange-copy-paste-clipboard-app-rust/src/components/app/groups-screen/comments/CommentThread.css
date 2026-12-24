@@ -1,4 +1,4 @@
-/* Comments on an entry shared into a space.
+/* Comments on an entry shared into a group.
    Lives at the bottom of the detail panel, below the content it is about. */
 
 .cmt-thread {
@@ -253,7 +253,7 @@
   user-select: none;
 }
 
-/* Padded by a shadow rather than by padding: anything that took up space here
+/* Padded by a shadow rather than by padding: anything that took up group here
    would push the highlight out of step with the text sitting above it. */
 .cmt-chip {
   border-radius: 4px;
@@ -408,5 +408,5 @@
   color: var(--text);
 }
 
-/* Same bar the feed and the space panel draw: 4px, no track, a thumb in the
+/* Same bar the feed and the group panel draw: 4px, no track, a thumb in the
    border colour so it reads as part of the surface rather than the OS. */

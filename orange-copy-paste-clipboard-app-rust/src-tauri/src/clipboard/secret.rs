@@ -482,7 +482,7 @@ mod tests {
     fn passwords_short_or_spaced_strings_show_nothing() {
         assert_eq!(hint_for(&text("Corr3ct-Horse-Battery")), SecretHint::default());
         assert_eq!(hint_for(&text("ghp_short")), SecretHint::default());
-        assert_eq!(hint_for(&text("ghp_ this has spaces in it okay")), SecretHint::default());
+        assert_eq!(hint_for(&text("ghp_ this has groups in it okay")), SecretHint::default());
     }
 
     fn formats(json: serde_json::Value) -> Vec<(String, String)> {
@@ -520,7 +520,7 @@ mod tests {
                 .validated()
         };
         assert!(bad(serde_json::json!([{"prefix": "a", "name": "Short"}])).is_err());
-        assert!(bad(serde_json::json!([{"prefix": "has space", "name": "X"}])).is_err());
+        assert!(bad(serde_json::json!([{"prefix": "has group", "name": "X"}])).is_err());
         assert!(bad(serde_json::json!([{"prefix": "tok_", "name": "  "}])).is_err());
         assert!(bad(serde_json::json!([
             {"prefix": "tok_", "name": "A"}, {"prefix": " tok_ ", "name": "B"}

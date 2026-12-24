@@ -10,14 +10,14 @@ interface Props {
   /** How many items are being deleted (drives singular/plural copy). */
   count?: number;
   /** Keys (`clipboard:{id}` / `note:{id}`) being deleted, so the body copy can
-   *  say what the delete does - own vs received, and which spaces. Omitted, the
+   *  say what the delete does - own vs received, and which groups. Omitted, the
    *  copy falls back to the plain "synced across your devices" wording. */
   entryKeys?: string[];
   onCancel: () => void;
   /** Confirm the delete; `dontAskAgain` is the checkbox state. */
   onConfirm: (dontAskAgain: boolean) => void;
   /** Override the delete-specific chrome so the same dialog can confirm a
-   *  different destructive action (e.g. removing from a space). When `message`
+   *  different destructive action (e.g. removing from a group). When `message`
    *  is set, the entry-origin lookup is skipped and this body is shown as-is. */
   title?: string;
   message?: React.ReactNode;
@@ -31,15 +31,15 @@ const OWN_ONLY: DeleteOrigin = {
   receivedCount: 0,
   sharedCount: 0,
   fromMember: null,
-  fromSpaceNames: [],
-  sharedSpaceNames: [],
+  fromGroupNames: [],
+  sharedGroupNames: [],
 };
 
 /**
  * Confirmation shown before deleting a synced item. Deleting a synced entry is
  * not a local-only action, so this warns once and offers a "Don't ask again"
  * opt-out. The body copy adapts to where the item came from: your personal
- * cloud, a space you shared it into, or another member who shared it with you.
+ * cloud, a group you shared it into, or another member who shared it with you.
  * Self-contained (no app context), so the history list, the notes list and both
  * quick popups can each render their own.
  */

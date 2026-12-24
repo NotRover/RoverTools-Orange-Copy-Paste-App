@@ -18,7 +18,7 @@ pub struct SyncUser {
 // ── Cloud sync mode ─────────────────────────────────────────────────
 
 /// How personal entries from other devices are applied on this device.
-/// Spaces are realtime regardless — this only governs the user's own backup.
+/// Groups are realtime regardless — this only governs the user's own backup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum SyncMode {
@@ -27,7 +27,7 @@ pub enum SyncMode {
     Realtime,
     /// Nothing personal moves on its own. Captures and edits queue instead of
     /// uploading, nothing is pulled on a timer, and Sync now is what sends and
-    /// fetches. Spaces are unaffected: anything addressed to one still goes out
+    /// fetches. Groups are unaffected: anything addressed to one still goes out
     /// live, and what other people share still arrives live.
     Manual,
 }
@@ -51,19 +51,19 @@ impl SyncMode {
     }
 }
 
-// ── Spaces (the one shared primitive) ───────────────────────────────
+// ── Groups (the one shared primitive) ───────────────────────────────
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct SpaceMember {
+pub struct GroupMember {
     pub user_id: String,
     pub display_name: String,
     /// Provider avatar URL (Google), or `None` — the UI falls back to initials.
     #[serde(default)]
     pub avatar_url: Option<String>,
     pub role: String,
-    /// False until the owner has wrapped the Space Key for this member —
+    /// False until the owner has wrapped the Group Key for this member —
     /// the UI shows "waiting for key" instead of silent decrypt failures.
-    pub has_space_key: bool,
+    pub has_group_key: bool,
     /// Presence snapshot from the server; the UI keeps it fresh via WS events.
     pub online: bool,
     /// How far their identity is confirmed. `None` for this account itself, and
@@ -96,18 +96,18 @@ pub struct PersonSecurity {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Space {
+pub struct Group {
     pub id: String,
     pub name: String,
     pub owner_id: String,
-    /// True when the current user owns this space (may invite/remove/delete).
+    /// True when the current user owns this group (may invite/remove/delete).
     pub is_owner: bool,
-    /// Whether *this device* holds the Space Key, which is what decides whether
+    /// Whether *this device* holds the Group Key, which is what decides whether
     /// anything can be written here: content is encrypted under that key, so
     /// without it a share would either be dropped or produce an entry nobody
     /// can read. Stamped from the live keyring on every read rather than stored,
-    /// because the key can arrive at any moment - see `space:key-received`.
-    /// Distinct from a member's `has_space_key`, which is the server's record of
+    /// because the key can arrive at any moment - see `group:key-received`.
+    /// Distinct from a member's `has_group_key`, which is the server's record of
     /// having handed a copy over and can be true while the unwrap here failed.
     #[serde(default)]
     pub has_key: bool,
@@ -119,14 +119,14 @@ pub struct Space {
     #[serde(default)]
     pub color: Option<String>,
     pub member_count: u32,
-    pub members: Vec<SpaceMember>,
-    /// Present after create / for owners; used to share the space.
+    pub members: Vec<GroupMember>,
+    /// Present after create / for owners; used to share the group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invite_code: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub invite_expires_at: Option<u64>,
     /// The owner's approval policy: may any member let somebody in, or only the
-    /// owner? The one control the space has, shown to the owner alone.
+    /// owner? The one control the group has, shown to the owner alone.
     #[serde(default)]
     pub members_can_approve: bool,
     /// Whether *we* may approve, decided by the server from the policy and our
@@ -140,24 +140,24 @@ pub struct Space {
     pub pending_join_requests: u32,
 }
 
-/// A space we have asked to join and are still waiting on. Not a member yet, so
+/// A group we have asked to join and are still waiting on. Not a member yet, so
 /// the name is all there is to show - and showing it is the difference between
 /// an honest wait and an empty screen.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingJoin {
-    pub space_id: String,
-    pub space_name: String,
+    pub group_id: String,
+    pub group_name: String,
     pub created_at: u64,
 }
 
-/// A pending request to join a space, as the UI sees it. The identity key rides
-/// along because approving wraps the Space Key in the same action, and that is
+/// A pending request to join a group, as the UI sees it. The identity key rides
+/// along because approving wraps the Group Key in the same action, and that is
 /// what makes the approval hand over access rather than merely grant it.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpaceJoinRequest {
+pub struct GroupJoinRequest {
     pub id: String,
-    pub space_id: String,
-    pub space_name: String,
+    pub group_id: String,
+    pub group_name: String,
     pub user_id: String,
     pub display_name: String,
     #[serde(default)]
@@ -167,8 +167,8 @@ pub struct SpaceJoinRequest {
     pub identity_pubkey: Option<String>,
 }
 
-/// Per-space send filter: which of the user's entries auto-flow into the
-/// space. Lives in the encrypted settings blob (roams across devices; the
+/// Per-group send filter: which of the user's entries auto-flow into the
+/// group. Lives in the encrypted settings blob (roams across devices; the
 /// server never sees it — it names plaintext local labels). Disabled means
 /// explicit shares only, the default.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -345,17 +345,17 @@ pub struct RestoreOutcome {
 }
 
 
-// ── Space comments ───────────────────────────────────────────────────
+// ── Group comments ───────────────────────────────────────────────────
 
-/// A comment on an entry shared into a space, as the UI sees it: decrypted.
+/// A comment on an entry shared into a group, as the UI sees it: decrypted.
 ///
 /// The author is a bare user id rather than a name — the screen already has
-/// the space's member list, and resolving there keeps one source for display
+/// the group's member list, and resolving there keeps one source for display
 /// names and avatars instead of two that can disagree.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpaceComment {
+pub struct GroupComment {
     pub id: String,
-    pub space_id: String,
+    pub group_id: String,
     pub client_id: String,
     pub entry_type: String,
     pub author_id: String,
@@ -371,7 +371,7 @@ pub struct SpaceComment {
 
 /// One entry's comment tally, for the chips on the feed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SpaceCommentCount {
+pub struct GroupCommentCount {
     pub client_id: String,
     pub entry_type: String,
     pub count: i64,

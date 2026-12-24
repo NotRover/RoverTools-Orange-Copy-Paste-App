@@ -3,7 +3,7 @@
 
 use std::fmt;
 
-use super::super::signed_objects::{Error, SpaceId};
+use super::super::signed_objects::{Error, GroupId};
 
 /// Why a pulled row, a live event or a comment was not applied.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -19,19 +19,19 @@ pub enum Reason {
     // Not in the catalogue yet.
     /// Another account's copy of this id is held. One of the two is not genuine.
     AuthorConflict,
-    /// Written after the author left the space, as far as that can be known.
+    /// Written after the author left the group, as far as that can be known.
     FormerMember,
     /// The signer's identity is not the one the user pinned.
     IdentityChanged,
-    /// The author was never on the space's member list.
+    /// The author was never on the group's member list.
     NotAMember,
-    /// The author or the owner took this item out of the space.
+    /// The author or the owner took this item out of the group.
     NotShared,
     /// Format 2 data for an account or an item known to have moved to format 3.
     OldFormat,
     /// The plain fields or a share say something else than the signed record.
     RecordMismatch,
-    /// Removed from a space without the signature that needs.
+    /// Removed from a group without the signature that needs.
     UnsignedRemoval,
     /// The author signed two different records for one version.
     VersionConflict,
@@ -90,7 +90,7 @@ impl From<Error> for Reason {
             Error::MissingKey | Error::WrongKeyNumber => Self::KeyMissing,
             Error::NotMember => Self::NotAMember,
             Error::DecryptFailed | Error::TooLarge => Self::DecryptFailed,
-            Error::WrongItem | Error::WrongSpace | Error::KeyMismatch | Error::ContentMismatch => {
+            Error::WrongItem | Error::WrongGroup | Error::KeyMismatch | Error::ContentMismatch => {
                 Self::RecordMismatch
             }
             _ => Self::BadSignature,
@@ -116,14 +116,14 @@ pub enum VaultError {
     UnknownItem,
     /// The id belongs to an item somebody else wrote.
     NotYourItem,
-    UnknownSpace,
-    /// The item is in these spaces already, and their current key is not here.
+    UnknownGroup,
+    /// The item is in these groups already, and their current key is not here.
     /// Leave the item queued, or the push would take it out of them.
-    SpaceNotReady(Vec<SpaceId>),
+    GroupNotReady(Vec<GroupId>),
     /// The file has to be sealed and uploaded again under a new key.
     NeedsFile,
-    /// More than 32 spaces on one item.
-    TooManySpaces,
+    /// More than 32 groups on one item.
+    TooManyGroups,
 }
 
 impl VaultError {
@@ -136,10 +136,10 @@ impl VaultError {
             Self::OtherAccount => "other_account",
             Self::UnknownItem => "unknown_item",
             Self::NotYourItem => "not_your_item",
-            Self::UnknownSpace => "unknown_space",
-            Self::SpaceNotReady(_) => "space_not_ready",
+            Self::UnknownGroup => "unknown_group",
+            Self::GroupNotReady(_) => "group_not_ready",
             Self::NeedsFile => "needs_file",
-            Self::TooManySpaces => "too_many_spaces",
+            Self::TooManyGroups => "too_many_groups",
         }
     }
 }

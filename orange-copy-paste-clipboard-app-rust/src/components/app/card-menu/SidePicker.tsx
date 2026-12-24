@@ -6,7 +6,7 @@ export interface PickerRow {
   name: string;
   /** Whether the item already has this one. */
   active: boolean;
-  /** Drawn before the name: a label's dot, a space's tile. */
+  /** Drawn before the name: a label's dot, a group's tile. */
   mark: React.ReactNode;
   /** Drawn after the name. */
   extra?: React.ReactNode;

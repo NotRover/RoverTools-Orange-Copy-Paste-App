@@ -7,7 +7,7 @@
 use rusqlite::Connection;
 
 /// The version this build writes.
-pub const CURRENT: u32 = 5;
+pub const CURRENT: u32 = 6;
 
 const V1: &str = "
 CREATE TABLE entries (
@@ -129,6 +129,7 @@ pub(crate) fn migrate_to(conn: &Connection, target: u32) -> rusqlite::Result<()>
             2 => step_v3(conn)?,
             3 => conn.execute_batch(V4)?,
             4 => conn.execute_batch(V5)?,
+            5 => super::renames::database(conn)?,
             _ => unreachable!("every version below CURRENT has a step"),
         }
         version += 1;

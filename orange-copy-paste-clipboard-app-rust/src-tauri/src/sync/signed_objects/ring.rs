@@ -1,11 +1,11 @@
-//! Space Keys and how they travel between members.
+//! Group Keys and how they travel between members.
 //!
-//! A space's keys are numbered from 1. The signed member list holds one
+//! A group's keys are numbered from 1. The signed member list holds one
 //! 32-byte commitment, and the commitments form a chain:
 //!
 //! ```text
 //! C(0) = 32 zero bytes
-//! C(n) = hash(space || n || key n || C(n-1))
+//! C(n) = hash(group || n || key n || C(n-1))
 //! ```
 //!
 //! Checking the newest commitment therefore checks every older key handed over
@@ -23,7 +23,7 @@ use super::{
         Key32, TAG_LEN,
     },
     xwing::CIPHERTEXT_LEN,
-    AccountKeys, Error, IdentityCode, SpaceId, SpaceState, TrustedIdentity, UserId,
+    AccountKeys, Error, IdentityCode, GroupId, GroupState, TrustedIdentity, UserId,
 };
 
 /// Most keys one ring can hold.
@@ -33,10 +33,10 @@ const PAYLOAD_FIXED_LEN: usize = 4 + 32;
 const MAX_WRAP_LEN: usize =
     CONTEXT_LEN + CIPHERTEXT_LEN + PAYLOAD_FIXED_LEN + MAX_RING_KEYS * 32 + TAG_LEN + SIGNATURE_LEN;
 
-/// The Space Keys this account holds for one space, oldest first and without
+/// The Group Keys this account holds for one group, oldest first and without
 /// gaps. No `Debug` on purpose.
 pub struct KeyRing {
-    space: SpaceId,
+    group: GroupId,
     first: u32,
     /// Commitment of the key before `first`; zeros when `first` is 1.
     base: [u8; 32],
@@ -44,13 +44,13 @@ pub struct KeyRing {
 }
 
 impl KeyRing {
-    /// Key number 1 of a new space.
-    pub fn generate(space: SpaceId) -> Result<Self, Error> {
-        Self::generate_with(space, &mut os_random)
+    /// Key number 1 of a new group.
+    pub fn generate(group: GroupId) -> Result<Self, Error> {
+        Self::generate_with(group, &mut os_random)
     }
 
-    pub(super) fn generate_with(space: SpaceId, random: &mut Fill) -> Result<Self, Error> {
-        Ok(Self { space, first: 1, base: [0; 32], keys: vec![random_key(random)?] })
+    pub(super) fn generate_with(group: GroupId, random: &mut Fill) -> Result<Self, Error> {
+        Ok(Self { group, first: 1, base: [0; 32], keys: vec![random_key(random)?] })
     }
 
     /// The same ring with one new key added. Sign and send a list with it
@@ -77,15 +77,15 @@ impl KeyRing {
         }
         let (dropped, kept) = self.keys.split_at(skip);
         Ok(Self {
-            space: self.space,
+            group: self.group,
             first,
-            base: extend(self.space, self.first, self.base, dropped),
+            base: extend(self.group, self.first, self.base, dropped),
             keys: kept.to_vec(),
         })
     }
 
-    pub fn space(&self) -> SpaceId {
-        self.space
+    pub fn group(&self) -> GroupId {
+        self.group
     }
 
     /// Number of the oldest key held.
@@ -112,12 +112,12 @@ impl KeyRing {
     }
 
     pub(super) fn commitment(&self) -> [u8; 32] {
-        extend(self.space, self.first, self.base, &self.keys)
+        extend(self.group, self.first, self.base, &self.keys)
     }
 
     /// Whether the newest key is the one the owner's list names.
-    pub fn matches(&self, state: &SpaceState) -> bool {
-        self.space == state.space()
+    pub fn matches(&self, state: &GroupState) -> bool {
+        self.group == state.group()
             && self.number() == state.key_number()
             && bool::from(self.commitment().ct_eq(state.commitment()))
     }
@@ -131,15 +131,15 @@ fn random_key(random: &mut Fill) -> Result<Key32, Error> {
 
 /// Run the commitment chain over `keys`. A commitment is a hash over 32 random
 /// bytes, so publishing it says nothing about the key.
-fn extend(space: SpaceId, first: u32, base: [u8; 32], keys: &[Key32]) -> [u8; 32] {
+fn extend(group: GroupId, first: u32, base: [u8; 32], keys: &[Key32]) -> [u8; 32] {
     let mut commitment = base;
     for (number, key) in (first..).zip(keys) {
         let mut data = Zeroizing::new([0u8; 16 + 4 + 32 + 32]);
-        data[..16].copy_from_slice(&space.0);
+        data[..16].copy_from_slice(&group.0);
         data[16..20].copy_from_slice(&number.to_be_bytes());
         data[20..52].copy_from_slice(key.as_ref());
         data[52..].copy_from_slice(&commitment);
-        commitment = hash(labels::HASH_SPACE_KEY, data.as_ref());
+        commitment = hash(labels::HASH_GROUP_KEY, data.as_ref());
     }
     commitment
 }
@@ -148,7 +148,7 @@ fn extend(space: SpaceId, first: u32, base: [u8; 32], keys: &[Key32]) -> [u8; 32
 /// admitted by a valid approval, whatever the server says.
 pub fn wrap_ring(
     sender: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     recipient: &TrustedIdentity,
 ) -> Result<Vec<u8>, Error> {
@@ -157,7 +157,7 @@ pub fn wrap_ring(
 
 pub(super) fn wrap_ring_with(
     sender: &AccountKeys,
-    state: &SpaceState,
+    state: &GroupState,
     ring: &KeyRing,
     recipient: &TrustedIdentity,
     random: &mut Fill,
@@ -176,7 +176,7 @@ pub(super) fn wrap_ring_with(
     }
 
     let mut w = sender.begin(kind::RING_WRAP);
-    w.bytes(&ring.space.0)
+    w.bytes(&ring.group.0)
         .u32(ring.number())
         .bytes(&recipient.user().0)
         .bytes(&recipient.code().0);
@@ -193,25 +193,25 @@ pub(super) fn wrap_ring_with(
 
 /// Open a wrap meant for this account.
 ///
-/// Checks, in order: signature, space, recipient, key number, that sender and
+/// Checks, in order: signature, group, recipient, key number, that sender and
 /// recipient are members, decryption, and that the keys are the ones the
 /// owner's list commits to.
 pub fn unwrap_ring(
     bytes: &[u8],
     me: &AccountKeys,
     sender: &TrustedIdentity,
-    state: &SpaceState,
+    state: &GroupState,
 ) -> Result<KeyRing, Error> {
     let (body, mut r) =
         open_signed(bytes, kind::RING_WRAP, labels::SIG_RING, MAX_WRAP_LEN, sender)?;
-    let space = SpaceId(r.array()?);
+    let group = GroupId(r.array()?);
     let number = r.u32()?;
     let recipient = (UserId(r.array()?), IdentityCode(r.array()?));
     let kem_ct = r.array::<CIPHERTEXT_LEN>()?;
     let sealed = r.take(r.remaining())?;
 
-    if space != state.space() {
-        return Err(Error::WrongSpace);
+    if group != state.group() {
+        return Err(Error::WrongGroup);
     }
     if recipient != (me.user(), me.code()) {
         return Err(Error::WrongRecipient);
@@ -242,7 +242,7 @@ pub fn unwrap_ring(
         keys.push(Zeroizing::new(r.array()?));
     }
     r.finish()?;
-    let ring = KeyRing { space, first, base, keys };
+    let ring = KeyRing { group, first, base, keys };
     if !ring.matches(state) {
         return Err(Error::KeyMismatch);
     }

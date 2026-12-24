@@ -3,7 +3,7 @@
 //!
 //! There is one [`SignedSync`] while the server has v3 on. Without one, everything takes
 //! the path it took before. Until the account has moved (see `account_move`), so does an
-//! item in a space whose owner's app has not started a v3 list yet.
+//! item in a group whose owner's app has not started a v3 list yet.
 //!
 //! An item is stored first and the vault's changes right after it, before the
 //! pull cursor moves or the outbox row goes. A crash in between only makes the
@@ -14,15 +14,15 @@ use std::collections::{BTreeMap, HashSet};
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
 
-use super::client::{ApiError, PulledEntry, RemovedEntry, SpaceOut};
+use super::client::{ApiError, PulledEntry, RemovedEntry, GroupOut};
 use super::signed_objects::{
-    ApprovalPolicy, CommentId, EntryType, Error, ItemId, ItemKind, ItemRef, SpaceId, SpaceSettings,
+    ApprovalPolicy, CommentId, EntryType, Error, ItemId, ItemKind, ItemRef, GroupId, GroupSettings,
     UserId,
 };
 use super::vault::{
     wire::{self, from_uuid, to_uuid, AccountKeysOut, AdmitIn, PushEntry, SettingsOut},
     ChainReport, DeleteDraft, Draft, FilePart, KeyStatus, ListPlan, Outcome as Row, PersonStatus,
-    SavedState, SealedFile, Sighting, SpaceFacts, Vault, VaultError,
+    SavedState, SealedFile, Sighting, GroupFacts, Vault, VaultError,
 };
 use super::*;
 
@@ -50,7 +50,7 @@ struct AppRow {
     /// Rows and removals that cannot be judged yet, as they came.
     entries: Vec<PulledEntry>,
     removals: Vec<RemovedEntry>,
-    /// Space settings the user chose here that are in no published list yet.
+    /// Group settings the user chose here that are in no published list yet.
     settings: BTreeMap<String, Chosen>,
 }
 
@@ -119,8 +119,8 @@ fn refused(e: &ApiError, code: &str) -> bool {
     e.status == Some(409) && e.message.ends_with(code)
 }
 
-fn space_id(id: &str) -> Option<SpaceId> {
-    from_uuid(id).map(SpaceId)
+fn group_id(id: &str) -> Option<GroupId> {
+    from_uuid(id).map(GroupId)
 }
 
 fn user_id(id: &str) -> Option<UserId> {
@@ -263,30 +263,30 @@ impl SignedSync {
         self.vault.lock().has_moved()
     }
 
-    /// Whether this space still works the old way: its owner's app has not
+    /// Whether this group still works the old way: its owner's app has not
     /// started a list, and this account may still write the old format.
-    pub(super) fn space_is_old(&self, space: &str) -> bool {
+    pub(super) fn group_is_old(&self, group: &str) -> bool {
         let vault = self.vault.lock();
-        !vault.has_moved() && space_id(space).is_some_and(|id| !vault.has_list(id))
+        !vault.has_moved() && group_id(group).is_some_and(|id| !vault.has_list(id))
     }
 
     /// Whether a push of `key` has to go out in the old format.
     pub(super) fn goes_old(&self, ctx: &PushCtx, key: &str) -> bool {
-        let spaces = ctx.id_map.lock().share_states(key);
+        let groups = ctx.id_map.lock().share_states(key);
         let joined = ctx.joined.lock().clone();
-        let left = |space: &String| joined.as_ref().is_some_and(|j| !j.contains(space));
+        let left = |group: &String| joined.as_ref().is_some_and(|j| !j.contains(group));
         ctx.outbox.lock().sealed(key).is_none()
             && !item_of(key).is_some_and(|item| self.vault.lock().item_moved(item))
-            && spaces.keys().any(|s| !left(s) && self.space_is_old(s))
+            && groups.keys().any(|s| !left(s) && self.group_is_old(s))
     }
 
-    /// Give every space this account owns its first list, with the members it
+    /// Give every group this account owns its first list, with the members it
     /// has. Returns whether there is one to publish.
-    pub(super) fn start_lists(&self, spaces: &[SpaceOut]) -> bool {
+    pub(super) fn start_lists(&self, groups: &[GroupOut]) -> bool {
         let me = to_uuid(&self.vault.lock().user().0);
         let mut any = false;
-        for s in spaces.iter().filter(|s| s.owner_id == me && s.list_revision == 0) {
-            let Some(id) = space_id(&s.id).filter(|id| !self.vault.lock().has_list(*id)) else { continue };
+        for s in groups.iter().filter(|s| s.owner_id == me && s.list_revision == 0) {
+            let Some(id) = group_id(&s.id).filter(|id| !self.vault.lock().has_list(*id)) else { continue };
             for user in s.members.iter().filter_map(|m| user_id(&m.user_id)) {
                 self.vault.lock().allow_member(id, user);
             }
@@ -304,7 +304,7 @@ impl SignedSync {
         mut content: String,
         mut metadata: serde_json::Value,
         file: Option<Vec<u8>>,
-        spaces: &[String],
+        groups: &[String],
         limit: u64,
         budget: &BlobBudget,
     ) -> Result<PushEntry, String> {
@@ -324,7 +324,7 @@ impl SignedSync {
             }
         }
         let metadata = metadata.to_string();
-        let spaces: Vec<SpaceId> = spaces.iter().filter_map(|s| space_id(s)).collect();
+        let groups: Vec<GroupId> = groups.iter().filter_map(|s| group_id(s)).collect();
         let seal = |file: FilePart| {
             let draft = Draft {
                 item,
@@ -335,8 +335,8 @@ impl SignedSync {
                 content: content.as_bytes(),
                 metadata: metadata.as_bytes(),
                 file,
-                spaces: &spaces,
-                only_pin_or_spaces: false,
+                groups: &groups,
+                only_pin_or_groups: false,
             };
             self.vault.lock().seal(&draft, now_ms()).map_err(|e| e.to_string())
         };
@@ -354,18 +354,18 @@ impl SignedSync {
         };
         match sealed.waiting.is_empty() {
             true => Ok(sealed.entry),
-            false => Err("a space key changed just now".into()),
+            false => Err("a group key changed just now".into()),
         }
     }
 
     pub(super) fn reseal_deletion(&self, e: &PulledEntry) -> Result<PushEntry, String> {
-        let spaces: Vec<SpaceId> = e.space_ids.iter().filter_map(|s| space_id(s)).collect();
+        let groups: Vec<GroupId> = e.group_ids.iter().filter_map(|s| group_id(s)).collect();
         let draft = DeleteDraft {
             item: item_ref(&e.client_id, &e.entry_type).ok_or("bad id")?,
             deleted_at_ms: e.deleted_at.unwrap_or(e.updated_at),
             kind: item_kind(e.kind.as_deref().unwrap_or_default()),
             created_at_ms: e.created_at,
-            spaces: &spaces,
+            groups: &groups,
         };
         self.vault.lock().seal_delete(&draft).map_err(|e| e.to_string())
     }
@@ -493,13 +493,13 @@ impl SignedSync {
 
     /// Ask for the identities of people already known, once after the start and
     /// then once an hour. That is how a changed one shows.
-    async fn look_again(&self, spaces: &[SpaceOut]) {
+    async fn look_again(&self, groups: &[GroupOut]) {
         if self.looked.lock().is_some_and(|t| t.elapsed() < LOOK_AGAIN) {
             return;
         }
         let me = self.vault.lock().user();
         let mut people: Vec<UserId> =
-            spaces.iter().flat_map(|s| &s.members).filter_map(|m| user_id(&m.user_id)).filter(|u| *u != me).collect();
+            groups.iter().flat_map(|s| &s.members).filter_map(|m| user_id(&m.user_id)).filter(|u| *u != me).collect();
         people.sort_unstable();
         people.dedup();
         match self.look_up(&people).await {
@@ -543,57 +543,57 @@ impl SignedSync {
         self.sync_pins(false).await
     }
 
-    // ── Spaces ────────────────────────────────────────────────────
+    // ── Groups ────────────────────────────────────────────────────
 
-    pub(super) fn space_ready(&self, space: &str) -> bool {
-        space_id(space).is_some_and(|id| self.vault.lock().space_ready(id).is_ok())
+    pub(super) fn group_ready(&self, group: &str) -> bool {
+        group_id(group).is_some_and(|id| self.vault.lock().group_ready(id).is_ok())
     }
 
     /// The settings the owner signed.
-    pub(super) fn space_settings(&self, space: &str) -> Option<Chosen> {
-        let s = self.vault.lock().space_settings(space_id(space)?)?;
+    pub(super) fn group_settings(&self, group: &str) -> Option<Chosen> {
+        let s = self.vault.lock().group_settings(group_id(group)?)?;
         Some(Chosen {
             members_can_approve: s.approval == ApprovalPolicy::AnyMember,
             share_history: s.share_history,
         })
     }
 
-    /// The user's choice for a space they own. Goes into its next list.
-    pub(super) fn choose_settings(&self, space: &str, change: impl FnOnce(&mut Chosen)) {
-        // A space that has not moved to v3 has no list to put it in.
-        let chosen = self.app.lock().settings.get(space).copied();
-        if let Some(mut chosen) = chosen.or_else(|| self.space_settings(space)) {
+    /// The user's choice for a group they own. Goes into its next list.
+    pub(super) fn choose_settings(&self, group: &str, change: impl FnOnce(&mut Chosen)) {
+        // A group that has not moved to v3 has no list to put it in.
+        let chosen = self.app.lock().settings.get(group).copied();
+        if let Some(mut chosen) = chosen.or_else(|| self.group_settings(group)) {
             change(&mut chosen);
-            self.first_settings(space, chosen.members_can_approve, chosen.share_history);
+            self.first_settings(group, chosen.members_can_approve, chosen.share_history);
         }
     }
 
-    /// The settings for a space just created, which its first list needs.
-    pub(super) fn first_settings(&self, space: &str, members_can_approve: bool, share_history: bool) {
+    /// The settings for a group just created, which its first list needs.
+    pub(super) fn first_settings(&self, group: &str, members_can_approve: bool, share_history: bool) {
         let chosen = Chosen { members_can_approve, share_history };
-        self.app.lock().settings.insert(space.to_string(), chosen);
+        self.app.lock().settings.insert(group.to_string(), chosen);
         self.save();
     }
 
-    /// Bring every space up to date. Returns those whose key arrived. The caller
+    /// Bring every group up to date. Returns those whose key arrived. The caller
     /// runs one of these at a time: two would publish against each other.
-    pub(super) async fn sync_spaces(&self, spaces: &[SpaceOut]) -> HashSet<String> {
+    pub(super) async fn sync_groups(&self, groups: &[GroupOut]) -> HashSet<String> {
         let mut arrived = HashSet::new();
-        self.look_again(spaces).await;
-        for s in spaces {
-            let before = self.space_ready(&s.id);
-            if let Err(e) = self.sync_space(s).await {
-                log::warn!(target: "sync", "space {}: {e}", s.id);
+        self.look_again(groups).await;
+        for s in groups {
+            let before = self.group_ready(&s.id);
+            if let Err(e) = self.sync_group(s).await {
+                log::warn!(target: "sync", "group {}: {e}", s.id);
             }
-            if !before && self.space_ready(&s.id) {
+            if !before && self.group_ready(&s.id) {
                 arrived.insert(s.id.clone());
             }
         }
         arrived
     }
 
-    async fn sync_space(&self, s: &SpaceOut) -> Result<(), String> {
-        let id = space_id(&s.id).ok_or("bad id")?;
+    async fn sync_group(&self, s: &GroupOut) -> Result<(), String> {
+        let id = group_id(&s.id).ok_or("bad id")?;
         let owner = user_id(&s.owner_id).ok_or("bad owner id")?;
         let mut report = self.read_chain(id, owner).await?;
         let mine = owner == self.vault.lock().user();
@@ -611,25 +611,25 @@ impl SignedSync {
             fill = self.check(again)?;
         }
         if let Some(wraps) = fill.body {
-            self.http.send_route(Method::POST, &format!("/api/v1/spaces/{}/wraps", s.id), &wraps).await?;
+            self.http.send_route(Method::POST, &format!("/api/v1/groups/{}/wraps", s.id), &wraps).await?;
         }
         Ok(())
     }
 
-    /// Read and check a space's member lists up to the newest.
-    async fn read_chain(&self, id: SpaceId, owner: UserId) -> Result<ChainReport, String> {
+    /// Read and check a group's member lists up to the newest.
+    async fn read_chain(&self, id: GroupId, owner: UserId) -> Result<ChainReport, String> {
         let mut asked = Vec::new();
         loop {
             let turn = self.turn.lock().await;
             let after = self.vault.lock().chain_position(id);
-            let path = format!("/api/v1/spaces/{}/chain?after_revision={after}", to_uuid(&id.0));
+            let path = format!("/api/v1/groups/{}/chain?after_revision={after}", to_uuid(&id.0));
             let chain = self.http.get_route(&path).await?;
             let report = self.vault.lock().apply_chain(id, owner, &chain);
             let report = self.check(report)?;
             self.save();
             drop(turn); // looking people up below takes a turn of its own
             if let KeyStatus::Rejected(e) = report.key {
-                log::warn!(target: "sync", "space {}: its keys were refused: {e}", to_uuid(&id.0));
+                log::warn!(target: "sync", "group {}: its keys were refused: {e}", to_uuid(&id.0));
             }
             let unknown: Vec<UserId> = report.look_up.iter().copied().filter(|u| !asked.contains(u)).collect();
             if !unknown.is_empty() {
@@ -641,17 +641,17 @@ impl SignedSync {
         }
     }
 
-    /// Publish a space's next member list if it needs one. Returns whether one
+    /// Publish a group's next member list if it needs one. Returns whether one
     /// was published.
-    async fn publish_list(&self, s: &SpaceOut, id: SpaceId, report: &ChainReport) -> Result<bool, String> {
+    async fn publish_list(&self, s: &GroupOut, id: GroupId, report: &ChainReport) -> Result<bool, String> {
         let chosen = self.app.lock().settings.get(&s.id).copied();
         if report.key == KeyStatus::NoList && chosen.is_none() {
             return Ok(false); // not moved to v3
         }
-        let members_of = |s: &SpaceOut| s.members.iter().filter_map(|m| user_id(&m.user_id)).collect();
-        let mut facts = SpaceFacts {
+        let members_of = |s: &GroupOut| s.members.iter().filter_map(|m| user_id(&m.user_id)).collect();
+        let mut facts = GroupFacts {
             members: members_of(s),
-            settings: chosen.map(|c| SpaceSettings {
+            settings: chosen.map(|c| GroupSettings {
                 approval: if c.members_can_approve { ApprovalPolicy::AnyMember } else { ApprovalPolicy::OwnerOnly },
                 share_history: c.share_history,
             }),
@@ -661,8 +661,8 @@ impl SignedSync {
         for _ in 0..5 {
             // Somebody may have joined after the members were read and before the
             // chain was. They would pass for somebody who left.
-            if self.vault.lock().space_members(id).iter().any(|u| !facts.members.contains(u)) {
-                let s: SpaceOut = self.http.get_route(&format!("/api/v1/spaces/{}", s.id)).await?;
+            if self.vault.lock().group_members(id).iter().any(|u| !facts.members.contains(u)) {
+                let s: GroupOut = self.http.get_route(&format!("/api/v1/groups/{}", s.id)).await?;
                 facts.members = members_of(&s);
                 facts.rekey_requested_at = s.rekey_requested_at;
             }
@@ -676,7 +676,7 @@ impl SignedSync {
                 ListPlan::UpToDate { .. } => false,
                 ListPlan::Publish(p) => {
                     let turn = self.turn.lock().await;
-                    match self.http.send_route(Method::POST, &format!("/api/v1/spaces/{}/chain", s.id), &p.body).await {
+                    match self.http.send_route(Method::POST, &format!("/api/v1/groups/{}/chain", s.id), &p.body).await {
                         Ok(()) => {}
                         Err(e) if refused(&e, "list_changed") => {
                             drop(turn);
@@ -693,7 +693,7 @@ impl SignedSync {
                 }
             };
             // Unless they chose again meanwhile.
-            self.app.lock().settings.retain(|space, now| *space != s.id || Some(*now) != chosen);
+            self.app.lock().settings.retain(|group, now| *group != s.id || Some(*now) != chosen);
             self.save();
             return Ok(published);
         }
@@ -701,32 +701,32 @@ impl SignedSync {
     }
 
     /// The owner removed this person.
-    pub(super) fn disallow(&self, space: &str, user: &str) {
-        if let (Some(space), Some(user)) = (space_id(space), user_id(user)) {
-            self.vault.lock().disallow_member(space, user);
+    pub(super) fn disallow(&self, group: &str, user: &str) {
+        if let (Some(group), Some(user)) = (group_id(group), user_id(user)) {
+            self.vault.lock().disallow_member(group, user);
             self.save();
         }
     }
 
-    /// Let somebody into a space: `send` gets the signed approval with the key,
+    /// Let somebody into a group: `send` gets the signed approval with the key,
     /// or `None` when there is none to give, and is called again with a new one
-    /// when the space changed meanwhile.
-    pub(super) async fn admit<F>(&self, space: &str, user: &str, send: impl Fn(Option<AdmitIn>) -> F) -> Result<(), ApiError>
+    /// when the group changed meanwhile.
+    pub(super) async fn admit<F>(&self, group: &str, user: &str, send: impl Fn(Option<AdmitIn>) -> F) -> Result<(), ApiError>
     where
         F: std::future::Future<Output = Result<(), ApiError>>,
     {
-        let (Some(id), Some(user)) = (space_id(space), user_id(user)) else {
+        let (Some(id), Some(user)) = (group_id(group), user_id(user)) else {
             return send(None).await;
         };
         if let Err(e) = self.look_up(&[user]).await {
             log::warn!(target: "sync", "identity lookup: {e}");
         }
         let sent = send(self.approval(id, user)).await;
-        let owner = self.vault.lock().space_owner(id);
+        let owner = self.vault.lock().group_owner(id);
         match (&sent, owner) {
             (Err(e), Some(owner)) if refused(e, "list_changed") => {
                 if let Err(e) = self.read_chain(id, owner).await {
-                    log::warn!(target: "sync", "space {space}: {e}");
+                    log::warn!(target: "sync", "group {group}: {e}");
                 }
                 send(self.approval(id, user)).await
             }
@@ -734,12 +734,12 @@ impl SignedSync {
         }
     }
 
-    fn approval(&self, space: SpaceId, user: UserId) -> Option<AdmitIn> {
+    fn approval(&self, group: GroupId, user: UserId) -> Option<AdmitIn> {
         let mut vault = self.vault.lock();
-        let approval = vault.admit(space, user, now_ms());
-        if approval.is_err() && vault.space_owner(space) == Some(vault.user()) {
+        let approval = vault.admit(group, user, now_ms());
+        if approval.is_err() && vault.group_owner(group) == Some(vault.user()) {
             // They have no v3 identity yet. The owner's app lists them once they do.
-            vault.allow_member(space, user);
+            vault.allow_member(group, user);
         }
         drop(vault);
         self.save();
@@ -772,12 +772,12 @@ impl SignedSync {
         outcome
     }
 
-    /// What waits, to be offered again. What was only for spaces this account has
+    /// What waits, to be offered again. What was only for groups this account has
     /// left is dropped.
     pub(super) fn waiting(&self, joined: &HashSet<String>) -> (Vec<PulledEntry>, Vec<RemovedEntry>) {
         let mut app = self.app.lock();
-        app.entries.retain(|e| e.space_ids.is_empty() || e.space_ids.iter().any(|s| joined.contains(s)));
-        app.removals.retain(|r| joined.contains(&r.space_id));
+        app.entries.retain(|e| e.group_ids.is_empty() || e.group_ids.iter().any(|s| joined.contains(s)));
+        app.removals.retain(|r| joined.contains(&r.group_id));
         (app.entries.clone(), app.removals.clone())
     }
 
@@ -802,8 +802,8 @@ impl SignedSync {
         self.save();
     }
 
-    pub(super) fn history_opened(&self, space: &str) {
-        if let Some(id) = space_id(space) {
+    pub(super) fn history_opened(&self, group: &str) {
+        if let Some(id) = group_id(group) {
             self.vault.lock().history_opened(id);
             self.save();
         }
@@ -819,23 +819,23 @@ impl SignedSync {
 
     // ── Removals and comments ─────────────────────────────────────
 
-    /// Take an item out of a space with a signed removal. `None` when the vault
+    /// Take an item out of a group with a signed removal. `None` when the vault
     /// does not know the item, which is then a v2 one.
-    pub(super) async fn remove_from_space(
+    pub(super) async fn remove_from_group(
         &self,
-        space: &str,
+        group: &str,
         author: &str,
         client_id: &str,
         entry_type: &str,
     ) -> Result<Option<Row>, String> {
-        let ids = (space_id(space), user_id(author), item_ref(client_id, entry_type));
+        let ids = (group_id(group), user_id(author), item_ref(client_id, entry_type));
         let (Some(id), Some(author), Some(item)) = ids else { return Ok(None) };
-        let removal = match self.vault.lock().remove_from_space(id, author, item, now_ms()) {
+        let removal = match self.vault.lock().remove_from_group(id, author, item, now_ms()) {
             Ok(removal) => removal,
             Err(VaultError::UnknownItem) => return Ok(None),
             Err(e) => return Err(e.to_string()),
         };
-        let path = format!("/api/v1/spaces/{space}/entries/{client_id}/remove?entry_type={entry_type}");
+        let path = format!("/api/v1/groups/{group}/entries/{client_id}/remove?entry_type={entry_type}");
         self.http.send_route(Method::POST, &path, &removal).await?;
         let done = self.vault.lock().removal_sent(id, &removal);
         self.check(done).map(Some)
@@ -844,24 +844,24 @@ impl SignedSync {
     /// Post a comment. `author` wrote the item it is about.
     pub(super) async fn comment(
         &self,
-        space: &str,
+        group: &str,
         author: &str,
         client_id: &str,
         entry_type: &str,
         body: &str,
     ) -> Result<CommentOut, String> {
-        let ids = (space_id(space), user_id(author), item_ref(client_id, entry_type));
+        let ids = (group_id(group), user_id(author), item_ref(client_id, entry_type));
         let (Some(id), Some(author), Some(item)) = ids else { return Err("bad id".into()) };
         let comment = CommentId(uuid::Uuid::new_v4().into_bytes());
         let seal = || {
             let sealed = self.vault.lock().seal_comment(id, author, item, comment, now_ms(), body.as_bytes());
             self.check(sealed)
         };
-        let mut sent = self.http.add_space_comment(space, &seal()?).await;
-        if sent.as_ref().is_err_and(|e| refused(e, "stale_space_key")) {
-            let owner = self.vault.lock().space_owner(id).ok_or("unknown space")?;
+        let mut sent = self.http.add_group_comment(group, &seal()?).await;
+        if sent.as_ref().is_err_and(|e| refused(e, "stale_group_key")) {
+            let owner = self.vault.lock().group_owner(id).ok_or("unknown group")?;
             self.read_chain(id, owner).await?;
-            sent = self.http.add_space_comment(space, &seal()?).await;
+            sent = self.http.add_group_comment(group, &seal()?).await;
         }
         Ok(sent?)
     }
@@ -876,7 +876,7 @@ impl SignedSync {
         }
         let opened = self.vault.lock().open_comment(&wire::CommentOut {
             id: c.id.clone(),
-            space_id: c.space_id.clone(),
+            group_id: c.group_id.clone(),
             client_id: c.client_id.clone(),
             entry_type: c.entry_type.clone(),
             author_id: c.author_id.clone(),
@@ -976,8 +976,8 @@ impl SignedSync {
         let joined = ctx.joined.lock().clone();
         plan_shares(
             &states,
-            |space| self.space_ready(space).then_some(()),
-            |space| joined.as_ref().is_some_and(|j| !j.contains(space)),
+            |group| self.group_ready(group).then_some(()),
+            |group| joined.as_ref().is_some_and(|j| !j.contains(group)),
         )
     }
 
@@ -998,7 +998,7 @@ impl SignedSync {
         let same_but_pin = base.is_some_and(|b| b.same_but_pin(&ctx.umk, &req.client_id, &view));
 
         let to: Vec<String> = plan.to.into_iter().map(|(s, ())| s).collect();
-        let spaces: Vec<SpaceId> = to.iter().filter_map(|s| space_id(s)).collect();
+        let groups: Vec<GroupId> = to.iter().filter_map(|s| group_id(s)).collect();
         let (inline, file) = match content {
             ItemContent::Inline(text) => (text, None),
             ItemContent::Files(paths) => (serde_json::json!({ "archive": "zip" }).to_string(), Some(FileSource::Paths(paths))),
@@ -1021,13 +1021,13 @@ impl SignedSync {
                 content: inline.as_bytes(),
                 metadata: metadata.as_bytes(),
                 file,
-                spaces: &spaces,
-                only_pin_or_spaces: same_but_pin,
+                groups: &groups,
+                only_pin_or_groups: same_but_pin,
             };
             self.vault.lock().seal(&draft, now_ms())
         };
         let refuse = |e: VaultError| match e {
-            VaultError::SpaceNotReady(_) => Sent::Held,
+            VaultError::GroupNotReady(_) => Sent::Held,
             VaultError::NotYourItem => Sent::Gone,
             e => {
                 log::warn!(target: "sync", "{key} not sealed: {e}");
@@ -1062,13 +1062,13 @@ impl SignedSync {
 
     fn seal_delete(&self, ctx: &PushCtx, key: &str, ticket: Ticket) -> Result<SealedRow, Sent> {
         let item = item_of(key).ok_or(Sent::Gone)?;
-        let spaces: Vec<SpaceId> = tombstone_spaces(ctx, key).iter().filter_map(|s| space_id(s)).collect();
+        let groups: Vec<GroupId> = tombstone_groups(ctx, key).iter().filter_map(|s| group_id(s)).collect();
         let sealed = self.vault.lock().seal_delete(&DeleteDraft {
             item,
             deleted_at_ms: ticket.touched_at,
             kind: if item.entry_type == EntryType::Note { ItemKind::Note } else { ItemKind::Text },
             created_at_ms: ticket.touched_at,
-            spaces: &spaces,
+            groups: &groups,
         });
         match sealed {
             Ok(entry) => Ok(SealedRow { entry, trace: ticket.trace, touched_at: ticket.touched_at, went: None, base_ts: None }),
@@ -1087,8 +1087,8 @@ pub(super) enum Judged {
     /// Carry on with this row, which says only what was signed. A deletion has
     /// no content.
     Row(Box<PulledEntry>, Option<(String, serde_json::Value)>),
-    /// The copy here stays, now in these spaces.
-    Spaces(Vec<String>),
+    /// The copy here stays, now in these groups.
+    Groups(Vec<String>),
     /// Nothing to change. With the receipt, unless the row still waits.
     Done(Option<(Outcome, Reason)>),
 }
@@ -1100,7 +1100,7 @@ impl SignedSync {
         let deleted = |mut row: PulledEntry, author: UserId| {
             row.user_id = Some(to_uuid(&author.0));
             row.deleted_at = row.deleted_at.or_else(|| Some(now_ms()));
-            row.space_ids = Vec::new();
+            row.group_ids = Vec::new();
             Judged::Row(Box::new(row), None)
         };
         match self.open_row(e) {
@@ -1112,7 +1112,7 @@ impl SignedSync {
                 row.updated_at = item.updated_at_ms;
                 row.pinned = item.pinned;
                 row.deleted_at = None;
-                row.space_ids = item.spaces.iter().map(|s| to_uuid(&s.0)).collect();
+                row.group_ids = item.groups.iter().map(|s| to_uuid(&s.0)).collect();
                 row.blob_key = item.file.as_ref().and_then(|f| f.blob_key.clone());
                 let content = String::from_utf8_lossy(&item.content).into_owned();
                 let meta = serde_json::from_slice(&item.metadata).unwrap_or_default();
@@ -1123,7 +1123,7 @@ impl SignedSync {
                 let me = self.vault.lock().user();
                 deleted(row, me)
             }
-            Row::Spaces { spaces, .. } => Judged::Spaces(spaces.iter().map(|s| to_uuid(&s.0)).collect()),
+            Row::Groups { groups, .. } => Judged::Groups(groups.iter().map(|s| to_uuid(&s.0)).collect()),
             Row::Skipped(why) => Judged::Done(Some((Outcome::Skipped, Reason::Vault(why)))),
             Row::Rejected(why) => {
                 log::warn!(target: "sync", "{} refused: {}", e.client_id, why.code());
@@ -1135,7 +1135,7 @@ impl SignedSync {
 }
 
 impl SyncClient {
-    /// Items taken out of a space, from a pull or live.
+    /// Items taken out of a group, from a pull or live.
     pub(crate) fn take_removals(&self, removals: &[RemovedEntry], trace_id: Option<&str>) {
         let signed = self.signed();
         for r in removals {
@@ -1144,7 +1144,7 @@ impl SyncClient {
                 None | Some((_, Row::Format2)) => {
                     let named = |id: &str| Some(id.to_string()).filter(|id| !id.is_empty());
                     let author = named(&r.author_id);
-                    self.drop_space_entry(&r.space_id, &r.client_id, &r.entry_type, author.as_deref(), named(&r.removed_by))
+                    self.drop_group_entry(&r.group_id, &r.client_id, &r.entry_type, author.as_deref(), named(&r.removed_by))
                 }
                 Some((_, Row::Waiting { .. })) => continue,
                 Some((_, outcome @ (Row::Skipped(why) | Row::Rejected(why)))) => {
@@ -1165,12 +1165,12 @@ impl SyncClient {
     /// Carry out a removal that was signed. Who wrote the item and who took it
     /// out come from the signature, never from what the server says beside it.
     fn apply_removal(&self, signed: &SignedSync, outcome: &Row) -> bool {
-        let Row::Removed { item, author, space, by_owner, .. } = outcome else {
+        let Row::Removed { item, author, group, by_owner, .. } = outcome else {
             return false;
         };
-        let remover = if *by_owner { signed.vault.lock().space_owner(*space) } else { Some(*author) };
-        self.drop_space_entry(
-            &to_uuid(&space.0),
+        let remover = if *by_owner { signed.vault.lock().group_owner(*group) } else { Some(*author) };
+        self.drop_group_entry(
+            &to_uuid(&group.0),
             &to_uuid(&item.id.0),
             wire::entry_type_text(item.entry_type),
             Some(&to_uuid(&author.0)),
@@ -1178,27 +1178,27 @@ impl SyncClient {
         )
     }
 
-    /// Take an item out of a space, as its author or the space's owner.
-    pub(crate) async fn remove_space_entry(&self, space: &str, client_id: &str, entry_type: &str) -> Result<(), String> {
+    /// Take an item out of a group, as its author or the group's owner.
+    pub(crate) async fn remove_group_entry(&self, group: &str, client_id: &str, entry_type: &str) -> Result<(), String> {
         let http = self.http().ok_or("Not signed in")?;
         let me = self.self_user_id();
         if let Some(signed) = self.signed() {
             let author = self.id_map.lock().owner_of(&format!("{entry_type}:{client_id}")).or_else(|| me.clone());
             let author = author.unwrap_or_default();
-            if let Some(outcome) = signed.remove_from_space(space, &author, client_id, entry_type).await? {
+            if let Some(outcome) = signed.remove_from_group(group, &author, client_id, entry_type).await? {
                 self.apply_removal(&signed, &outcome);
                 signed.save();
                 return Ok(());
             }
         }
-        http.remove_space_entry(space, client_id, entry_type).await?;
+        http.remove_group_entry(group, client_id, entry_type).await?;
         // Whoever the entry belongs to, this account is the one taking it out,
         // and that is what the placeholder says.
-        self.drop_space_entry(space, client_id, entry_type, None, me);
+        self.drop_group_entry(group, client_id, entry_type, None, me);
         Ok(())
     }
 
-    /// Offer the rows that had to wait again, now that the spaces are up to date.
+    /// Offer the rows that had to wait again, now that the groups are up to date.
     pub(super) async fn offer_waiting(&self, signed: &SignedSync, joined: &HashSet<String>) {
         let (entries, removals) = signed.waiting(joined);
         if entries.is_empty() && removals.is_empty() {

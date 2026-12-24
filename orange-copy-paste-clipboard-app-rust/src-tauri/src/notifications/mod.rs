@@ -93,7 +93,7 @@ pub enum Cue {
     Arrived,
     /// Somebody wants something from you: an invite, a request to join.
     Knock,
-    /// A door opened - a space became readable, a join was approved.
+    /// A door opened - a group became readable, a join was approved.
     Unlocked,
     /// Something was refused. Not an alarm; nothing here is urgent.
     Refused,
@@ -116,9 +116,9 @@ impl Cue {
     /// What a kind sounds like when the raiser does not say otherwise.
     fn for_kind(kind: NotificationKind) -> Self {
         match kind {
-            NotificationKind::SpaceInvite => Self::Knock,
+            NotificationKind::GroupInvite => Self::Knock,
             NotificationKind::SyncWarning => Self::Refused,
-            NotificationKind::SpaceActivity
+            NotificationKind::GroupActivity
             | NotificationKind::Announcement
             | NotificationKind::Reminder => Self::Arrived,
         }
@@ -154,8 +154,8 @@ pub fn raise_announcement(app: &tauri::AppHandle, item: crate::sync::client::Ann
 
 /// [`raise`], with the sound named rather than inferred.
 ///
-/// Only for rows whose kind is too broad to sound right: "a space became
-/// readable" and "you were let in" are both space activity, and both deserve the
+/// Only for rows whose kind is too broad to sound right: "a group became
+/// readable" and "you were let in" are both group activity, and both deserve the
 /// door-opening sound rather than the generic arrival.
 pub fn raise_cued(app: &tauri::AppHandle, notification: Notification, cue: Option<Cue>) {
     let alert = Alert::from(&notification, cue);
@@ -179,9 +179,9 @@ struct Alert {
     body: String,
     cue: Cue,
     kind: NotificationKind,
-    /// The space this row is about, for the os-notify "already looking at it"
-    /// test. Only space rows carry it, and only they read it.
-    space_id: Option<String>,
+    /// The group this row is about, for the os-notify "already looking at it"
+    /// test. Only group rows carry it, and only they read it.
+    group_id: Option<String>,
 }
 
 impl Alert {
@@ -192,7 +192,7 @@ impl Alert {
             body: n.body.clone(),
             cue: cue.unwrap_or_else(|| Cue::for_kind(n.kind)),
             kind: n.kind,
-            space_id: n.data.get("space_id").cloned(),
+            group_id: n.data.get("group_id").cloned(),
         }
     }
 
@@ -209,7 +209,7 @@ impl Alert {
             &self.title,
             &self.body,
             self.kind,
-            self.space_id.as_deref(),
+            self.group_id.as_deref(),
         );
     }
 }

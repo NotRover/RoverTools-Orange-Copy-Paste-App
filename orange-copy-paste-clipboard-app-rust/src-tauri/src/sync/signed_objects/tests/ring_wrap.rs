@@ -16,7 +16,7 @@ use super::*;
 /// The sender's X25519 key inside the X-Wing ciphertext.
 const EPHEMERAL: std::ops::Range<usize> = 1206..1238;
 
-fn resigned(s: &Space, wrap: &[u8], change: impl Fn(&mut [u8])) -> Vec<u8> {
+fn resigned(s: &Group, wrap: &[u8], change: impl Fn(&mut [u8])) -> Vec<u8> {
     let mut bytes = wrap.to_vec();
     change(&mut bytes);
     let mut w = s.alice.begin(kind::RING_WRAP);
@@ -24,24 +24,24 @@ fn resigned(s: &Space, wrap: &[u8], change: impl Fn(&mut [u8])) -> Vec<u8> {
     s.alice.finish(labels::SIG_RING, w)
 }
 
-fn open(s: &Space, wrap: &[u8], me: &AccountKeys) -> Error {
+fn open(s: &Group, wrap: &[u8], me: &AccountKeys) -> Error {
     err(unwrap_ring(wrap, me, s.alice.identity(), &s.state))
 }
 
-fn for_bob(s: &Space) -> Vec<u8> {
+fn for_bob(s: &Group) -> Vec<u8> {
     wrap_ring(&s.alice, &s.state, &s.ring, s.bob.identity()).unwrap()
 }
 
 #[test]
 fn sizes_are_the_documented_ones() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     assert_eq!((BUNDLE_LEN, s.bob.bundle().len()), (1330, 1330));
     assert_eq!(for_bob(&s).len(), 1354 + 32);
 }
 
 #[test]
 fn every_wrap_has_a_new_ephemeral_key() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let (a, b) = (for_bob(&s), for_bob(&s));
     assert_ne!(a[EPHEMERAL], b[EPHEMERAL]);
     assert_ne!(a[118..1206], b[118..1206]);
@@ -49,7 +49,7 @@ fn every_wrap_has_a_new_ephemeral_key() {
 
 #[test]
 fn a_swapped_ephemeral_key_is_refused() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let (wrap, other) = (for_bob(&s), for_bob(&s));
     let mut unsigned = wrap.clone();
     unsigned[EPHEMERAL].copy_from_slice(&other[EPHEMERAL]);
@@ -67,7 +67,7 @@ fn a_swapped_ephemeral_key_is_refused() {
 
 #[test]
 fn a_low_order_ephemeral_key_is_refused() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let wrap = for_bob(&s);
     for point in LOW_ORDER.map(unhex) {
         let forged = resigned(&s, &wrap, |b| b[EPHEMERAL].copy_from_slice(&point));
@@ -77,7 +77,7 @@ fn a_low_order_ephemeral_key_is_refused() {
 
 #[test]
 fn the_wrong_recipient_cannot_open_a_wrap() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let wrap = for_bob(&s);
     assert_eq!(open(&s, &wrap, &s.owner), Error::WrongRecipient);
     // Readdressed to the owner by the sender's own signature.
@@ -93,7 +93,7 @@ fn the_wrong_recipient_cannot_open_a_wrap() {
 /// nonce or the additional data unnoticed.
 #[test]
 fn the_wrap_key_binds_the_header() {
-    let s = Space::new(CLOSED);
+    let s = Group::new(CLOSED);
     let fixed = &mut |out: &mut [u8]| {
         out.fill(9);
         Ok(())

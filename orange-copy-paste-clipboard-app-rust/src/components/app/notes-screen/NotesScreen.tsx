@@ -33,9 +33,9 @@ import { useSelectionSummary } from "../../../hooks/useSelectionSummary";
 import BulkActionsBar from "../clipboard-screen/bulk-actions/BulkActionsBar";
 import CardMenu from "../card-menu/CardMenu";
 import {
-  useSpaceShares,
+  useGroupShares,
   useRemoteEntryKeys,
-} from "../../../hooks/useSpaceShares";
+} from "../../../hooks/useGroupShares";
 import { ActiveFilterStrip } from "../clipboard-screen/search-filter/FilterParts";
 import {
   isInCloud,
@@ -107,7 +107,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   const searchRef = useRef<HTMLInputElement>(null);
 
   const multiSelect = useMultiSelect();
-  const spaceShares = useSpaceShares();
+  const groupShares = useGroupShares();
   // The menu needs these to say whether the note already has a server copy,
   // and the filters need them to answer "which notes have I not uploaded".
   const noteSyncStates = useEntrySyncStates();
@@ -118,17 +118,17 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   const cloudFilterContext = useMemo(
     () => ({
       syncStates: noteSyncStates,
-      shares: spaceShares.shares,
+      shares: groupShares.shares,
       remoteKeys,
-      spaces: spaceShares.spaces,
-      signedIn: spaceShares.signedIn,
+      groups: groupShares.groups,
+      signedIn: groupShares.signedIn,
     }),
     [
       noteSyncStates,
-      spaceShares.shares,
+      groupShares.shares,
       remoteKeys,
-      spaceShares.spaces,
-      spaceShares.signedIn,
+      groupShares.groups,
+      groupShares.signedIn,
     ],
   );
 
@@ -713,12 +713,12 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                           ? noteSyncStates[`note:${n.id}`]
                           : undefined
                       }
-                      sharedSpaceNames={(
-                        spaceShares.shares[`note:${n.id}`] ?? []
+                      sharedGroupNames={(
+                        groupShares.shares[`note:${n.id}`] ?? []
                       )
                         .map(
                           (id) =>
-                            spaceShares.spaces.find((sp) => sp.id === id)?.name,
+                            groupShares.groups.find((sp) => sp.id === id)?.name,
                         )
                         .filter((name): name is string => !!name)}
                       owner={noteOwners[`note:${n.id}`]}
@@ -803,13 +803,13 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 return next;
               });
             }}
-            spaces={spaceShares.spaces}
-            signedIn={spaceShares.signedIn}
-            itemSpaceIds={spaceShares.shares[`note:${menuNote.id}`]}
-            onToggleSpace={
+            groups={groupShares.groups}
+            signedIn={groupShares.signedIn}
+            itemGroupIds={groupShares.shares[`note:${menuNote.id}`]}
+            onToggleGroup={
               remoteKeys.has(`note:${menuNote.id}`)
                 ? undefined
-                : (spaceId) => spaceShares.toggle("note", menuNote.id, spaceId)
+                : (groupId) => groupShares.toggle("note", menuNote.id, groupId)
             }
             inCloud={isInCloud(noteSyncStates[`note:${menuNote.id}`])}
             onToggleCloud={

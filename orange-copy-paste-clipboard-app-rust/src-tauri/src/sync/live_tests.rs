@@ -224,7 +224,7 @@ async fn run(base: String, admin: Admin) {
     // One bad item in a batch.
     let bad = {
         let mut req = note(&umk, &new_id(), &view("x", false), None);
-        req.space_ids = vec![new_id()];
+        req.group_ids = vec![new_id()];
         req
     };
     let (good, bad) = tokio::join!(push(&a, note(&umk, &new_id(), &view("y", false), None)), push(&a, bad));
@@ -232,7 +232,7 @@ async fn run(base: String, admin: Admin) {
     assert!(matches!(bad, Sent::Refused(Refusal::NotAMember)));
     let batch = [note(&umk, &new_id(), &view("x", false), None), {
         let mut req = note(&umk, &new_id(), &view("x", false), None);
-        req.space_ids = vec![new_id()];
+        req.group_ids = vec![new_id()];
         req
     }];
     let err = a.push_entries(&batch).await.unwrap_err();

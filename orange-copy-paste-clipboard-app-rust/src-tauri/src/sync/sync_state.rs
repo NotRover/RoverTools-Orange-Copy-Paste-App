@@ -19,11 +19,11 @@ pub struct SyncState {
     pub device_id: String,
     /// User UUID — used to scope the keychain entry and id_map lookups.
     pub user_id: String,
-    /// Spaces whose back catalogue this device has already gone back for.
+    /// Groups whose back catalogue this device has already gone back for.
     ///
-    /// An owner opening a space's history is announced over the socket, which
+    /// An owner opening a group's history is announced over the socket, which
     /// only reaches members who are running at that moment. This is the durable
-    /// half: a space that allows earlier items and is not listed here still owes
+    /// half: a group that allows earlier items and is not listed here still owes
     /// this device a backfill, whenever it next signs in.
     #[serde(default)]
     pub history_backfilled: Vec<String>,
@@ -40,14 +40,14 @@ pub struct SyncState {
     /// better guess for those entries than assuming this machine is right.
     #[serde(default)]
     pub clock_offset_ms: i64,
-    /// Spaces this device has already said "you can read this now" about.
+    /// Groups this device has already said "you can read this now" about.
     ///
     /// The keyring itself lives only in memory, so every launch unwraps it from
     /// scratch and every launch looks like the moment access arrived. This is
     /// the durable half of that question: gaining access is news once, and a
     /// restart is not it. Ids only - nothing here is key material.
     #[serde(default)]
-    pub spaces_announced: Vec<String>,
+    pub groups_announced: Vec<String>,
     /// Whether this install has rebuilt its record of who wrote what.
     ///
     /// False on every install that predates the fix for bug #8. Those records
@@ -64,7 +64,7 @@ pub struct SyncState {
     pub placeholders_repaired: bool,
     /// Whether this device owes itself a restore sweep: set by every sign-in,
     /// by a blob download from a pull or live row that did not land, and by a
-    /// space row that arrived before its key. Cleared once a sweep finishes.
+    /// group row that arrived before its key. Cleared once a sweep finishes.
     #[serde(default)]
     pub restore_owed: bool,
     /// `(missing, gap)` as counted right after the last sweep. A later count
@@ -202,32 +202,32 @@ impl SyncStateStore {
         self.save();
     }
 
-    /// Record that the user has been told they can read a space. Returns false
+    /// Record that the user has been told they can read a group. Returns false
     /// when they were already told, which is what suppresses the row on the next
     /// launch.
-    pub fn mark_space_announced(&mut self, space_id: &str) -> bool {
-        if self.data.spaces_announced.iter().any(|s| s == space_id) {
+    pub fn mark_group_announced(&mut self, group_id: &str) -> bool {
+        if self.data.groups_announced.iter().any(|s| s == group_id) {
             return false;
         }
-        self.data.spaces_announced.push(space_id.to_string());
+        self.data.groups_announced.push(group_id.to_string());
         self.save();
         true
     }
 
-    /// Record that this device has pulled a space's earlier items, so it does
+    /// Record that this device has pulled a group's earlier items, so it does
     /// not sweep the whole account again on every launch. Returns false when the
-    /// space was already recorded.
-    pub fn mark_history_backfilled(&mut self, space_id: &str) -> bool {
-        if self.data.history_backfilled.iter().any(|s| s == space_id) {
+    /// group was already recorded.
+    pub fn mark_history_backfilled(&mut self, group_id: &str) -> bool {
+        if self.data.history_backfilled.iter().any(|s| s == group_id) {
             return false;
         }
-        self.data.history_backfilled.push(space_id.to_string());
+        self.data.history_backfilled.push(group_id.to_string());
         self.save();
         true
     }
 
-    pub fn has_history_backfilled(&self, space_id: &str) -> bool {
-        self.data.history_backfilled.iter().any(|s| s == space_id)
+    pub fn has_history_backfilled(&self, group_id: &str) -> bool {
+        self.data.history_backfilled.iter().any(|s| s == group_id)
     }
 
     pub fn set_restore_owed(&mut self, owed: bool) {
@@ -340,9 +340,9 @@ mod tests {
             "device_id": "device-uuid",
             "user_id": "user-uuid",
             "settings_updated_at": 1723499999000,
-            "history_backfilled": ["space-a"],
+            "history_backfilled": ["group-a"],
             "announcements_cursor": 7,
-            "spaces_announced": ["space-b"],
+            "groups_announced": ["group-b"],
             "authorship_repaired": true
         }"#;
 
@@ -351,9 +351,9 @@ mod tests {
         assert_eq!(state.last_server_ts, Some(1723500000000));
         assert_eq!(state.device_id, "device-uuid");
         assert_eq!(state.user_id, "user-uuid");
-        assert_eq!(state.history_backfilled, vec!["space-a".to_string()]);
+        assert_eq!(state.history_backfilled, vec!["group-a".to_string()]);
         assert_eq!(state.announcements_cursor, 7);
-        assert_eq!(state.spaces_announced, vec!["space-b".to_string()]);
+        assert_eq!(state.groups_announced, vec!["group-b".to_string()]);
         assert!(state.authorship_repaired);
         assert!(!state.restore_owed);
         assert_eq!(state.restore_mark, (0, 0));

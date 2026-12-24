@@ -27,9 +27,9 @@ import { useSearchHighlight } from "../../../hooks/useSearchHighlight";
 import { setCloudCopy } from "../../../hooks/cloudActions";
 import { useStickySet } from "../../../hooks/useSticky";
 import {
-  useSpaceShares,
+  useGroupShares,
   useRemoteEntryKeys,
-} from "../../../hooks/useSpaceShares";
+} from "../../../hooks/useGroupShares";
 import { clickEndsSelection, useMultiSelect } from "../../../hooks/useMultiSelect";
 import { useClickOutside } from "../../../hooks/useClickOutside";
 import { useLayoutTransition } from "../../../hooks/useLayoutTransition";
@@ -249,31 +249,31 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const entryOwners = useEntryOwners();
   const syncBadgesVisible = useSyncBadgesVisible();
   const clickAction = useCardClickAction();
-  const spaceShares = useSpaceShares();
+  const groupShares = useGroupShares();
 
-  // Sharing a secret by hand asks first: members of the space can show it.
-  // Taking one out of a space, and every other item, goes straight through.
+  // Sharing a secret by hand asks first: members of the group can show it.
+  // Taking one out of a group, and every other item, goes straight through.
   const [secretShare, setSecretShare] = useState<{
     entryId: string;
-    spaceId: string;
+    groupId: string;
   } | null>(null);
   // Read through a ref so the callback, a prop of every card, stays the same.
-  const shareStateRef = useRef({ entries, spaceShares });
-  shareStateRef.current = { entries, spaceShares };
-  const toggleEntrySpace = useCallback(
-    (entryId: string, spaceId: string) => {
-      const { entries, spaceShares } = shareStateRef.current;
+  const shareStateRef = useRef({ entries, groupShares });
+  shareStateRef.current = { entries, groupShares };
+  const toggleEntryGroup = useCallback(
+    (entryId: string, groupId: string) => {
+      const { entries, groupShares } = shareStateRef.current;
       const entry = entries.find((e) => e.id === entryId);
-      const adding = !spaceShares.shares[`clipboard:${entryId}`]?.includes(
-        spaceId,
+      const adding = !groupShares.shares[`clipboard:${entryId}`]?.includes(
+        groupId,
       );
-      if (entry?.secret && adding) setSecretShare({ entryId, spaceId });
-      else spaceShares.toggle("clipboard", entryId, spaceId);
+      if (entry?.secret && adding) setSecretShare({ entryId, groupId });
+      else groupShares.toggle("clipboard", entryId, groupId);
     },
     [],
   );
-  const secretShareSpace = secretShare
-    ? spaceShares.spaces.find((sp) => sp.id === secretShare.spaceId)?.name
+  const secretShareGroup = secretShare
+    ? groupShares.groups.find((sp) => sp.id === secretShare.groupId)?.name
     : undefined;
 
   const remoteKeys = useRemoteEntryKeys();
@@ -289,18 +289,18 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     () => ({
       secretHits,
       syncStates: entrySyncStates,
-      shares: spaceShares.shares,
+      shares: groupShares.shares,
       remoteKeys,
-      spaces: spaceShares.spaces,
-      signedIn: spaceShares.signedIn,
+      groups: groupShares.groups,
+      signedIn: groupShares.signedIn,
     }),
     [
       secretHits,
       entrySyncStates,
-      spaceShares.shares,
+      groupShares.shares,
       remoteKeys,
-      spaceShares.spaces,
-      spaceShares.signedIn,
+      groupShares.groups,
+      groupShares.signedIn,
     ],
   );
 
@@ -418,20 +418,20 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
     multiSelect.selectedIds,
   );
 
-  // Spaces every selected entry is already in, so one click can share the
+  // Groups every selected entry is already in, so one click can share the
   // whole selection or take it back out.
-  const commonSpaceIds = useMemo(() => {
+  const commonGroupIds = useMemo(() => {
     const ids = [...multiSelect.selectedIds];
     if (ids.length === 0) return [];
-    const first = spaceShares.shares[`clipboard:${ids[0]}`] ?? [];
-    return first.filter((spaceId) =>
+    const first = groupShares.shares[`clipboard:${ids[0]}`] ?? [];
+    return first.filter((groupId) =>
       ids.every((id) =>
-        (spaceShares.shares[`clipboard:${id}`] ?? []).includes(spaceId),
+        (groupShares.shares[`clipboard:${id}`] ?? []).includes(groupId),
       ),
     );
-  }, [multiSelect.selectedIds, spaceShares.shares]);
+  }, [multiSelect.selectedIds, groupShares.shares]);
 
-  // Cloud and space actions only ever apply to entries we wrote: rows are keyed
+  // Cloud and group actions only ever apply to entries we wrote: rows are keyed
   // by owner, so a push or a tombstone for someone else's entry is a no-op that
   // would still be counted in the toast.
   const selectedOwnIds = useMemo(
@@ -499,14 +499,14 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
           onSetLabels={onSetLabels}
           onAddLabel={onAddLabel}
           availableLabels={availableLabels}
-          spaces={spaceShares.spaces}
-          signedIn={spaceShares.signedIn}
-          itemSpaceIds={spaceShares.shares[`clipboard:${viewingEntry.id}`]}
-          onToggleSpace={
+          groups={groupShares.groups}
+          signedIn={groupShares.signedIn}
+          itemGroupIds={groupShares.shares[`clipboard:${viewingEntry.id}`]}
+          onToggleGroup={
             remoteKeys.has(`clipboard:${viewingEntry.id}`)
               ? undefined
-              : (spaceId) =>
-                  toggleEntrySpace(viewingEntry.id, spaceId)
+              : (groupId) =>
+                  toggleEntryGroup(viewingEntry.id, groupId)
           }
           inCloud={isInCloud(entrySyncStates[`clipboard:${viewingEntry.id}`])}
           onToggleCloud={
@@ -536,13 +536,13 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
       <ConfirmDeleteDialog
         open={secretShare !== null}
         title="Share a secret?"
-        message={`Members of ${secretShareSpace ?? "this group"} will be able to show it.`}
+        message={`Members of ${secretShareGroup ?? "this group"} will be able to show it.`}
         confirmLabel="Share"
         noOptOut
         onCancel={() => setSecretShare(null)}
         onConfirm={() => {
           if (secretShare)
-            spaceShares.toggle("clipboard", secretShare.entryId, secretShare.spaceId);
+            groupShares.toggle("clipboard", secretShare.entryId, secretShare.groupId);
           setSecretShare(null);
         }}
       />
@@ -644,13 +644,13 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                   }}
                   availableLabels={availableLabels}
                   commonLabels={commonLabels}
-                  spaces={spaceShares.spaces}
-                  commonSpaceIds={commonSpaceIds}
-                  onBulkToggleSpace={(spaceId, share) =>
-                    spaceShares.bulkToggle(
+                  groups={groupShares.groups}
+                  commonGroupIds={commonGroupIds}
+                  onBulkToggleGroup={(groupId, share) =>
+                    groupShares.bulkToggle(
                       "clipboard",
                       selectedOwnIds,
-                      spaceId,
+                      groupId,
                       share,
                     )
                   }
@@ -795,24 +795,24 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                                 ? entrySyncStates[`clipboard:${entry.id}`]
                                 : undefined
                             }
-                            spaces={spaceShares.spaces}
-                            signedIn={spaceShares.signedIn}
-                            itemSpaceIds={
-                              spaceShares.shares[`clipboard:${entry.id}`]
+                            groups={groupShares.groups}
+                            signedIn={groupShares.signedIn}
+                            itemGroupIds={
+                              groupShares.shares[`clipboard:${entry.id}`]
                             }
-                            sharedSpaceNames={spaceShares.namesFor(
+                            sharedGroupNames={groupShares.namesFor(
                               "clipboard",
                               entry.id,
                             )}
-                            waitingSpaceNames={spaceShares.waitingNamesFor(
+                            waitingGroupNames={groupShares.waitingNamesFor(
                               "clipboard",
                               entry.id,
                             )}
                             owner={entryOwners[`clipboard:${entry.id}`]}
-                            onToggleSpace={
+                            onToggleGroup={
                               remoteKeys.has(`clipboard:${entry.id}`)
                                 ? undefined
-                                : toggleEntrySpace
+                                : toggleEntryGroup
                             }
                             inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
                             onToggleCloud={

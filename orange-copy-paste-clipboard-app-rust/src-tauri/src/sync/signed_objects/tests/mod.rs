@@ -12,11 +12,11 @@ use sha2::{Digest, Sha256};
 
 use super::*;
 
-pub(super) const SPACE: SpaceId = SpaceId([0x51; 16]);
-pub(super) const OPEN: SpaceSettings =
-    SpaceSettings { approval: ApprovalPolicy::AnyMember, share_history: true };
-pub(super) const CLOSED: SpaceSettings =
-    SpaceSettings { approval: ApprovalPolicy::OwnerOnly, share_history: true };
+pub(super) const GROUP: GroupId = GroupId([0x51; 16]);
+pub(super) const OPEN: GroupSettings =
+    GroupSettings { approval: ApprovalPolicy::AnyMember, share_history: true };
+pub(super) const CLOSED: GroupSettings =
+    GroupSettings { approval: ApprovalPolicy::OwnerOnly, share_history: true };
 
 /// A user whose master key and id are both the byte `n`.
 pub(super) fn account(n: u8) -> AccountKeys {
@@ -70,28 +70,28 @@ pub(super) fn tombstone(n: u8) -> TombstoneDraft {
     }
 }
 
-/// A space owned by account 1 with accounts 2 and 3 in it.
-pub(super) struct Space {
+/// A group owned by account 1 with accounts 2 and 3 in it.
+pub(super) struct Group {
     pub owner: AccountKeys,
     pub alice: AccountKeys,
     pub bob: AccountKeys,
     pub ring: KeyRing,
-    pub state: SpaceState,
+    pub state: GroupState,
 }
 
-impl Space {
-    pub fn new(settings: SpaceSettings) -> Self {
+impl Group {
+    pub fn new(settings: GroupSettings) -> Self {
         let (owner, alice, bob) = (account(1), account(2), account(3));
-        let ring = KeyRing::generate(SPACE).unwrap();
+        let ring = KeyRing::generate(GROUP).unwrap();
         let members = [Member::new(alice.identity()), Member::new(bob.identity())];
         let list = sign_first_list(&owner, settings, &members, &ring).unwrap();
-        let state = SpaceState::open(&list, SPACE, owner.identity()).unwrap();
+        let state = GroupState::open(&list, GROUP, owner.identity()).unwrap();
         Self { owner, alice, bob, ring, state }
     }
 
     /// The state another device would build from the same list.
-    pub fn fresh_state(&self) -> SpaceState {
-        SpaceState::open(self.state.list_bytes(), SPACE, self.owner.identity()).unwrap()
+    pub fn fresh_state(&self) -> GroupState {
+        GroupState::open(self.state.list_bytes(), GROUP, self.owner.identity()).unwrap()
     }
 
     pub fn next_list(&self, members: &[&AccountKeys], ring: &KeyRing) -> Result<Vec<u8>, Error> {

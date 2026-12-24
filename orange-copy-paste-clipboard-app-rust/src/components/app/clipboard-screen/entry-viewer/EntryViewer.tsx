@@ -1,7 +1,7 @@
 /**
  * The full view of one clipboard entry.
  *
- * Replaces the grid rather than floating over it, the same way the Spaces
+ * Replaces the grid rather than floating over it, the same way the Groups
  * screen shows an item, so the whole window is available for reading. Cards
  * carry a fixed short preview and nothing else - this is the only place an
  * entry is shown whole, which is why it can afford real typography, a source
@@ -16,7 +16,7 @@ import React, {
   useState,
 } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
-import type { ClipboardEntry, Space } from "../../../../types";
+import type { ClipboardEntry, Group } from "../../../../types";
 import {
   deriveDisplayKind,
   fileNameFromPath,
@@ -31,9 +31,9 @@ import { labelColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
-import { MemberFaces } from "../../spaces-screen/MemberFaces";
-import { spaceLook } from "../../spaces-screen/SpaceAvatar";
-import { useSpacePeople } from "../../../../hooks/useSpacePeople";
+import { MemberFaces } from "../../groups-screen/MemberFaces";
+import { groupLook } from "../../groups-screen/GroupAvatar";
+import { useGroupPeople } from "../../../../hooks/useGroupPeople";
 import OwnerChip from "../entry-card/OwnerChip";
 import CardMenu from "../../card-menu/CardMenu";
 import {
@@ -201,7 +201,7 @@ const EntryViewer: React.FC<{
   isInClipboard?: boolean;
   /** Cloud badge state, when the badges are switched on. */
   syncState?: EntrySyncState;
-  /** Set only when the entry arrived from another member of a space. */
+  /** Set only when the entry arrived from another member of a group. */
   owner?: EntryOwner;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
@@ -209,12 +209,12 @@ const EntryViewer: React.FC<{
   /** Add a new label to the list. */
   onAddLabel?: (name: string) => void;
   availableLabels?: string[];
-  /** Spaces this account belongs to, for the share submenu and the chips. */
-  spaces?: Space[];
+  /** Groups this account belongs to, for the share submenu and the chips. */
+  groups?: Group[];
   signedIn?: boolean;
-  /** Spaces this entry is shared into. */
-  itemSpaceIds?: string[];
-  onToggleSpace?: (spaceId: string) => void;
+  /** Groups this entry is shared into. */
+  itemGroupIds?: string[];
+  onToggleGroup?: (groupId: string) => void;
   /** Whether a copy of this entry exists on the server. */
   inCloud?: boolean;
   onToggleCloud?: (upload: boolean) => void;
@@ -230,14 +230,14 @@ const EntryViewer: React.FC<{
   onSetLabels,
   onAddLabel,
   availableLabels = [],
-  spaces,
+  groups,
   signedIn,
-  itemSpaceIds,
-  onToggleSpace,
+  itemGroupIds,
+  onToggleGroup,
   inCloud,
   onToggleCloud,
 }) => {
-  const people = useSpacePeople(!!signedIn && !!itemSpaceIds?.length);
+  const people = useGroupPeople(!!signedIn && !!itemGroupIds?.length);
   const [copied, setCopied] = useState(false);
   const [renaming, setRenaming] = useState(false);
   // Rich text gets a source view, plain text a wrap switch, images an
@@ -594,27 +594,27 @@ const EntryViewer: React.FC<{
             </span>
           );
         })}
-        {itemSpaceIds?.map((id) => {
-          const space = spaces?.find((s) => s.id === id);
-          const look = spaceLook(id, space?.icon, space?.color);
-          const name = space?.name ?? "a group";
-          const waiting = space && !space.has_key;
+        {itemGroupIds?.map((id) => {
+          const group = groups?.find((s) => s.id === id);
+          const look = groupLook(id, group?.icon, group?.color);
+          const name = group?.name ?? "a group";
+          const waiting = group && !group.has_key;
           return (
             <span
               key={id}
-              className={`card-type-chip ${waiting ? "cv-chip--waiting" : "space-tint"}`}
-              style={{ "--space-hue": look.color.fill } as React.CSSProperties}
+              className={`card-type-chip ${waiting ? "cv-chip--waiting" : "group-tint"}`}
+              style={{ "--group-hue": look.color.fill } as React.CSSProperties}
               data-tooltip={waiting ? `Waiting for the key to group: ${name}` : `Shared to group: ${name}`}
             >
               <look.icon.Icon size={12} />
               <span className="card-type-label">
                 {waiting ? `${name} (no key yet)` : name}
               </span>
-              {people && space && (
+              {people && group && (
                 <MemberFaces
                   members={people.members.get(id) ?? []}
                   selfUserId={people.me}
-                  memberCount={space.member_count}
+                  memberCount={group.member_count}
                 />
               )}
             </span>
@@ -719,10 +719,10 @@ const EntryViewer: React.FC<{
               : [...entry.labels, label],
           );
         }}
-        spaces={spaces}
+        groups={groups}
         signedIn={signedIn}
-        itemSpaceIds={itemSpaceIds}
-        onToggleSpace={onToggleSpace}
+        itemGroupIds={itemGroupIds}
+        onToggleGroup={onToggleGroup}
         inCloud={inCloud}
         onToggleCloud={onToggleCloud}
       />

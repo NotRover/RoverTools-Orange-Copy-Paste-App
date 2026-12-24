@@ -6,7 +6,7 @@ import "./OwnerChip.css";
 /**
  * Who sent an entry that came from someone else.
  *
- * Shown only on entries that arrived through a space. Your own items carry no
+ * Shown only on entries that arrived through a group. Your own items carry no
  * chip at all: everything on these screens is yours by default, so a badge on
  * every row would say nothing and a badge on some rows says exactly the thing
  * that was missing - this one is not yours.

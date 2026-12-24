@@ -76,7 +76,7 @@
   color: var(--text-secondary, #a0a0a0);
 }
 
-/* The specifics - sender, counts, space names - lifted out of the muted prose
+/* The specifics - sender, counts, group names - lifted out of the muted prose
    so they read at a glance. */
 .cdd-hi {
   color: var(--accent, #ff3e1c);

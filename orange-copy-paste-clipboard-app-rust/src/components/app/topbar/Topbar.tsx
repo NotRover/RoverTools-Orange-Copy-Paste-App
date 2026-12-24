@@ -131,11 +131,11 @@ export const LayoutSegment: React.FC<{
   onLayoutChange: (l: ClipboardLayout) => void;
   /** Show the single-column option (clipboard screen only). */
   showSingle?: boolean;
-  /** Tooltips for the two shared options. The Spaces feed calls the same two
+  /** Tooltips for the two shared options. The Groups feed calls the same two
    *  layouts cards and rows, so it names them itself. */
   tilesLabel?: string;
   listLabel?: string;
-  /** Same slot, different shape: columns on the clipboard, rows on Spaces. */
+  /** Same slot, different shape: columns on the clipboard, rows on Groups. */
   listIcon?: React.ReactNode;
 }> = ({
   layout,

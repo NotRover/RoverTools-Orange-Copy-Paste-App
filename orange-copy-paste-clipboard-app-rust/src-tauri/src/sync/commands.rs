@@ -10,11 +10,11 @@ use std::sync::Arc;
 use tauri::{Emitter, Manager, State};
 
 use crate::state::AppState;
-use crate::sync::client::{CreateSpaceRequest, JoinSpaceRequest};
+use crate::sync::client::{CreateGroupRequest, JoinGroupRequest};
 use crate::sync::config::SyncConfig;
 use crate::sync::crypto;
 use crate::sync::types::{
-    EntryType, PersonSecurity, SendFilter, Space, SpaceComment, SpaceCommentCount, SyncDevice,
+    EntryType, PersonSecurity, SendFilter, Group, GroupComment, GroupCommentCount, SyncDevice,
     SyncMode, SyncQuota, SyncStatusInfo, SyncUser,
 };
 use crate::sync::SyncClient;
@@ -359,7 +359,7 @@ pub async fn sync_restore_session(
     // Local state only, so this answer does not wait on the network. Nothing
     // stored is a real sign-out and the password field is correct.
     if !sync.has_stored_session() {
-        sync.forget_spaces_if_signed_out();
+        sync.forget_groups_if_signed_out();
         return Ok(idle());
     }
 
@@ -419,7 +419,7 @@ pub fn sync_get_entry_states(
         .unwrap_or_default()
 }
 
-/// Which shared spaces each entry belongs to, keyed `"clipboard:{id}"` /
+/// Which shared groups each entry belongs to, keyed `"clipboard:{id}"` /
 /// `"note:{id}"` with server group ids as values.  The Sync screen joins this
 /// against its feed; entries themselves only carry user-chosen label names.
 #[tauri::command]
@@ -435,8 +435,8 @@ pub fn sync_get_entry_shares(
 }
 
 /// Which account wrote each entry, keyed like `sync_get_entry_shares`.  Only
-/// entries received from another member appear; the Spaces feed resolves the
-/// id against the space's member list to name and picture the sender.
+/// entries received from another member appear; the Groups feed resolves the
+/// id against the group's member list to name and picture the sender.
 #[tauri::command]
 pub fn sync_get_entry_owners(
     state: State<'_, AppState>,
@@ -480,7 +480,7 @@ pub fn sync_get_entry_arrivals(
         .unwrap_or_default()
 }
 
-/// Items removed from a space, keyed like `sync_get_entry_shares`.  The Spaces
+/// Items removed from a group, keyed like `sync_get_entry_shares`.  The Groups
 /// feed renders these as placeholders so a removal is visible rather than a row
 /// quietly disappearing.
 #[tauri::command]
@@ -495,21 +495,21 @@ pub fn sync_get_deleted_markers(
         .unwrap_or_default()
 }
 
-/// Drop the placeholders for one space.  They are a record of what went, not a
+/// Drop the placeholders for one group.  They are a record of what went, not a
 /// queue, so clearing them loses nothing — but the items stay gone, because the
 /// markers also stop a pull re-merging what this device removed.
 #[tauri::command]
-pub fn space_clear_removed(space_id: String, state: State<'_, AppState>) -> usize {
+pub fn group_clear_removed(group_id: String, state: State<'_, AppState>) -> usize {
     state
         .sync_client
         .lock()
         .as_ref()
-        .map(|s| s.clear_removed_in_space(&space_id))
+        .map(|s| s.clear_removed_in_group(&group_id))
         .unwrap_or(0)
 }
 
 /// Entry keys (`"clipboard:{id}"` / `"note:{id}"`) another member wrote.  The
-/// Spaces screen marks these as coming in and everything else as going out.
+/// Groups screen marks these as coming in and everything else as going out.
 #[tauri::command]
 pub fn sync_get_remote_entries(state: State<'_, AppState>) -> Vec<String> {
     state
@@ -728,7 +728,7 @@ pub fn sync_push_entries(
 
 /// Take the named items off the server, keeping the local copies. This is the
 /// delete path, so it is a tombstone: the items also disappear from your other
-/// devices and from any space they were shared into. Only this device keeps
+/// devices and from any group they were shared into. Only this device keeps
 /// them, which is the whole point of the action.
 #[tauri::command]
 pub fn sync_unpush_entries(
@@ -767,7 +767,7 @@ pub async fn sync_unpush_all(state: State<'_, AppState>) -> Result<Vec<String>, 
     let sync = sync_client(&state)?;
     // `owned_entry_keys`, not `entry_states`: the latter covers everything this
     // device pushed *or pulled*, so it includes items other members shared into
-    // a space. Sweeping those took the user's copy of someone else's item away
+    // a group. Sweeping those took the user's copy of someone else's item away
     // and left a "Removed your copy of this item" placeholder, from an action
     // that only promises to clear this account off the server.
     let mut keys = sync.owned_entry_keys();
@@ -979,9 +979,9 @@ pub async fn sync_catch_up(state: State<'_, AppState>) -> Result<(), String> {
         return Ok(());
     }
     sync.flush_and_pull().await?;
-    // Spaces, members and invites come from REST, not the socket, so a delta
-    // pull alone leaves the Spaces screen showing what it loaded on mount.
-    sync.reconcile_spaces().await;
+    // Groups, members and invites come from REST, not the socket, so a delta
+    // pull alone leaves the Groups screen showing what it loaded on mount.
+    sync.reconcile_groups().await;
     Ok(())
 }
 
@@ -1030,15 +1030,15 @@ pub async fn sync_get_connection(app: tauri::AppHandle) -> SyncConnection {
     }
 }
 
-// ── Spaces ────────────────────────────────────────────────────────────
+// ── Groups ────────────────────────────────────────────────────────────
 
-/// Fetch the user's spaces from the server, recovering (or, for owners,
-/// minting and distributing) space keyrings on the way.  Use on screen mount;
+/// Fetch the user's groups from the server, recovering (or, for owners,
+/// minting and distributing) group keyrings on the way.  Use on screen mount;
 /// this is the source of truth the cached list mirrors.
 #[tauri::command]
-pub async fn spaces_list(state: State<'_, AppState>) -> Result<Vec<Space>, String> {
+pub async fn groups_list(state: State<'_, AppState>) -> Result<Vec<Group>, String> {
     let sync = sync_client(&state)?;
-    Ok(sync.reconcile_spaces().await)
+    Ok(sync.reconcile_groups().await)
 }
 
 /// The code to compare with a member, and whether it was compared.
@@ -1058,47 +1058,47 @@ pub async fn person_security_confirm(
     sync.confirm_person(&user_id, &code).await
 }
 
-/// The cached space list — no network, no key work.  Presence events only move
+/// The cached group list — no network, no key work.  Presence events only move
 /// a dot, so the UI re-reads this instead of paying for a reconcile.
 #[tauri::command]
-pub fn spaces_cached(state: State<'_, AppState>) -> Vec<Space> {
+pub fn groups_cached(state: State<'_, AppState>) -> Vec<Group> {
     state
         .sync_client
         .lock()
         .as_ref()
-        .map(|s| s.spaces())
+        .map(|s| s.groups())
         .unwrap_or_default()
 }
 
 #[tauri::command]
-pub async fn space_create(
+pub async fn group_create(
     name: String,
     share_history: Option<bool>,
     state: State<'_, AppState>,
-) -> Result<Space, String> {
+) -> Result<Group, String> {
     let (sync, http) = sync_http(&state)?;
     let share_history = share_history.unwrap_or(true);
     let created = http
-        .create_space(CreateSpaceRequest {
+        .create_group(CreateGroupRequest {
             name: name.clone(),
             share_history,
         })
         .await?;
     if let Some(signed) = sync.signed() {
-        signed.first_settings(&created.space_id, false, share_history);
+        signed.first_settings(&created.group_id, false, share_history);
     }
-    // Mint and distribute the Space Key now, so the first entry shared into
-    // this space encrypts under it instead of silently staying personal.
-    sync.reconcile_spaces().await;
+    // Mint and distribute the Group Key now, so the first entry shared into
+    // this group encrypts under it instead of silently staying personal.
+    sync.reconcile_groups().await;
     // Creator is the sole member at this point; surface the invite code so the
     // UI can share it.
     let me = sync.current_user().map(|u| u.user_id).unwrap_or_default();
-    let space_id = created.space_id;
-    Ok(Space {
+    let group_id = created.group_id;
+    Ok(Group {
         // Minted by the reconcile above; false only if that could not reach the
         // server, in which case the UI correctly refuses to write here yet.
-        has_key: sync.has_space_key(&space_id),
-        id: space_id,
+        has_key: sync.has_group_key(&group_id),
+        id: group_id,
         name,
         owner_id: me,
         is_owner: true,
@@ -1109,7 +1109,7 @@ pub async fn space_create(
         members: Vec::new(),
         invite_code: Some(created.invite_code),
         invite_expires_at: None,
-        // A new space is owner-only until its owner says otherwise, and its
+        // A new group is owner-only until its owner says otherwise, and its
         // creator is the one person who can approve for it.
         members_can_approve: false,
         i_can_approve: true,
@@ -1117,24 +1117,24 @@ pub async fn space_create(
     })
 }
 
-/// Ask to join a space by code or pasted link.
+/// Ask to join a group by code or pasted link.
 ///
-/// A code introduces a space; it does not open one. This raises a request that
-/// somebody inside approves, and their approval is what hands over the Space
-/// Key - so there is no reconcile to do here. `space:join_decided` is where the
-/// space actually arrives.
+/// A code introduces a group; it does not open one. This raises a request that
+/// somebody inside approves, and their approval is what hands over the Group
+/// Key - so there is no reconcile to do here. `group:join_decided` is where the
+/// group actually arrives.
 ///
 /// Returns what happened, because the two outcomes need different words on
 /// screen: `"pending"` for a knock now waiting, `"declined"` for a code this
 /// account was already turned down on.
 #[tauri::command]
-pub async fn space_join(
+pub async fn group_join(
     invite_code: String,
     state: State<'_, AppState>,
 ) -> Result<JoinOutcome, String> {
     let (_sync, http) = sync_http(&state)?;
     let resp = http
-        .join_space(JoinSpaceRequest {
+        .join_group(JoinGroupRequest {
             // Tolerate pasted links and sloppy casing: the server normalizes
             // short codes, but strip an obvious `?code=`/path prefix here.
             invite_code: extract_invite_code(&invite_code),
@@ -1142,22 +1142,22 @@ pub async fn space_join(
         .await?;
     Ok(JoinOutcome {
         status: resp.status,
-        space_name: resp.space_name,
+        group_name: resp.group_name,
     })
 }
 
-/// What a code redemption produced. No space id: a pending request is not a
+/// What a code redemption produced. No group id: a pending request is not a
 /// membership, and there is nothing for the UI to open yet.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct JoinOutcome {
     /// `"pending"` or `"declined"`.
     pub status: String,
-    pub space_name: String,
+    pub group_name: String,
 }
 
-/// Spaces we have asked to join and are still waiting on.
+/// Groups we have asked to join and are still waiting on.
 #[tauri::command]
-pub async fn space_my_join_requests(
+pub async fn group_my_join_requests(
     state: State<'_, AppState>,
 ) -> Result<Vec<crate::sync::types::PendingJoin>, String> {
     let (_sync, http) = sync_http(&state)?;
@@ -1165,27 +1165,27 @@ pub async fn space_my_join_requests(
     Ok(rows
         .into_iter()
         .map(|r| crate::sync::types::PendingJoin {
-            space_id: r.space_id,
-            space_name: r.space_name,
+            group_id: r.group_id,
+            group_name: r.group_name,
             created_at: r.created_at,
         })
         .collect())
 }
 
-/// People waiting to be let into a space, for anyone who may approve.
+/// People waiting to be let into a group, for anyone who may approve.
 #[tauri::command]
-pub async fn space_join_requests(
-    space_id: String,
+pub async fn group_join_requests(
+    group_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<crate::sync::types::SpaceJoinRequest>, String> {
+) -> Result<Vec<crate::sync::types::GroupJoinRequest>, String> {
     let (_sync, http) = sync_http(&state)?;
-    let rows = http.list_join_requests(&space_id).await?;
+    let rows = http.list_join_requests(&group_id).await?;
     Ok(rows
         .into_iter()
-        .map(|r| crate::sync::types::SpaceJoinRequest {
+        .map(|r| crate::sync::types::GroupJoinRequest {
             id: r.id,
-            space_id: r.space_id,
-            space_name: r.space_name,
+            group_id: r.group_id,
+            group_name: r.group_name,
             user_id: r.user_id,
             display_name: r.display_name,
             avatar_url: r.avatar_url,
@@ -1195,21 +1195,21 @@ pub async fn space_join_requests(
         .collect())
 }
 
-/// Let somebody in. The Space Key goes with the approval, so they can read the
-/// space as soon as this returns rather than waiting on the next reconcile.
+/// Let somebody in. The Group Key goes with the approval, so they can read the
+/// group as soon as this returns rather than waiting on the next reconcile.
 #[tauri::command]
-pub async fn space_approve_join(
+pub async fn group_approve_join(
     app: tauri::AppHandle,
-    space_id: String,
+    group_id: String,
     request_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (sync, _http) = sync_http(&state)?;
-    sync.approve_join_request(&space_id, &request_id).await?;
+    sync.approve_join_request(&group_id, &request_id).await?;
     resolve_join_knock(&app, &state, &request_id, "Let in");
     let sync2 = Arc::clone(&sync);
     tauri::async_runtime::spawn(async move {
-        sync2.reconcile_spaces().await;
+        sync2.reconcile_groups().await;
     });
     Ok(())
 }
@@ -1226,44 +1226,44 @@ fn resolve_join_knock(
     let changed = state
         .notifications
         .lock()
-        .resolve(&format!("space-join:{request_id}"), outcome);
+        .resolve(&format!("group-join:{request_id}"), outcome);
     crate::notifications::commands::commit(app, changed);
 }
 
 /// Turn a request down. The server keeps the row, which is what stops the same
 /// code producing another knock.
 #[tauri::command]
-pub async fn space_decline_join(
+pub async fn group_decline_join(
     app: tauri::AppHandle,
-    space_id: String,
+    group_id: String,
     request_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (sync, http) = sync_http(&state)?;
-    http.decline_join_request(&space_id, &request_id).await?;
+    http.decline_join_request(&group_id, &request_id).await?;
     resolve_join_knock(&app, &state, &request_id, "Declined");
     let sync2 = Arc::clone(&sync);
     tauri::async_runtime::spawn(async move {
-        sync2.reconcile_spaces().await;
+        sync2.reconcile_groups().await;
     });
     Ok(())
 }
 
-/// Choose who may approve join requests for a space (owner only).
+/// Choose who may approve join requests for a group (owner only).
 #[tauri::command]
-pub async fn space_set_members_can_approve(
-    space_id: String,
+pub async fn group_set_members_can_approve(
+    group_id: String,
     allowed: bool,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (sync, http) = sync_http(&state)?;
-    http.set_members_can_approve(&space_id, allowed).await?;
+    http.set_members_can_approve(&group_id, allowed).await?;
     if let Some(signed) = sync.signed() {
-        signed.choose_settings(&space_id, |s| s.members_can_approve = allowed);
+        signed.choose_settings(&group_id, |s| s.members_can_approve = allowed);
     }
     let sync2 = Arc::clone(&sync);
     tauri::async_runtime::spawn(async move {
-        sync2.reconcile_spaces().await;
+        sync2.reconcile_groups().await;
     });
     Ok(())
 }
@@ -1279,7 +1279,7 @@ fn extract_invite_code(input: &str) -> String {
     trimmed.rsplit('/').next().unwrap_or(trimmed).to_string()
 }
 
-/// The shareable https link for a space's invite code.
+/// The shareable https link for a group's invite code.
 ///
 /// Built here rather than in the UI so the base URL stays in one place - the same
 /// place the sync client reads it from - and a self-hosted deployment produces
@@ -1287,36 +1287,36 @@ fn extract_invite_code(input: &str) -> String {
 /// the other end uses; it is not what gets shared, because mail and chat clients
 /// strip a custom scheme.
 #[tauri::command]
-pub fn space_invite_link(invite_code: String, state: State<'_, AppState>) -> Result<String, String> {
+pub fn group_invite_link(invite_code: String, state: State<'_, AppState>) -> Result<String, String> {
     let sync = sync_client(&state)?;
     let base = sync.server_url.trim_end_matches('/').to_string();
     Ok(format!("{base}/join/{}", extract_invite_code(&invite_code)))
 }
 
 #[tauri::command]
-pub async fn space_leave(space_id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn group_leave(group_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let (sync, http) = sync_http(&state)?;
     let user_id = sync
         .current_user()
         .map(|u| u.user_id)
         .ok_or("not authenticated")?;
-    // Self-removal (the owner dissolves the space with space_delete instead).
-    http.remove_space_member(&space_id, &user_id).await?;
+    // Self-removal (the owner dissolves the group with group_delete instead).
+    http.remove_group_member(&group_id, &user_id).await?;
     Ok(())
 }
 
-/// Set which spaces an entry is shared into — the explicit share gesture.
+/// Set which groups an entry is shared into — the explicit share gesture.
 /// The choice stands until the user changes it (send rules never touch it), and
-/// the entry is pushed again so the new envelope reaches the server. A space
+/// the entry is pushed again so the new envelope reaches the server. A group
 /// whose key has not arrived is not refused: the share waits and goes out when
 /// the key lands. Refusing would stop the user for a wait they cannot shorten.
 /// Un-sharing is best-effort like all revocation — members who already pulled
 /// the entry keep what they saw.
 #[tauri::command]
-pub fn space_set_entry_shares(
+pub fn group_set_entry_shares(
     entry_id: String,
     entry_type: String,
-    space_ids: Vec<String>,
+    group_ids: Vec<String>,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     if entry_type != "clipboard" && entry_type != "note" {
@@ -1331,37 +1331,37 @@ pub fn space_set_entry_shares(
     if !found {
         return Err(format!("{entry_type} not found"));
     }
-    sync.choose_shares(&format!("{entry_type}:{entry_id}"), &space_ids);
+    sync.choose_shares(&format!("{entry_type}:{entry_id}"), &group_ids);
     Ok(())
 }
 
-/// Per-device toggle: write incoming entries from this space straight to the
+/// Per-device toggle: write incoming entries from this group straight to the
 /// clipboard.  Stored in settings.json (device-local by design).
 #[tauri::command]
-pub fn space_set_autocopy(
-    space_id: String,
+pub fn group_set_autocopy(
+    group_id: String,
     enabled: bool,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     write_setting(
         &app,
-        &format!("space_autocopy:{space_id}"),
+        &format!("group_autocopy:{group_id}"),
         serde_json::Value::Bool(enabled),
     );
     Ok(())
 }
 
-/// Update one space's send filter.  Persisted under `space_send_filters` in
+/// Update one group's send filter.  Persisted under `group_send_filters` in
 /// settings.json and scheduled into the encrypted settings blob so it roams.
 #[tauri::command]
-pub fn space_set_send_filter(
-    space_id: String,
+pub fn group_set_send_filter(
+    group_id: String,
     filter: SendFilter,
     state: State<'_, AppState>,
     app: tauri::AppHandle,
 ) -> Result<(), String> {
     let sync = sync_client(&state)?;
-    sync.set_send_filter(&space_id, filter);
+    sync.set_send_filter(&group_id, filter);
     let filters = sync.send_filters();
     let value = serde_json::to_value(&filters).map_err(|e| format!("filters json: {e}"))?;
     write_setting(&app, crate::sync::SEND_FILTERS_KEY, value);
@@ -1369,9 +1369,9 @@ pub fn space_set_send_filter(
     Ok(())
 }
 
-/// The full send-filter map, keyed by space id (absent = explicit only).
+/// The full send-filter map, keyed by group id (absent = explicit only).
 #[tauri::command]
-pub fn space_get_send_filters(
+pub fn group_get_send_filters(
     state: State<'_, AppState>,
 ) -> std::collections::HashMap<String, SendFilter> {
     state
@@ -1383,7 +1383,7 @@ pub fn space_get_send_filters(
 }
 
 /// Cloud-sync mode for personal entries ("realtime" | "manual").
-/// Device-local; spaces stay realtime regardless.
+/// Device-local; groups stay realtime regardless.
 #[tauri::command]
 pub fn sync_set_mode(
     mode: String,
@@ -1461,136 +1461,136 @@ pub async fn sync_list_devices(state: State<'_, AppState>) -> Result<Vec<SyncDev
         .collect())
 }
 
-/// Remove a member from a space we own (self-removal uses space_leave).
+/// Remove a member from a group we own (self-removal uses group_leave).
 /// The server clears every remaining member's wrapped keyring; our next
 /// reconcile mints a new key the removed member never receives.
 #[tauri::command]
-pub async fn space_remove_member(
-    space_id: String,
+pub async fn group_remove_member(
+    group_id: String,
     member_user_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let (sync, http) = sync_http(&state)?;
-    http.remove_space_member(&space_id, &member_user_id).await?;
+    http.remove_group_member(&group_id, &member_user_id).await?;
     if let Some(signed) = sync.signed() {
-        signed.disallow(&space_id, &member_user_id);
+        signed.disallow(&group_id, &member_user_id);
     }
     Ok(())
 }
 
-/// Take a shared entry down from a space. The space owner can do this to any
+/// Take a shared entry down from a group. The group owner can do this to any
 /// entry, and anyone can do it to their own. The author keeps their personal
-/// copy; every member is told to drop theirs over the space channel, and we
+/// copy; every member is told to drop theirs over the group channel, and we
 /// drop ours here so the action lands without a round trip.
 #[tauri::command]
-pub async fn space_remove_entry(
-    space_id: String,
+pub async fn group_remove_entry(
+    group_id: String,
     client_id: String,
     entry_type: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let sync = sync_client(&state)?;
-    sync.remove_space_entry(&space_id, &client_id, &entry_type).await
+    sync.remove_group_entry(&group_id, &client_id, &entry_type).await
 }
 
-// ── Space comments ───────────────────────────────────────────────────
+// ── Group comments ───────────────────────────────────────────────────
 
-/// Post a comment on an entry shared into a space. Any member may.
+/// Post a comment on an entry shared into a group. Any member may.
 ///
 /// `body` may carry `@[Name](user-id)` spans; they are encrypted with the rest
 /// of the text, so the server never learns who was tagged.
 #[tauri::command]
-pub async fn space_comment_add(
-    space_id: String,
+pub async fn group_comment_add(
+    group_id: String,
     client_id: String,
     entry_type: String,
     body: String,
     state: State<'_, AppState>,
-) -> Result<SpaceComment, String> {
+) -> Result<GroupComment, String> {
     let body = body.trim();
     if body.is_empty() {
         return Err("Write something first.".into());
     }
     let sync = sync_client(&state)?;
-    sync.add_space_comment(&space_id, &client_id, &entry_type, body)
+    sync.add_group_comment(&group_id, &client_id, &entry_type, body)
         .await
 }
 
 /// One entry's thread, oldest first.
 #[tauri::command]
-pub async fn space_comments_list(
-    space_id: String,
+pub async fn group_comments_list(
+    group_id: String,
     client_id: String,
     entry_type: String,
     state: State<'_, AppState>,
-) -> Result<Vec<SpaceComment>, String> {
+) -> Result<Vec<GroupComment>, String> {
     let sync = sync_client(&state)?;
-    sync.list_space_comments(&space_id, &client_id, &entry_type)
+    sync.list_group_comments(&group_id, &client_id, &entry_type)
         .await
 }
 
-/// Comment tallies for every commented-on entry in a space, so the feed can
+/// Comment tallies for every commented-on entry in a group, so the feed can
 /// draw its chips in one request instead of one per card.
 #[tauri::command]
-pub async fn space_comment_counts(
-    space_id: String,
+pub async fn group_comment_counts(
+    group_id: String,
     state: State<'_, AppState>,
-) -> Result<Vec<SpaceCommentCount>, String> {
+) -> Result<Vec<GroupCommentCount>, String> {
     let sync = sync_client(&state)?;
-    sync.space_comment_counts(&space_id).await
+    sync.group_comment_counts(&group_id).await
 }
 
-/// Delete a comment: its author, or the space owner as moderator. The server
+/// Delete a comment: its author, or the group owner as moderator. The server
 /// is what enforces that; this only asks.
 #[tauri::command]
-pub async fn space_comment_delete(
-    space_id: String,
+pub async fn group_comment_delete(
+    group_id: String,
     comment_id: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
     let sync = sync_client(&state)?;
-    sync.delete_space_comment(&space_id, &comment_id).await
+    sync.delete_group_comment(&group_id, &comment_id).await
 }
 
-/// Delete a space we own (dissolves it for every member).
+/// Delete a group we own (dissolves it for every member).
 #[tauri::command]
-pub async fn space_delete(space_id: String, state: State<'_, AppState>) -> Result<(), String> {
+pub async fn group_delete(group_id: String, state: State<'_, AppState>) -> Result<(), String> {
     let (_sync, http) = sync_http(&state)?;
-    http.delete_space(&space_id).await
+    http.delete_group(&group_id).await
 }
 
 /// Owner action: let (or stop letting) members read what was shared before they
 /// joined. Turning it on applies to the members already here, not just the next
 /// one - the server clears their history floor and tells them to go back for the
-/// entries they were never served. Returns the refreshed space list.
+/// entries they were never served. Returns the refreshed group list.
 #[tauri::command]
-pub async fn space_set_share_history(
-    space_id: String,
+pub async fn group_set_share_history(
+    group_id: String,
     share_history: bool,
     state: State<'_, AppState>,
-) -> Result<Vec<Space>, String> {
+) -> Result<Vec<Group>, String> {
     let (sync, http) = sync_http(&state)?;
-    http.set_share_history(&space_id, share_history).await?;
+    http.set_share_history(&group_id, share_history).await?;
     if let Some(signed) = sync.signed() {
-        signed.choose_settings(&space_id, |s| s.share_history = share_history);
+        signed.choose_settings(&group_id, |s| s.share_history = share_history);
     }
-    Ok(sync.reconcile_spaces().await)
+    Ok(sync.reconcile_groups().await)
 }
 
-/// Owner action: set the space's icon and colour, which every member sees.
+/// Owner action: set the group's icon and colour, which every member sees.
 /// Either may be left out to keep it, or sent empty to go back to the
-/// automatic pick. Returns the refreshed space list.
+/// automatic pick. Returns the refreshed group list.
 #[tauri::command]
-pub async fn space_set_appearance(
-    space_id: String,
+pub async fn group_set_appearance(
+    group_id: String,
     icon: Option<String>,
     color: Option<String>,
     state: State<'_, AppState>,
-) -> Result<Vec<Space>, String> {
+) -> Result<Vec<Group>, String> {
     let (sync, http) = sync_http(&state)?;
-    http.set_space_appearance(&space_id, icon.as_deref(), color.as_deref())
+    http.set_group_appearance(&group_id, icon.as_deref(), color.as_deref())
         .await?;
-    Ok(sync.reconcile_spaces().await)
+    Ok(sync.reconcile_groups().await)
 }
 
 #[tauri::command]
@@ -1618,13 +1618,13 @@ pub async fn sync_list_invites(
 
 #[tauri::command]
 pub async fn sync_send_invite(
-    space_id: String,
+    group_id: String,
     email: String,
     state: State<'_, AppState>,
 ) -> Result<crate::sync::client::InviteOut, String> {
     let (sync, http) = sync_http(&state)?;
     let invite = http
-        .send_space_invite(&space_id, &email)
+        .send_group_invite(&group_id, &email)
         .await
         .map_err(invite_refusal)?;
     // Hand the key over now rather than when they join: the invitee already has
@@ -1643,12 +1643,12 @@ pub async fn sync_send_invite(
 /// The status is the stable fact and it is only available here.
 ///
 /// 404 is deliberately not decided on status alone - the server uses it for both
-/// an unknown invitee and a space that is gone, and telling someone to have
-/// their friend sign up when the space was deleted is worse than saying nothing.
+/// an unknown invitee and a group that is gone, and telling someone to have
+/// their friend sign up when the group was deleted is worse than saying nothing.
 fn invite_refusal(err: crate::sync::client::ApiError) -> String {
     let detail = strip_call_tag(&err.message);
     match err.status {
-        Some(404) if detail.to_lowercase().contains("space") => {
+        Some(404) if detail.to_lowercase().contains("group") => {
             "That group no longer exists. Refresh the list and try again.".to_string()
         }
         Some(404) => "No account uses that email yet. Ask them to sign up first.".to_string(),
@@ -1672,7 +1672,7 @@ fn strip_call_tag(message: &str) -> &str {
 
 /// One answer, told to every surface that is showing the invite.
 ///
-/// The invite lists on the Spaces screen and the row in the notification centre
+/// The invite lists on the Groups screen and the row in the notification centre
 /// used to find out separately, and only by asking the server again - so an
 /// invite accepted in one of them still offered Join and Decline in the other,
 /// and pressing Decline there is what produced "Invite already accepted".
@@ -1710,10 +1710,10 @@ pub async fn sync_accept_invite(
     already_answered(http.accept_invite(&invite_id).await)?;
     settle_invite(&app, &invite_id, "accepted", "Joined");
     // Catch up in the background: receive the keyring once the owner wraps it,
-    // then pull the space's history (subject to its share_history policy).
+    // then pull the group's history (subject to its share_history policy).
     let sync2 = Arc::clone(&sync);
     tauri::async_runtime::spawn(async move {
-        sync2.reconcile_spaces().await;
+        sync2.reconcile_groups().await;
         let _ = sync2.flush_and_pull().await;
     });
     Ok(())
@@ -1747,7 +1747,7 @@ pub async fn sync_revoke_invite(
 
 /// Settings keys sourced from settings.json that roam in the encrypted blob.
 /// Only what describes the account's data roams; how a device behaves or looks
-/// is that device's choice. `space_send_filters` rides here so a space's
+/// is that device's choice. `group_send_filters` rides here so a group's
 /// send rule follows the user across devices without the server seeing the
 /// plaintext label names it references. `secret_formats` roams so a secret is
 /// labelled the same on every device. The auto-copy toggles, `sync_mode`,
@@ -1970,9 +1970,11 @@ pub async fn sync_settings(
         // A blob this PC cannot read must not be pushed over: it may be the
         // only copy of the account's settings.
         Some((plain, updated_at)) => {
-            let map = plain
+            let mut map = plain
                 .and_then(|plain| serde_json::from_str::<crate::settings_file::Map>(&plain).ok())
                 .ok_or("settings blob unreadable")?;
+            // The account's copy keeps its old names until this round pushes.
+            crate::storage::renames::settings(&mut map);
             (map, updated_at)
         }
     };

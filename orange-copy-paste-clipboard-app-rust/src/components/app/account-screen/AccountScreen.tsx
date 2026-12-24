@@ -147,7 +147,7 @@ function deviceIcon(platform: string) {
 // ── Account & Cloud Sync screen ───────────────────────────────────────
 // Owns identity and personal backup: sign in/up (email + Google), the
 // account itself, devices and storage, and how this device applies its own
-// entries from other devices. Sharing lives on the Spaces screen.
+// entries from other devices. Sharing lives on the Groups screen.
 
 interface AccountScreenProps {
   /** Everything held on this device, so the composition panel can describe it

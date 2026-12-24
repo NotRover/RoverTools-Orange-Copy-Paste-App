@@ -28,7 +28,7 @@ function update(box: HTMLElement): void {
  * nothing to do while scrolling.
  */
 export function useCardCorners(ref: RefObject<HTMLElement | null>): void {
-  // Every render, because the list comes and goes with the viewer or a space.
+  // Every render, because the list comes and goes with the viewer or a group.
   useLayoutEffect(() => {
     const box = ref.current;
     if (!box) return;

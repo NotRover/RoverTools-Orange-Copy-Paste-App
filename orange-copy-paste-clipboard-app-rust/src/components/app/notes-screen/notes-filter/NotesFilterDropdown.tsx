@@ -1,6 +1,6 @@
 import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
-import type { Note, Space } from "../../../../types";
+import type { Note, Group } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
 import { FilterIcon } from "../../../icons";
 import { PinIcon as PinIconElement } from "../../../entry-types/EntryTypePill";
@@ -28,17 +28,17 @@ import "../../clipboard-screen/search-filter/SearchFilter.css";
 
 /* Notes filter.
  *
- * Notes upload, sync and share to spaces exactly like clipboard entries - the
+ * Notes upload, sync and share to groups exactly like clipboard entries - the
  * note card already draws those badges - so they get the same sections. Type
  * is the only one that does not apply: a note has one. */
 
-/** Cloud/space context, same shape the clipboard screen builds. Keys here are
+/** Cloud/group context, same shape the clipboard screen builds. Keys here are
  *  `"note:{id}"`. */
 interface NotesCloudContext {
   syncStates: Record<string, unknown>;
   shares: Record<string, string[]>;
   remoteKeys: Set<string>;
-  spaces: Space[];
+  groups: Group[];
   signedIn: boolean;
 }
 
@@ -50,7 +50,7 @@ const NOTES_FILTER_KEYS = [
   "ns-f-labels",
   "ns-f-cloud",
   "ns-f-share",
-  "ns-f-spaces",
+  "ns-f-groups",
   "ns-f-owner",
   "ns-f-date",
   "ns-f-date-after",
@@ -78,7 +78,7 @@ export function showOnlyNotesCloud(
 }
 
 type Dimension =
-  "pinned" | "cloud" | "share" | "spaces" | "labels" | "owner" | "date";
+  "pinned" | "cloud" | "share" | "groups" | "labels" | "owner" | "date";
 
 interface NotesFilterState {
   pinnedOnly: boolean;
@@ -89,8 +89,8 @@ interface NotesFilterState {
   setCloudFilter: React.Dispatch<React.SetStateAction<CloudFilter>>;
   shareFilter: ShareFilter;
   setShareFilter: React.Dispatch<React.SetStateAction<ShareFilter>>;
-  selectedSpaceIds: Set<string>;
-  toggleSpaceFilter: (id: string) => void;
+  selectedGroupIds: Set<string>;
+  toggleGroupFilter: (id: string) => void;
   ownerFilter: OwnerFilter;
   setOwnerFilter: React.Dispatch<React.SetStateAction<OwnerFilter>>;
   datePreset: DatePreset;
@@ -104,7 +104,7 @@ interface NotesFilterState {
   activeFilterCount: number;
   optionCounts: {
     labels: CountMap;
-    spaces: CountMap;
+    groups: CountMap;
     pinned: number;
     mine: number;
     others: number;
@@ -140,7 +140,7 @@ export function useNotesFilter(
     "ns-f-share",
     "any",
   );
-  const [selectedSpaceIds, setSelectedSpaceIds] = useStickySet("ns-f-spaces");
+  const [selectedGroupIds, setSelectedGroupIds] = useStickySet("ns-f-groups");
   const [ownerFilter, setOwnerFilter] = useSticky<OwnerFilter>(
     "ns-f-owner",
     "any",
@@ -160,8 +160,8 @@ export function useNotesFilter(
     });
   }, []);
 
-  const toggleSpaceFilter = useCallback((id: string) => {
-    setSelectedSpaceIds((prev) => {
+  const toggleGroupFilter = useCallback((id: string) => {
+    setSelectedGroupIds((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
       else next.add(id);
@@ -177,7 +177,7 @@ export function useNotesFilter(
       cloud: cloud?.signedIn
         ? (cloudFilter !== "any" ? 1 : 0) +
           (shareFilter !== "any" ? 1 : 0) +
-          selectedSpaceIds.size
+          selectedGroupIds.size
         : 0,
       labels: selectedLabels.size,
       date: datePreset === "any" ? 0 : 1,
@@ -188,7 +188,7 @@ export function useNotesFilter(
       cloud?.signedIn,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
+      selectedGroupIds,
       selectedLabels,
       datePreset,
     ],
@@ -204,7 +204,7 @@ export function useNotesFilter(
     setSelectedLabels(new Set());
     setCloudFilter("any");
     setShareFilter("any");
-    setSelectedSpaceIds(new Set());
+    setSelectedGroupIds(new Set());
     setOwnerFilter("any");
     setDatePreset("any");
     setDateAfter("");
@@ -232,9 +232,9 @@ export function useNotesFilter(
           const shared = (cloud.shares[key]?.length ?? 0) > 0;
           if (shared !== (shareFilter === "shared")) return false;
         }
-        if (skip !== "spaces" && selectedSpaceIds.size > 0) {
+        if (skip !== "groups" && selectedGroupIds.size > 0) {
           const ids = cloud.shares[key] ?? [];
-          if (!ids.some((id) => selectedSpaceIds.has(id))) return false;
+          if (!ids.some((id) => selectedGroupIds.has(id))) return false;
         }
         if (skip !== "owner" && ownerFilter !== "any") {
           // A key in `remoteKeys` arrived from someone else, so "mine" is its
@@ -262,7 +262,7 @@ export function useNotesFilter(
       cloud,
       cloudFilter,
       shareFilter,
-      selectedSpaceIds,
+      selectedGroupIds,
       ownerFilter,
       search,
     ],
@@ -290,13 +290,13 @@ export function useNotesFilter(
     };
 
     const labelNames = Array.from(new Set(notes.flatMap((n) => n.labels)));
-    const spaceIds = (cloud?.spaces ?? []).map((s) => s.id);
+    const groupIds = (cloud?.groups ?? []).map((s) => s.id);
     const cloudPool = cloud ? pool("cloud") : [];
     const sharePool = cloud ? pool("share") : [];
 
     return {
       labels: tally(pool("labels"), labelNames, (n) => n.labels),
-      spaces: tally(pool("spaces"), spaceIds, (n) =>
+      groups: tally(pool("groups"), groupIds, (n) =>
         cloud ? (cloud.shares[key(n)] ?? []) : [],
       ),
       pinned: pool("pinned").filter((n) => n.pinned).length,
@@ -328,8 +328,8 @@ export function useNotesFilter(
       if (shareFilter !== "any") {
         out.push(shareFilter === "shared" ? "In a group" : "Not shared");
       }
-      for (const s of cloud.spaces) {
-        if (selectedSpaceIds.has(s.id)) out.push(s.name);
+      for (const s of cloud.groups) {
+        if (selectedGroupIds.has(s.id)) out.push(s.name);
       }
     }
     selectedLabels.forEach((g) => out.push(g));
@@ -343,7 +343,7 @@ export function useNotesFilter(
     cloud,
     cloudFilter,
     shareFilter,
-    selectedSpaceIds,
+    selectedGroupIds,
     selectedLabels,
     datePreset,
   ]);
@@ -357,8 +357,8 @@ export function useNotesFilter(
     setCloudFilter,
     shareFilter,
     setShareFilter,
-    selectedSpaceIds,
-    toggleSpaceFilter,
+    selectedGroupIds,
+    toggleGroupFilter,
     ownerFilter,
     setOwnerFilter,
     datePreset,
@@ -435,20 +435,20 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
             nf.cloud?.signedIn ? (
               <>
                 <CloudSection
-                  spaces={nf.cloud.spaces}
+                  groups={nf.cloud.groups}
                   cloudFilter={nf.cloudFilter}
                   setCloudFilter={nf.setCloudFilter}
                   shareFilter={nf.shareFilter}
                   setShareFilter={nf.setShareFilter}
-                  selectedSpaceIds={nf.selectedSpaceIds}
-                  toggleSpace={nf.toggleSpaceFilter}
+                  selectedGroupIds={nf.selectedGroupIds}
+                  toggleGroup={nf.toggleGroupFilter}
                   count={nf.sectionCounts.cloud}
                   counts={{
                     inCloud: nf.optionCounts.inCloud,
                     localOnly: nf.optionCounts.localOnly,
                     shared: nf.optionCounts.shared,
                     notShared: nf.optionCounts.notShared,
-                    spaces: nf.optionCounts.spaces,
+                    groups: nf.optionCounts.groups,
                   }}
                 />
 

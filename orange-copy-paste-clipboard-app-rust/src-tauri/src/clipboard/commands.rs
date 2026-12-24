@@ -98,7 +98,7 @@ pub(crate) fn allow_entry_assets(app: &tauri::AppHandle, entry: &ClipboardEntry)
 
 #[tauri::command]
 pub fn delete_entry(id: String, state: State<'_, AppState>, app: tauri::AppHandle) -> bool {
-    // Read before the removal: an entry shared into a space leaves a
+    // Read before the removal: an entry shared into a group leaves a
     // placeholder, and the placeholder sits where the entry sat.
     let entry_ts = state.history.lock().find(&id).map(|e| e.timestamp);
     let removed = state.history.lock().remove(&id);
@@ -307,7 +307,7 @@ pub fn bulk_delete_entries(
     let mut removed = 0u32;
     let mut deleted_ids: Vec<(String, Option<u64>)> = Vec::new();
     for id in &ids {
-        // Timestamp first: it is gone from the store a line later, and a space
+        // Timestamp first: it is gone from the store a line later, and a group
         // placeholder has to sort where the entry did.
         let entry_ts = hist.find(id).map(|e| e.timestamp);
         if hist.remove(id) {
@@ -610,7 +610,7 @@ pub fn rename_label_in_entries(
 }
 
 /// Write an entry to the clipboard on the app's own behalf (a manual copy, or
-/// sync auto-copy from a space).  Sets the watcher suppress flag *before* the
+/// sync auto-copy from a group).  Sets the watcher suppress flag *before* the
 /// write so the change is not re-captured as a duplicate (and reverts it on
 /// failure so the next legit copy is not swallowed), then keeps the
 /// active-clipboard-id consistent with a manual copy.  Safe from any thread.

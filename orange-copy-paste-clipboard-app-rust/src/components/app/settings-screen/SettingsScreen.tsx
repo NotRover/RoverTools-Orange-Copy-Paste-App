@@ -23,7 +23,7 @@ import { useUpdater } from "../../../hooks/useUpdater";
 import { SYNC_BADGE_SETTING_EVENT } from "../../../hooks/useEntrySyncStates";
 import {
   CONFIRM_SYNC_DELETE_KEY,
-  CONFIRM_SPACE_REMOVE_KEY,
+  CONFIRM_GROUP_REMOVE_KEY,
   CONFIRM_CLOUD_REMOVE_KEY,
 } from "../../../confirmDelete";
 import {
@@ -190,7 +190,7 @@ const DEFAULTS = {
   showSplash: true,
   showSyncBadges: true,
   confirmSyncDelete: true,
-  confirmSpaceRemove: true,
+  confirmGroupRemove: true,
   confirmCloudRemove: true,
   osNotifications: true,
   notificationEnabled: true,
@@ -243,7 +243,7 @@ const SettingsScreen: React.FC = () => {
   // Turning Developer options on asks first; off never does.
   const [devConfirm, setDevConfirm] = useState(false);
   const [confirmSyncDelete, setConfirmSyncDelete] = useState(true);
-  const [confirmSpaceRemove, setConfirmSpaceRemove] = useState(true);
+  const [confirmGroupRemove, setConfirmGroupRemove] = useState(true);
   const [confirmCloudRemove, setConfirmCloudRemove] = useState(true);
   // False: click copies, double click views. True: the two swap over.
   const [clickToView, setClickToView] = useState(false);
@@ -293,7 +293,7 @@ const SettingsScreen: React.FC = () => {
     loadBool("show_sync_badges", setShowSyncBadges, true);
     loadBool("developer_mode", setDeveloperMode, false);
     loadBool(CONFIRM_SYNC_DELETE_KEY, setConfirmSyncDelete, true);
-    loadBool(CONFIRM_SPACE_REMOVE_KEY, setConfirmSpaceRemove, true);
+    loadBool(CONFIRM_GROUP_REMOVE_KEY, setConfirmGroupRemove, true);
     loadBool(CONFIRM_CLOUD_REMOVE_KEY, setConfirmCloudRemove, true);
     loadBool("sound", setSound, true);
     loadBool("sound_copy", setSoundCopy, false);
@@ -484,7 +484,7 @@ const SettingsScreen: React.FC = () => {
   const [devChanged, setDevChanged] = useState(false);
   const current = {
     closeToTray, runOnStartup, startMinimized, showSplash, showSyncBadges,
-    confirmSyncDelete, confirmSpaceRemove, confirmCloudRemove,
+    confirmSyncDelete, confirmGroupRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
     sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
     keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
@@ -499,7 +499,7 @@ const SettingsScreen: React.FC = () => {
     keys.some((k) => !hiddenHere.includes(k) && current[k] !== DEFAULTS[k]);
   const changedSections = [
     differs("closeToTray", "runOnStartup", "startMinimized", "showSplash", "showSyncBadges") && "set-general",
-    differs("confirmSyncDelete", "confirmSpaceRemove", "confirmCloudRemove") && "set-confirmations",
+    differs("confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove") && "set-confirmations",
     differs("osNotifications", "notificationEnabled", "notifCopy", "notifPaste") && "set-notifications",
     differs("sound", "soundCopy", "soundPaste") && "set-sounds",
     (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
@@ -707,13 +707,13 @@ const SettingsScreen: React.FC = () => {
             <ToggleRow
               label="Confirm before removing from a group"
               desc="Ask first when taking an item out of a label, since it is removed for everyone in that label."
-              active={confirmSpaceRemove}
-              defaultActive={DEFAULTS.confirmSpaceRemove}
+              active={confirmGroupRemove}
+              defaultActive={DEFAULTS.confirmGroupRemove}
               onToggle={() =>
                 toggleBoolSetting(
-                  confirmSpaceRemove,
-                  setConfirmSpaceRemove,
-                  CONFIRM_SPACE_REMOVE_KEY,
+                  confirmGroupRemove,
+                  setConfirmGroupRemove,
+                  CONFIRM_GROUP_REMOVE_KEY,
                 )
               }
             />

@@ -54,16 +54,16 @@ import {
   MdOutlineWbSunny,
   MdWorkOutline,
 } from "react-icons/md";
-import "./SpaceAvatar.css";
+import "./GroupAvatar.css";
 
-/* A space's tile: a Material icon on a soft tint of a colour. The owner can choose
+/* A group's tile: a Material icon on a soft tint of a colour. The owner can choose
  * both, and every member sees the choice; until then both are picked from the
- * space id, so a space looks the same on every screen and device without
+ * group id, so a group looks the same on every screen and device without
  * storing anything. The server keeps the keys below, never the values, so
- * changing a value here restyles every space that uses it, and a key this
+ * changing a value here restyles every group that uses it, and a key this
  * build does not know falls back to the automatic pick. Never rename a key. */
 
-export const SPACE_ICONS: { key: string; label: string; Icon: IconType }[] = [
+export const GROUP_ICONS: { key: string; label: string; Icon: IconType }[] = [
   { key: "rocket", label: "Rocket", Icon: MdOutlineRocketLaunch },
   { key: "work", label: "Work", Icon: MdWorkOutline },
   { key: "home", label: "Home", Icon: MdOutlineHome },
@@ -120,15 +120,15 @@ export const SPACE_ICONS: { key: string; label: string; Icon: IconType }[] = [
 ];
 
 /** How many of the first icons and colours the automatic pick draws from.
- *  Fixed at the original sets: growing a list must not restyle every space
+ *  Fixed at the original sets: growing a list must not restyle every group
  *  that has no choice of its own, since the pick is the id's hash modulo this. */
 const AUTO_ICONS = 26;
 const AUTO_COLORS = 16;
 
 /** Material 300-400 shades. A tile is a soft tint of `fill` with the icon in
- *  `fill` itself (SpaceAvatar.css); only the picker's swatches show it solid.
+ *  `fill` itself (GroupAvatar.css); only the picker's swatches show it solid.
  *  `ink` is the colour that reads on the solid fill. */
-export const SPACE_COLORS: { key: string; label: string; fill: string; ink: string }[] = [
+export const GROUP_COLORS: { key: string; label: string; fill: string; ink: string }[] = [
   { key: "red", label: "Red", fill: "#ef5350", ink: "#fff" },
   { key: "pink", label: "Pink", fill: "#ec407a", ink: "#fff" },
   { key: "purple", label: "Purple", fill: "#ab47bc", ink: "#fff" },
@@ -162,22 +162,22 @@ function hash(seed: string, mult: number): number {
   return h;
 }
 
-/** The tile a space shows: the owner's choice where it is one this build
+/** The tile a group shows: the owner's choice where it is one this build
  *  knows, else the automatic pick from the id. The icon and colour fall back
  *  separately, so choosing one keeps the other's automatic pick. */
-export function spaceLook(id: string, icon?: string | null, color?: string | null) {
+export function groupLook(id: string, icon?: string | null, color?: string | null) {
   // Two different multipliers, so the icon and the hue vary independently.
   const i =
-    SPACE_ICONS.find((x) => x.key === icon) ??
-    SPACE_ICONS[hash(id, 31) % AUTO_ICONS];
+    GROUP_ICONS.find((x) => x.key === icon) ??
+    GROUP_ICONS[hash(id, 31) % AUTO_ICONS];
   const c =
-    SPACE_COLORS.find((x) => x.key === color) ??
-    SPACE_COLORS[hash(id, 131) % AUTO_COLORS];
+    GROUP_COLORS.find((x) => x.key === color) ??
+    GROUP_COLORS[hash(id, 131) % AUTO_COLORS];
   return { icon: i, color: c };
 }
 
 interface Props {
-  /** The space id: picks the icon and colour when no choice is set. */
+  /** The group id: picks the icon and colour when no choice is set. */
   id: string;
   icon?: string | null;
   color?: string | null;
@@ -185,13 +185,13 @@ interface Props {
   size?: "sm" | "md";
 }
 
-export const SpaceAvatar: React.FC<Props> = ({ id, icon, color, size = "md" }) => {
-  const look = spaceLook(id, icon, color);
+export const GroupAvatar: React.FC<Props> = ({ id, icon, color, size = "md" }) => {
+  const look = groupLook(id, icon, color);
   const Icon = look.icon.Icon;
   return (
     <span
-      className={`space-avatar space-avatar--${size}`}
-      style={{ "--space-hue": look.color.fill } as React.CSSProperties}
+      className={`group-avatar group-avatar--${size}`}
+      style={{ "--group-hue": look.color.fill } as React.CSSProperties}
       aria-hidden
     >
       <Icon />
@@ -209,14 +209,14 @@ interface PickerProps {
 
 /** The owner's icon and colour choice. "Back to automatic" sends empty keys,
  *  which clear the choice back to the pick from the id. */
-export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick }) => {
-  const look = spaceLook(id, icon, color);
-  const auto = spaceLook(id);
+export const GroupLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick }) => {
+  const look = groupLook(id, icon, color);
+  const auto = groupLook(id);
   return (
-    <div className="space-look">
-      <div className="space-look-label">Color</div>
-      <div className="space-look-colors" role="radiogroup" aria-label="Color">
-        {SPACE_COLORS.map((c) => (
+    <div className="group-look">
+      <div className="group-look-label">Color</div>
+      <div className="group-look-colors" role="radiogroup" aria-label="Color">
+        {GROUP_COLORS.map((c) => (
           <button
             key={c.key}
             type="button"
@@ -224,15 +224,15 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
             aria-checked={look.color.key === c.key}
             aria-label={c.label}
             data-tooltip={c.label}
-            className={`space-look-swatch${look.color.key === c.key ? " is-on" : ""}`}
+            className={`group-look-swatch${look.color.key === c.key ? " is-on" : ""}`}
             style={{ background: c.fill }}
             onClick={() => onPick({ color: c.key })}
           />
         ))}
       </div>
-      <div className="space-look-label">Icon</div>
-      <div className="space-look-icons" role="radiogroup" aria-label="Icon">
-        {SPACE_ICONS.map(({ key, label, Icon }) => {
+      <div className="group-look-label">Icon</div>
+      <div className="group-look-icons" role="radiogroup" aria-label="Icon">
+        {GROUP_ICONS.map(({ key, label, Icon }) => {
           const on = look.icon.key === key;
           return (
             <button
@@ -242,8 +242,8 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
               aria-checked={on}
               aria-label={label}
               data-tooltip={label}
-              className={`space-look-icon${on ? " is-on" : ""}`}
-              style={on ? ({ "--space-hue": look.color.fill } as React.CSSProperties) : undefined}
+              className={`group-look-icon${on ? " is-on" : ""}`}
+              style={on ? ({ "--group-hue": look.color.fill } as React.CSSProperties) : undefined}
               onClick={() => onPick({ icon: key })}
             >
               <Icon />
@@ -254,7 +254,7 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
       {(icon || color) && (
         <button
           type="button"
-          className="space-look-reset"
+          className="group-look-reset"
           onClick={() => onPick({ icon: "", color: "" })}
         >
           Back to automatic ({auto.icon.label.toLowerCase()},{" "}
@@ -265,9 +265,9 @@ export const SpaceLookPicker: React.FC<PickerProps> = ({ id, icon, color, onPick
   );
 };
 
-export default SpaceAvatar;
+export default GroupAvatar;
 
 /** A colour for a person, from their user id, out of the automatic set. */
 export function personHue(userId: string): string {
-  return SPACE_COLORS[hash(userId, 131) % AUTO_COLORS].fill;
+  return GROUP_COLORS[hash(userId, 131) % AUTO_COLORS].fill;
 }

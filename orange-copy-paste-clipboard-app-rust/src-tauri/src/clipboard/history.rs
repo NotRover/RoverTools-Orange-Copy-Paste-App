@@ -447,7 +447,11 @@ fn row_to_entry(
     if encrypted {
         let open_with = |c: &Cipher| -> Result<(String, Option<String>), String> {
             let content = c.open("entries", &id, "content", &content)?;
-            let name = name.as_deref().map(|l| c.open("entries", &id, "name", l)).transpose()?;
+            // Before schema step 6 the column was `label`, and its name is in the seal.
+            let name = name
+                .as_deref()
+                .map(|l| c.open("entries", &id, "name", l).or_else(|_| c.open("entries", &id, "label", l)))
+                .transpose()?;
             Ok((content, name))
         };
         // A secret row is sealed under the secrets key when encryption at
@@ -485,7 +489,7 @@ fn row_to_entry(
 const UPSERT_ENTRY: &str = "INSERT INTO entries (id, kind, content, ts, pinned, name, labels, enc)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
      ON CONFLICT(id) DO UPDATE SET kind = excluded.kind, content = excluded.content,
-         ts = excluded.ts, pinned = excluded.pinned, name = excluded.label, labels = excluded.labels,
+         ts = excluded.ts, pinned = excluded.pinned, name = excluded.name, labels = excluded.labels,
          enc = excluded.enc";
 
 /// The cipher `e`'s row is sealed with: the at-rest key when set, else the
@@ -520,6 +524,14 @@ fn upsert_entry(tx: &rusqlite::Transaction<'_>, e: &ClipboardEntry, cipher: Opti
         ],
     )?;
     Ok(())
+}
+
+/// Read and remove a one-time `kv` flag, so a later launch does not redo the work.
+pub(crate) fn take_flag(db: &crate::storage::Db, key: &str) -> bool {
+    let set = db
+        .read("read flag", |c| c.query_row("SELECT count(*) FROM kv WHERE key = ?1", [key], |r| r.get::<_, i64>(0)))
+        .is_some_and(|n| n > 0);
+    set && db.write("clear flag", |tx| tx.execute("DELETE FROM kv WHERE key = ?1", [key])).is_some()
 }
 
 impl ClipboardHistory {
@@ -595,8 +607,13 @@ impl ClipboardHistory {
             log::warn!(target: "storage", "{} entries skipped: sealed and not opened by this launch's key", total - rows.len());
         }
         advance_id_past(&rows);
+        let complete = rows.len() == total;
         self.entries = rows;
         self.externalize_images();
+        // Sealed again under the new column name, once every row could be opened.
+        if complete && take_flag(&db, crate::storage::renames::REWRITE_ENTRIES) {
+            self.persist_all();
+        }
         true
     }
 

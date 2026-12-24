@@ -44,7 +44,7 @@ labels! {
     HASH_COMPARISON = "hash/comparison-code";
     HASH_LIST = "hash/member-list";
     HASH_RECORD = "hash/item-record";
-    HASH_SPACE_KEY = "hash/space-key-commitment";
+    HASH_GROUP_KEY = "hash/space-key-commitment";
     HASH_CONTENT = "hash/content-ciphertext";
     HASH_METADATA = "hash/metadata-ciphertext";
     HASH_BLOB = "hash/blob-ciphertext";

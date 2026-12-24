@@ -1,3 +1,4 @@
+import "../../renamedStorage";
 import { sharedNow, startClock } from "../../clock";
 import React, {
   useCallback,
@@ -29,7 +30,7 @@ import {
 import Sidebar from "./sidebar/Sidebar";
 import OfflineBar from "./offline-bar/OfflineBar";
 import StatusPill from "./status-pill/StatusPill";
-import SpacesScreen from "./spaces-screen/SpacesScreen";
+import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
 import SettingsScreen from "./settings-screen/SettingsScreen";
 import ShortcutsScreen from "./shortcuts-screen/ShortcutsScreen";
@@ -82,7 +83,7 @@ import "./App.css";
 const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
-  spaces: "Groups",
+  groups: "Groups",
   shortcuts: "Shortcuts",
   account: "Account",
   settings: "Settings",
@@ -301,7 +302,7 @@ const App: React.FC = () => {
   const [entries, setEntries] = useState<ClipboardEntry[]>([]);
   const [screen, setScreen] = useState<AppScreen>(() => {
     const saved = localStorage.getItem("sc-last-screen") as AppScreen | null;
-    return saved === "notes" || saved === "clipboard" || saved === "spaces"
+    return saved === "notes" || saved === "clipboard" || saved === "groups"
       ? saved
       : "clipboard";
   });
@@ -309,9 +310,9 @@ const App: React.FC = () => {
   // Whether any history read has landed yet, or startup gave up without one.
   const historyLoadRef = useRef<"loading" | "loaded" | "failed">("loading");
 
-  // Tell Rust which screen is showing, so a space notification can skip its
-  // desktop toast only when the user is actually on that space (os_notify reads
-  // this). The Spaces screen reports the selected space separately.
+  // Tell Rust which screen is showing, so a group notification can skip its
+  // desktop toast only when the user is actually on that group (os_notify reads
+  // this). The Groups screen reports the selected group separately.
   useEffect(() => {
     invoke("ui_screen_changed", { screen }).catch(() => {});
   }, [screen]);
@@ -322,7 +323,7 @@ const App: React.FC = () => {
   // null = sync inactive/not logged in; true/false = WS connected state
   const [syncConnected, setSyncConnected] = useState<boolean | null>(null);
   // Code from an `orange://join?code=...` link. Held here rather than in the
-  // Spaces screen because that screen is only mounted while it is active, so a
+  // Groups screen because that screen is only mounted while it is active, so a
   // link opened from any other screen would arrive with nobody listening.
   const [joinCode, setJoinCode] = useState<string | null>(null);
   const [resetCode, setResetCode] = useState<string | null>(null);
@@ -330,7 +331,7 @@ const App: React.FC = () => {
   // Bumped whenever a merge lands, to briefly show a "syncing" pulse.
   const [syncTick, setSyncTick] = useState(0);
   const [syncActivity, setSyncActivity] = useState(false);
-  // Received shared-space invites still awaiting a response.
+  // Received shared-group invites still awaiting a response.
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   // The notice being read in full. A critical one opens by itself.
   const [openedNotice, setOpenedNotice] = useState<AppNotification | null>(null);
@@ -790,11 +791,11 @@ const App: React.FC = () => {
       }),
     );
     track(
-      listen<{ code: string }>("spaces:join-code", (event) => {
+      listen<{ code: string }>("groups:join-code", (event) => {
         const code = event.payload?.code?.trim();
         if (cancelled || !code) return;
         setJoinCode(code);
-        setScreen("spaces");
+        setScreen("groups");
       }),
     );
     // The password-reset link, opened from the user's mail. Held here rather
@@ -829,7 +830,7 @@ const App: React.FC = () => {
     return () => clearTimeout(t);
   }, [syncTick]);
 
-  // Pending shared-space invites and join requests — drives the badge on the
+  // Pending shared-group invites and join requests — drives the badge on the
   // Account nav item. Both arrive as notification rows raised in Rust, so the
   // count is whatever is unread rather than a second tally kept here.
   useEffect(() => {
@@ -864,7 +865,7 @@ const App: React.FC = () => {
     track(listen("notifications:changed", reload));
     track(listen("sync:invite-received", pull));
     track(listen("sync:invite-updated", pull));
-    // Somebody asked to join a space this account can approve for. Raised in
+    // Somebody asked to join a group this account can approve for. Raised in
     // Rust as it happens; this covers the case where the event arrives while
     // the notification store is mid-refresh.
     track(listen("sync:join-requested", pull));
@@ -1038,7 +1039,7 @@ const App: React.FC = () => {
     await invoke("copy_entry", { id });
   }, []);
 
-  // Deletes here work the same way as the ones on the Spaces and Account
+  // Deletes here work the same way as the ones on the Groups and Account
   // screens: the row goes at once, the Rust call waits out the Undo toast, and
   // Undo puts the snapshot back. All of that is `deferDestructive` - the timer,
   // the toast and the wiring between them - so each of these handlers is only
@@ -1053,7 +1054,7 @@ const App: React.FC = () => {
 
   // Gate a delete behind the confirmation when it targets synced items and the
   // preference is on; otherwise run it straight away. The keys ride along so the
-  // dialog can say what the delete does (own vs received, which spaces).
+  // dialog can say what the delete does (own vs received, which groups).
   const guardDelete = useCallback(
     async (keys: string[], count: number, proceed: () => void) => {
       if (await shouldConfirmDelete(keys)) {
@@ -1537,7 +1538,7 @@ const App: React.FC = () => {
         }}
         onNavigate={(s) => {
           setScreen(s);
-          if (s === "clipboard" || s === "notes" || s === "spaces") {
+          if (s === "clipboard" || s === "notes" || s === "groups") {
             localStorage.setItem("sc-last-screen", s);
           }
         }}
@@ -1556,19 +1557,19 @@ const App: React.FC = () => {
             .then(setNotifications)
             .catch(() => {});
         }}
-        onOpenSpaces={(spaceId?: string) => {
+        onOpenGroups={(groupId?: string) => {
           setNotifOpen(false);
           // Seed the selection before the screen mounts (a first visit reads it
           // from storage) and also fire the live event (the screen may already
-          // be mounted on another space).
-          if (spaceId) {
-            localStorage.setItem("spaces-selected", spaceId);
+          // be mounted on another group).
+          if (groupId) {
+            localStorage.setItem("groups-selected", groupId);
             document.dispatchEvent(
-              new CustomEvent("spaces:focus", { detail: { spaceId } }),
+              new CustomEvent("groups:focus", { detail: { groupId } }),
             );
           }
-          setScreen("spaces");
-          localStorage.setItem("sc-last-screen", "spaces");
+          setScreen("groups");
+          localStorage.setItem("sc-last-screen", "groups");
         }}
         signedIn={signedIn}
       />
@@ -1618,7 +1619,7 @@ const App: React.FC = () => {
                   <strong>Your disk is refusing to save.</strong> The app is
                   working, but writing history and notes keeps failing. Usually
                   a full drive, or antivirus holding the file open. Free up
-                  space or check the folder, and saving picks up on its own.
+                  group or check the folder, and saving picks up on its own.
                 </>
               )}
               <span className="app-degraded-reason">{health.reason}</span>
@@ -1654,15 +1655,15 @@ const App: React.FC = () => {
             onResetCodeConsumed={() => setResetCode(null)}
             onNavigate={(s) => {
               setScreen(s);
-              if (s === "clipboard" || s === "notes" || s === "spaces") {
+              if (s === "clipboard" || s === "notes" || s === "groups") {
                 localStorage.setItem("sc-last-screen", s);
               }
             }}
           />
         ) : screen === "shortcuts" ? (
           <ShortcutsScreen />
-        ) : screen === "spaces" ? (
-          <SpacesScreen
+        ) : screen === "groups" ? (
+          <GroupsScreen
             entries={entries}
             notes={notes}
             syncConnected={syncConnected}

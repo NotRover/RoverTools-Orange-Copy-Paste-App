@@ -39,9 +39,9 @@ interface ChipBarProps {
   justPinned: boolean;
   copied: boolean;
   relTime: string;
-  /** Spaces this entry is shared into, by name. Empty means personal only. */
-  sharedSpaceNames?: string[];
-  waitingSpaceNames?: string[];
+  /** Groups this entry is shared into, by name. Empty means personal only. */
+  sharedGroupNames?: string[];
+  waitingGroupNames?: string[];
   /** Set only when the entry arrived from another member. */
   owner?: EntryOwner;
 }
@@ -60,8 +60,8 @@ const ChipBar: React.FC<ChipBarProps> = ({
   justPinned,
   copied,
   relTime,
-  sharedSpaceNames = [],
-  waitingSpaceNames = [],
+  sharedGroupNames = [],
+  waitingGroupNames = [],
   owner,
 }) => {
   const [showHiddenChips, setShowHiddenChips] = useState(false);
@@ -404,21 +404,21 @@ const ChipBar: React.FC<ChipBarProps> = ({
             </div>
           )}
         </div>
-        {sharedSpaceNames.length > 0 && (
+        {sharedGroupNames.length > 0 && (
           <span
-            className={`card-share-icon${waitingSpaceNames.length > 0 ? " card-share-icon--waiting" : ""}`}
+            className={`card-share-icon${waitingGroupNames.length > 0 ? " card-share-icon--waiting" : ""}`}
             data-tooltip={
-              waitingSpaceNames.length === sharedSpaceNames.length
-                ? `Waiting for the key to group${waitingSpaceNames.length > 1 ? "s" : ""}: ${waitingSpaceNames.join(", ")}`
-                : waitingSpaceNames.length > 0
-                  ? `Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}. Still waiting for the key to ${waitingSpaceNames.join(", ")}.`
-                  : `Shared to group${sharedSpaceNames.length > 1 ? "s" : ""}: ${sharedSpaceNames.join(", ")}`
+              waitingGroupNames.length === sharedGroupNames.length
+                ? `Waiting for the key to group${waitingGroupNames.length > 1 ? "s" : ""}: ${waitingGroupNames.join(", ")}`
+                : waitingGroupNames.length > 0
+                  ? `Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}. Still waiting for the key to ${waitingGroupNames.join(", ")}.`
+                  : `Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`
             }
           >
             <IconShare size={14} stroke={2.5} />
-            {sharedSpaceNames.length > 1 && (
+            {sharedGroupNames.length > 1 && (
               <span className="card-share-count">
-                {sharedSpaceNames.length}
+                {sharedGroupNames.length}
               </span>
             )}
           </span>

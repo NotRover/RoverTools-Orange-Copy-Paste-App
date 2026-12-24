@@ -1,9 +1,9 @@
 //! What still needs to reach the server, persisted in the `sync_outbox` table.
 //!
 //! One row per entry key, holding intent and nothing else: this item needs
-//! sending, or this item needs deleting. Content, spaces and keys are read when
+//! sending, or this item needs deleting. Content, groups and keys are read when
 //! the row is sent, so a retry never carries an old copy to an old list of
-//! spaces. Two changes to one item are one row, and the newest one decides what
+//! groups. Two changes to one item are one row, and the newest one decides what
 //! the row asks for.
 //!
 //! A row leaves only when the server has answered the version that was sent. An
@@ -689,7 +689,7 @@ mod tests {
     }
 
     fn push(id: &str, at: u64) -> String {
-        let entry = serde_json::json!({ "client_id": id, "updated_at": at, "space_ids": ["s"] });
+        let entry = serde_json::json!({ "client_id": id, "updated_at": at, "group_ids": ["s"] });
         serde_json::json!({ "op": "push", "entry_type": "clipboard", "entry_json": entry.to_string() })
             .to_string()
     }

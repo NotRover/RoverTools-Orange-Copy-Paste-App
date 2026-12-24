@@ -27,10 +27,10 @@ pub const ANNOUNCEMENT_PREFIX: &str = "announcement:";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NotificationKind {
-    /// Someone invited this user to a space.
-    SpaceInvite,
-    /// Something happened inside a space they are already in.
-    SpaceActivity,
+    /// Someone invited this user to a group.
+    GroupInvite,
+    /// Something happened inside a group they are already in.
+    GroupActivity,
     /// Sync could not do something the user asked for.
     SyncWarning,
     /// A message written by the server: maintenance, an account notice.
@@ -49,8 +49,8 @@ impl NotificationKind {
     /// showing the message under a general heading beats not showing it.
     pub fn from_wire(kind: &str) -> Self {
         match kind {
-            "space_invite" => Self::SpaceInvite,
-            "space_activity" => Self::SpaceActivity,
+            "group_invite" => Self::GroupInvite,
+            "group_activity" => Self::GroupActivity,
             "sync_warning" => Self::SyncWarning,
             "reminder" => Self::Reminder,
             _ => Self::Announcement,
@@ -77,7 +77,7 @@ pub struct Notification {
     /// history and drops its buttons.
     #[serde(default)]
     pub resolved: Option<String>,
-    /// Kind-specific ids the UI needs to act (`invite_id`, `space_id`). Opaque
+    /// Kind-specific ids the UI needs to act (`invite_id`, `group_id`). Opaque
     /// to the store, which is what lets a new kind ship without touching it.
     #[serde(default)]
     pub data: BTreeMap<String, String>,
@@ -396,7 +396,7 @@ impl NotificationStore {
         !gone.is_empty()
     }
 
-    /// Forget the previous account's feed. Invites and space activity are
+    /// Forget the previous account's feed. Invites and group activity are
     /// addressed to a person, so signing in as someone else must not inherit
     /// them.
     pub fn reset(&mut self) {
@@ -484,7 +484,7 @@ mod tests {
     fn invite(id: &str) -> Notification {
         Notification::new(
             format!("invite:{id}"),
-            NotificationKind::SpaceInvite,
+            NotificationKind::GroupInvite,
             "Design team",
         )
     }

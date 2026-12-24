@@ -365,11 +365,11 @@ pub struct PushEntryRequest {
     pub blob_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub blob_size: Option<u64>,
-    /// Space UUIDs this entry fans out to.
+    /// Group UUIDs this entry fans out to.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub space_ids: Vec<String>,
+    pub group_ids: Vec<String>,
     /// CEK envelope: JSON map of wrapped content-key copies — `"personal"`
-    /// (under the UMK) plus one per space id. Opaque to the server.
+    /// (under the UMK) plus one per group id. Opaque to the server.
     pub wrapped_keys: String,
     /// The version this change started from, when it is known. The server then
     /// needs no guess from two devices' clocks: see `conflict`.
@@ -406,7 +406,7 @@ impl From<wire::PushEntry> for PushEntryRequest {
             deleted_at: e.deleted_at,
             blob_key: e.blob_key,
             blob_size: e.blob_size,
-            space_ids: e.space_ids,
+            group_ids: e.group_ids,
             wrapped_keys: e.wrapped_keys,
             base_ts: None,
             trace_id: e.trace_id,
@@ -465,8 +465,8 @@ pub struct PulledEntry {
     /// Originating device — used to skip our own entries echoed back over WS.
     #[serde(default)]
     pub device_id: Option<String>,
-    /// Account that wrote the entry. Names the sender on a space row; our own
-    /// entries carry our id, so the Spaces feed compares before showing it.
+    /// Account that wrote the entry. Names the sender on a group row; our own
+    /// entries carry our id, so the Groups feed compares before showing it.
     #[serde(default)]
     pub user_id: Option<String>,
     pub entry_type: String,
@@ -490,7 +490,7 @@ pub struct PulledEntry {
     #[serde(default)]
     pub pinned: bool,
     #[serde(default)]
-    pub space_ids: Vec<String>,
+    pub group_ids: Vec<String>,
     /// CEK envelope map (see `PushEntryRequest::wrapped_keys`).
     #[serde(default, deserialize_with = "or_default")]
     pub wrapped_keys: String,
@@ -522,7 +522,7 @@ impl From<&PulledEntry> for wire::SyncEntryOut {
             server_ts: e.server_ts,
             deleted_at: e.deleted_at,
             pinned: e.pinned,
-            space_ids: e.space_ids,
+            group_ids: e.group_ids,
             wrapped_keys: e.wrapped_keys,
             blob_key: e.blob_key,
             blob_size: e.blob_size,
@@ -535,20 +535,20 @@ impl From<&PulledEntry> for wire::SyncEntryOut {
     }
 }
 
-/// One entry that left one space, as reported by a pull and by the
-/// `space:entry_removed` event.
+/// One entry that left one group, as reported by a pull and by the
+/// `group:entry_removed` event.
 ///
-/// The durable counterpart to the `space:entry_removed` event. The event only
+/// The durable counterpart to the `group:entry_removed` event. The event only
 /// reaches a device that is connected when it fires, and pub/sub keeps nothing
 /// for anyone who is not — so a device that was closed used to come back, pull,
 /// match nothing, and keep its copy of withdrawn content indefinitely. Pull
-/// cannot infer it either: a removal strips the space id from the entry's
-/// `space_ids`, and the entries query matches on exactly that array, so the row
+/// cannot infer it either: a removal strips the group id from the entry's
+/// `group_ids`, and the entries query matches on exactly that array, so the row
 /// is absent rather than changed.
 ///
 /// `author_id` and `removed_by` say who shared it and who took it down. Equal
-/// when the author withdrew their own post, different when a space owner
-/// moderated it, which decides what the placeholder says. In a v3 space the
+/// when the author withdrew their own post, different when a group owner
+/// moderated it, which decides what the placeholder says. In a v3 group the
 /// signed `removal` says so instead.
 pub use wire::RemovalOut as RemovedEntry;
 
@@ -624,10 +624,10 @@ pub struct SettingsPullResponse {
     pub updated_at: u64,
 }
 
-// ── Spaces ───────────────────────────────────────────────────────────
+// ── Groups ───────────────────────────────────────────────────────────
 
 #[derive(Debug, Serialize)]
-pub struct CreateSpaceRequest {
+pub struct CreateGroupRequest {
     pub name: String,
     /// Owner's choice: may members who join later read entries pushed before
     /// they joined? Resolved server-side into each member's history floor.
@@ -635,14 +635,14 @@ pub struct CreateSpaceRequest {
 }
 
 #[derive(Debug, Deserialize)]
-pub struct CreateSpaceResponse {
-    pub space_id: String,
+pub struct CreateGroupResponse {
+    pub group_id: String,
     pub invite_code: String,
 }
 
-/// One member of a space; `identity_pubkey` is null until they register keys.
+/// One member of a group; `identity_pubkey` is null until they register keys.
 #[derive(Debug, Clone, Deserialize)]
-pub struct SpaceMemberOut {
+pub struct GroupMemberOut {
     pub user_id: String,
     #[serde(default)]
     pub display_name: String,
@@ -655,8 +655,8 @@ pub struct SpaceMemberOut {
     pub identity_pubkey: Option<String>,
     /// Whether this member already holds a wrapped keyring.
     #[serde(default)]
-    pub has_space_key: bool,
-    /// The newest v3 Space Key this member was sent.
+    pub has_group_key: bool,
+    /// The newest v3 Group Key this member was sent.
     #[serde(default)]
     pub ring_key_number: u32,
     /// Presence snapshot from the server: true when any of this member's
@@ -665,9 +665,9 @@ pub struct SpaceMemberOut {
     pub online: bool,
 }
 
-/// Full space record (`GET /spaces` / `GET /spaces/{id}`).
+/// Full group record (`GET /groups` / `GET /groups/{id}`).
 #[derive(Debug, Clone, Deserialize)]
-pub struct SpaceOut {
+pub struct GroupOut {
     pub id: String,
     pub owner_id: String,
     pub name: String,
@@ -676,28 +676,28 @@ pub struct SpaceOut {
     #[serde(default)]
     pub invite_expires_at: Option<u64>,
     #[serde(default)]
-    pub members: Vec<SpaceMemberOut>,
-    /// Our *own* wrapped keyring (JSON array of wrapped Space Keys, newest
-    /// first) against our identity key. Space Keys are held in memory only,
+    pub members: Vec<GroupMemberOut>,
+    /// Our *own* wrapped keyring (JSON array of wrapped Group Keys, newest
+    /// first) against our identity key. Group Keys are held in memory only,
     /// so this is how a client recovers them after restart.
     #[serde(default)]
-    pub my_wrapped_space_keys: Option<String>,
-    /// Which account wrapped `my_wrapped_space_keys`, and therefore whose public
+    pub my_wrapped_group_keys: Option<String>,
+    /// Which account wrapped `my_wrapped_group_keys`, and therefore whose public
     /// key opens it. `None` means the owner did - the only possibility before any
     /// member could hand a key over, so old rows keep working.
     #[serde(default)]
     pub my_wrapped_by: Option<String>,
-    /// Fingerprint of the space's newest key, written by the owner alone. What a
+    /// Fingerprint of the group's newest key, written by the owner alone. What a
     /// received keyring is checked against; `None` when the owner has not
     /// published one yet, and then nothing can be verified.
     #[serde(default)]
     pub key_fingerprint: Option<String>,
-    /// Set when a departure means the owner owes the space a new key. This is the
+    /// Set when a departure means the owner owes the group a new key. This is the
     /// rekey signal; it used to be "the server cleared every wrap", which also
     /// destroyed the owner's own recovery copy.
     #[serde(default)]
     pub rekey_requested_at: Option<u64>,
-    /// v3: the current Space Key and signed member list. 0 before the space has
+    /// v3: the current Group Key and signed member list. 0 before the group has
     /// moved.
     #[serde(default)]
     pub key_number: u32,
@@ -711,7 +711,7 @@ pub struct SpaceOut {
     #[serde(default)]
     pub color: Option<String>,
     /// The owner's approval policy: may any member let somebody in, or only the
-    /// owner? Shown to the owner as the one control on the space.
+    /// owner? Shown to the owner as the one control on the group.
     #[serde(default)]
     pub members_can_approve: bool,
     /// Whether *we* may approve, resolved by the server from the policy above and
@@ -719,7 +719,7 @@ pub struct SpaceOut {
     /// rule and none of them can disagree with it.
     #[serde(default)]
     pub i_can_approve: bool,
-    /// Pending join requests on this space. Zero unless we may act on them.
+    /// Pending join requests on this group. Zero unless we may act on them.
     #[serde(default)]
     pub pending_join_requests: u32,
 }
@@ -734,12 +734,12 @@ pub struct CreateCommentRequest {
     pub wrapped_key: String,
 }
 
-/// A stored comment. The body stays sealed until the space keyring opens it,
-/// so nothing here is readable without a Space Key.
+/// A stored comment. The body stays sealed until the group keyring opens it,
+/// so nothing here is readable without a Group Key.
 #[derive(Debug, Clone, Deserialize)]
 pub struct CommentOut {
     pub id: String,
-    pub space_id: String,
+    pub group_id: String,
     pub client_id: String,
     pub entry_type: String,
     pub author_id: String,
@@ -766,27 +766,27 @@ fn default_true() -> bool {
 }
 
 #[derive(Debug, Serialize)]
-pub struct JoinSpaceRequest {
+pub struct JoinGroupRequest {
     pub invite_code: String,
 }
 
-/// The answer to redeeming an invite code. There is no space in it, because a
+/// The answer to redeeming an invite code. There is no group in it, because a
 /// code no longer grants one: `status` is `"pending"` while somebody inside
 /// decides, or `"declined"` when a previous knock was already turned down.
 #[derive(Debug, Deserialize)]
-pub struct JoinSpaceResponse {
+pub struct JoinGroupResponse {
     pub status: String,
-    pub space_name: String,
+    pub group_name: String,
 }
 
 // ── Join requests ───────────────────────────────────────────────────────
 
-/// Somebody who pasted this space's code and is waiting to be let in.
+/// Somebody who pasted this group's code and is waiting to be let in.
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct JoinRequestOut {
     pub id: String,
-    pub space_id: String,
-    pub space_name: String,
+    pub group_id: String,
+    pub group_name: String,
     pub user_id: String,
     #[serde(default)]
     pub display_name: String,
@@ -794,7 +794,7 @@ pub struct JoinRequestOut {
     pub avatar_url: Option<String>,
     pub status: String,
     pub created_at: u64,
-    /// The requester's X25519 identity key, so we can wrap the Space Key for them
+    /// The requester's X25519 identity key, so we can wrap the Group Key for them
     /// in the same action as the approval. `None` means they have not registered
     /// keys yet; approving still works and they pick one up on the next
     /// distribution, like any other keyless member.
@@ -803,12 +803,12 @@ pub struct JoinRequestOut {
 }
 
 /// One of our own outstanding knocks. A pending request is not a membership, so
-/// none of these spaces come back from `GET /spaces` - this is the only thing
+/// none of these groups come back from `GET /groups` - this is the only thing
 /// that stops the wait being a blank screen.
 #[derive(Debug, Clone, Deserialize)]
 pub struct MyJoinRequestOut {
-    pub space_id: String,
-    pub space_name: String,
+    pub group_id: String,
+    pub group_name: String,
     pub created_at: u64,
 }
 
@@ -817,26 +817,26 @@ pub struct ApproveJoinRequest {
     /// Our keyring wrapped for the requester. `None` when we cannot wrap yet -
     /// the approval still stands and they wait for a key the way a member does.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub wrapped_space_keys: Option<String>,
-    /// The same for a v3 space.
+    pub wrapped_group_keys: Option<String>,
+    /// The same for a v3 group.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub admission: Option<wire::AdmitIn>,
 }
 
-// ── Space key distribution ──────────────────────────────────────────────
+// ── Group key distribution ──────────────────────────────────────────────
 
 #[derive(Debug, Serialize)]
 pub struct WrappedKeyringEntry {
     pub user_id: String,
-    /// JSON array of wrapped Space Keys, newest first — opaque to the server.
-    pub wrapped_space_keys: String,
+    /// JSON array of wrapped Group Keys, newest first — opaque to the server.
+    pub wrapped_group_keys: String,
 }
 
 #[derive(Debug, Serialize)]
 pub struct DistributeKeysRequest {
     pub wrapped_keyrings: Vec<WrappedKeyringEntry>,
     /// Fingerprint of the newest key in the rings being sent. The server accepts
-    /// it from the space owner only, since only the owner mints.
+    /// it from the group owner only, since only the owner mints.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub key_fingerprint: Option<String>,
 }
@@ -846,8 +846,8 @@ pub struct DistributeKeysRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct InviteOut {
     pub id: String,
-    pub space_id: String,
-    pub space_name: String,
+    pub group_id: String,
+    pub group_name: String,
     pub inviter_id: String,
     pub inviter_name: String,
     pub invitee_email: String,
@@ -859,20 +859,20 @@ pub struct InviteOut {
     /// screen needs it, and key material stays in Rust.
     #[serde(default, skip_serializing)]
     pub invitee_identity_pubkey: Option<String>,
-    /// Whom to look up and approve in a v3 space. Set for the inviter only, once
+    /// Whom to look up and approve in a v3 group. Set for the inviter only, once
     /// the invitee has a v3 identity.
     #[serde(default, skip_serializing)]
     pub invitee_user_id: Option<String>,
     /// Whether a wrapped keyring is already attached to this invite.
     #[serde(default, skip_serializing)]
-    pub has_space_key: bool,
+    pub has_group_key: bool,
 }
 
 /// The keyring wrapped for an invitee, attached to their pending invite so the
 /// key is there the moment they accept - with nobody else online.
 #[derive(Debug, Serialize)]
 pub struct AttachInviteKeyRequest {
-    pub wrapped_space_keys: String,
+    pub wrapped_group_keys: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1750,46 +1750,46 @@ impl SyncHttpClient {
             .map_err(|e| format!("settings pull parse: {e}"))
     }
 
-    // ── Spaces ────────────────────────────────────────────────────
+    // ── Groups ────────────────────────────────────────────────────
 
-    pub async fn list_spaces(&self) -> Result<Vec<SpaceOut>, String> {
-        self.get_json("list spaces", || self.authed(Method::GET, "/api/v1/spaces"))
+    pub async fn list_groups(&self) -> Result<Vec<GroupOut>, String> {
+        self.get_json("list groups", || self.authed(Method::GET, "/api/v1/groups"))
             .await
     }
 
-    pub async fn create_space(
+    pub async fn create_group(
         &self,
-        req: CreateSpaceRequest,
-    ) -> Result<CreateSpaceResponse, String> {
-        self.get_json("create space", || {
-            Ok(self.authed(Method::POST, "/api/v1/spaces")?.json(&req))
+        req: CreateGroupRequest,
+    ) -> Result<CreateGroupResponse, String> {
+        self.get_json("create group", || {
+            Ok(self.authed(Method::POST, "/api/v1/groups")?.json(&req))
         })
         .await
     }
 
-    /// Change a space's history policy (owner only). Returns the updated space,
+    /// Change a group's history policy (owner only). Returns the updated group,
     /// so the caller does not need a second round trip to refresh its list.
     pub async fn set_share_history(
         &self,
-        space_id: &str,
+        group_id: &str,
         share_history: bool,
-    ) -> Result<SpaceOut, String> {
-        self.get_json("update space", || {
+    ) -> Result<GroupOut, String> {
+        self.get_json("update group", || {
             Ok(self
-                .authed(Method::PATCH, &format!("/api/v1/spaces/{space_id}"))?
+                .authed(Method::PATCH, &format!("/api/v1/groups/{group_id}"))?
                 .json(&serde_json::json!({ "share_history": share_history })))
         })
         .await
     }
 
-    /// Change a space's tile (owner only). `None` leaves a field alone and
+    /// Change a group's tile (owner only). `None` leaves a field alone and
     /// `Some("")` goes back to the automatic pick.
-    pub async fn set_space_appearance(
+    pub async fn set_group_appearance(
         &self,
-        space_id: &str,
+        group_id: &str,
         icon: Option<&str>,
         color: Option<&str>,
-    ) -> Result<SpaceOut, String> {
+    ) -> Result<GroupOut, String> {
         let mut body = serde_json::Map::new();
         if let Some(icon) = icon {
             body.insert("icon".into(), icon.into());
@@ -1797,56 +1797,56 @@ impl SyncHttpClient {
         if let Some(color) = color {
             body.insert("color".into(), color.into());
         }
-        self.get_json("update space", || {
+        self.get_json("update group", || {
             Ok(self
-                .authed(Method::PATCH, &format!("/api/v1/spaces/{space_id}"))?
+                .authed(Method::PATCH, &format!("/api/v1/groups/{group_id}"))?
                 .json(&body))
         })
         .await
     }
 
-    pub async fn join_space(&self, req: JoinSpaceRequest) -> Result<JoinSpaceResponse, String> {
-        self.get_json("join space", || {
-            Ok(self.authed(Method::POST, "/api/v1/spaces/join")?.json(&req))
+    pub async fn join_group(&self, req: JoinGroupRequest) -> Result<JoinGroupResponse, String> {
+        self.get_json("join group", || {
+            Ok(self.authed(Method::POST, "/api/v1/groups/join")?.json(&req))
         })
         .await
     }
 
-    /// Pending join requests on a space we may approve for.
-    pub async fn list_join_requests(&self, space_id: &str) -> Result<Vec<JoinRequestOut>, String> {
+    /// Pending join requests on a group we may approve for.
+    pub async fn list_join_requests(&self, group_id: &str) -> Result<Vec<JoinRequestOut>, String> {
         self.get_json("list join requests", || {
             Ok(self.authed(
                 Method::GET,
-                &format!("/api/v1/spaces/{space_id}/join-requests"),
+                &format!("/api/v1/groups/{group_id}/join-requests"),
             )?)
         })
         .await
     }
 
-    /// Spaces we have asked to join and are still waiting on.
+    /// Groups we have asked to join and are still waiting on.
     pub async fn my_join_requests(&self) -> Result<Vec<MyJoinRequestOut>, String> {
         self.get_json("my join requests", || {
-            Ok(self.authed(Method::GET, "/api/v1/spaces/my-join-requests")?)
+            Ok(self.authed(Method::GET, "/api/v1/groups/my-join-requests")?)
         })
         .await
     }
 
-    /// Let a requester in, handing over the Space Key in the same call.
+    /// Let a requester in, handing over the Group Key in the same call.
     pub async fn approve_join_request(
         &self,
-        space_id: &str,
+        group_id: &str,
         request_id: &str,
-        wrapped_space_keys: Option<String>,
+        wrapped_group_keys: Option<String>,
         admission: Option<wire::AdmitIn>,
     ) -> Result<(), ApiError> {
         self.get_ok_classified("approve join request", false, || {
             Ok(self
                 .authed(
                     Method::POST,
-                    &format!("/api/v1/spaces/{space_id}/join-requests/{request_id}/approve"),
+                    &format!("/api/v1/groups/{group_id}/join-requests/{request_id}/approve"),
                 )?
                 .json(&ApproveJoinRequest {
-                    wrapped_space_keys: wrapped_space_keys.clone(),
+                    wrapped_group_keys: wrapped_group_keys.clone(),
                     admission: admission.clone(),
                 }))
         })
@@ -1857,13 +1857,13 @@ impl SyncHttpClient {
     /// same code producing another knock.
     pub async fn decline_join_request(
         &self,
-        space_id: &str,
+        group_id: &str,
         request_id: &str,
     ) -> Result<(), String> {
         self.get_ok("decline join request", false, || {
             Ok(self.authed(
                 Method::POST,
-                &format!("/api/v1/spaces/{space_id}/join-requests/{request_id}/decline"),
+                &format!("/api/v1/groups/{group_id}/join-requests/{request_id}/decline"),
             )?)
         })
         .await
@@ -1872,12 +1872,12 @@ impl SyncHttpClient {
     /// Choose who may approve join requests (owner only).
     pub async fn set_members_can_approve(
         &self,
-        space_id: &str,
+        group_id: &str,
         members_can_approve: bool,
-    ) -> Result<SpaceOut, String> {
-        self.get_json("update space", || {
+    ) -> Result<GroupOut, String> {
+        self.get_json("update group", || {
             Ok(self
-                .authed(Method::PATCH, &format!("/api/v1/spaces/{space_id}"))?
+                .authed(Method::PATCH, &format!("/api/v1/groups/{group_id}"))?
                 .json(&serde_json::json!({ "members_can_approve": members_can_approve })))
         })
         .await
@@ -1886,73 +1886,73 @@ impl SyncHttpClient {
     /// Attach a wrapped keyring to a pending invite we sent.
     ///
     /// Accepting the invite moves it onto the new membership, so a member can read
-    /// the space from the instant they join instead of waiting for a keyholder to
+    /// the group from the instant they join instead of waiting for a keyholder to
     /// come online.
     pub async fn attach_invite_key(
         &self,
         invite_id: &str,
-        wrapped_space_keys: String,
+        wrapped_group_keys: String,
     ) -> Result<(), String> {
         self.get_ok("attach invite key", false, || {
             Ok(self
                 .authed(Method::PUT, &format!("/api/v1/invites/{invite_id}/key"))?
                 .json(&AttachInviteKeyRequest {
-                    wrapped_space_keys: wrapped_space_keys.clone(),
+                    wrapped_group_keys: wrapped_group_keys.clone(),
                 }))
         })
         .await
     }
 
-    /// Distribute wrapped Space keyrings to members who lack one. Any member
+    /// Distribute wrapped Group keyrings to members who lack one. Any member
     /// holding the ring may call this; only the owner may name a fingerprint.
-    pub async fn distribute_space_keys(
+    pub async fn distribute_group_keys(
         &self,
-        space_id: &str,
+        group_id: &str,
         req: DistributeKeysRequest,
     ) -> Result<(), String> {
         self.get_ok("distribute keys", false, || {
             Ok(self
-                .authed(Method::POST, &format!("/api/v1/spaces/{space_id}/keys"))?
+                .authed(Method::POST, &format!("/api/v1/groups/{group_id}/keys"))?
                 .json(&req))
         })
         .await
     }
 
-    /// Delete a space the caller owns.
-    pub async fn delete_space(&self, space_id: &str) -> Result<(), String> {
-        self.get_ok("delete space", true, || {
-            self.authed(Method::DELETE, &format!("/api/v1/spaces/{space_id}"))
+    /// Delete a group the caller owns.
+    pub async fn delete_group(&self, group_id: &str) -> Result<(), String> {
+        self.get_ok("delete group", true, || {
+            self.authed(Method::DELETE, &format!("/api/v1/groups/{group_id}"))
         })
         .await
     }
 
-    /// Leave a space (self-removal) — the owner may also remove others.
-    pub async fn remove_space_member(
+    /// Leave a group (self-removal) — the owner may also remove others.
+    pub async fn remove_group_member(
         &self,
-        space_id: &str,
+        group_id: &str,
         member_user_id: &str,
     ) -> Result<(), String> {
         self.get_ok("remove member", true, || {
             self.authed(
                 Method::DELETE,
-                &format!("/api/v1/spaces/{space_id}/members/{member_user_id}"),
+                &format!("/api/v1/groups/{group_id}/members/{member_user_id}"),
             )
         })
         .await
     }
 
-    /// Take a shared entry down from a space we own. Moderation, not deletion:
-    /// the author keeps their personal copy, the space stops carrying it.
-    pub async fn remove_space_entry(
+    /// Take a shared entry down from a group we own. Moderation, not deletion:
+    /// the author keeps their personal copy, the group stops carrying it.
+    pub async fn remove_group_entry(
         &self,
-        space_id: &str,
+        group_id: &str,
         client_id: &str,
         entry_type: &str,
     ) -> Result<(), String> {
-        self.get_ok("remove space entry", true, || {
+        self.get_ok("remove group entry", true, || {
             self.authed(
                 Method::DELETE,
-                &format!("/api/v1/spaces/{space_id}/entries/{client_id}"),
+                &format!("/api/v1/groups/{group_id}/entries/{client_id}"),
             )
             .map(|req| req.query(&[("entry_type", entry_type)]))
         })
@@ -1981,62 +1981,62 @@ impl SyncHttpClient {
         .await
     }
 
-    // ── Space comments ────────────────────────────────────────────
+    // ── Group comments ────────────────────────────────────────────
 
-    pub async fn add_space_comment(
+    pub async fn add_group_comment(
         &self,
-        space_id: &str,
+        group_id: &str,
         req: &impl Serialize,
     ) -> Result<CommentOut, ApiError> {
         self.get_json_classified("add comment", || {
             Ok(self
                 .authed(
                     Method::POST,
-                    &format!("/api/v1/spaces/{space_id}/comments"),
+                    &format!("/api/v1/groups/{group_id}/comments"),
                 )?
                 .json(req))
         })
         .await
     }
 
-    pub async fn list_space_comments(
+    pub async fn list_group_comments(
         &self,
-        space_id: &str,
+        group_id: &str,
         client_id: &str,
         entry_type: &str,
     ) -> Result<Vec<CommentOut>, String> {
         self.get_json("list comments", || {
             self.authed(
                 Method::GET,
-                &format!("/api/v1/spaces/{space_id}/comments"),
+                &format!("/api/v1/groups/{group_id}/comments"),
             )
             .map(|req| req.query(&[("client_id", client_id), ("entry_type", entry_type)]))
         })
         .await
     }
 
-    pub async fn space_comment_counts(
+    pub async fn group_comment_counts(
         &self,
-        space_id: &str,
+        group_id: &str,
     ) -> Result<Vec<CommentCountOut>, String> {
         self.get_json("comment counts", || {
             self.authed(
                 Method::GET,
-                &format!("/api/v1/spaces/{space_id}/comments/counts"),
+                &format!("/api/v1/groups/{group_id}/comments/counts"),
             )
         })
         .await
     }
 
-    pub async fn delete_space_comment(
+    pub async fn delete_group_comment(
         &self,
-        space_id: &str,
+        group_id: &str,
         comment_id: &str,
     ) -> Result<(), String> {
         self.get_ok("delete comment", true, || {
             self.authed(
                 Method::DELETE,
-                &format!("/api/v1/spaces/{space_id}/comments/{comment_id}"),
+                &format!("/api/v1/groups/{group_id}/comments/{comment_id}"),
             )
         })
         .await
@@ -2306,26 +2306,26 @@ impl SyncHttpClient {
         self.download_blob_bytes(&answer.presigned_get_url).await
     }
 
-    /// Send an addressed invite for a space we own (also emails the code).
+    /// Send an addressed invite for a group we own (also emails the code).
     /// Classified, unlike most calls: every refusal here is something the owner
     /// can act on (no account, already a member, own address), and the status is
     /// the only stable way to tell them apart - the frontend used to sniff the
     /// message text, which broke silently whenever the wording moved.
-    pub async fn send_space_invite(
+    pub async fn send_group_invite(
         &self,
-        space_id: &str,
+        group_id: &str,
         email: &str,
     ) -> Result<InviteOut, ApiError> {
         let body = SendInviteRequest { email: email.to_string() };
         self.get_json_classified("send invite", || {
             Ok(self
-                .authed(Method::POST, &format!("/api/v1/spaces/{space_id}/invites"))?
+                .authed(Method::POST, &format!("/api/v1/groups/{group_id}/invites"))?
                 .json(&body))
         })
         .await
     }
 
-    /// Accept an invite addressed to us; joins its space server-side.
+    /// Accept an invite addressed to us; joins its group server-side.
     /// Classified so the caller can tell "already answered" (409) from a real
     /// failure: the invite is settled either way, and only the second is worth
     /// putting in front of the user.

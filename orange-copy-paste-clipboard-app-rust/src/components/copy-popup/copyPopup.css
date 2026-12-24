@@ -431,15 +431,15 @@ body {
   flex: none;
 }
 
-/* Shared into a space: teal, with a share glyph. A share still waiting for the
-   space's key reads as muted rather than active. */
-.popup-chip--space {
+/* Shared into a group: teal, with a share glyph. A share still waiting for the
+   group's key reads as muted rather than active. */
+.popup-chip--group {
   color: var(--success);
   background: rgba(34, 197, 94, 0.12);
   border: 1px solid transparent;
 }
 
-.popup-chip--space.is-waiting {
+.popup-chip--group.is-waiting {
   color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -514,7 +514,7 @@ body {
   color: var(--accent);
 }
 
-/* Same checkbox the app uses on its space/label rows: an empty bordered box that
+/* Same checkbox the app uses on its group/label rows: an empty bordered box that
    fills with the accent when the row is selected. */
 .popup-picker-check {
   display: inline-flex;
@@ -581,7 +581,7 @@ body {
   background: #eab308;
 }
 
-/* A space whose key has not arrived: pickable, but marked as pending. */
+/* A group whose key has not arrived: pickable, but marked as pending. */
 .popup-picker-wait {
   font-size: 9px;
   font-weight: 600;

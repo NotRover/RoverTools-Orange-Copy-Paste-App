@@ -2,13 +2,13 @@
  * The bar above an item opened for reading.
  *
  * Three screens open one item at a time - a clipboard entry, an item shared
- * into a space, a note in the editor - and all three answer the same three
+ * into a group, a note in the editor - and all three answer the same three
  * questions on the same row: how do I get back, what am I looking at, and what
  * can I do with it. That row is here rather than three times over, so a change
  * to one of those answers reaches all three screens.
  *
  * What it deliberately does not decide is which actions belong on a given
- * screen. A note can be deleted and a space item cannot; the panels pass the
+ * screen. A note can be deleted and a group item cannot; the panels pass the
  * buttons they are entitled to.
  */
 
@@ -89,7 +89,7 @@ export function useToolbarMenu() {
 
   // Anchored to the button's RIGHT edge, so the menu opens back across the
   // panel it belongs to. Anchoring the left edge sent it over whatever sits to
-  // the right - on the Spaces screen, the rules column.
+  // the right - on the Groups screen, the rules column.
   const open = useCallback(() => {
     if (Date.now() - closedAt.current < 250) return;
     const r = buttonRef.current?.getBoundingClientRect();

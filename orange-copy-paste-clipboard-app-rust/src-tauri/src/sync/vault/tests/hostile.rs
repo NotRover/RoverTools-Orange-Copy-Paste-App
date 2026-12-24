@@ -19,11 +19,11 @@ fn swap_identity(s: &mut Server, n: u8) -> AccountKeys {
 }
 
 fn members(s: &Server) -> Vec<UserId> {
-    s.spaces[&HOME].state.as_ref().unwrap().members().map(|m| m.user).collect()
+    s.groups[&HOME].state.as_ref().unwrap().members().map(|m| m.user).collect()
 }
 
 fn key_number(s: &Server) -> u32 {
-    s.spaces[&HOME].state.as_ref().unwrap().key_number()
+    s.groups[&HOME].state.as_ref().unwrap().key_number()
 }
 
 fn flip(text: &str) -> String {
@@ -146,7 +146,7 @@ fn devices_shown_different_identities_stop_trusting_both() {
     b.save();
     b.restart();
     assert_eq!(b.vault.person_status(user(2)), PersonStatus::Disputed);
-    s.new_space(WORK, user(1), &[user(2)]);
+    s.new_group(WORK, user(1), &[user(2)]);
     b.vault.allow_member(WORK, user(2));
     let ListPlan::Publish(p) = b.plan(&s, WORK, Some(OPEN)) else { panic!() };
     assert_eq!(p.waiting, [(user(2), Error::IdentityChanged)]);
@@ -157,20 +157,20 @@ fn devices_shown_different_identities_stop_trusting_both() {
     assert_eq!(b.vault.person_status(user(2)), PersonStatus::Trusted { verified: false });
 }
 
-// -- Spaces ------------------------------------------------------------------
+// -- Groups ------------------------------------------------------------------
 
 #[test]
 fn an_invented_member_gets_no_key_from_anyone() {
     let (mut s, mut owner, mut bob) = pair();
     let mut m = mallory(&mut s);
-    s.spaces.get_mut(&HOME).unwrap().members.insert(user(9), Default::default());
+    s.groups.get_mut(&HOME).unwrap().members.insert(user(9), Default::default());
     owner.meet(&s, &[user(9)]);
     let ListPlan::UpToDate { unapproved, .. } = owner.plan(&s, HOME, None) else { panic!() };
     assert_eq!(unapproved, [user(9)]);
     for d in [&mut owner, &mut bob] {
         d.reconcile(&mut s, HOME);
     }
-    let seat = &s.spaces[&HOME].members[&user(9)];
+    let seat = &s.groups[&HOME].members[&user(9)];
     assert_eq!((members(&s).len(), &seat.ring_wrap), (2, &None));
     assert_eq!(m.read_chain(&s, HOME).key, KeyStatus::NotAMember);
 
@@ -182,18 +182,18 @@ fn an_invented_member_gets_no_key_from_anyone() {
         ring_wrap: None,
         waiting: vec![],
     };
-    let state = s.spaces[&HOME].state.clone().unwrap();
+    let state = s.groups[&HOME].state.clone().unwrap();
     let hers = AccountKeys::derive(&[9; 32], user(9)).unwrap();
     assert_eq!(sign_approval(&hers, &state, hers.identity(), NOW), Err(Error::NotAllowedToApprove));
-    // As if she were in a space of her own with the same id.
+    // As if she were in a group of her own with the same id.
     let ring = KeyRing::generate(HOME).unwrap();
     let list = sign_first_list(&hers, OPEN, &[], &ring).unwrap();
-    let own = SpaceState::open(&list, HOME, hers.identity()).unwrap();
+    let own = GroupState::open(&list, HOME, hers.identity()).unwrap();
     let approval = sign_approval(&hers, &own, hers.identity(), NOW).unwrap();
     bob.meet(&s, &[user(9)]);
     let report = bob.vault.apply_chain(HOME, user(1), &forged(&approval)).unwrap();
     assert_eq!(report.refused, [(user(9), Error::NotAllowedToApprove)]);
-    assert_eq!(bob.vault.space_members(HOME), [user(1), user(2)]);
+    assert_eq!(bob.vault.group_members(HOME), [user(1), user(2)]);
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn an_owner_who_is_not_the_one_known_is_refused() {
     assert_eq!(named.key, KeyStatus::Rejected(Error::NotOwner));
     let hidden = bob.vault.apply_chain(HOME, user(1), &chain).unwrap();
     assert_eq!(hidden.key, KeyStatus::Rejected(Error::WrongSigner));
-    assert_eq!(bob.vault.space_ready(HOME), Ok(()), "nothing was lost");
+    assert_eq!(bob.vault.group_ready(HOME), Ok(()), "nothing was lost");
 }
 
 #[test]
@@ -230,15 +230,15 @@ fn a_replayed_list_is_refused_also_after_a_restart() {
     assert_eq!(report.key, KeyStatus::Rejected(Error::Rollback));
     assert_eq!(bob.vault.chain_position(HOME), 2);
     // A second list 2, signed by the real owner on a device the server misled.
-    let mut other = Server { spaces: s.spaces.clone(), ..s.clone() };
-    let sp = other.spaces.get_mut(&HOME).unwrap();
+    let mut other = Server { groups: s.groups.clone(), ..s.clone() };
+    let sp = other.groups.get_mut(&HOME).unwrap();
     sp.lists.truncate(1);
     sp.state = None;
     let mut misled = Device::new(&mut other, 1);
     let old = ChainOut { ring_wrap: first.ring_wrap.clone(), ..other.chain(HOME, user(1), 0) };
     misled.meet(&other, &[user(2)]);
     misled.vault.apply_chain(HOME, user(1), &old).unwrap();
-    let state = SpaceState::open(
+    let state = GroupState::open(
         &from_base64(&first.lists[0]).unwrap(),
         HOME,
         owner.vault.keys.identity(),
@@ -284,19 +284,19 @@ fn a_planted_key_is_not_adopted() {
     let (mut s, mut owner, mut bob) = pair();
     let hers = AccountKeys::derive(&[9; 32], user(9)).unwrap();
     mallory(&mut s);
-    // She makes a space with the same id, with Bob in it, and a key she knows.
+    // She makes a group with the same id, with Bob in it, and a key she knows.
     let ring = KeyRing::generate(HOME).unwrap();
     bob.meet(&s, &[user(9)]);
     let bob_id = s.identity(user(2));
     let list = sign_first_list(&hers, OPEN, &[Member::new(&bob_id)], &ring).unwrap();
-    let state = SpaceState::open(&list, HOME, hers.identity()).unwrap();
+    let state = GroupState::open(&list, HOME, hers.identity()).unwrap();
     let wrap = to_base64(&wrap_ring(&hers, &state, &ring, &bob_id).unwrap());
-    s.spaces.get_mut(&HOME).unwrap().members.get_mut(&user(2)).unwrap().ring_wrap = Some(wrap);
+    s.groups.get_mut(&HOME).unwrap().members.get_mut(&user(2)).unwrap().ring_wrap = Some(wrap);
     bob.vault.restart_ring(HOME);
     assert_eq!(bob.read_chain(&s, HOME).key, KeyStatus::Rejected(Error::NotMember));
     let push = bob.seal(18, b"x", &[HOME]);
     assert_eq!(push.waiting, [(HOME, Error::MissingKey)]);
-    assert!(owner.vault.space_ready(HOME).is_ok());
+    assert!(owner.vault.group_ready(HOME).is_ok());
     owner.reconcile(&mut s, HOME);
 }
 
@@ -307,7 +307,7 @@ fn someone_removed_gets_nothing_new() {
     owner.reconcile(&mut s, HOME);
     bob.sync(&s);
     // The server puts her back, and says she waits for the key.
-    s.spaces.get_mut(&HOME).unwrap().members.insert(user(3), Default::default());
+    s.groups.get_mut(&HOME).unwrap().members.insert(user(3), Default::default());
     let chain = s.chain(HOME, user(2), bob.vault.chain_position(HOME));
     assert_eq!(chain.waiting, [text_id(3)]);
     for d in [&mut owner, &mut bob] {
@@ -321,8 +321,8 @@ fn someone_removed_gets_nothing_new() {
     carol.read_chain(&s, HOME);
     assert_ne!(carol.try_row(&row), "applied");
     // Nor does an approval from before bring her back.
-    let old = SpaceState::open(
-        &from_base64(&s.spaces[&HOME].lists[0]).unwrap(),
+    let old = GroupState::open(
+        &from_base64(&s.groups[&HOME].lists[0]).unwrap(),
         HOME,
         owner.vault.keys.identity(),
     )
@@ -382,16 +382,16 @@ fn swapped_fields_are_refused() {
 }
 
 #[test]
-fn a_share_moved_to_another_space_is_refused() {
+fn a_share_moved_to_another_group_is_refused() {
     let (mut s, mut owner, mut bob) = pair();
-    owner.start_space(&mut s, WORK, &[2], OPEN);
+    owner.start_group(&mut s, WORK, &[2], OPEN);
     bob.sync(&s);
     owner.put(&mut s, 11, b"home", &[HOME]);
     let mut row = s.row(user(2), user(1), &text_id(11));
     let share = row.shares.remove(&to_uuid(&HOME.0)).unwrap();
     row.shares.insert(to_uuid(&WORK.0), share.clone());
     assert_eq!(bob.try_row(&row), "rejected record_mismatch");
-    // To a space he has never heard of: refused, not kept waiting for a key.
+    // To a group he has never heard of: refused, not kept waiting for a key.
     let share = row.shares.remove(&to_uuid(&WORK.0)).unwrap();
     row.shares.insert(text_id(0x77), share.clone());
     assert_eq!(bob.try_row(&row), "rejected record_mismatch");
@@ -469,7 +469,7 @@ fn a_forged_deletion_is_refused() {
         deleted_at_ms: NOW,
         kind: ItemKind::Text,
         created_at_ms: NOW,
-        spaces: &[],
+        groups: &[],
     });
     carol.save();
     let entry = hers.unwrap();
@@ -515,7 +515,7 @@ fn removals_need_the_right_signature_and_number() {
     let (mut s, mut owner, mut bob, mut carol) = trio(OPEN);
     let shared = s.row(user(2), user(1), &text_id(10));
     let out = |removal: Option<String>| RemovalOut {
-        space_id: to_uuid(&HOME.0),
+        group_id: to_uuid(&HOME.0),
         client_id: text_id(10),
         entry_type: "clipboard".into(),
         author_id: text_id(1),
@@ -525,17 +525,17 @@ fn removals_need_the_right_signature_and_number() {
     };
     assert_eq!(name(&bob.take_removal(&out(None))), "rejected unsigned_removal");
     // Signed by a member who is neither the author nor the owner.
-    let state = s.spaces[&HOME].state.clone().unwrap();
+    let state = s.groups[&HOME].state.clone().unwrap();
     let code = s.identity(user(1)).code();
     let hers = &carol.vault.keys;
-    assert!(sign_space_removal(hers, &state, (user(1), code), clip(10), 99, NOW).is_err());
-    let own = SpaceState::open(
+    assert!(sign_group_removal(hers, &state, (user(1), code), clip(10), 99, NOW).is_err());
+    let own = GroupState::open(
         &sign_first_list(hers, OPEN, &[], &KeyRing::generate(HOME).unwrap()).unwrap(),
         HOME,
         hers.identity(),
     )
     .unwrap();
-    let forged = sign_space_removal(hers, &own, (user(1), code), clip(10), u64::from(u32::MAX), NOW);
+    let forged = sign_group_removal(hers, &own, (user(1), code), clip(10), u64::from(u32::MAX), NOW);
     bob.meet(&s, &[user(3)]);
     let forged = out(Some(to_base64(&forged.unwrap())));
     assert_eq!(name(&bob.take_removal(&forged)), "rejected bad_signature");
@@ -544,7 +544,7 @@ fn removals_need_the_right_signature_and_number() {
     let entry = owner.put(&mut s, 10, b"hello", &[]);
     let removal = entry.removals.into_values().next();
     let mut elsewhere = out(removal.clone());
-    elsewhere.space_id = to_uuid(&WORK.0);
+    elsewhere.group_id = to_uuid(&WORK.0);
     assert_eq!(name(&bob.take_removal(&elsewhere)), "rejected record_mismatch");
     let mut broken = out(removal.clone());
     broken.removal = broken.removal.as_deref().map(flip);
@@ -569,13 +569,13 @@ fn removals_need_the_right_signature_and_number() {
 }
 
 #[test]
-fn a_space_that_vanishes_from_an_item_without_a_removal_is_reported() {
+fn a_group_that_vanishes_from_an_item_without_a_removal_is_reported() {
     let (s, mut owner, _) = pair();
     let mut row = s.row(user(1), user(1), &text_id(10));
-    row.space_ids.clear();
+    row.group_ids.clear();
     row.shares.clear();
-    let Outcome::Spaces { spaces, lost_spaces, .. } = owner.take(&row) else { panic!() };
-    assert_eq!((spaces, lost_spaces), (vec![], vec![HOME]));
+    let Outcome::Groups { groups, lost_groups, .. } = owner.take(&row) else { panic!() };
+    assert_eq!((groups, lost_groups), (vec![], vec![HOME]));
 }
 
 // -- People who left ---------------------------------------------------------
@@ -640,24 +640,24 @@ fn a_share_under_a_key_the_former_member_never_had_is_refused() {
     s.leave(HOME, user(3));
     owner.reconcile(&mut s, HOME);
     // Someone gave her key 2 afterwards.
-    let ring = owner.vault.spaces[&HOME].ring.as_ref().unwrap().starting_at(1).unwrap();
+    let ring = owner.vault.groups[&HOME].ring.as_ref().unwrap().starting_at(1).unwrap();
     let mut state = None;
-    for list in &s.spaces[&HOME].lists {
+    for list in &s.groups[&HOME].lists {
         state = Some(from_base64(list).unwrap());
     }
-    let state = SpaceState::open(&state.unwrap(), HOME, owner.vault.keys.identity()).unwrap();
+    let state = GroupState::open(&state.unwrap(), HOME, owner.vault.keys.identity()).unwrap();
     let key = ContentKey::generate().unwrap();
     // The library refuses to make it, so the check on reading is what is tested
     // with a list of her own that names the same key.
-    let made = share_to_space(&carol.vault.keys, &state, &ring, clip(32), &key, 1);
+    let made = share_to_group(&carol.vault.keys, &state, &ring, clip(32), &key, 1);
     assert_eq!(made, Err(Error::NotMember));
-    let hers = SpaceSettings { ..OPEN };
+    let hers = GroupSettings { ..OPEN };
     let first = sign_first_list(&carol.vault.keys, hers, &[], &KeyRing::generate(HOME).unwrap());
     let mut her_state =
-        SpaceState::open(&first.unwrap(), HOME, carol.vault.keys.identity()).unwrap();
+        GroupState::open(&first.unwrap(), HOME, carol.vault.keys.identity()).unwrap();
     let next = sign_next_list(&carol.vault.keys, &her_state, hers, &[], &ring).unwrap();
     her_state.advance(&next, carol.vault.keys.identity()).unwrap();
-    let share = share_to_space(&carol.vault.keys, &her_state, &ring, clip(32), &key, 1).unwrap();
+    let share = share_to_group(&carol.vault.keys, &her_state, &ring, clip(32), &key, 1).unwrap();
     let draft = ItemDraft {
         item: clip(32),
         kind: ItemKind::Text,
@@ -680,7 +680,7 @@ fn a_share_under_a_key_the_former_member_never_had_is_refused() {
         server_ts: 1,
         deleted_at: None,
         pinned: false,
-        space_ids: vec![to_uuid(&HOME.0)],
+        group_ids: vec![to_uuid(&HOME.0)],
         wrapped_keys: "{}".into(),
         blob_key: None,
         blob_size: None,
@@ -779,12 +779,12 @@ fn format_2_is_refused_for_a_moved_account_and_a_moved_item() {
 
 // -- One more for each check that another check could hide -------------------
 
-/// A space of `keys`' own making, under HOME's id, whose ring the real members
+/// A group of `keys`' own making, under HOME's id, whose ring the real members
 /// do not have.
-fn own_space(keys: &AccountKeys) -> (SpaceState, KeyRing) {
+fn own_group(keys: &AccountKeys) -> (GroupState, KeyRing) {
     let ring = KeyRing::generate(HOME).unwrap();
     let list = sign_first_list(keys, OPEN, &[], &ring).unwrap();
-    (SpaceState::open(&list, HOME, keys.identity()).unwrap(), ring)
+    (GroupState::open(&list, HOME, keys.identity()).unwrap(), ring)
 }
 
 fn held_item(d: &Device, author: u8, n: u8) -> VerifiedItem {
@@ -821,7 +821,7 @@ fn things_signed_by_a_new_identity_wait_for_the_user() {
     row.record = Some(to_base64(&sealed.record));
     assert_eq!(owner.try_row(&row), "waiting identity_changed");
 
-    let (state, ring) = own_space(&fake);
+    let (state, ring) = own_group(&fake);
     let on = held_item(&owner, 1, 10);
     let id = CommentId([1; 16]);
     let body = seal_comment(&fake, &state, &ring, &on, id, NOW, b"hi").unwrap();
@@ -832,7 +832,7 @@ fn things_signed_by_a_new_identity_wait_for_the_user() {
 fn comment_out(body: &[u8], id: CommentId, author: u8) -> CommentOut {
     CommentOut {
         id: to_uuid(&id.0),
-        space_id: to_uuid(&HOME.0),
+        group_id: to_uuid(&HOME.0),
         client_id: text_id(10),
         entry_type: "clipboard".into(),
         author_id: text_id(author),
@@ -842,10 +842,10 @@ fn comment_out(body: &[u8], id: CommentId, author: u8) -> CommentOut {
     }
 }
 
-/// Accepting the owner's new identity does not let the server start the space
+/// Accepting the owner's new identity does not let the server start the group
 /// over with a list of its own.
 #[test]
-fn a_space_does_not_start_again_under_a_new_owner_identity() {
+fn a_group_does_not_start_again_under_a_new_owner_identity() {
     let (mut s, _, mut bob) = pair();
     let fake = swap_identity(&mut s, 1);
     bob.meet(&s, &[user(1)]);
@@ -870,7 +870,7 @@ fn a_space_does_not_start_again_under_a_new_owner_identity() {
 }
 
 #[test]
-fn only_those_who_may_act_on_a_space_try_to() {
+fn only_those_who_may_act_on_a_group_try_to() {
     let (mut s, _, mut bob) = pair();
     let mut dave = Device::new(&mut s, 4);
     bob.meet(&s, &[user(4)]);
@@ -880,7 +880,7 @@ fn only_those_who_may_act_on_a_space_try_to() {
     dave.meet(&s, &[user(2)]);
     // Let in, but not listed: the server would refuse his wraps.
     assert_eq!(dave.vault.fill_gaps(HOME, &[user(2)]).unwrap().body, None);
-    let facts = SpaceFacts { members: vec![user(1), user(2)], ..Default::default() };
+    let facts = GroupFacts { members: vec![user(1), user(2)], ..Default::default() };
     assert_eq!(bob.vault.plan_list(HOME, &facts).err().unwrap().code(), "not_owner");
 }
 
@@ -897,7 +897,7 @@ fn settings_that_vanish_are_noticed() {
 #[test]
 fn a_comment_needs_a_member_and_an_item_that_is_there() {
     let (mut s, mut owner, mut bob, carol) = trio(OPEN);
-    owner.start_space(&mut s, WORK, &[2], OPEN);
+    owner.start_group(&mut s, WORK, &[2], OPEN);
     bob.sync(&s);
     let id = CommentId([7; 16]);
     let code = |b: &Device, c: &CommentOut| b.vault.open_comment(c).err().map(Reason::code);
@@ -919,18 +919,18 @@ fn a_comment_needs_a_member_and_an_item_that_is_there() {
     s.leave(HOME, user(3));
     owner.reconcile(&mut s, HOME);
     bob.sync(&s);
-    let ring = owner.vault.spaces[&HOME].ring.as_ref().unwrap().starting_at(1).unwrap();
-    let (mut state, _) = own_space(&carol.vault.keys);
+    let ring = owner.vault.groups[&HOME].ring.as_ref().unwrap().starting_at(1).unwrap();
+    let (mut state, _) = own_group(&carol.vault.keys);
     let next = sign_next_list(&carol.vault.keys, &state, OPEN, &[], &ring).unwrap();
     state.advance(&next, carol.vault.keys.identity()).unwrap();
     let body = seal_comment(&carol.vault.keys, &state, &ring, &on, id, NOW, b"hi").unwrap();
     assert_eq!(code(&bob, &comment_out(&body, id, 3)), Some("former_member"));
 
-    // On an item that is not in that space, and on a deleted one.
+    // On an item that is not in that group, and on a deleted one.
     let body = owner.vault.seal_comment(HOME, user(1), clip(10), id, NOW, b"hi").unwrap();
     let good = comment_out(&from_base64(&body.encrypted_body).unwrap(), id, 1);
     assert_eq!(code(&bob, &good), None);
-    let moved = CommentOut { space_id: to_uuid(&WORK.0), ..good.clone() };
+    let moved = CommentOut { group_id: to_uuid(&WORK.0), ..good.clone() };
     assert_eq!(code(&bob, &moved), Some("not_shared"));
     owner.delete(&mut s, 10);
     bob.sync(&s);

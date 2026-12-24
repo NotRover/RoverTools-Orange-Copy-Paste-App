@@ -25,7 +25,7 @@ pub mod limits;
 pub mod outbox;
 pub mod oauth;
 pub mod pending_work;
-mod saved_spaces;
+mod saved_groups;
 pub mod signed_objects;
 mod signed_sync;
 pub mod supabase;
@@ -67,8 +67,8 @@ use crate::sync::supabase::{SignUpOutcome, SupabaseAuth, SupabaseSession};
 use crate::sync::sync_state::SyncStateStore;
 use crate::sync::trace::{Outcome, Reason, Receipts, Step};
 use crate::sync::types::{
-    EntryType, PersonSecurity, RemovalScope, RestoreOutcome, Security, SendFilter, SkippedEntry, Space, SpaceComment,
-    SpaceCommentCount, SpaceMember, SyncMode, SyncStatusInfo, SyncUser, WsStats};
+    EntryType, PersonSecurity, RemovalScope, RestoreOutcome, Security, SendFilter, SkippedEntry, Group, GroupComment,
+    GroupCommentCount, GroupMember, SyncMode, SyncStatusInfo, SyncUser, WsStats};
 use crate::sync::signed_sync::{inline_image, FileKey, Judged, Started, SignedSync};
 use crate::sync::ws_listener::WsListener;
 use crate::storage::Db;
@@ -106,18 +106,18 @@ const STORAGE_WARN_RATIO: f64 = 0.9;
 /// that someone genuinely leaving and rejoining still reads as two events.
 const ACTIVITY_REPEAT_MS: u64 = 30_000;
 
-/// Settings key holding the per-space send filters (JSON map keyed by space
+/// Settings key holding the per-group send filters (JSON map keyed by group
 /// id).  Lives in settings.json and rides in the encrypted settings blob so
 /// filters roam across devices without the server ever seeing them.
-pub(crate) const SEND_FILTERS_KEY: &str = "space_send_filters";
+pub(crate) const SEND_FILTERS_KEY: &str = "group_send_filters";
 
 /// Settings key for the cloud-sync mode ("realtime" | "manual").  Device-local
 /// on purpose — it is a per-device ergonomic choice, like sync_enabled.
 pub(crate) const SYNC_MODE_KEY: &str = "sync_mode";
 
-/// Ordered keyring for one space: `[0]` is the current key, the rest are
+/// Ordered keyring for one group: `[0]` is the current key, the rest are
 /// previous keys kept so entries written before a rekey stay readable.
-type SpaceKeyring = Vec<[u8; 32]>;
+type GroupKeyring = Vec<[u8; 32]>;
 
 /// Shared handles cloned out of `SyncClient` for a spawned push/delete task.
 /// Why a push is happening, which is what decides whether manual mode may
@@ -184,7 +184,7 @@ struct PushCtx {
     umk: Zeroizing<[u8; 32]>,
     outbox: Arc<Mutex<Outbox>>,
     id_map: Arc<Mutex<IdMap>>,
-    space_keys: Arc<Mutex<HashMap<String, SpaceKeyring>>>,
+    group_keys: Arc<Mutex<HashMap<String, GroupKeyring>>>,
     joined: Arc<Mutex<Option<HashSet<String>>>>,
     status: Arc<Mutex<SyncStatusInfo>>,
     app: tauri::AppHandle,
@@ -264,16 +264,16 @@ struct ImageMergeMeta {
     mime: String,
     name: Option<String>,
     labels: Vec<String>,
-    /// Spaces this entry was shared into, recorded alongside its server id so
-    /// an image lands under the right space like every other entry.
-    space_ids: Vec<String>,
+    /// Groups this entry was shared into, recorded alongside its server id so
+    /// an image lands under the right group like every other entry.
+    group_ids: Vec<String>,
     created_at: u64,
     pinned: bool,
     /// Write the materialized image to the clipboard once merged (auto-copy).
     autocopy: bool,
-    /// Another member wrote this one (its key came from a space keyring).
+    /// Another member wrote this one (its key came from a group keyring).
     remote: bool,
-    /// Which account wrote it, when `remote`. Names the sender on a space row.
+    /// Which account wrote it, when `remote`. Names the sender on a group row.
     owner_id: Option<String>,
     /// The version this row is, recorded once it is here.
     base: Base,
@@ -290,16 +290,16 @@ struct FilesMergeMeta {
     blob_key: String,
     name: Option<String>,
     labels: Vec<String>,
-    /// Spaces this entry was shared into, recorded alongside its server id so a
-    /// file entry lands under the right space like every other entry.
-    space_ids: Vec<String>,
+    /// Groups this entry was shared into, recorded alongside its server id so a
+    /// file entry lands under the right group like every other entry.
+    group_ids: Vec<String>,
     created_at: u64,
     pinned: bool,
     /// Write the extracted files to the clipboard once merged (auto-copy).
     autocopy: bool,
-    /// Another member wrote this one (its key came from a space keyring).
+    /// Another member wrote this one (its key came from a group keyring).
     remote: bool,
-    /// Which account wrote it, when `remote`. Names the sender on a space row.
+    /// Which account wrote it, when `remote`. Names the sender on a group row.
     owner_id: Option<String>,
     /// The version this row is, recorded once it is here.
     base: Base,
@@ -331,14 +331,14 @@ pub(crate) fn now_ms() -> u64 {
 /// the server keys entries by `(client_id, entry_type)`, so a push with
 /// `deleted_at` set marks the row deleted and always wins LWW.  The content is
 /// an encrypted empty string because the server requires a non-null ciphertext.
-/// `space_ids` carries the spaces the entry was shared into so the tombstone
+/// `group_ids` carries the groups the entry was shared into so the tombstone
 /// fans out to the same members; nobody decrypts a tombstone, so the envelope
 /// stays empty.
 fn tombstone_req(
     umk: &[u8; 32],
     client_id: &str,
     entry_type: &str,
-    space_ids: Vec<String>,
+    group_ids: Vec<String>,
     ts: u64,
 ) -> Option<PushEntryRequest> {
     Some(PushEntryRequest {
@@ -353,7 +353,7 @@ fn tombstone_req(
         deleted_at: Some(ts),
         blob_key: None,
         blob_size: None,
-        space_ids,
+        group_ids,
         wrapped_keys: "{}".into(),
         // A deletion wins whatever it started from.
         base_ts: None,
@@ -469,11 +469,11 @@ const UNAVAILABLE_RETRY_LIMIT: usize = 6;
 /// waiting for the user to sign in again.
 const DEVICE_WRAP_RETRY_BACKOFF_SECS: [u64; 5] = [2, 5, 15, 30, 60];
 
-/// Backoff schedule for the space-key distribution retry, in seconds.
+/// Backoff schedule for the group-key distribution retry, in seconds.
 ///
-/// Handing a new member their copy of the Space Key is the owner's job, and it
+/// Handing a new member their copy of the Group Key is the owner's job, and it
 /// used to happen only on an event: a membership change over the socket, or the
-/// owner opening the Spaces screen. Every way that can be missed - the owner's
+/// owner opening the Groups screen. Every way that can be missed - the owner's
 /// app closed, the socket down, the member not having registered an identity
 /// key yet - left them on "waiting for key" until the owner happened to come
 /// back. This retries on its own instead, and stops as soon as nobody is
@@ -632,8 +632,8 @@ pub struct SyncClient {
     signed: Mutex<Option<Arc<SignedSync>>>,
     /// Held while v3 starts late, so that it starts once.
     signed_starting: tokio::sync::Mutex<()>,
-    /// Held by [`Self::reconcile_spaces`]. An older space list that was handled
-    /// after a newer one would drop what waits for a space just joined.
+    /// Held by [`Self::reconcile_groups`]. An older group list that was handled
+    /// after a newer one would drop what waits for a group just joined.
     reconciling: tokio::sync::Mutex<()>,
     /// The account is being moved to format 3 right now.
     moving: std::sync::atomic::AtomicBool,
@@ -710,7 +710,7 @@ pub struct SyncClient {
     /// next flush that succeeds runs it.
     restore_check_missed: std::sync::atomic::AtomicBool,
     /// When the last flush and pull ended, whether or not it got through. Only
-    /// spaces out catch-ups; `status.last_synced_at` is what the user sees.
+    /// groups out catch-ups; `status.last_synced_at` is what the user sees.
     last_pull_at: std::sync::atomic::AtomicU64,
     /// Counts settings rounds. A snapshot carries the count it was taken at,
     /// so a round that waited behind another can tell its values are older
@@ -725,25 +725,25 @@ pub struct SyncClient {
     /// What the realtime socket has been through this run, for the Developer
     /// section's connection panel.
     ws_stats: Mutex<WsStats>,
-    /// Cached space list (membership, members, presence) for the UI. Starts as
-    /// the list saved by the last run (`saved_spaces.rs`).
-    spaces: Arc<Mutex<Vec<Space>>>,
-    /// Space keyrings by space id, newest key first. In memory only, like the
+    /// Cached group list (membership, members, presence) for the UI. Starts as
+    /// the list saved by the last run (`saved_groups.rs`).
+    groups: Arc<Mutex<Vec<Group>>>,
+    /// Group keyrings by group id, newest key first. In memory only, like the
     /// UMK — recovered from the server-side wrapped keyring on reconcile, and
     /// zeroized on logout.
-    space_keys: Arc<Mutex<HashMap<String, SpaceKeyring>>>,
-    /// The spaces this account is in, by the last list the server gave. `None`
-    /// until one has arrived. What tells a space we left from one whose key is
+    group_keys: Arc<Mutex<HashMap<String, GroupKeyring>>>,
+    /// The groups this account is in, by the last list the server gave. `None`
+    /// until one has arrived. What tells a group we left from one whose key is
     /// only not here yet.
     joined: Arc<Mutex<Option<HashSet<String>>>>,
-    /// Per-space send filters (what of mine auto-flows in), keyed by space id.
-    /// Cache of the `space_send_filters` settings key; absent = explicit only.
+    /// Per-group send filters (what of mine auto-flows in), keyed by group id.
+    /// Cache of the `group_send_filters` settings key; absent = explicit only.
     send_filters: Arc<Mutex<HashMap<String, SendFilter>>>,
-    /// Cloud-sync mode for personal entries. Spaces are realtime regardless.
+    /// Cloud-sync mode for personal entries. Groups are realtime regardless.
     sync_mode: Arc<Mutex<SyncMode>>,
     /// When each membership change was last written to the notification feed,
-    /// keyed by `{space}:{action}:{actor}`. One change can reach this device
-    /// down more than one channel - the space's own fan-out and the personal
+    /// keyed by `{group}:{action}:{actor}`. One change can reach this device
+    /// down more than one channel - the group's own fan-out and the personal
     /// one a removal also goes to - and each arrival used to become its own
     /// row, so the user read the same sentence twice.
     noted_activity: Arc<Mutex<HashMap<String, u64>>>,
@@ -777,7 +777,7 @@ pub struct SyncClient {
     /// push over each other. See `crate::sync::commands::sync_settings`.
     settings_lock: tokio::sync::Mutex<()>,
 
-    /// True while the space-key distribution retry loop is running. Reconcile
+    /// True while the group-key distribution retry loop is running. Reconcile
     /// runs from several triggers at once (screen mount, socket event, join),
     /// and without this each one would start its own loop.
     key_retrying: Arc<std::sync::atomic::AtomicBool>,
@@ -882,7 +882,7 @@ impl SyncClient {
         let id_map = Arc::new(Mutex::new(IdMap::load(Arc::clone(&db))));
         let pending_work = Arc::new(Mutex::new(PendingWork::load(Arc::clone(&db))));
         let sync_state = SyncStateStore::load(Arc::clone(&db));
-        let saved = saved_spaces::load(&db, sync_state.user_id());
+        let saved = saved_groups::load(&db, sync_state.user_id());
         let limits = sync_state.data.limits;
         let sync_state = Arc::new(Mutex::new(sync_state));
 
@@ -984,8 +984,8 @@ impl SyncClient {
             sync_state,
             ws_stats: Mutex::new(WsStats::default()),
             status,
-            spaces: Arc::new(Mutex::new(saved)),
-            space_keys: Arc::new(Mutex::new(HashMap::new())),
+            groups: Arc::new(Mutex::new(saved)),
+            group_keys: Arc::new(Mutex::new(HashMap::new())),
             joined: Arc::new(Mutex::new(None)),
             send_filters: Arc::new(Mutex::new(send_filters)),
             sync_mode: Arc::new(Mutex::new(sync_mode)),
@@ -1641,9 +1641,9 @@ impl SyncClient {
             .device_id;
         http.set_device_id(device_id.clone());
 
-        // 6. Register public keys for E2E space-key exchange.  The identity key
+        // 6. Register public keys for E2E group-key exchange.  The identity key
         //    is derived from the UMK (identical on every device).  Best-effort:
-        //    a failure here only disables space sharing, not core sync.
+        //    a failure here only disables group sharing, not core sync.
         if let Err(e) = http
             .register_keys(client::RegisterKeysRequest {
                 identity_pubkey: identity_pub_b64,
@@ -1651,7 +1651,7 @@ impl SyncClient {
             })
             .await
         {
-            log::warn!(target: "sync", "register_keys failed (space sharing disabled): {e}");
+            log::warn!(target: "sync", "register_keys failed (group sharing disabled): {e}");
         }
 
         // 7. Persist secrets to the OS keychain.
@@ -1700,10 +1700,10 @@ impl SyncClient {
                 self.id_map.lock().reset();
                 self.outbox.lock().reset();
                 self.pending_work.lock().reset();
-                self.forget_spaces();
+                self.forget_groups();
                 signed_sync::reset(&self.db);
                 state.reset_for_new_account();
-                // Invites and space activity are addressed to a person, so the
+                // Invites and group activity are addressed to a person, so the
                 // feed is the previous account's mail. It is refilled from the
                 // server for whoever just signed in.
                 self.app.state::<crate::state::AppState>().notifications.lock().reset();
@@ -2204,7 +2204,7 @@ impl SyncClient {
                     // says why, on a build that prints nowhere.
                     log::warn!(target: "sync", "session restore refused: {e}");
                     crate::health::note("sync restore: refused", e.message());
-                    self.forget_spaces_if_signed_out();
+                    self.forget_groups_if_signed_out();
                     let _ = self.app.emit("sync:restore-gave-up", serde_json::Value::Null);
                 }
             }
@@ -2303,7 +2303,7 @@ impl SyncClient {
                             "sync restore: gave up",
                             &format!("after {attempt} retries: {e}"),
                         );
-                        self.forget_spaces_if_signed_out();
+                        self.forget_groups_if_signed_out();
                         // The Account screen is showing "reconnecting" on the
                         // strength of this loop. Say when it stops, or that is
                         // where the screen stays and the user is left with no
@@ -2349,13 +2349,13 @@ impl SyncClient {
         }
 
         // Before the keyrings, so a push that is still running holds instead
-        // of reading every space as one we left.
+        // of reading every group as one we left.
         *self.joined.lock() = None;
 
-        // Space keyrings are key material like the UMK — scrub, then drop.
+        // Group keyrings are key material like the UMK — scrub, then drop.
         {
             use zeroize::Zeroize;
-            let mut keyrings = self.space_keys.lock();
+            let mut keyrings = self.group_keys.lock();
             for ring in keyrings.values_mut() {
                 for key in ring.iter_mut() {
                     key.zeroize();
@@ -2363,7 +2363,7 @@ impl SyncClient {
             }
             keyrings.clear();
         }
-        self.forget_spaces();
+        self.forget_groups();
 
         let user_id = self
             .user
@@ -2567,7 +2567,7 @@ impl SyncClient {
     }
 
     /// The user removed these items. An item another member wrote is dropped
-    /// from this device and leaves a placeholder in the space; its tombstone
+    /// from this device and leaves a placeholder in the group; its tombstone
     /// reaches only this account's devices, because the row belongs to its
     /// author.
     ///
@@ -2610,12 +2610,12 @@ impl SyncClient {
         self.queue_upsert(&format!("note:{}", note.id), PushOrigin::UserInitiated);
     }
 
-    /// The user picked exactly these spaces for an item. The record is written
-    /// first and the push reads it: added spaces gain a wrapped key, removed
+    /// The user picked exactly these groups for an item. The record is written
+    /// first and the push reads it: added groups gain a wrapped key, removed
     /// ones lose theirs, and one whose key has not arrived waits for it.
-    pub fn choose_shares(&self, key: &str, space_ids: &[String]) {
+    pub fn choose_shares(&self, key: &str, group_ids: &[String]) {
         let taken_out =
-            self.id_map.lock().choose_shares(key, space_ids, |s| self.has_space_key(s));
+            self.id_map.lock().choose_shares(key, group_ids, |s| self.has_group_key(s));
         // Each of those keeps a placeholder, so the feed there says the item was
         // pulled back rather than losing the row without a word.
         if !taken_out.is_empty() {
@@ -2651,7 +2651,7 @@ impl SyncClient {
                 .collect()
         };
         if !targets.is_empty() {
-            self.id_map.lock().share_by_rule(key, &targets, |s| self.has_space_key(s));
+            self.id_map.lock().share_by_rule(key, &targets, |s| self.has_group_key(s));
         }
     }
 
@@ -2660,8 +2660,8 @@ impl SyncClient {
     }
 
     /// Note that this item needs sending, and send it if nothing is sending it
-    /// already. `spaces_chosen` says its spaces were picked just now.
-    fn queue_push(&self, key: &str, origin: PushOrigin, spaces_chosen: bool, trace: uuid::Uuid) {
+    /// already. `groups_chosen` says its groups were picked just now.
+    fn queue_push(&self, key: &str, origin: PushOrigin, groups_chosen: bool, trace: uuid::Uuid) {
         // Not logged in, or someone else wrote it. Rows are keyed by owner, so
         // pushing a received item would not update theirs - it would insert a
         // second row under the same client_id and hand every member a rival copy.
@@ -2675,9 +2675,9 @@ impl SyncClient {
             let mut id_map = self.id_map.lock();
             let mut outbox = self.outbox.lock();
             // Removed from the cloud and wanted there again before the removal
-            // went out. The removal took it out of its spaces too, so sending it
+            // went out. The removal took it out of its groups too, so sending it
             // now must not put it back into them.
-            if outbox.is_delete(key) && !spaces_chosen {
+            if outbox.is_delete(key) && !groups_chosen {
                 id_map.end_shares(key);
             }
             outbox.enqueue_as(key, Action::Upsert, now_ms(), trace);
@@ -2708,7 +2708,7 @@ impl SyncClient {
             umk,
             outbox: Arc::clone(&self.outbox),
             id_map: Arc::clone(&self.id_map),
-            space_keys: Arc::clone(&self.space_keys),
+            group_keys: Arc::clone(&self.group_keys),
             joined: Arc::clone(&self.joined),
             status: Arc::clone(&self.status),
             app: self.app.clone(),
@@ -2732,9 +2732,9 @@ impl SyncClient {
     ///
     /// Three things are still not the app acting on its own, and go out anyway:
     ///
-    /// - Anything addressed to a space. Someone is publishing it to other
-    ///   people, and holding it would leave them looking at a space that
-    ///   silently lost an item. A space whose key has not arrived cannot be
+    /// - Anything addressed to a group. Someone is publishing it to other
+    ///   people, and holding it would leave them looking at a group that
+    ///   silently lost an item. A group whose key has not arrived cannot be
     ///   sent to yet, so it does not count until then.
     /// - A change to an item already in the outbox, which is going out anyway.
     /// - An edit to an item already on the server. The choice to publish that
@@ -2752,7 +2752,7 @@ impl SyncClient {
         };
         let addressed = shares.iter().any(|(sid, state)| match state {
             ShareState::Shared => true,
-            ShareState::Waiting => self.has_space_key(sid),
+            ShareState::Waiting => self.has_group_key(sid),
             ShareState::Removed => false,
         });
         !on_server && !addressed && self.outbox.lock().ticket(key).is_none()
@@ -2782,7 +2782,7 @@ impl SyncClient {
         let mut keys = Vec::with_capacity(items.len());
         for (client_id, entry_ts) in items {
             let map_key = format!("{type_str}:{client_id}");
-            let (space_ids, is_remote, owner_id) = {
+            let (group_ids, is_remote, owner_id) = {
                 let map = self.id_map.lock();
                 (
                     map.shares_for(&map_key),
@@ -2807,16 +2807,16 @@ impl SyncClient {
                 continue;
             }
 
-            // A removal in a space leaves a placeholder, so the item does not just
+            // A removal in a group leaves a placeholder, so the item does not just
             // disappear from under the other members.
-            if !space_ids.is_empty() {
+            if !group_ids.is_empty() {
                 // Whatever the caller read before it dropped the copy, else the
                 // copy itself - the scopes that keep it leave it there to be read.
                 let entry_ts = entry_ts.or_else(|| self.local_entry_ts(type_str, &client_id));
                 self.id_map.lock().mark_deleted(
                     &map_key,
                     crate::sync::id_map::DeletedMarker {
-                        space_ids: space_ids.clone(),
+                        group_ids: group_ids.clone(),
                         owner_id,
                         deleted_at: now_ms(),
                         by_author: !is_remote,
@@ -2831,9 +2831,9 @@ impl SyncClient {
 
             // Someone else wrote this one. Deleting it is "remove from my devices"
             // for a received item: it must reach this account's other devices, but
-            // never the space. So forget our copy and fall through to push a
-            // tombstone under OUR account with NO space ids (the record of its
-            // spaces goes with the copy). Rows are keyed by
+            // never the group. So forget our copy and fall through to push a
+            // tombstone under OUR account with NO group ids (the record of its
+            // groups goes with the copy). Rows are keyed by
             // (user_id, client_id, entry_type), so this inserts a row we own — it
             // never touches the author's — and the server fans it out on
             // `user:{id}` only. Our devices drop their copy while every member
@@ -2908,7 +2908,7 @@ impl SyncClient {
     /// `src` says where the rows came from. `Live` (WebSocket delivery) gates
     /// two behaviors: manual mode skips live *personal* entries (the cursor
     /// only advances on pull, so Sync now picks them up),
-    /// and auto-copy fires only for live space entries - never for a pull or a
+    /// and auto-copy fires only for live group entries - never for a pull or a
     /// sweep. `Sweep` merges only rows missing here; see [`MergeSource`].
     pub(crate) fn merge_pulled(
         &self,
@@ -3016,9 +3016,9 @@ impl SyncClient {
             let report = |outcome, reason| {
                 self.receipts.note(e.trace_id.as_deref(), &key, outcome, reason, now_ms());
             };
-            // Manual: personal entries are not applied live. Space entries
-            // always are — spaces are realtime by definition.
-            if live && hold_personal && e.space_ids.is_empty() {
+            // Manual: personal entries are not applied live. Group entries
+            // always are — groups are realtime by definition.
+            if live && hold_personal && e.group_ids.is_empty() {
                 report(Outcome::Skipped, Some(Reason::ManualMode));
                 continue;
             }
@@ -3039,15 +3039,15 @@ impl SyncClient {
                 Judged::Unsigned if signed.is_some() && keep_out.is_none() && e.device_id.as_deref() == Some(my_device.as_str()) => continue,
                 Judged::Unsigned => (e, None),
                 Judged::Row(row, opened) => (&**row, opened.as_ref()),
-                Judged::Spaces(spaces) => {
+                Judged::Groups(groups) => {
                     let gone = self.id_map.lock().deleted_marker(&key).is_some_and(|m| m.content_gone);
                     if !gone {
                         let base = self.id_map.lock().base_of(&key).cloned().map(|mut b| {
                             b.ts = e.server_ts;
-                            b.spaces = spaces.clone();
+                            b.groups = groups.clone();
                             b
                         });
-                        record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, spaces, false, None, base);
+                        record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, groups, false, None, base);
                         clip_changed |= !is_note;
                         notes_changed |= is_note;
                     }
@@ -3064,14 +3064,14 @@ impl SyncClient {
 
             // A tombstone this account pushed for an item another member wrote:
             // this user hiding a received entry across their own devices
-            // ("remove from my devices"). It carries no space ids — it never
-            // reached the space, so every member still has theirs — and it names
+            // ("remove from my devices"). It carries no group ids — it never
+            // reached the group, so every member still has theirs — and it names
             // us, not the author, so the authority guard below would otherwise
             // drop it as a rival row. Apply it as a local removal that keeps
             // blocking re-merge (a local_only marker, like the device the delete
             // happened on writes), never as the author taking the item down.
             let self_hide = e.deleted_at.is_some()
-                && e.space_ids.is_empty()
+                && e.group_ids.is_empty()
                 && e.user_id.is_some()
                 && e.user_id == self.self_user_id()
                 && self.id_map.lock().is_remote(&key);
@@ -3088,19 +3088,19 @@ impl SyncClient {
                 }
                 self.note_removed(&key);
                 let mut id_map = self.id_map.lock();
-                let local_spaces = id_map.shares_for(&key);
+                let local_groups = id_map.shares_for(&key);
                 let owner_id = id_map.owner_of(&key);
                 id_map.mark_deleted(
                     &key,
                     crate::sync::id_map::DeletedMarker {
-                        space_ids: local_spaces,
+                        group_ids: local_groups,
                         owner_id,
                         deleted_at: e.deleted_at.unwrap_or_else(now_ms),
-                        // We hid it; the author did not remove it from the space.
+                        // We hid it; the author did not remove it from the group.
                         by_author: false,
                         content_gone: true,
                         // Keeps the resurrect guard blocking the author's live
-                        // row: a local decision that says nothing about the space.
+                        // row: a local decision that says nothing about the group.
                         local_only: true,
                         entry_ts: Some(e.created_at),
                         removed_by: e.user_id.clone(),
@@ -3191,25 +3191,25 @@ impl SyncClient {
             // took out, which is exactly what a member's local removal must not
             // do — the server still holds it, so every pull would offer it.
             //
-            // Unless it was put back. A space removal strips the space id from
+            // Unless it was put back. A group removal strips the group id from
             // the row, and pull only matches rows that still carry one of our
-            // spaces — so a row arriving with a space we removed it from is the
+            // groups — so a row arriving with a group we removed it from is the
             // author sharing it again, not the old copy coming round. Dropping
             // a record only this device made (`local_only`) says nothing about
-            // the space, so those keep blocking.
+            // the group, so those keep blocking.
             {
                 let mut id_map = self.id_map.lock();
                 match id_map.deleted_marker(&key) {
                     Some(m) if m.content_gone => {
-                        // Somebody else's item only comes to us through a space
+                        // Somebody else's item only comes to us through a group
                         // that has it now, also one it was never taken out of.
                         let reshared = !m.local_only
-                            && e.space_ids.iter().any(|s| m.owner_id.is_some() || m.names(s));
+                            && e.group_ids.iter().any(|s| m.owner_id.is_some() || m.names(s));
                         if !reshared {
                             report(Outcome::Skipped, Some(Reason::HiddenHere));
                             continue;
                         }
-                        id_map.back_in(&key, &e.space_ids);
+                        id_map.back_in(&key, &e.group_ids);
                     }
                     _ => {}
                 }
@@ -3223,16 +3223,16 @@ impl SyncClient {
             }
 
             // Unwrap the per-entry CEK: "personal" under the UMK for our own
-            // entries, else through a carried space's keyring.
-            let (content_key, from_space, mut content, meta) = if let (Some(signed), Some((content, meta))) = (&signed, opened) {
+            // entries, else through a carried group's keyring.
+            let (content_key, from_group, mut content, meta) = if let (Some(signed), Some((content, meta))) = (&signed, opened) {
                 let key = FileKey::Vault { signed: Arc::clone(signed), author: e.user_id.clone().unwrap_or_default() };
                 (key, e.user_id != self.self_user_id(), content.clone(), meta.clone())
             } else {
-                let Some((content_key, from_space)) = self.unwrap_cek(&umk, e) else {
+                let Some((content_key, from_group)) = self.unwrap_cek(&umk, e) else {
                     log::warn!(target: "sync", "merge: no usable key for {}", e.client_id);
-                    // A space row that arrived before its key. The cursor moves past
+                    // A group row that arrived before its key. The cursor moves past
                     // it all the same, so only a sweep can pick it up later.
-                    if keep_out.is_none() && !e.space_ids.is_empty() {
+                    if keep_out.is_none() && !e.group_ids.is_empty() {
                         self.sync_state.lock().set_restore_owed(true);
                     }
                     report(Outcome::Rejected, Some(Reason::KeyMissing));
@@ -3250,8 +3250,10 @@ impl SyncClient {
                     .and_then(|m| crypto::decrypt(&content_key, m, &e.client_id).ok())
                     .and_then(|s| serde_json::from_str(&s).ok())
                     .unwrap_or(serde_json::Value::Null);
-                (FileKey::Content(content_key), from_space, content, meta)
+                (FileKey::Content(content_key), from_group, content, meta)
             };
+            let mut meta = meta;
+            crate::storage::renames::metadata(&mut meta);
             let mut labels: Vec<String> = meta
                 .get("labels")
                 .and_then(|g| serde_json::from_value(g.clone()).ok())
@@ -3264,8 +3266,8 @@ impl SyncClient {
                 title: field("title"),
                 text: if is_note { content.clone() } else { String::new() },
             };
-            let base = Base::of(&umk, &e.client_id, e.server_ts, e.space_ids.clone(), &theirs);
-            if !from_space && keep_out.is_none() {
+            let base = Base::of(&umk, &e.client_id, e.server_ts, e.group_ids.clone(), &theirs);
+            if !from_group && keep_out.is_none() {
                 if let Some(split) = self.merge_change(&umk, &key, e, &theirs, known_base.as_ref(), &base) {
                     notes_changed |= is_note;
                     clip_changed |= !is_note;
@@ -3280,7 +3282,7 @@ impl SyncClient {
             // sender's own label list is theirs, so "Saved" may already be in
             // it.
             if !is_note
-                && from_space
+                && from_group
                 && state.autosave.load(Ordering::Relaxed)
                 && !labels.iter().any(|g| g == "Saved")
             {
@@ -3294,7 +3296,7 @@ impl SyncClient {
             // Blob rows record theirs when the download lands.
             let write_row = || {
                 let owner = e.user_id.as_deref();
-                record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, &e.space_ids, from_space, owner, Some(base.clone()));
+                record_row(&self.id_map, &self.outbox, &self.in_flight, &key, &e.server_id, &e.group_ids, from_group, owner, Some(base.clone()));
             };
 
             if is_note {
@@ -3377,11 +3379,11 @@ impl SyncClient {
                                     mime,
                                     name,
                                     labels,
-                                    space_ids: e.space_ids.clone(),
+                                    group_ids: e.group_ids.clone(),
                                     created_at: e.created_at,
                                     pinned: e.pinned,
-                                    autocopy: live && self.autocopy_enabled(&e.space_ids),
-                                    remote: from_space,
+                                    autocopy: live && self.autocopy_enabled(&e.group_ids),
+                                    remote: from_group,
                                     owner_id: e.user_id.clone(),
                                     base: base.clone(),
                                     trace_id: e.trace_id.clone(),
@@ -3396,7 +3398,7 @@ impl SyncClient {
                     // edited, pushed and shared, and a removal arriving mid
                     // download rendered as "You stopped sharing this". A failed
                     // download made that permanent.
-                    if from_space {
+                    if from_group {
                         let mut id_map = self.id_map.lock();
                         id_map.mark_entry_remote(&key);
                         if let Some(owner) = e.user_id.as_deref() {
@@ -3431,11 +3433,11 @@ impl SyncClient {
                                     blob_key,
                                     name,
                                     labels,
-                                    space_ids: e.space_ids.clone(),
+                                    group_ids: e.group_ids.clone(),
                                     created_at: e.created_at,
                                     pinned: e.pinned,
-                                    autocopy: live && self.autocopy_enabled(&e.space_ids),
-                                    remote: from_space,
+                                    autocopy: live && self.autocopy_enabled(&e.group_ids),
+                                    remote: from_group,
                                     owner_id: e.user_id.clone(),
                                     base: base.clone(),
                                     trace_id: e.trace_id.clone(),
@@ -3445,7 +3447,7 @@ impl SyncClient {
                     }
                     // Ownership is known now and independent of the download, so
                     // record it up front — same reasoning as the image branch.
-                    if from_space {
+                    if from_group {
                         let mut id_map = self.id_map.lock();
                         id_map.mark_entry_remote(&key);
                         if let Some(owner) = e.user_id.as_deref() {
@@ -3465,13 +3467,13 @@ impl SyncClient {
                     encrypted: false,
                     content_hash: None,
                 };
-                // Auto-copy: only live space entries, per the receiving
-                // device's per-space toggle. Backfill never touches the
+                // Auto-copy: only live group entries, per the receiving
+                // device's per-group toggle. Backfill never touches the
                 // clipboard, and neither does an entry the merge below is about
                 // to refuse for its size.
                 let autocopy = live
                     && crate::clipboard::history::fits(&merged)
-                    && self.autocopy_enabled(&e.space_ids);
+                    && self.autocopy_enabled(&e.group_ids);
                 if autocopy {
                     crate::clipboard::commands::copy_entry_suppressed(&self.app, &merged);
                 }
@@ -3552,7 +3554,7 @@ impl SyncClient {
             });
             (merged.ours, None)
         };
-        let resend = settle_merge(&self.id_map, &self.outbox, key, e, &old.spaces, new.clone(), ours, ticket);
+        let resend = settle_merge(&self.id_map, &self.outbox, key, e, &old.groups, new.clone(), ours, ticket);
         if let Some(copy) = &spare {
             log::info!(target: "sync", "{key} was rewritten on two devices; kept this one's text as note:{copy}");
             let _ = self.app.emit("sync:note-split", serde_json::json!({ "id": id, "copy_id": copy }));
@@ -3739,7 +3741,7 @@ impl SyncClient {
     /// arrived, so any failure ends this before the drop. An item that never
     /// synced stays, and so does a note edited here since.
     async fn full_pull_locked(&self, http: &SyncHttpClient) -> Result<(), String> {
-        let joined = self.joined.lock().clone().ok_or("the spaces are not known yet")?;
+        let joined = self.joined.lock().clone().ok_or("the groups are not known yet")?;
         // Taken before the walk: an item that arrives during it is not missing.
         let had: Vec<(String, Vec<String>)> = {
             let id_map = self.id_map.lock();
@@ -3768,10 +3770,10 @@ impl SyncClient {
                 next => cursor = next,
             }
         }
-        for (key, space) in withdrawn(&had, &back, &joined) {
+        for (key, group) in withdrawn(&had, &back, &joined) {
             let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
             // Who withdrew it is not known any more, so the placeholder names nobody.
-            self.drop_space_entry(space, client_id, entry_type, None, None);
+            self.drop_group_entry(group, client_id, entry_type, None, None);
             if let Some(signed) = self.signed() {
                 signed.not_here(key);
                 signed.save();
@@ -3842,31 +3844,31 @@ impl SyncClient {
         };
         self.note_removed(key);
         let mut id_map = self.id_map.lock();
-        // Spaces come off the id_map row rather than the tombstone: the
+        // Groups come off the id_map row rather than the tombstone: the
         // payload carries them too, but the local record is what this
         // device actually saw the item in.
-        let local_spaces = id_map.shares_for(key);
+        let local_groups = id_map.shares_for(key);
         // A placeholder explains a row that disappeared from *this*
-        // device's feed. Someone who joins a space still gets served the
+        // device's feed. Someone who joins a group still gets served the
         // tombstones of everything deleted before they arrived, and
-        // falling back to the payload's space list turned every one of
+        // falling back to the payload's group list turned every one of
         // those into a placeholder for an item they never saw - a new
         // member's whole feed reading "Removed this item". No local trace
         // of the item means there is nothing to explain.
         let knew_it = had_local
-            || !local_spaces.is_empty()
+            || !local_groups.is_empty()
             || id_map.get_server_id(key).is_some();
-        let space_ids = if local_spaces.is_empty() {
-            e.space_ids.clone()
+        let group_ids = if local_groups.is_empty() {
+            e.group_ids.clone()
         } else {
-            local_spaces
+            local_groups
         };
-        if knew_it && !space_ids.is_empty() {
+        if knew_it && !group_ids.is_empty() {
             let owner_id = id_map.owner_of(key);
             id_map.mark_deleted(
                 key,
                 crate::sync::id_map::DeletedMarker {
-                    space_ids,
+                    group_ids,
                     owner_id,
                     deleted_at: e.deleted_at.unwrap_or_else(now_ms),
                     by_author: true,
@@ -3941,10 +3943,10 @@ impl SyncClient {
         self.signed.lock().clone()
     }
 
-    /// v3, for what goes into this space. `None` as well while the space still
+    /// v3, for what goes into this group. `None` as well while the group still
     /// works the old way.
-    fn signed_in(&self, space_id: &str) -> Option<Arc<SignedSync>> {
-        self.signed().filter(|signed| !signed.space_is_old(space_id))
+    fn signed_in(&self, group_id: &str) -> Option<Arc<SignedSync>> {
+        self.signed().filter(|signed| !signed.group_is_old(group_id))
     }
 
     /// How many v3 rows wait for a person or a key.
@@ -4070,7 +4072,7 @@ impl SyncClient {
     ///
     /// A delta pull asks for `server_ts > cursor`, so a row that was on the
     /// server before this device caught up, or that this device lost since, is
-    /// behind it for good: an owner opening a space's back catalogue, a key that
+    /// behind it for good: an owner opening a group's back catalogue, a key that
     /// arrived after its rows, a history file that did not survive.
     async fn sweep_locked(&self, http: &SyncHttpClient) -> Result<RestoreOutcome, String> {
         let keep_out = self.restore_keep_out();
@@ -4190,7 +4192,7 @@ impl SyncClient {
     /// is ours and still here (`content_gone` false, no owner), yet there is no
     /// local copy, no `id_map` row and no item date - a placeholder for our own
     /// item is written while we hold it, so it always has the last two. The
-    /// server keeps one removal record per (space, entry) with its author, which
+    /// server keeps one removal record per (group, entry) with its author, which
     /// is everything the original placeholder said except where it sat: the
     /// item's own date went with the copy, so the repaired row sits at the time
     /// of the removal.
@@ -4241,7 +4243,7 @@ impl SyncClient {
             };
             for r in page.removals {
                 let key = format!("{}:{}", r.entry_type, r.client_id);
-                if broken.get(&key).is_some_and(|m| m.space_ids.contains(&r.space_id)) {
+                if broken.get(&key).is_some_and(|m| m.group_ids.contains(&r.group_id)) {
                     found.insert(key, r);
                 }
             }
@@ -4266,7 +4268,7 @@ impl SyncClient {
                 id_map.mark_deleted(
                     key,
                     crate::sync::id_map::DeletedMarker {
-                        space_ids: old.space_ids.clone(),
+                        group_ids: old.group_ids.clone(),
                         owner_id: Some(r.author_id.clone()),
                         deleted_at: r.server_ts,
                         by_author: r.author_id == r.removed_by,
@@ -4282,7 +4284,7 @@ earlier: Vec::new(),
         }
         self.sync_state.lock().set_placeholders_repaired();
         if fixed > 0 {
-            log::info!(target: "sync", "repaired {fixed} space placeholders");
+            log::info!(target: "sync", "repaired {fixed} group placeholders");
             let _ = self.app.emit("sync:history-merged", serde_json::Value::Null);
             let _ = self.app.emit("sync:notes-merged", serde_json::Value::Null);
         }
@@ -4372,7 +4374,7 @@ earlier: Vec::new(),
     ///
     /// Rows belonging to other members are skipped: entries are keyed by owner,
     /// so a tombstone of ours would not remove theirs, it would insert one
-    /// carrying the same spaces and take the item down for everybody.
+    /// carrying the same groups and take the item down for everybody.
     pub async fn server_entry_keys(&self) -> Result<Vec<String>, String> {
         Ok(self
             .server_entries()
@@ -4466,7 +4468,7 @@ earlier: Vec::new(),
     }
 
     /// Every entry key the exit flush must keep with Keep history off: in the
-    /// cloud or a space by this device's record, in the outbox, being pushed, or
+    /// cloud or a group by this device's record, in the outbox, being pushed, or
     /// named by the pending-work record. `None` when
     /// one of those records would not read at load, which keeps everything.
     ///
@@ -4538,7 +4540,7 @@ earlier: Vec::new(),
     /// taken from the row: the local copy is not touched.
     ///
     /// Only a row this account wrote and nothing here removed. A received
-    /// row's authorship is settled by a real merge, which needs its space key.
+    /// row's authorship is settled by a real merge, which needs its group key.
     fn adopt_own_row(&self, key: &str, e: &crate::sync::client::PulledEntry) {
         if e.deleted_at.is_some() {
             return;
@@ -4562,7 +4564,7 @@ earlier: Vec::new(),
         if known {
             return;
         }
-        record_row(&self.id_map, &self.outbox, &self.in_flight, key, &e.server_id, &e.space_ids, false, None, None);
+        record_row(&self.id_map, &self.outbox, &self.in_flight, key, &e.server_id, &e.group_ids, false, None, None);
     }
 
     /// The settings round now running. See `commands::sync_settings`.
@@ -4603,12 +4605,12 @@ earlier: Vec::new(),
         self.id_map.lock().entry_shares()
     }
 
-    /// Entry keys another member wrote, for the direction glyph on space rows.
+    /// Entry keys another member wrote, for the direction glyph on group rows.
     pub fn remote_entries(&self) -> Vec<String> {
         self.id_map.lock().remote_entries()
     }
 
-    /// Which account wrote each received entry, for the sender badge on space
+    /// Which account wrote each received entry, for the sender badge on group
     /// rows.
     pub fn entry_owners(&self) -> HashMap<String, String> {
         self.id_map.lock().entry_owners()
@@ -4621,7 +4623,7 @@ earlier: Vec::new(),
     }
 
     /// Whether another member wrote this entry. Anything that edits content has
-    /// to ask first: a copy shared into a space is theirs, not ours to rewrite.
+    /// to ask first: a copy shared into a group is theirs, not ours to rewrite.
     /// Whether an incoming row speaks for the entry it names.
     ///
     /// True when it comes from the entry's author, or when nobody is on record
@@ -4642,7 +4644,7 @@ earlier: Vec::new(),
     /// Both cannot be true, and it is the fingerprint of the old last-write-wins
     /// behaviour - our own stray row landing after the author's and taking their
     /// name off it. The remote flag is the half that was never wrong (it is
-    /// sticky, and only a space-key decrypt sets it), so the owner is the half
+    /// sticky, and only a group-key decrypt sets it), so the owner is the half
     /// that gets dropped, letting the author's next row put the right name back.
     fn author_of(&self, key: &str) -> Option<String> {
         // Read before taking the id_map lock: nothing else nests these two, and
@@ -4682,16 +4684,16 @@ earlier: Vec::new(),
         self.id_map.lock().owned_keys()
     }
 
-    /// Record that our own entry was pulled back out of these spaces, so each
+    /// Record that our own entry was pulled back out of these groups, so each
     /// one keeps a placeholder where the item used to be. The entry itself is
-    /// untouched: it is still ours, and still in whatever spaces remain.
-    pub fn mark_unshared(&self, key: &str, spaces: Vec<String>) {
+    /// untouched: it is still ours, and still in whatever groups remain.
+    pub fn mark_unshared(&self, key: &str, groups: Vec<String>) {
         let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
         let entry_ts = self.local_entry_ts(entry_type, client_id);
         self.id_map.lock().mark_deleted(
             key,
             crate::sync::id_map::DeletedMarker {
-                space_ids: spaces,
+                group_ids: groups,
                 owner_id: None,
                 deleted_at: now_ms(),
                 by_author: true,
@@ -4704,11 +4706,11 @@ earlier: Vec::new(),
         );
     }
 
-    /// Items removed from a space, for the feed's placeholders.
+    /// Items removed from a group, for the feed's placeholders.
     ///
     /// Fills in `entry_ts` on a record written before it was kept, whenever the
     /// item is still here to read it from - which is every removal that only
-    /// took something out of a space rather than deleting it. Without this the
+    /// took something out of a group rather than deleting it. Without this the
     /// placeholders already on disk keep sitting under the day they were removed
     /// while new ones sit with their items, and the feed reads as though the fix
     /// only half happened.
@@ -4751,15 +4753,15 @@ earlier: Vec::new(),
         self.current_user().map(|u| u.user_id)
     }
 
-    /// An entry left a space — taken down by the space owner, or un-shared by
-    /// whoever posted it. Either way the space stops carrying it.
+    /// An entry left a group — taken down by the group owner, or un-shared by
+    /// whoever posted it. Either way the group stops carrying it.
     ///
     /// What that means depends on whose entry it is. Ours: it only leaves the
-    /// space and the copy in our own history is untouched. Someone else's: the
+    /// group and the copy in our own history is untouched. Someone else's: the
     /// local copy goes too.
     ///
-    /// Either way the space feed keeps a placeholder. Our own item leaving used
-    /// to disappear without trace, so a space could not answer "what happened
+    /// Either way the group feed keeps a placeholder. Our own item leaving used
+    /// to disappear without trace, so a group could not answer "what happened
     /// to the thing I posted here" — the row simply was not there any more.
     ///
     /// `removed_by` is the account that took it out. It is the one fact this
@@ -4771,60 +4773,60 @@ earlier: Vec::new(),
     /// That second comparison is made *here*, not upstream. `by_author` arrives
     /// on the wire as `author_id == removed_by`, and neither half of that pair
     /// is trustworthy: the event omits a field on older servers, which reads as
-    /// "not the author", and the server's removal record has one row per (space,
+    /// "not the author", and the server's removal record has one row per (group,
     /// entry) so it names a single author while rows are keyed per account -
     /// meaning an owner clearing several accounts' rows under one `client_id`
     /// may have the removal recorded against somebody else's. Either way the
-    /// reader was told a space owner had moderated something they took down
+    /// reader was told a group owner had moderated something they took down
     /// themselves. This device holds exactly one copy and knows who wrote it, so
     /// it can answer the question about the copy actually in front of the user.
     /// The parameter survives as the fallback for when there is nothing to
     /// compare - no `removed_by`, or no session to name ourselves with.
-    /// A member joined, left, was removed, or the space was deleted.
+    /// A member joined, left, was removed, or the group was deleted.
     ///
     /// Owns the reconcile as well as the notification because the two are
-    /// ordered: the cached space list is what turns ids into names, and it is
+    /// ordered: the cached group list is what turns ids into names, and it is
     /// stale until reconcile has run. Names are read on both sides of it - a
-    /// joiner is not in the cache yet, and a space that was left or deleted is
+    /// joiner is not in the cache yet, and a group that was left or deleted is
     /// gone from it afterwards - and the fresher answer wins.
     pub(crate) fn handle_membership_changed(
         self: &Arc<Self>,
-        space_id: String,
+        group_id: String,
         action: String,
         actor_id: String,
     ) {
-        let before = self.membership_names(&space_id, &actor_id);
+        let before = self.membership_names(&group_id, &actor_id);
         let this = Arc::clone(self);
         tokio::runtime::Handle::current().spawn(async move {
-            this.reconcile_spaces().await;
-            let after = this.membership_names(&space_id, &actor_id);
-            this.note_membership_change(&space_id, &action, &actor_id, before, after);
+            this.reconcile_groups().await;
+            let after = this.membership_names(&group_id, &actor_id);
+            this.note_membership_change(&group_id, &action, &actor_id, before, after);
         });
     }
 
-    /// `(space name, that member's display name)` as currently cached.
-    fn membership_names(&self, space_id: &str, user_id: &str) -> (Option<String>, Option<String>) {
-        let spaces = self.spaces.lock();
-        let Some(space) = spaces.iter().find(|s| s.id == space_id) else {
+    /// `(group name, that member's display name)` as currently cached.
+    fn membership_names(&self, group_id: &str, user_id: &str) -> (Option<String>, Option<String>) {
+        let groups = self.groups.lock();
+        let Some(group) = groups.iter().find(|s| s.id == group_id) else {
             return (None, None);
         };
-        let member = space
+        let member = group
             .members
             .iter()
             .find(|m| m.user_id == user_id)
             .map(|m| m.display_name.clone());
-        (Some(space.name.clone()), member)
+        (Some(group.name.clone()), member)
     }
 
     fn note_membership_change(
         &self,
-        space_id: &str,
+        group_id: &str,
         action: &str,
         actor_id: &str,
         before: (Option<String>, Option<String>),
         after: (Option<String>, Option<String>),
     ) {
-        let space_name = after.0.or(before.0).unwrap_or_else(|| "a group".into());
+        let group_name = after.0.or(before.0).unwrap_or_else(|| "a group".into());
         let actor_name = after.1.or(before.1).unwrap_or_else(|| "Someone".into());
         let me = self.current_user().map(|u| u.user_id).unwrap_or_default();
         let by_me = actor_id == me;
@@ -4834,29 +4836,29 @@ earlier: Vec::new(),
         // exception, and it is the case this exists for.
         let (title, body) = match (action, by_me) {
             ("joined", false) => (
-                format!("{actor_name} joined \"{space_name}\""),
-                format!("They can now see what is shared in \"{space_name}\"."),
+                format!("{actor_name} joined \"{group_name}\""),
+                format!("They can now see what is shared in \"{group_name}\"."),
             ),
             ("left", true) => (
-                format!("You are no longer in \"{space_name}\""),
-                format!("Nothing new arrives from \"{space_name}\". Copies you already have stay on this device."),
+                format!("You are no longer in \"{group_name}\""),
+                format!("Nothing new arrives from \"{group_name}\". Copies you already have stay on this device."),
             ),
             ("left", false) => (
-                format!("{actor_name} left \"{space_name}\""),
-                format!("They stop receiving anything new shared in \"{space_name}\"."),
+                format!("{actor_name} left \"{group_name}\""),
+                format!("They stop receiving anything new shared in \"{group_name}\"."),
             ),
             ("deleted", false) => (
-                format!("\"{space_name}\" was deleted"),
-                format!("The owner deleted \"{space_name}\". Copies you already have stay on this device."),
+                format!("\"{group_name}\" was deleted"),
+                format!("The owner deleted \"{group_name}\". Copies you already have stay on this device."),
             ),
             _ => return,
         };
 
         // Each occurrence is its own row, so the id carries the time. One
         // change can still arrive twice - the same event reaches this device
-        // down the space channel and the personal one - so a repeat within the
+        // down the group channel and the personal one - so a repeat within the
         // window below is the same news, not a second event.
-        let key = format!("{space_id}:{action}:{actor_id}");
+        let key = format!("{group_id}:{action}:{actor_id}");
         let now = now_ms();
         {
             let mut noted = self.noted_activity.lock();
@@ -4869,22 +4871,22 @@ earlier: Vec::new(),
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
-                format!("space-activity:{space_id}:{action}:{actor_id}:{now}"),
-                crate::notifications::NotificationKind::SpaceActivity,
+                format!("group-activity:{group_id}:{action}:{actor_id}:{now}"),
+                crate::notifications::NotificationKind::GroupActivity,
                 title,
             )
             .with_body(body)
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
         );
     }
 
-    /// A space owner removed something this user had shared there.
-    fn note_entry_taken_down(&self, space_id: &str, client_id: &str, entry_type: &str) {
-        let space_name = self
-            .spaces
+    /// A group owner removed something this user had shared there.
+    fn note_entry_taken_down(&self, group_id: &str, client_id: &str, entry_type: &str) {
+        let group_name = self
+            .groups
             .lock()
             .iter()
-            .find(|s| s.id == space_id)
+            .find(|s| s.id == group_id)
             .map(|s| s.name.clone())
             .unwrap_or_else(|| "a group".into());
         let what = if entry_type == "note" { "note" } else { "item" };
@@ -4893,12 +4895,12 @@ earlier: Vec::new(),
             crate::notifications::Notification::new(
                 // Keyed on the entry, so a repeat of the event cannot report the
                 // same removal twice.
-                format!("space-removed:{space_id}:{entry_type}:{client_id}"),
-                crate::notifications::NotificationKind::SpaceActivity,
-                format!("A group owner removed your {what} from \"{space_name}\""),
+                format!("group-removed:{group_id}:{entry_type}:{client_id}"),
+                crate::notifications::NotificationKind::GroupActivity,
+                format!("A group owner removed your {what} from \"{group_name}\""),
             )
             .with_body("You still have your copy. It is only out of that group.")
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
         );
     }
 
@@ -4906,17 +4908,17 @@ earlier: Vec::new(),
     ///
     /// Only the sender is told: on the receiving side the invite's own row is
     /// the record, and it is retired by `notifications_refresh`.
-    pub(crate) fn note_invite_answered(&self, invite_id: &str, status: &str, space_id: &str) {
+    pub(crate) fn note_invite_answered(&self, invite_id: &str, status: &str, group_id: &str) {
         let verb = match status {
             "accepted" => "accepted",
             "declined" => "declined",
             _ => return,
         };
-        let space_name = self
-            .spaces
+        let group_name = self
+            .groups
             .lock()
             .iter()
-            .find(|s| s.id == space_id)
+            .find(|s| s.id == group_id)
             .map(|s| s.name.clone())
             .unwrap_or_else(|| "a group".into());
         crate::notifications::raise(
@@ -4925,18 +4927,18 @@ earlier: Vec::new(),
                 // One row per invite: the server sends a final answer once, and
                 // a reconnect that replays it must not add a second line.
                 format!("invite-answered:{invite_id}"),
-                crate::notifications::NotificationKind::SpaceActivity,
-                format!("Your invite to \"{space_name}\" was {verb}"),
+                crate::notifications::NotificationKind::GroupActivity,
+                format!("Your invite to \"{group_name}\" was {verb}"),
             )
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
         );
     }
 
-    /// An item left one space. Returns whether anything changed here: a second
+    /// An item left one group. Returns whether anything changed here: a second
     /// delivery of the same removal finds nothing to do.
-    pub fn drop_space_entry(
+    pub fn drop_group_entry(
         &self,
-        space_id: &str,
+        group_id: &str,
         client_id: &str,
         entry_type: &str,
         author_id: Option<&str>,
@@ -4978,14 +4980,14 @@ earlier: Vec::new(),
 
         if !is_remote {
             let mut id_map = self.id_map.lock();
-            id_map.taken_out_of(&key, space_id);
+            id_map.taken_out_of(&key, group_id);
             // Ours, so no owner id: the badge reads "You", the same as it does
-            // on a live card we posted. Only this space is named - the item is
-            // still in every other space it was shared into.
+            // on a live card we posted. Only this group is named - the item is
+            // still in every other group it was shared into.
             id_map.mark_deleted(
                 &key,
                 crate::sync::id_map::DeletedMarker {
-                    space_ids: vec![space_id.to_string()],
+                    group_ids: vec![group_id.to_string()],
                     owner_id: None,
                     deleted_at: now_ms(),
                     by_author,
@@ -4997,12 +4999,12 @@ earlier: Vec::new(),
                 },
             );
             drop(id_map);
-            log::info!(target: "sync", "merged a space removal: {key}, kept here");
-            // Ours and not us: a space owner took it down. The Spaces feed
+            log::info!(target: "sync", "merged a group removal: {key}, kept here");
+            // Ours and not us: a group owner took it down. The Groups feed
             // shows a placeholder where it was, but only while the user happens
-            // to be looking at that space - this is what tells them otherwise.
+            // to be looking at that group - this is what tells them otherwise.
             if !by_author {
-                self.note_entry_taken_down(space_id, client_id, entry_type);
+                self.note_entry_taken_down(group_id, client_id, entry_type);
             }
             let _ = self.app.emit(
                 if entry_type == "note" {
@@ -5015,18 +5017,18 @@ earlier: Vec::new(),
             return true;
         }
 
-        // Another space of ours may still carry it. Then the copy stays, and only
-        // this space gets a placeholder.
+        // Another group of ours may still carry it. Then the copy stays, and only
+        // this group gets a placeholder.
         let shares = self.id_map.lock().shares_for(&key);
-        let elsewhere = still_shared(&shares, space_id, self.joined.lock().as_ref());
+        let elsewhere = still_shared(&shares, group_id, self.joined.lock().as_ref());
         if elsewhere {
             let mut id_map = self.id_map.lock();
-            if !shares.iter().any(|s| s == space_id)
-                && id_map.deleted_marker(&key).is_some_and(|m| m.names(space_id))
+            if !shares.iter().any(|s| s == group_id)
+                && id_map.deleted_marker(&key).is_some_and(|m| m.names(group_id))
             {
                 return false; // the same removal, delivered again
             }
-            id_map.taken_out_of(&key, space_id);
+            id_map.taken_out_of(&key, group_id);
         } else {
             let state = self.app.state::<AppState>();
             if entry_type == "note" {
@@ -5041,7 +5043,7 @@ earlier: Vec::new(),
             id_map.mark_deleted(
                 &key,
                 crate::sync::id_map::DeletedMarker {
-                    space_ids: vec![space_id.to_string()],
+                    group_ids: vec![group_id.to_string()],
                     owner_id: author,
                     deleted_at: now_ms(),
                     by_author,
@@ -5057,8 +5059,8 @@ earlier: Vec::new(),
             }
         }
 
-        log::info!(target: "sync", "merged a space removal: {key}");
-        // Emitted even when nothing local changed: the Spaces feed still gains
+        log::info!(target: "sync", "merged a group removal: {key}");
+        // Emitted even when nothing local changed: the Groups feed still gains
         // a placeholder row, and it refreshes off these two events.
         if entry_type == "note" {
             let _ = self.app.emit("sync:notes-merged", serde_json::Value::Null);
@@ -5077,9 +5079,9 @@ earlier: Vec::new(),
         self.receipts.note(trace_id, &format!("{entry_type}:{client_id}"), outcome, reason, now_ms());
     }
 
-    /// Forget the placeholders for one space. Returns how many went.
-    pub fn clear_removed_in_space(&self, space_id: &str) -> usize {
-        self.id_map.lock().clear_deleted_in_space(space_id)
+    /// Forget the placeholders for one group. Returns how many went.
+    pub fn clear_removed_in_group(&self, group_id: &str) -> usize {
+        self.id_map.lock().clear_deleted_in_group(group_id)
     }
 
     /// Record the storage the account has left, from a fresh quota check.
@@ -5090,7 +5092,7 @@ earlier: Vec::new(),
 
     /// Forget the remaining-storage figure, so the next image asks the server
     /// again.  Called when the user retries by hand: they may have just freed
-    /// space, and a stale zero would refuse every image without trying.
+    /// group, and a stale zero would refuse every image without trying.
     pub fn invalidate_blob_budget(&self) {
         *self.blob_budget.lock() = None;
     }
@@ -5132,30 +5134,30 @@ earlier: Vec::new(),
         crate::notifications::commands::commit(&self.app, changed);
     }
 
-    /// The cached space list (refreshed by [`Self::reconcile_spaces`]).
-    pub fn spaces(&self) -> Vec<Space> {
-        let mut spaces = self.spaces.lock().clone();
+    /// The cached group list (refreshed by [`Self::reconcile_groups`]).
+    pub fn groups(&self) -> Vec<Group> {
+        let mut groups = self.groups.lock().clone();
         // Until the server has answered this is the last run's list, and so is
         // its `has_key`: no key is held yet, which does not mean one is missing.
         if self.joined.lock().is_some() {
-            self.stamp_keys(&mut spaces);
+            self.stamp_keys(&mut groups);
         }
-        spaces
+        groups
     }
 
-    /// Drop the space list, here and on disk: nobody is signed in to see it.
-    fn forget_spaces(&self) {
-        saved_spaces::clear(&self.db);
-        if !std::mem::take(&mut *self.spaces.lock()).is_empty() {
-            let _ = self.app.emit("space:list-changed", serde_json::Value::Null);
+    /// Drop the group list, here and on disk: nobody is signed in to see it.
+    fn forget_groups(&self) {
+        saved_groups::clear(&self.db);
+        if !std::mem::take(&mut *self.groups.lock()).is_empty() {
+            let _ = self.app.emit("group:list-changed", serde_json::Value::Null);
         }
     }
 
     /// For a restore that ended without a session. The user may have signed in
     /// by hand meanwhile, and that list is not this one's to drop.
-    pub(crate) fn forget_spaces_if_signed_out(&self) {
+    pub(crate) fn forget_groups_if_signed_out(&self) {
         if self.current_user().is_none() {
-            self.forget_spaces();
+            self.forget_groups();
         }
     }
 
@@ -5164,28 +5166,28 @@ earlier: Vec::new(),
     /// Not stored on the cached list: a key can land between two reads (the
     /// owner's app comes back, the retry loop succeeds), and a stale `false`
     /// would keep the UI refusing writes that would now work.
-    fn stamp_keys(&self, spaces: &mut [Space]) {
+    fn stamp_keys(&self, groups: &mut [Group]) {
         let signed = self.signed();
-        let rings = self.space_keys.lock();
-        for space in spaces.iter_mut() {
-            space.has_key = match &signed {
-                Some(signed) if !signed.space_is_old(&space.id) => signed.space_ready(&space.id),
-                _ => matches!(rings.get(&space.id), Some(ring) if !ring.is_empty()),
+        let rings = self.group_keys.lock();
+        for group in groups.iter_mut() {
+            group.has_key = match &signed {
+                Some(signed) if !signed.group_is_old(&group.id) => signed.group_ready(&group.id),
+                _ => matches!(rings.get(&group.id), Some(ring) if !ring.is_empty()),
             };
-            for member in &mut space.members {
+            for member in &mut group.members {
                 member.security = signed.as_ref().and_then(|s| s.security(&member.user_id)).map(|p| p.state);
             }
         }
     }
 
-    /// Flip a member's presence across every cached space they appear in,
+    /// Flip a member's presence across every cached group they appear in,
     /// then tell the UI.  Driven by the `user:presence` WS event.
     pub(crate) fn apply_member_presence(&self, user_id: &str, online: bool) {
         let mut changed = false;
         {
-            let mut spaces = self.spaces.lock();
-            for space in spaces.iter_mut() {
-                for member in space.members.iter_mut() {
+            let mut groups = self.groups.lock();
+            for group in groups.iter_mut() {
+                for member in group.members.iter_mut() {
                     if member.user_id == user_id && member.online != online {
                         member.online = online;
                         changed = true;
@@ -5195,13 +5197,13 @@ earlier: Vec::new(),
         }
         if changed {
             let _ = self.app.emit(
-                "space:presence-changed",
+                "group:presence-changed",
                 serde_json::json!({ "user_id": user_id, "online": online }),
             );
         }
     }
 
-    /// Mirror our own socket state onto our row in every cached space.
+    /// Mirror our own socket state onto our row in every cached group.
     ///
     /// Our presence reaches other members as a `user:presence` event, but our
     /// own copy of the member list came from a REST snapshot taken around the
@@ -5222,11 +5224,11 @@ earlier: Vec::new(),
     pub fn trigger_initial_sync(self: Arc<Self>) {
         let handle = self.handle.clone();
         handle.spawn(async move {
-            // Recover space keyrings *before* pulling: they are memory-only, so
+            // Recover group keyrings *before* pulling: they are memory-only, so
             // without this the first pull after a restart could not decrypt any
             // shared entry.
-            self.reconcile_spaces().await;
-            // Spaces are recovered either way — they are not what manual mode
+            self.reconcile_groups().await;
+            // Groups are recovered either way — they are not what manual mode
             // holds. The personal half is: flushing here would send the very
             // queue the mode exists to keep, so it waits for Sync now.
             if *self.sync_mode.lock() == SyncMode::Manual {
@@ -5391,11 +5393,11 @@ earlier: Vec::new(),
         self.send_filters.lock().clone()
     }
 
-    /// Update one space's send filter in memory (the command persists the map).
-    pub fn set_send_filter(&self, space_id: &str, filter: SendFilter) {
+    /// Update one group's send filter in memory (the command persists the map).
+    pub fn set_send_filter(&self, group_id: &str, filter: SendFilter) {
         self.send_filters
             .lock()
-            .insert(space_id.to_string(), filter);
+            .insert(group_id.to_string(), filter);
     }
 
     /// Re-read the filter map and mode from settings.json — called after a
@@ -5406,24 +5408,24 @@ earlier: Vec::new(),
         *self.sync_mode.lock() = mode;
     }
 
-    /// Whether any of `space_ids` has this device's auto-copy toggle on.
+    /// Whether any of `group_ids` has this device's auto-copy toggle on.
     /// Read from settings.json each time — merges are rare and the toggle can
     /// be flipped from the UI at any moment.
-    fn autocopy_enabled(&self, space_ids: &[String]) -> bool {
-        if space_ids.is_empty() {
+    fn autocopy_enabled(&self, group_ids: &[String]) -> bool {
+        if group_ids.is_empty() {
             return false;
         }
         let Ok(map) = crate::settings_file::read_map(&self.app_data.join("settings.json")) else {
             return false;
         };
-        space_ids.iter().any(|sid| {
-            map.get(&format!("space_autocopy:{sid}"))
+        group_ids.iter().any(|sid| {
+            map.get(&format!("group_autocopy:{sid}"))
                 .and_then(|v| v.as_bool())
                 .unwrap_or(false)
         })
     }
 
-    // ── Space key exchange ────────────────────────────────────────
+    // ── Group key exchange ────────────────────────────────────────
 
     /// Derive this user's identity keypair `(private, public)` from the
     /// in-memory UMK.  Identical on every device; `None` when logged out.
@@ -5432,31 +5434,31 @@ earlier: Vec::new(),
         Some(crypto::derive_identity_keypair(&umk))
     }
 
-    /// Whether this device can encrypt for a space. The one gate on writing:
-    /// commands refuse rather than push something the space cannot read.
-    pub fn has_space_key(&self, space_id: &str) -> bool {
-        match self.signed_in(space_id) {
-            Some(signed) => signed.space_ready(space_id),
-            None => self.space_current_key(space_id).is_some(),
+    /// Whether this device can encrypt for a group. The one gate on writing:
+    /// commands refuse rather than push something the group cannot read.
+    pub fn has_group_key(&self, group_id: &str) -> bool {
+        match self.signed_in(group_id) {
+            Some(signed) => signed.group_ready(group_id),
+            None => self.group_current_key(group_id).is_some(),
         }
     }
 
-    /// The current (newest) key for a space, if we hold its keyring.
-    fn space_current_key(&self, space_id: &str) -> Option<[u8; 32]> {
-        self.space_keys
+    /// The current (newest) key for a group, if we hold its keyring.
+    fn group_current_key(&self, group_id: &str) -> Option<[u8; 32]> {
+        self.group_keys
             .lock()
-            .get(space_id)
+            .get(group_id)
             .and_then(|ring| ring.first().copied())
     }
 
     /// Unwrap a pulled entry's CEK.  Our own entries carry a `"personal"` wrap
-    /// under the UMK; space entries are tried against each carried space's
+    /// under the UMK; group entries are tried against each carried group's
     /// keyring, newest key first (an AES-GCM auth failure just means "wrong
     /// key", so trial decryption is safe and epoch-free).
-    /// Returns the entry's content key and whether it had to come from a space
-    /// keyring. Our own entries always carry a "personal" wrap, so the space
+    /// Returns the entry's content key and whether it had to come from a group
+    /// keyring. Our own entries always carry a "personal" wrap, so the group
     /// path means another member wrote this one — that flag is the direction
-    /// the Spaces rows show.
+    /// the Groups rows show.
     fn unwrap_cek(
         &self,
         umk: &Zeroizing<[u8; 32]>,
@@ -5474,8 +5476,8 @@ earlier: Vec::new(),
                 return Some((cek, false));
             }
         }
-        let keyrings = self.space_keys.lock();
-        for sid in &e.space_ids {
+        let keyrings = self.group_keys.lock();
+        for sid in &e.group_ids {
             let (Some(w), Some(ring)) = (wraps.get(sid), keyrings.get(sid)) else {
                 continue;
             };
@@ -5488,7 +5490,7 @@ earlier: Vec::new(),
         None
     }
 
-    // ── Space comments ────────────────────────────────────────────
+    // ── Group comments ────────────────────────────────────────────
     //
     // Comments are fetched when a thread is opened rather than merged into
     // local storage: they are small, only ever read in one place, and skipping
@@ -5498,10 +5500,10 @@ earlier: Vec::new(),
     ///
     /// The comment id would be the obvious binding, but the server assigns it
     /// after the write, so it does not exist yet at encrypt time. The thread
-    /// does: a ciphertext lifted onto another entry, or into another space,
+    /// does: a ciphertext lifted onto another entry, or into another group,
     /// fails to open.
-    fn comment_aad(space_id: &str, client_id: &str, entry_type: &str) -> String {
-        format!("{space_id}:{client_id}:{entry_type}")
+    fn comment_aad(group_id: &str, client_id: &str, entry_type: &str) -> String {
+        format!("{group_id}:{client_id}:{entry_type}")
     }
 
     /// Pull the user ids out of `@[Name](user-id)` spans.
@@ -5535,17 +5537,17 @@ earlier: Vec::new(),
         ids
     }
 
-    /// Open one stored comment with the space keyring, newest key first.
+    /// Open one stored comment with the group keyring, newest key first.
     ///
     /// Returns `None` when no key in the ring opens it, which is what a member
     /// who joined after a rekey and never received the older key would see. One
     /// unreadable comment is dropped rather than failing the whole thread.
-    pub(crate) async fn decrypt_comment(&self, c: &CommentOut) -> Option<SpaceComment> {
+    pub(crate) async fn decrypt_comment(&self, c: &CommentOut) -> Option<GroupComment> {
         let body = if c.format == Some(3) {
             self.signed()?.open_comment(c).await?
         } else {
-            let aad = Self::comment_aad(&c.space_id, &c.client_id, &c.entry_type);
-            let ring = self.space_keys.lock().get(&c.space_id).cloned()?;
+            let aad = Self::comment_aad(&c.group_id, &c.client_id, &c.entry_type);
+            let ring = self.group_keys.lock().get(&c.group_id).cloned()?;
             ring.iter().find_map(|key| {
                 let cek = crypto::unwrap_key(key, &c.wrapped_key).ok()?;
                 crypto::decrypt(&cek, &c.encrypted_body, &aad).ok()
@@ -5555,9 +5557,9 @@ earlier: Vec::new(),
         let is_mine = self
             .current_user()
             .is_some_and(|u| u.user_id == c.author_id);
-        Some(SpaceComment {
+        Some(GroupComment {
             id: c.id.clone(),
-            space_id: c.space_id.clone(),
+            group_id: c.group_id.clone(),
             client_id: c.client_id.clone(),
             entry_type: c.entry_type.clone(),
             author_id: c.author_id.clone(),
@@ -5568,61 +5570,61 @@ earlier: Vec::new(),
         })
     }
 
-    /// Post a comment on an entry in a space.
-    pub async fn add_space_comment(
+    /// Post a comment on an entry in a group.
+    pub async fn add_group_comment(
         &self,
-        space_id: &str,
+        group_id: &str,
         client_id: &str,
         entry_type: &str,
         body: &str,
-    ) -> Result<SpaceComment, String> {
+    ) -> Result<GroupComment, String> {
         let http = self
             .http
             .lock()
             .clone()
             .ok_or_else(|| "Not signed in".to_string())?;
-        if let Some(signed) = self.signed_in(space_id) {
+        if let Some(signed) = self.signed_in(group_id) {
             let key = format!("{entry_type}:{client_id}");
             let author = self.id_map.lock().owner_of(&key).or_else(|| self.self_user_id());
-            let out = signed.comment(space_id, &author.unwrap_or_default(), client_id, entry_type, body).await?;
+            let out = signed.comment(group_id, &author.unwrap_or_default(), client_id, entry_type, body).await?;
             return self.decrypt_comment(&out).await.ok_or_else(|| "Could not read back the comment".to_string());
         }
-        let space_key = self
-            .space_current_key(space_id)
+        let group_key = self
+            .group_current_key(group_id)
             .ok_or_else(|| {
                 "This group has not handed you its key yet, so you cannot post here.".to_string()
             })?;
 
         // Same envelope as an entry: a fresh key per comment, wrapped under the
-        // Space Key, so a rotation never strands what was written before it.
+        // Group Key, so a rotation never strands what was written before it.
         let cek = crypto::random_key();
-        let aad = Self::comment_aad(space_id, client_id, entry_type);
+        let aad = Self::comment_aad(group_id, client_id, entry_type);
         let req = CreateCommentRequest {
             client_id: client_id.to_string(),
             entry_type: entry_type.to_string(),
             encrypted_body: crypto::encrypt(&cek, body, &aad)?,
-            wrapped_key: crypto::wrap_key(&space_key, &cek)?,
+            wrapped_key: crypto::wrap_key(&group_key, &cek)?,
         };
-        let out = http.add_space_comment(space_id, &req).await?;
+        let out = http.add_group_comment(group_id, &req).await?;
         self.decrypt_comment(&out)
             .await
             .ok_or_else(|| "Could not read back the comment".to_string())
     }
 
     /// One entry's thread, oldest first.
-    pub async fn list_space_comments(
+    pub async fn list_group_comments(
         &self,
-        space_id: &str,
+        group_id: &str,
         client_id: &str,
         entry_type: &str,
-    ) -> Result<Vec<SpaceComment>, String> {
+    ) -> Result<Vec<GroupComment>, String> {
         let http = self
             .http
             .lock()
             .clone()
             .ok_or_else(|| "Not signed in".to_string())?;
         let rows = http
-            .list_space_comments(space_id, client_id, entry_type)
+            .list_group_comments(group_id, client_id, entry_type)
             .await?;
         let mut thread = Vec::with_capacity(rows.len());
         for row in &rows {
@@ -5631,21 +5633,21 @@ earlier: Vec::new(),
         Ok(thread)
     }
 
-    /// Comment tallies for a whole space, for the chips on the feed.
-    pub async fn space_comment_counts(
+    /// Comment tallies for a whole group, for the chips on the feed.
+    pub async fn group_comment_counts(
         &self,
-        space_id: &str,
-    ) -> Result<Vec<SpaceCommentCount>, String> {
+        group_id: &str,
+    ) -> Result<Vec<GroupCommentCount>, String> {
         let http = self
             .http
             .lock()
             .clone()
             .ok_or_else(|| "Not signed in".to_string())?;
         Ok(http
-            .space_comment_counts(space_id)
+            .group_comment_counts(group_id)
             .await?
             .into_iter()
-            .map(|c| SpaceCommentCount {
+            .map(|c| GroupCommentCount {
                 client_id: c.client_id,
                 entry_type: c.entry_type,
                 count: c.count,
@@ -5655,10 +5657,10 @@ earlier: Vec::new(),
     }
 
     /// Delete a comment. The server decides whether this account may: its
-    /// author, or the space owner.
-    pub async fn delete_space_comment(
+    /// author, or the group owner.
+    pub async fn delete_group_comment(
         &self,
-        space_id: &str,
+        group_id: &str,
         comment_id: &str,
     ) -> Result<(), String> {
         let http = self
@@ -5666,13 +5668,13 @@ earlier: Vec::new(),
             .lock()
             .clone()
             .ok_or_else(|| "Not signed in".to_string())?;
-        http.delete_space_comment(space_id, comment_id).await
+        http.delete_group_comment(group_id, comment_id).await
     }
 
-    /// Push again everything that was shared into a space before its key
+    /// Push again everything that was shared into a group before its key
     /// arrived.
     ///
-    /// A space's key arrived: send what was waiting for it, and what a push held
+    /// A group's key arrived: send what was waiting for it, and what a push held
     /// back because that key was missing.
     ///
     /// The wait is a state in the share record, so it survives a restart. Only
@@ -5680,8 +5682,8 @@ earlier: Vec::new(),
     ///
     /// Returns how many entries were waiting, so the arrival notification can
     /// say what actually moved rather than only that a key turned up.
-    pub(crate) fn flush_pending_shares(self: &Arc<Self>, space_id: &str) -> usize {
-        let waiting = self.id_map.lock().waiting_for(space_id);
+    pub(crate) fn flush_pending_shares(self: &Arc<Self>, group_id: &str) -> usize {
+        let waiting = self.id_map.lock().waiting_for(group_id);
         let mut sent = 0usize;
         for key in &waiting {
             if matches!(find_item(&self.app, key), Found::Gone) {
@@ -5696,7 +5698,7 @@ earlier: Vec::new(),
                     continue;
                 }
                 // A new version even when one is due: a push already in the air
-                // left this space out, and its answer must not clear the row.
+                // left this group out, and its answer must not clear the row.
                 outbox.enqueue(key, Action::Upsert, now_ms());
             }
             emit_queued(&self.app, key);
@@ -5707,7 +5709,7 @@ earlier: Vec::new(),
     }
 
     /// Send the shared entries still in the outbox. Run when the keys or the
-    /// spaces this device knows about changed: a push that found one missing is
+    /// groups this device knows about changed: a push that found one missing is
     /// waiting for exactly that.
     fn send_held_shares(&self) {
         let due = self.outbox.lock().due();
@@ -5718,18 +5720,18 @@ earlier: Vec::new(),
         }
     }
 
-    /// A space became readable. Worth a notification and not only the toast,
+    /// A group became readable. Worth a notification and not only the toast,
     /// because the wait is exactly the situation where the user is somewhere
     /// else: a toast fired while the window is hidden is a toast nobody saw, and
     /// the only other sign is a notice quietly disappearing.
     ///
-    /// One row per space (`space-key:{id}`), so a later rekey - which is not the
+    /// One row per group (`group-key:{id}`), so a later rekey - which is not the
     /// user becoming able to read anything - cannot raise a second one.
-    fn note_space_readable(&self, space_id: &str, flushed: usize) {
-        let space_name = self
-            .spaces()
+    fn note_group_readable(&self, group_id: &str, flushed: usize) {
+        let group_name = self
+            .groups()
             .into_iter()
-            .find(|s| s.id == space_id)
+            .find(|s| s.id == group_id)
             .map(|s| s.name)
             .unwrap_or_else(|| "a group".to_string());
         let body = match flushed {
@@ -5740,12 +5742,12 @@ earlier: Vec::new(),
         crate::notifications::raise_cued(
             &self.app,
             crate::notifications::Notification::new(
-                format!("space-key:{space_id}"),
-                crate::notifications::NotificationKind::SpaceActivity,
-                format!("\"{space_name}\" is ready"),
+                format!("group-key:{group_id}"),
+                crate::notifications::NotificationKind::GroupActivity,
+                format!("\"{group_name}\" is ready"),
             )
             .with_body(body)
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
             Some(crate::notifications::Cue::Unlocked),
         );
     }
@@ -5754,14 +5756,14 @@ earlier: Vec::new(),
     /// published, so it was refused.
     ///
     /// A warning rather than activity, and durable rather than a toast: the
-    /// space stays unreadable until somebody acts, and nothing the user does in
-    /// the app will change it. Keyed on the space so repeated reconciles report
+    /// group stays unreadable until somebody acts, and nothing the user does in
+    /// the app will change it. Keyed on the group so repeated reconciles report
     /// it once.
-    fn note_space_key_rejected(&self, space_id: &str, wrapped_by: &str) {
-        let spaces = self.spaces();
-        let space = spaces.iter().find(|s| s.id == space_id);
-        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
-        let sender = space
+    fn note_group_key_rejected(&self, group_id: &str, wrapped_by: &str) {
+        let groups = self.groups();
+        let group = groups.iter().find(|s| s.id == group_id);
+        let group_name = group.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
+        let sender = group
             .and_then(|s| s.members.iter().find(|m| m.user_id == wrapped_by))
             .map(|m| m.display_name.clone())
             .filter(|n| !n.trim().is_empty())
@@ -5769,22 +5771,22 @@ earlier: Vec::new(),
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
-                format!("space-key-rejected:{space_id}"),
+                format!("group-key-rejected:{group_id}"),
                 crate::notifications::NotificationKind::SyncWarning,
-                format!("Refused the key sent for \"{space_name}\""),
+                format!("Refused the key sent for \"{group_name}\""),
             )
             .with_body(format!(
                 "It does not match the key the owner published, so it was not used. \
                  It came from {sender}. The group stays unreadable until the owner sends a new key."
             ))
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
         );
     }
 
     /// Say so when a member's security code is not the one known before. Once per
     /// new code.
-    fn note_changed_codes(&self, signed: &SignedSync, spaces: &[Space]) {
-        for m in spaces.iter().flat_map(|s| &s.members) {
+    fn note_changed_codes(&self, signed: &SignedSync, groups: &[Group]) {
+        for m in groups.iter().flat_map(|s| &s.members) {
             let Some(person) = signed.security(&m.user_id) else { continue };
             if !matches!(person.state, Security::Changed | Security::Disputed) {
                 continue;
@@ -5816,12 +5818,12 @@ earlier: Vec::new(),
     pub(crate) async fn confirm_person(self: &Arc<Self>, user: &str, code: &str) -> Result<PersonSecurity, String> {
         let signed = self.signed().ok_or("There is no security code for this person.")?;
         signed.confirm_person(user, code).await?;
-        self.reconcile_spaces().await;
-        let _ = self.app.emit("space:updated", serde_json::Value::Null);
+        self.reconcile_groups().await;
+        let _ = self.app.emit("group:updated", serde_json::Value::Null);
         self.person_security(user)
     }
 
-    /// Somebody commented in a space, on something of ours or naming us.
+    /// Somebody commented in a group, on something of ours or naming us.
     ///
     /// Comments used to be silent unless the thread happened to be open, which
     /// meant a reply to your own item reached you only if you went looking. Two
@@ -5831,8 +5833,8 @@ earlier: Vec::new(),
     ///
     /// The text is deliberately left out. The notification says who and where,
     /// which is enough to make someone open the thread, and keeps decrypted
-    /// space content out of a store that outlives the entry it belongs to.
-    pub(crate) fn note_comment(&self, c: &SpaceComment) {
+    /// group content out of a store that outlives the entry it belongs to.
+    pub(crate) fn note_comment(&self, c: &GroupComment) {
         if c.is_mine {
             return;
         }
@@ -5844,37 +5846,37 @@ earlier: Vec::new(),
         if !mentions_me && !ours {
             return;
         }
-        let spaces = self.spaces();
-        let space = spaces.iter().find(|s| s.id == c.space_id);
-        let space_name = space.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
-        let author = space
+        let groups = self.groups();
+        let group = groups.iter().find(|s| s.id == c.group_id);
+        let group_name = group.map(|s| s.name.clone()).unwrap_or_else(|| "a group".to_string());
+        let author = group
             .and_then(|s| s.members.iter().find(|m| m.user_id == c.author_id))
             .map(|m| m.display_name.clone())
             .filter(|n| !n.trim().is_empty())
             .unwrap_or_else(|| "Someone".to_string());
         let what = if c.entry_type == "note" { "note" } else { "item" };
         let title = if mentions_me && !ours {
-            format!("{author} mentioned you in \"{space_name}\"")
+            format!("{author} mentioned you in \"{group_name}\"")
         } else {
-            format!("{author} commented on your {what} in \"{space_name}\"")
+            format!("{author} commented on your {what} in \"{group_name}\"")
         };
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
                 // Keyed on the comment, so a reconnect replaying the event
                 // cannot report the same reply twice.
-                format!("space-comment:{}", c.id),
-                crate::notifications::NotificationKind::SpaceActivity,
+                format!("group-comment:{}", c.id),
+                crate::notifications::NotificationKind::GroupActivity,
                 title,
             )
             .with_body("Open the group to read it.")
-            .with_data("space_id", c.space_id.clone()),
+            .with_data("group_id", c.group_id.clone()),
         );
     }
 
-    /// Wrap our copy of a space's keyring onto a pending invite we just sent.
+    /// Wrap our copy of a group's keyring onto a pending invite we just sent.
     ///
-    /// This is what makes a new member able to read the space the *instant* they
+    /// This is what makes a new member able to read the group the *instant* they
     /// accept, with nobody else online: the server moves the wrap onto their
     /// membership row as part of the accept. An invitee always has an account
     /// already - the invite route refuses an unknown address - so their identity
@@ -5890,7 +5892,7 @@ earlier: Vec::new(),
         if let (Some(signed), Some(user)) = (self.signed(), &invite.invitee_user_id) {
             let path = format!("/api/v1/invites/{}/admission", invite.id);
             let sent = signed
-                .admit(&invite.space_id, user, |approval| {
+                .admit(&invite.group_id, user, |approval| {
                     let (http, path) = (&http, &path);
                     async move {
                         match approval {
@@ -5904,7 +5906,7 @@ earlier: Vec::new(),
                 log::warn!(target: "sync", "approve invite {}: {e}", invite.id);
             }
         }
-        let Some(json) = self.wrap_ring_for(&invite.space_id, invite.invitee_identity_pubkey.as_deref())
+        let Some(json) = self.wrap_ring_for(&invite.group_id, invite.invitee_identity_pubkey.as_deref())
         else {
             return;
         };
@@ -5915,20 +5917,20 @@ earlier: Vec::new(),
 
     /// Wrap our whole keyring for one counterparty, as the JSON array the server
     /// stores opaquely. `None` whenever we cannot: no identity key of our own, no
-    /// public key for them yet, an empty ring (we cannot read the space either),
+    /// public key for them yet, an empty ring (we cannot read the group either),
     /// or a wrap failure.
     ///
     /// Shared by the two places that hand a key to somebody who is not yet a
     /// member - a pre-wrapped invite and an approved join request. Both are the
     /// same operation, and both are why a new member can read immediately instead
     /// of waiting for a keyholder's app to wake up.
-    fn wrap_ring_for(&self, space_id: &str, counterparty_pubkey: Option<&str>) -> Option<String> {
+    fn wrap_ring_for(&self, group_id: &str, counterparty_pubkey: Option<&str>) -> Option<String> {
         let (id_priv, _id_pub) = self.identity_keypair()?;
         let their_pub = counterparty_pubkey.and_then(decode_pubkey)?;
         let ring = self
-            .space_keys
+            .group_keys
             .lock()
-            .get(space_id)
+            .get(group_id)
             .cloned()
             .unwrap_or_default();
         if ring.is_empty() {
@@ -5940,17 +5942,17 @@ earlier: Vec::new(),
             match crypto::wrap_key(&shared, key) {
                 Ok(w) => wrapped.push(w),
                 Err(e) => {
-                    log::warn!(target: "sync", "wrap space key for {space_id}: {e}");
+                    log::warn!(target: "sync", "wrap group key for {group_id}: {e}");
                     return None;
                 }
             }
         }
         serde_json::to_string(&wrapped)
-            .inspect_err(|e| log::warn!(target: "sync", "keyring json {space_id}: {e}"))
+            .inspect_err(|e| log::warn!(target: "sync", "keyring json {group_id}: {e}"))
             .ok()
     }
 
-    /// Approve a join request, handing the Space Key over in the same call.
+    /// Approve a join request, handing the Group Key over in the same call.
     ///
     /// The wrap is what makes approval one step rather than two: we are holding
     /// the ring right now, because we are the one approving, so the membership is
@@ -5963,51 +5965,51 @@ earlier: Vec::new(),
     /// belongs to, and a key handed in from the webview could be anyone's.
     pub(crate) async fn approve_join_request(
         self: &Arc<Self>,
-        space_id: &str,
+        group_id: &str,
         request_id: &str,
     ) -> Result<(), String> {
         let http = self.http.lock().clone().ok_or("not signed in")?;
         let request = http
-            .list_join_requests(space_id)
+            .list_join_requests(group_id)
             .await?
             .into_iter()
             .find(|r| r.id == request_id)
             .ok_or("that request is no longer open")?;
-        let wrapped = self.wrap_ring_for(space_id, request.identity_pubkey.as_deref());
-        let approve = |admission| http.approve_join_request(space_id, request_id, wrapped.clone(), admission);
+        let wrapped = self.wrap_ring_for(group_id, request.identity_pubkey.as_deref());
+        let approve = |admission| http.approve_join_request(group_id, request_id, wrapped.clone(), admission);
         match self.signed() {
-            Some(signed) => signed.admit(space_id, &request.user_id, approve).await?,
+            Some(signed) => signed.admit(group_id, &request.user_id, approve).await?,
             None => approve(None).await?,
         }
         Ok(())
     }
 
-    /// Somebody asked to join a space we can approve for.
+    /// Somebody asked to join a group we can approve for.
     ///
     /// Raised only for people who can act on it - the server only publishes it to
     /// them - and keyed on the request, so a reconnect replaying the event cannot
     /// report the same knock twice.
-    pub(crate) fn note_join_requested(&self, space_id: &str, request_id: &str, who: &str) {
-        let spaces = self.spaces();
-        let space_name = spaces
+    pub(crate) fn note_join_requested(&self, group_id: &str, request_id: &str, who: &str) {
+        let groups = self.groups();
+        let group_name = groups
             .iter()
-            .find(|s| s.id == space_id)
+            .find(|s| s.id == group_id)
             .map(|s| s.name.clone())
             .unwrap_or_else(|| "a group".to_string());
         crate::notifications::raise(
             &self.app,
             crate::notifications::Notification::new(
-                format!("space-join:{request_id}"),
-                crate::notifications::NotificationKind::SpaceInvite,
-                format!("Somebody asked to join \"{space_name}\""),
+                format!("group-join:{request_id}"),
+                crate::notifications::NotificationKind::GroupInvite,
+                format!("Somebody asked to join \"{group_name}\""),
             )
             .with_body(if who.is_empty() {
                 "Let them in, or turn them down.".to_string()
             } else {
                 format!("{who} is waiting. Let them in, or turn them down.")
             })
-            .with_data("space_id", space_id.to_string())
-            .with_data("space_name", space_name.clone())
+            .with_data("group_id", group_id.to_string())
+            .with_data("group_name", group_name.clone())
             // request_id is what the Accept/Decline buttons act on, and the key
             // the same knock is resolved under once it is answered.
             .with_data("request_id", request_id.to_string()),
@@ -6015,71 +6017,71 @@ earlier: Vec::new(),
     }
 
     /// Our own request was approved. The key came with it, so this is the point
-    /// the space becomes readable rather than merely joined.
-    pub(crate) fn note_join_approved(&self, space_id: &str, space_name: &str) {
+    /// the group becomes readable rather than merely joined.
+    pub(crate) fn note_join_approved(&self, group_id: &str, group_name: &str) {
         crate::notifications::raise_cued(
             &self.app,
             crate::notifications::Notification::new(
-                format!("space-joined:{space_id}"),
-                crate::notifications::NotificationKind::SpaceActivity,
-                format!("You are in \"{space_name}\""),
+                format!("group-joined:{group_id}"),
+                crate::notifications::NotificationKind::GroupActivity,
+                format!("You are in \"{group_name}\""),
             )
             .with_body("Your request was approved.")
-            .with_data("space_id", space_id.to_string()),
+            .with_data("group_id", group_id.to_string()),
             Some(crate::notifications::Cue::Unlocked),
         );
     }
 
-    /// Reconcile space keyrings with the server; refreshes the cached space
+    /// Reconcile group keyrings with the server; refreshes the cached group
     /// list and returns it.
     ///
-    /// For every space we belong to: recover our keyring by unwrapping the
-    /// server-side `my_wrapped_space_keys` against the public key
-    /// `my_wrapped_by` names, and check the newest key against the space's
+    /// For every group we belong to: recover our keyring by unwrapping the
+    /// server-side `my_wrapped_group_keys` against the public key
+    /// `my_wrapped_by` names, and check the newest key against the group's
     /// `key_fingerprint` before adopting it.
     ///
     /// Then, if we hold the ring, wrap it for every member who does not - owner
     /// or not. Handing a key over used to be the owner's job alone, which meant
     /// a member who joined while the owner's app was closed could neither read
-    /// the space nor write to it until it opened. Every member already holds the
+    /// the group nor write to it until it opened. Every member already holds the
     /// key in memory, so the restriction never stopped anyone determined to leak
     /// it; widening it means somebody is nearly always online to help.
     ///
-    /// **Minting stays the owner's**: a first key for a new space, or a new key
+    /// **Minting stays the owner's**: a first key for a new group, or a new key
     /// prepended to the ring when `rekey_requested_at` says a member left. Older
     /// keys stay so history written under them remains readable.
     ///
     /// Members without a registered identity key are skipped and picked up next
-    /// run. Idempotent, and safe to call on login, on `space:rekey`, and whenever
+    /// run. Idempotent, and safe to call on login, on `group:rekey`, and whenever
     /// membership changes: distribution only happens while someone lacks keys, so
     /// the rekey events it echoes back cannot loop.
-    pub(crate) async fn reconcile_spaces(self: &Arc<Self>) -> Vec<Space> {
+    pub(crate) async fn reconcile_groups(self: &Arc<Self>) -> Vec<Group> {
         let _one = self.reconciling.lock().await;
         let Some(http) = self.http.lock().clone() else {
-            return self.spaces();
+            return self.groups();
         };
         let Some((id_priv, _id_pub)) = self.identity_keypair() else {
-            return self.spaces();
+            return self.groups();
         };
         let me = match self.current_user() {
             Some(u) => u.user_id,
-            None => return self.spaces(),
+            None => return self.groups(),
         };
 
-        let server_spaces = match http.list_spaces().await {
+        let server_groups = match http.list_groups().await {
             Ok(s) => s,
             Err(e) => {
-                log::warn!(target: "sync", "reconcile spaces: {e}");
-                return self.spaces();
+                log::warn!(target: "sync", "reconcile groups: {e}");
+                return self.groups();
             }
         };
 
-        // Prune keyrings of spaces that no longer exist (deleted / we left),
+        // Prune keyrings of groups that no longer exist (deleted / we left),
         // scrubbing the key bytes on the way out.
         {
             use zeroize::Zeroize;
-            let server_ids: Vec<&str> = server_spaces.iter().map(|s| s.id.as_str()).collect();
-            self.space_keys.lock().retain(|id, ring| {
+            let server_ids: Vec<&str> = server_groups.iter().map(|s| s.id.as_str()).collect();
+            self.group_keys.lock().retain(|id, ring| {
                 let keep = server_ids.contains(&id.as_str());
                 if !keep {
                     for key in ring.iter_mut() {
@@ -6092,14 +6094,14 @@ earlier: Vec::new(),
 
         let signed = self.signed();
         // Read after the loop, which hands the v2 keys around first.
-        let signed_spaces = signed.as_ref().map(|_| server_spaces.clone()).unwrap_or_default();
+        let signed_groups = signed.as_ref().map(|_| server_groups.clone()).unwrap_or_default();
         let mut out = Vec::new();
-        // Set when a space became readable on this install for the first time:
+        // Set when a group became readable on this install for the first time:
         // its earlier rows went past the cursor while they could not be opened.
         let mut key_arrived = false;
-        // Set when a space got a key this process did not hold.
+        // Set when a group got a key this process did not hold.
         let mut newly_keyed = false;
-        for s in server_spaces {
+        for s in server_groups {
             let is_owner = s.owner_id == me;
             let has_list = signed.is_some() && s.list_revision > 0;
             let pubkey_of = |uid: &str| {
@@ -6115,7 +6117,7 @@ earlier: Vec::new(),
             // non-owner wraps, and a member needs the old ring to keep reading
             // history written under it.
             let server_keyring: Vec<String> = s
-                .my_wrapped_space_keys
+                .my_wrapped_group_keys
                 .as_deref()
                 .and_then(|j| serde_json::from_str(j).ok())
                 .unwrap_or_default();
@@ -6131,18 +6133,18 @@ earlier: Vec::new(),
                 let wrapper_shared = pubkey_of(&wrapper_id)
                     .and_then(|p| crypto::x25519_shared_secret(&id_priv, &p).ok());
                 if let Some(shared) = wrapper_shared {
-                    let mut ring: SpaceKeyring = Vec::with_capacity(server_keyring.len());
+                    let mut ring: GroupKeyring = Vec::with_capacity(server_keyring.len());
                     for wrapped in &server_keyring {
                         match crypto::unwrap_key(&shared, wrapped) {
                             Ok(key) => ring.push(*key),
-                            Err(e) => log::warn!(target: "sync", "unwrap space key {}: {e}", s.id),
+                            Err(e) => log::warn!(target: "sync", "unwrap group key {}: {e}", s.id),
                         }
                     }
                     // Anyone may have written this ring, and the server cannot
                     // check what it stored - so we check it here. A wrong key
                     // unwraps perfectly and then decrypts nothing, which is the
                     // failure this catches. Our own writes need no check, and a
-                    // space whose owner has not published a fingerprint yet
+                    // group whose owner has not published a fingerprint yet
                     // cannot be checked at all.
                     let self_written = wrapper_id == me;
                     if ring.is_empty() {
@@ -6150,7 +6152,7 @@ earlier: Vec::new(),
                     }
                     let mismatch = match (&s.key_fingerprint, ring.first()) {
                         (Some(expected), Some(newest)) if !self_written => {
-                            crypto::space_key_fingerprint(newest) != *expected
+                            crypto::group_key_fingerprint(newest) != *expected
                         }
                         _ => false,
                     };
@@ -6159,20 +6161,20 @@ earlier: Vec::new(),
                         for key in ring.iter_mut() {
                             key.zeroize();
                         }
-                        log::warn!(target: "sync", "space {} key fingerprint mismatch, refused", s.id);
+                        log::warn!(target: "sync", "group {} key fingerprint mismatch, refused", s.id);
                         let _ = self.app.emit(
-                            "space:key-rejected",
-                            serde_json::json!({ "space_id": s.id, "wrapped_by": wrapper_id }),
+                            "group:key-rejected",
+                            serde_json::json!({ "group_id": s.id, "wrapped_by": wrapper_id }),
                         );
-                        self.note_space_key_rejected(&s.id, &wrapper_id);
+                        self.note_group_key_rejected(&s.id, &wrapper_id);
                     } else if !ring.is_empty() {
-                        let mut guard = self.space_keys.lock();
+                        let mut guard = self.group_keys.lock();
                         let had = guard.get(&s.id).is_some_and(|r| !r.is_empty());
                         // Merged into what this process already holds, never
                         // swapped for it. A ring on the server is written by
                         // whoever wrapped for us, and a shorter one - the newest
                         // key alone - would otherwise drop the older keys that
-                        // still open this space's history.
+                        // still open this group's history.
                         if let Some(held) = guard.get(&s.id) {
                             for key in held {
                                 if !ring.contains(key) {
@@ -6186,12 +6188,12 @@ earlier: Vec::new(),
                         }
                         drop(guard);
                         if changed && !had && !has_list {
-                            // Newly able to read this space — tell the UI so
+                            // Newly able to read this group — tell the UI so
                             // the feed refreshes without a manual reload, and
                             // send whatever was shared into it while we waited.
                             let _ = self.app.emit(
-                                "space:key-received",
-                                serde_json::json!({ "space_id": s.id }),
+                                "group:key-received",
+                                serde_json::json!({ "group_id": s.id }),
                             );
                             newly_keyed = true;
                             let flushed = self.flush_pending_shares(&s.id);
@@ -6200,9 +6202,9 @@ earlier: Vec::new(),
                             // every launch reaches here. Whether it is *news*
                             // is a durable question, and this is where it is
                             // asked. See bug #16.
-                            let first = self.sync_state.lock().mark_space_announced(&s.id);
+                            let first = self.sync_state.lock().mark_group_announced(&s.id);
                             if first {
-                                self.note_space_readable(&s.id, flushed);
+                                self.note_group_readable(&s.id, flushed);
                                 key_arrived = true;
                             }
                         }
@@ -6213,7 +6215,7 @@ earlier: Vec::new(),
             // ── Mint if we own it, then wrap for whoever needs it ────────
             let needs_rekey = s.rekey_requested_at.is_some();
             let mut ring = self
-                .space_keys
+                .group_keys
                 .lock()
                 .get(&s.id)
                 .cloned()
@@ -6225,13 +6227,13 @@ earlier: Vec::new(),
                     // The server has a wrap for us and it does not open. That
                     // is damage, not absence, and minting would make it
                     // permanent. Report it and leave the ring alone.
-                    log::warn!(target: "sync", "space {} own key wrap does not open, not re-minting", s.id);
+                    log::warn!(target: "sync", "group {} own key wrap does not open, not re-minting", s.id);
                     let _ = self.app.emit(
-                        "space:key-rejected",
-                        serde_json::json!({ "space_id": s.id, "wrapped_by": wrapper_id }),
+                        "group:key-rejected",
+                        serde_json::json!({ "group_id": s.id, "wrapped_by": wrapper_id }),
                     );
                 } else if ring.is_empty() {
-                    // Brand-new space, or one whose keys are unrecoverable
+                    // Brand-new group, or one whose keys are unrecoverable
                     // because they only ever lived in memory.
                     ring.push(*crypto::random_key());
                     minted = true;
@@ -6242,7 +6244,7 @@ earlier: Vec::new(),
                     minted = true;
                 }
                 if minted {
-                    self.space_keys.lock().insert(s.id.clone(), ring.clone());
+                    self.group_keys.lock().insert(s.id.clone(), ring.clone());
                     if had_no_key {
                         newly_keyed = true;
                         self.flush_pending_shares(&s.id);
@@ -6250,12 +6252,12 @@ earlier: Vec::new(),
                 }
             }
 
-            // Also while a new key is owed: until it comes this is the space's
+            // Also while a new key is owed: until it comes this is the group's
             // key, and a new member should not have to wait for the owner.
             if !ring.is_empty() {
                 let mut wrapped_keyrings = Vec::new();
                 for m in &s.members {
-                    if m.has_space_key && !minted {
+                    if m.has_group_key && !minted {
                         continue; // already holds the current ring
                     }
                     let Some(member_pub) = m.identity_pubkey.as_deref().and_then(decode_pubkey)
@@ -6275,7 +6277,7 @@ earlier: Vec::new(),
                         match crypto::wrap_key(&shared, key) {
                             Ok(w) => wrapped.push(w),
                             Err(e) => {
-                                log::warn!(target: "sync", "wrap space key for {}: {e}", m.user_id);
+                                log::warn!(target: "sync", "wrap group key for {}: {e}", m.user_id);
                                 failed = true;
                                 break;
                             }
@@ -6287,25 +6289,25 @@ earlier: Vec::new(),
                     match serde_json::to_string(&wrapped) {
                         Ok(json) => wrapped_keyrings.push(WrappedKeyringEntry {
                             user_id: m.user_id.clone(),
-                            wrapped_space_keys: json,
+                            wrapped_group_keys: json,
                         }),
                         Err(e) => log::warn!(target: "sync", "keyring json for {}: {e}", m.user_id),
                     }
                 }
 
                 if !wrapped_keyrings.is_empty() {
-                    // From the owner this sets the space's key, and a new one
+                    // From the owner this sets the group's key, and a new one
                     // settles the rekey request. From a member it says which key
                     // this is, and the server drops one that was replaced.
-                    let key_fingerprint = ring.first().map(|k| crypto::space_key_fingerprint(k));
+                    let key_fingerprint = ring.first().map(|k| crypto::group_key_fingerprint(k));
                     let req = DistributeKeysRequest { wrapped_keyrings, key_fingerprint };
-                    if let Err(e) = http.distribute_space_keys(&s.id, req).await {
-                        log::warn!(target: "sync", "distribute space keys for {}: {e}", s.id);
+                    if let Err(e) = http.distribute_group_keys(&s.id, req).await {
+                        log::warn!(target: "sync", "distribute group keys for {}: {e}", s.id);
                     }
                 }
             }
 
-            out.push(Space {
+            out.push(Group {
                 is_owner: s.owner_id == me,
                 // Stamped below, once the whole list is built.
                 has_key: false,
@@ -6313,12 +6315,12 @@ earlier: Vec::new(),
                 members: s
                     .members
                     .into_iter()
-                    .map(|m| SpaceMember {
+                    .map(|m| GroupMember {
                         user_id: m.user_id,
                         display_name: m.display_name,
                         avatar_url: m.avatar_url,
                         role: m.role,
-                        has_space_key: if has_list { m.ring_key_number >= s.key_number } else { m.has_space_key },
+                        has_group_key: if has_list { m.ring_key_number >= s.key_number } else { m.has_group_key },
                         online: m.online,
                         security: None,
                     })
@@ -6339,30 +6341,30 @@ earlier: Vec::new(),
 
         let mut arrived = HashSet::new();
         if let Some(signed) = &signed {
-            arrived = signed.sync_spaces(&signed_spaces).await;
-            for space in &mut out {
+            arrived = signed.sync_groups(&signed_groups).await;
+            for group in &mut out {
                 // What the owner signed, not what the server says beside it.
-                if let Some(signed) = signed.space_settings(&space.id) {
-                    space.share_history = signed.share_history;
-                    space.members_can_approve = signed.members_can_approve;
+                if let Some(signed) = signed.group_settings(&group.id) {
+                    group.share_history = signed.share_history;
+                    group.members_can_approve = signed.members_can_approve;
                 }
             }
         }
         self.stamp_keys(&mut out);
-        let before = std::mem::replace(&mut *self.spaces.lock(), out.clone());
+        let before = std::mem::replace(&mut *self.groups.lock(), out.clone());
         let joined: HashSet<String> = out.iter().map(|s| s.id.clone()).collect();
         let known = self.joined.lock().replace(joined.clone());
         if before != out {
-            saved_spaces::save(&self.db, &me, &out);
-            let _ = self.app.emit("space:list-changed", serde_json::Value::Null);
+            saved_groups::save(&self.db, &me, &out);
+            let _ = self.app.emit("group:list-changed", serde_json::Value::Null);
         }
         for id in &arrived {
-            let _ = self.app.emit("space:key-received", serde_json::json!({ "space_id": id }));
+            let _ = self.app.emit("group:key-received", serde_json::json!({ "group_id": id }));
             newly_keyed = true;
             let flushed = self.flush_pending_shares(id);
-            // The user's own new space is not news. See the v2 key above.
-            if self.sync_state.lock().mark_space_announced(id) && !out.iter().any(|s| s.is_owner && s.id == *id) {
-                self.note_space_readable(id, flushed);
+            // The user's own new group is not news. See the v2 key above.
+            if self.sync_state.lock().mark_group_announced(id) && !out.iter().any(|s| s.is_owner && s.id == *id) {
+                self.note_group_readable(id, flushed);
                 key_arrived = true;
             }
         }
@@ -6379,8 +6381,8 @@ earlier: Vec::new(),
         if self.keys_pending(&out) {
             Arc::clone(self).spawn_key_retry();
         }
-        // A space that shares its earlier items but has never been swept here
-        // owes this device a backfill: the `space:history_opened` event only
+        // A group that shares its earlier items but has never been swept here
+        // owes this device a backfill: the `group:history_opened` event only
         // reaches members who were running when the owner flipped it.
         let owed: Vec<String> = {
             let state = self.sync_state.lock();
@@ -6411,15 +6413,15 @@ earlier: Vec::new(),
         out
     }
 
-    /// Whether anyone is still waiting on a Space Key we could hand out or
-    /// receive: a space we cannot read yet, or one where we hold the ring and
+    /// Whether anyone is still waiting on a Group Key we could hand out or
+    /// receive: a group we cannot read yet, or one where we hold the ring and
     /// some member does not.
     ///
     /// The second half is not owner-only, because handing a key over is not
     /// either. Whoever is running when a newcomer arrives is the one who helps.
-    fn keys_pending(&self, spaces: &[Space]) -> bool {
-        spaces.iter().any(|s| {
-            !self.has_space_key(&s.id) || s.members.iter().any(|m| !m.has_space_key)
+    fn keys_pending(&self, groups: &[Group]) -> bool {
+        groups.iter().any(|s| {
+            !self.has_group_key(&s.id) || s.members.iter().any(|m| !m.has_group_key)
         })
     }
 
@@ -6451,8 +6453,8 @@ earlier: Vec::new(),
                 if self.http.lock().is_none() {
                     break;
                 }
-                let spaces = self.reconcile_spaces().await;
-                if !self.keys_pending(&spaces) {
+                let groups = self.reconcile_groups().await;
+                if !self.keys_pending(&groups) {
                     break;
                 }
             }
@@ -6460,14 +6462,14 @@ earlier: Vec::new(),
         });
     }
 
-    /// `space:rekey` arrived: the server persisted a fresh wrapped keyring for
+    /// `group:rekey` arrived: the server persisted a fresh wrapped keyring for
     /// us (or someone else, echoed back).  A plain reconcile recovers whatever
     /// changed; it cannot loop because reconcile only distributes while a
     /// member still lacks keys.
-    pub(crate) fn handle_space_rekey(self: &Arc<Self>) {
+    pub(crate) fn handle_group_rekey(self: &Arc<Self>) {
         let this = Arc::clone(self);
         self.handle.spawn(async move {
-            this.reconcile_spaces().await;
+            this.reconcile_groups().await;
         });
     }
 
@@ -6597,7 +6599,7 @@ earlier: Vec::new(),
                 crate::clipboard::commands::copy_entry_suppressed(&app, &merged);
             }
             let owner = meta.owner_id.as_deref();
-            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner, Some(meta.base));
+            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.group_ids, meta.remote, owner, Some(meta.base));
             let _ = state.history.lock().upsert_synced(merged);
             status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
@@ -6742,7 +6744,7 @@ earlier: Vec::new(),
                 crate::clipboard::commands::copy_entry_suppressed(&app, &merged);
             }
             let owner = meta.owner_id.as_deref();
-            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.space_ids, meta.remote, owner, Some(meta.base));
+            record_row(&id_map, &outbox, &in_flight, &key, &meta.server_id, &meta.group_ids, meta.remote, owner, Some(meta.base));
             let _ = state.history.lock().upsert_synced(merged);
             status.lock().last_synced_at = Some(now_ms());
             BlobClaim::land(&mut claim);
@@ -6867,18 +6869,18 @@ fn accepts_row(author: Option<&str>, incoming: Option<&str>) -> bool {
 /// the other order left the entry in history with nothing naming it, and an
 /// exit flush in that moment dropped it with Keep history off.
 ///
-/// The server's space ids place a received entry under the space it came
+/// The server's group ids place a received entry under the group it came
 /// through; the sender's label names say nothing about that. Not while the
 /// outbox holds the entry or this device pushes it: what the user chose here is
 /// newer than the pulled list, and writing that back would undo it. A row that
-/// came through a space is marked remote and names who sent it.
+/// came through a group is marked remote and names who sent it.
 fn record_row(
     id_map: &Mutex<IdMap>,
     outbox: &Mutex<Outbox>,
     in_flight: &Mutex<HashSet<String>>,
     key: &str,
     server_id: &str,
-    space_ids: &[String],
+    group_ids: &[String],
     remote: bool,
     owner: Option<&str>,
     base: Option<Base>,
@@ -6886,7 +6888,7 @@ fn record_row(
     let mut id_map = id_map.lock();
     id_map.set_entry_at(key, server_id, base);
     if !outbox.lock().contains(key) && !in_flight.lock().contains(key) {
-        id_map.merge_shares(key, space_ids);
+        id_map.merge_shares(key, group_ids);
     }
     if remote {
         id_map.mark_entry_remote(key);
@@ -6934,7 +6936,7 @@ fn restore_due(owed: bool, missing: usize, gap: Option<usize>, mark: (usize, usi
 }
 
 /// The items of `had` that a complete walk over the account did not return,
-/// with each space they were in. A space this account has left does not count:
+/// with each group they were in. A group this account has left does not count:
 /// its items are missing for that reason, and leaving already dealt with them.
 fn withdrawn<'a>(
     had: &'a [(String, Vec<String>)],
@@ -6943,13 +6945,13 @@ fn withdrawn<'a>(
 ) -> Vec<(&'a str, &'a str)> {
     had.iter()
         .filter(|(key, _)| !back.contains(key))
-        .flat_map(|(key, spaces)| spaces.iter().map(move |s| (key.as_str(), s.as_str())))
-        .filter(|(_, space)| joined.contains(*space))
+        .flat_map(|(key, groups)| groups.iter().map(move |s| (key.as_str(), s.as_str())))
+        .filter(|(_, group)| joined.contains(*group))
         .collect()
 }
 
-/// Whether an item taken out of `left` is still in another space we are in.
-/// `joined` is `None` until the spaces are known, and then every one counts.
+/// Whether an item taken out of `left` is still in another group we are in.
+/// `joined` is `None` until the groups are known, and then every one counts.
 fn still_shared(shares: &[String], left: &str, joined: Option<&HashSet<String>>) -> bool {
     shares.iter().any(|s| s != left && joined.is_none_or(|j| j.contains(s)))
 }
@@ -7734,19 +7736,19 @@ enum Sent {
     /// Nothing was decided: offline, signed out, or the server is down. The
     /// row stays for the next flush.
     Later,
-    /// A space it is shared in has no key here yet, and sending without that
-    /// space would take the item out of it.
+    /// A group it is shared in has no key here yet, and sending without that
+    /// group would take the item out of it.
     Held,
     /// The item is no longer on this device.
     Gone,
-    /// v3: a space it is shared in has a newer key than the one it was sealed for.
+    /// v3: a group it is shared in has a newer key than the one it was sealed for.
     StaleKey,
 }
 
 /// What an accepted push leaves on record.
 #[derive(Serialize, Deserialize)]
 struct Went {
-    /// The item as it was sent, and the spaces it went to. Its `ts` is the
+    /// The item as it was sent, and the groups it went to. Its `ts` is the
     /// server's, known once the answer is here.
     base: Base,
     /// See [`SharePlan::left`].
@@ -7788,17 +7790,17 @@ async fn send_entry(ctx: PushCtx, key: String, mut flight: InFlightGuard) {
             (None, Action::Upsert) => push_item(&ctx, &key, ticket).await,
             (None, Action::Delete) => (push_tombstone(&ctx, &key, ticket).await, None),
         };
-        // The spaces changed since this device last read them.
+        // The groups changed since this device last read them.
         if ctx.signed.is_some() && matches!(sent, Sent::StaleKey | Sent::Refused(Refusal::NotAMember)) && merges < MERGE_TRIES {
             merges += 1;
             let sync = ctx.app.state::<crate::state::AppState>().sync_client.lock().clone();
             if let Some(sync) = sync {
-                sync.reconcile_spaces().await;
+                sync.reconcile_groups().await;
                 continue;
             }
         }
         // With `NewerFormat` the server takes nothing old any more. Then the item
-        // waits for the owner of its space.
+        // waits for the owner of its group.
         if matches!(sent, Sent::StaleKey) || (ctx.signed.is_some() && matches!(sent, Sent::Refused(Refusal::NewerFormat))) {
             sent = Sent::Later;
         }
@@ -7909,7 +7911,7 @@ fn settle_upsert(
     // undo what the deletion wrote down about keeping the item here.
     if !outbox.is_delete(key) {
         let (left, base) = went.map(|w| (w.left, w.base)).unzip();
-        let to = base.as_ref().map(|b| b.spaces.clone()).unwrap_or_default();
+        let to = base.as_ref().map(|b| b.groups.clone()).unwrap_or_default();
         id_map.set_entry_at(key, server_id, base);
         if let Some(left) = left {
             id_map.shares_sent(key, &to, &left);
@@ -7971,7 +7973,7 @@ fn settle_merge(
     outbox: &Mutex<Outbox>,
     key: &str,
     e: &crate::sync::client::PulledEntry,
-    old_spaces: &[String],
+    old_groups: &[String],
     new: Base,
     ours: bool,
     ticket: Option<Ticket>,
@@ -7983,12 +7985,12 @@ fn settle_merge(
     if !outbox.contains(key) || outbox.is_delete(key) {
         return false;
     }
-    id_map.fold_shares(key, old_spaces, &e.space_ids);
+    id_map.fold_shares(key, old_groups, &e.group_ids);
     let states = id_map.share_states(key);
-    let same_spaces = states.len() == e.space_ids.len()
-        && e.space_ids.iter().all(|s| states.get(s) == Some(&ShareState::Shared));
+    let same_groups = states.len() == e.group_ids.len()
+        && e.group_ids.iter().all(|s| states.get(s) == Some(&ShareState::Shared));
     match ticket {
-        Some(t) if !ours && same_spaces => {
+        Some(t) if !ours && same_groups => {
             outbox.done(key, t.rev);
             false
         }
@@ -8056,11 +8058,11 @@ impl PushCtx {
     fn plan(&self, key: &str) -> Option<SharePlan> {
         let states = self.id_map.lock().share_states(key);
         let joined = self.joined.lock().clone();
-        let rings = self.space_keys.lock();
+        let rings = self.group_keys.lock();
         plan_shares(
             &states,
-            |space| rings.get(space).and_then(|ring| ring.first().copied()).map(Zeroizing::new),
-            |space| joined.as_ref().is_some_and(|j| !j.contains(space)),
+            |group| rings.get(group).and_then(|ring| ring.first().copied()).map(Zeroizing::new),
+            |group| joined.as_ref().is_some_and(|j| !j.contains(group)),
         )
     }
 
@@ -8101,7 +8103,7 @@ fn read_verdict(verdict: Verdict) -> Sent {
                 _ => Sent::Later,
             }
         }
-        Verdict::Conflict(c) if c.reason == "stale_space_key" => Sent::StaleKey,
+        Verdict::Conflict(c) if c.reason == "stale_group_key" => Sent::StaleKey,
         Verdict::Conflict(c) => Sent::Refused(Refusal::from_code(&c.reason)),
         Verdict::Silent => Sent::Later,
         Verdict::Failed(e) => {
@@ -8142,16 +8144,16 @@ async fn push_uploaded<P: std::future::Future<Output = Sent>, C: std::future::Fu
     sent
 }
 
-/// The spaces a tombstone names: the ones the item was in, so members remove it
+/// The groups a tombstone names: the ones the item was in, so members remove it
 /// too. One this account has left is not named: the server takes the item out of
-/// a space the tombstone leaves out, and would refuse the whole push for one the
+/// a group the tombstone leaves out, and would refuse the whole push for one the
 /// item never reached.
-fn tombstone_spaces(ctx: &PushCtx, key: &str) -> Vec<String> {
-    let mut space_ids = ctx.id_map.lock().shared_in(key);
+fn tombstone_groups(ctx: &PushCtx, key: &str) -> Vec<String> {
+    let mut group_ids = ctx.id_map.lock().shared_in(key);
     if let Some(joined) = ctx.joined.lock().as_ref() {
-        space_ids.retain(|s| joined.contains(s));
+        group_ids.retain(|s| joined.contains(s));
     }
-    space_ids
+    group_ids
 }
 
 /// Send the tombstone for a deleted item.
@@ -8160,8 +8162,8 @@ async fn push_tombstone(ctx: &PushCtx, key: &str, ticket: Ticket) -> Sent {
         return Sent::Later;
     };
     let (entry_type, client_id) = key.split_once(':').unwrap_or(("clipboard", key));
-    let space_ids = tombstone_spaces(ctx, key);
-    match tombstone_req(&ctx.umk, client_id, entry_type, space_ids, ticket.touched_at) {
+    let group_ids = tombstone_groups(ctx, key);
+    match tombstone_req(&ctx.umk, client_id, entry_type, group_ids, ticket.touched_at) {
         Some(req) => push_one(ctx, http, key, ticket, req).await,
         None => Sent::Later,
     }
@@ -8223,7 +8225,7 @@ fn read_item(ctx: &PushCtx, key: &str, ticket: Ticket, limits: &Limits) -> Resul
     Ok(Outgoing { req, view, content, metadata })
 }
 
-/// Read an item as it is now, encrypt it for the spaces it is in now, and push
+/// Read an item as it is now, encrypt it for the groups it is in now, and push
 /// it. Returns what to put on record.
 async fn push_item(ctx: &PushCtx, key: &str, ticket: Ticket) -> (Sent, Option<Went>) {
     if ctx.id_map.lock().is_remote(key) {
@@ -8244,7 +8246,7 @@ async fn push_item(ctx: &PushCtx, key: &str, ticket: Ticket) -> (Sent, Option<We
         return (Sent::Later, None);
     };
 
-    // One content key, wrapped once for this account and once per space, so a
+    // One content key, wrapped once for this account and once per group, so a
     // single ciphertext serves all of them.
     let cek = crypto::random_key();
     req.wrapped_keys = match wrap_for(&ctx.umk, &plan, &cek) {
@@ -8255,7 +8257,7 @@ async fn push_item(ctx: &PushCtx, key: &str, ticket: Ticket) -> (Sent, Option<We
         }
     };
     req.base_ts = base_ts;
-    req.space_ids = plan.to.iter().map(|(s, _)| s.clone()).collect();
+    req.group_ids = plan.to.iter().map(|(s, _)| s.clone()).collect();
 
     // Image and file entries store their (encrypted) bytes in a blob and keep
     // only a small descriptor inline; the rest keep content inline.
@@ -8302,9 +8304,9 @@ async fn push_item(ctx: &PushCtx, key: &str, ticket: Ticket) -> (Sent, Option<We
     if matches!(sent, Sent::Accepted { .. }) {
         blob_guard.disarm(); // the row owns the blob now
     }
-    let spaces = plan.to.into_iter().map(|(s, _)| s).collect();
+    let groups = plan.to.into_iter().map(|(s, _)| s).collect();
     let client_id = key.split_once(':').map_or(key, |(_, id)| id);
-    let base = Base::of(&ctx.umk, client_id, 0, spaces, &view);
+    let base = Base::of(&ctx.umk, client_id, 0, groups, &view);
     (sent, Some(Went { base, left: plan.left }))
 }
 
@@ -8348,12 +8350,12 @@ fn bare_request(
 }
 
 /// The envelope: `cek` wrapped under the UMK (`"personal"`) and under the
-/// current key of every space the plan sends to, as JSON.
+/// current key of every group the plan sends to, as JSON.
 fn wrap_for(umk: &[u8; 32], plan: &SharePlan, cek: &[u8; 32]) -> Result<String, String> {
     let mut wraps = serde_json::Map::new();
     wraps.insert("personal".into(), crypto::wrap_key(umk, cek)?.into());
-    for (space, key) in &plan.to {
-        wraps.insert(space.clone(), crypto::wrap_key(key, cek)?.into());
+    for (group, key) in &plan.to {
+        wraps.insert(group.clone(), crypto::wrap_key(key, cek)?.into());
     }
     Ok(serde_json::Value::Object(wraps).to_string())
 }
@@ -8579,11 +8581,11 @@ mod tests {
         assert_eq!(id_map.lock().get_server_id("note:a"), Some("srv"));
     }
 
-    fn row(server_ts: u64, spaces: &[&str]) -> crate::sync::client::PulledEntry {
+    fn row(server_ts: u64, groups: &[&str]) -> crate::sync::client::PulledEntry {
         serde_json::from_value(serde_json::json!({
             "id": "srv", "client_id": "a", "entry_type": "note", "device_id": "other",
             "encrypted_content": null, "wrapped_keys": null, "created_at": 1, "updated_at": 5_000,
-            "server_ts": server_ts, "deleted_at": null, "pinned": false, "space_ids": spaces,
+            "server_ts": server_ts, "deleted_at": null, "pinned": false, "group_ids": groups,
         }))
         .unwrap()
     }
@@ -8625,7 +8627,7 @@ mod tests {
     #[test]
     fn a_merged_change_goes_out_again_only_when_something_is_left_of_it() {
         let base = |ts| Base::of(&KEY, "a", ts, vec!["s1".into()], &View::default());
-        for (ours, spaces, resend) in [
+        for (ours, groups, resend) in [
             (true, vec!["s1"], true),
             (false, vec!["s1"], false),
             // Taken out of s1 here, or added to s2 there.
@@ -8636,7 +8638,7 @@ mod tests {
             id_map.lock().choose_shares("note:a", &["s1".into()], |_| true);
             queue(&outbox, "note:a", Action::Upsert);
             let ticket = outbox.lock().ticket("note:a");
-            let e = row(9, &spaces);
+            let e = row(9, &groups);
             let got = settle_merge(&id_map, &outbox, "note:a", &e, &["s1".into()], base(9), ours, ticket);
             assert_eq!(got, resend);
             assert_eq!(id_map.lock().base_of("note:a").unwrap().ts, 9, "the resend names their version");
@@ -8696,16 +8698,16 @@ mod tests {
     }
 
     #[test]
-    fn an_item_stays_while_another_space_of_ours_has_it() {
+    fn an_item_stays_while_another_group_of_ours_has_it() {
         let shares = ["s1".to_string(), "s2".to_string()];
         let joined = |ids: &[&str]| ids.iter().map(|s| s.to_string()).collect::<HashSet<_>>();
         assert!(still_shared(&shares, "s1", Some(&joined(&["s1", "s2"]))));
-        assert!(!still_shared(&shares, "s1", Some(&joined(&["s1"]))), "a space we left does not count");
+        assert!(!still_shared(&shares, "s1", Some(&joined(&["s1"]))), "a group we left does not count");
         assert!(!still_shared(&shares[..1], "s1", None));
     }
 
     #[test]
-    fn only_shared_items_missing_from_a_space_still_joined_are_withdrawn() {
+    fn only_shared_items_missing_from_a_group_still_joined_are_withdrawn() {
         let own = |k: &str, s: &[&str]| (k.to_string(), s.iter().map(|x| x.to_string()).collect::<Vec<_>>());
         let had = [own("note:back", &["s1"]), own("note:gone", &["s1", "left"]), own("note:left", &["left"])];
         let back = HashSet::from(["note:back".to_string()]);
@@ -8751,7 +8753,7 @@ mod tests {
         let current = serde_json::json!({
             "id": "srv", "client_id": "a", "entry_type": "note", "device_id": "other",
             "encrypted_content": "x", "wrapped_keys": "{}", "created_at": 1, "updated_at": 2,
-            "server_ts": 9, "deleted_at": null, "pinned": false, "space_ids": [],
+            "server_ts": 9, "deleted_at": null, "pinned": false, "group_ids": [],
         });
         assert!(matches!(conflict("newer_version", current), Sent::Newer(e) if e.server_ts == 9));
         assert!(matches!(conflict("newer_version", serde_json::Value::Null), Sent::Later));
@@ -8832,16 +8834,16 @@ mod tests {
         assert_eq!(id_map.lock().shares_for("note:b"), vec!["s1"]);
     }
 
-    /// The content key opens with the account's key and with each space's.
+    /// The content key opens with the account's key and with each group's.
     #[test]
     fn the_envelope_holds_one_wrap_per_reader() {
-        let (umk, space, cek) = ([1u8; 32], [2u8; 32], [3u8; 32]);
-        let plan = SharePlan { to: vec![("s1".into(), Zeroizing::new(space))], left: Vec::new() };
+        let (umk, group, cek) = ([1u8; 32], [2u8; 32], [3u8; 32]);
+        let plan = SharePlan { to: vec![("s1".into(), Zeroizing::new(group))], left: Vec::new() };
         let wraps: HashMap<String, String> =
             serde_json::from_str(&wrap_for(&umk, &plan, &cek).unwrap()).unwrap();
         assert_eq!(wraps.len(), 2);
         assert_eq!(*crypto::unwrap_key(&umk, &wraps["personal"]).unwrap(), cek);
-        assert_eq!(*crypto::unwrap_key(&space, &wraps["s1"]).unwrap(), cek);
+        assert_eq!(*crypto::unwrap_key(&group, &wraps["s1"]).unwrap(), cek);
     }
 
     /// Right after a sweep starts its downloads, those rows are on their way,

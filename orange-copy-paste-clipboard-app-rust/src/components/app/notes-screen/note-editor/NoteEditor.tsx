@@ -86,7 +86,7 @@ import {
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
 // The note's own right-click menu, anchored under the bar's button rather
-// than at a cursor - the same thing the clipboard and Spaces reading panels
+// than at a cursor - the same thing the clipboard and Groups reading panels
 // do with theirs.
 import CardMenu from "../../card-menu/CardMenu";
 import ToolbarPopover from "./ToolbarPopover";
@@ -828,7 +828,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     <div className="ns-editor-shell">
       <div className="ns-editor">
         {/* The bar. Same shape as an opened clipboard entry and an opened item
-            in a space: the way out, then what you are looking at, then what you
+            in a group: the way out, then what you are looking at, then what you
             can do with it. */}
         <ViewToolbar
           onBack={handleClose}

@@ -372,17 +372,17 @@
   opacity: 1;
 }
 
-/* ── Share to space rows ── */
-/* A checklist, not chips: a space is somewhere the items go, and with several
+/* ── Share to group rows ── */
+/* A checklist, not chips: a group is somewhere the items go, and with several
    items selected the check means "all of them are in it". */
 
-.bulk-popup-flyout-spaces {
+.bulk-popup-flyout-groups {
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 
-.bulk-popup-space-row {
+.bulk-popup-group-row {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -400,24 +400,24 @@
 }
 
 /* Same as the card menu: shown, disabled, with the reason on hover. */
-.bulk-popup-space-row:disabled {
+.bulk-popup-group-row:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
-.bulk-popup-space-row:disabled:hover {
+.bulk-popup-group-row:disabled:hover {
   background: transparent;
 }
 
-.bulk-popup-space-row:hover {
+.bulk-popup-group-row:hover {
   background: var(--surface-hover);
 }
 
-.bulk-popup-space-row--active {
+.bulk-popup-group-row--active {
   color: var(--accent);
 }
 
-.bulk-popup-space-wait {
+.bulk-popup-group-wait {
   flex-shrink: 0;
   margin-left: auto;
   font-size: 8px;
@@ -427,15 +427,15 @@
   opacity: 0.8;
 }
 
-.bulk-popup-space-row--danger {
+.bulk-popup-group-row--danger {
   color: var(--danger);
 }
 
-.bulk-popup-space-row--danger:hover {
+.bulk-popup-group-row--danger:hover {
   background: var(--danger-dim);
 }
 
-.bulk-popup-space-check {
+.bulk-popup-group-check {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -446,7 +446,7 @@
   flex-shrink: 0;
 }
 
-.bulk-popup-space-row--active .bulk-popup-space-check {
+.bulk-popup-group-row--active .bulk-popup-group-check {
   border-color: var(--accent);
   background: var(--accent);
   color: #fff;

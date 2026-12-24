@@ -153,7 +153,7 @@
   background: var(--surface-hover);
 }
 
-/* How many spaces the item is already in. Sits between the label and the
+/* How many groups the item is already in. Sits between the label and the
    chevron as a quiet count. */
 .card-menu-count {
   display: inline-flex;
@@ -181,7 +181,7 @@
   opacity: 0.4;
 }
 
-/* ── Side menu: labels, or the spaces to share to ── */
+/* ── Side menu: labels, or the groups to share to ── */
 /* Looks like the menu it opens from. CardMenu.tsx sets its side and its top. */
 
 .card-menu-side {
@@ -275,7 +275,7 @@
   background: var(--accent-dim-strong);
 }
 
-.card-menu-pick .space-avatar {
+.card-menu-pick .group-avatar {
   width: 22px;
   height: 22px;
   margin-left: -3px;

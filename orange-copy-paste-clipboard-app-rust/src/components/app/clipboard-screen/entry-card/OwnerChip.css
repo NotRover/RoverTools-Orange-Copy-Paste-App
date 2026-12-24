@@ -10,7 +10,7 @@
   height: var(--chip-h);
   padding: 0 7px 0 2px;
   border: 1px solid var(--border);
-  /* Squircle, matching the member chip on the Spaces screen. */
+  /* Squircle, matching the member chip on the Groups screen. */
   border-radius: var(--radius-xs);
   background: var(--surface-hover);
   font-size: 10px;

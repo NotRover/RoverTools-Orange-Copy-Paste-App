@@ -27,7 +27,7 @@ const AT_ONCE: usize = 50;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Moved {
     Yes,
-    /// It waits: for a space, for room, for the server.
+    /// It waits: for a group, for room, for the server.
     Later,
     /// Nobody can open it, so there is nothing to move.
     Unreadable,
@@ -67,10 +67,10 @@ impl SyncClient {
     /// Returns how many items have to wait. The account has moved when none do.
     async fn move_account(self: &Arc<Self>, signed: &Arc<SignedSync>) -> Result<usize, String> {
         let http = self.http().filter(|h| h.is_authenticated()).ok_or("not signed in")?;
-        if signed.start_lists(&http.list_spaces().await?) {
-            self.reconcile_spaces().await;
+        if signed.start_lists(&http.list_groups().await?) {
+            self.reconcile_groups().await;
         }
-        let joined = self.joined.lock().clone().ok_or("the spaces are not known yet")?;
+        let joined = self.joined.lock().clone().ok_or("the groups are not known yet")?;
         loop {
             let (mut moved, mut later, mut unreadable) = (0, 0, 0);
             self.invalidate_blob_budget();
@@ -125,8 +125,8 @@ impl SyncClient {
         let entry = if e.deleted_at.is_some() {
             signed.reseal_deletion(e)
         } else {
-            let spaces: Vec<String> = e.space_ids.iter().filter(|s| joined.contains(*s)).cloned().collect();
-            if spaces.iter().any(|s| !signed.space_ready(s)) {
+            let groups: Vec<String> = e.group_ids.iter().filter(|s| joined.contains(*s)).cloned().collect();
+            if groups.iter().any(|s| !signed.group_ready(s)) {
                 return Moved::Later;
             }
             let (content, metadata, file) = match self.open_old_row(http, e).await {
@@ -138,7 +138,7 @@ impl SyncClient {
                 false => None,
             };
             let limit = self.limits.lock().blob_bytes;
-            signed.reseal(e, content, metadata, file, &spaces, limit, &self.blob_budget).await
+            signed.reseal(e, content, metadata, file, &groups, limit, &self.blob_budget).await
         };
         let entry = match entry {
             Ok(entry) => entry,

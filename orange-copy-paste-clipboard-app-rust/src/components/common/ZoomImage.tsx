@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import "./zoomImage.css";
 
-/** Space around a picture that fits. The mouse can overshoot the picture by this
+/** Group around a picture that fits. The mouse can overshoot the picture by this
  *  much, which makes its edges easy to reach. */
 const PAD = 10;
 const MAX_ZOOM = 4;
@@ -186,7 +186,7 @@ class Zoomer {
  * out, the wheel and a pinch zoom by degrees, and a zoomed picture follows the
  * mouse, so it needs no scrollbars.
  *
- * `zoom` is a multiple of the file's own pixels. `null` fits the space there is.
+ * `zoom` is a multiple of the file's own pixels. `null` fits the group there is.
  */
 export const ZoomImage: React.FC<{
   src: string;

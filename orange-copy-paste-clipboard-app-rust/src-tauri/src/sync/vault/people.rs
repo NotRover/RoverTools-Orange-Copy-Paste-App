@@ -19,7 +19,7 @@ pub(super) struct Bundle {
 }
 
 /// Bundles are kept, not only their pins: the server hands one out only to
-/// people who share a space now, and items by someone who has left still have to
+/// people who share a group now, and items by someone who has left still have to
 /// be checked.
 #[derive(Default)]
 pub(super) struct Person {
@@ -168,7 +168,7 @@ impl Vault {
             }
             self.dirty.insert(RowKey::Person(user));
         }
-        self.reopen_spaces();
+        self.reopen_groups();
         Ok(seen)
     }
 
@@ -203,7 +203,7 @@ impl Vault {
         person.disputed = None;
         self.dirty.insert(RowKey::Person(user));
         self.pins_changed();
-        self.reopen_spaces();
+        self.reopen_groups();
         Ok(())
     }
 
@@ -247,7 +247,7 @@ impl Vault {
                 self.dirty.insert(RowKey::Person(*user));
             }
         }
-        self.reopen_spaces();
+        self.reopen_groups();
     }
 
     pub(super) fn pins_changed(&mut self) {

@@ -17,13 +17,13 @@ use crate::sync::signed_objects::*;
 use server::{Pushed, Server};
 use wire::*;
 
-const HOME: SpaceId = SpaceId([0x51; 16]);
-const WORK: SpaceId = SpaceId([0x52; 16]);
+const HOME: GroupId = GroupId([0x51; 16]);
+const WORK: GroupId = GroupId([0x52; 16]);
 const NOW: u64 = 1_700_000_000_000;
-const OPEN: SpaceSettings =
-    SpaceSettings { approval: ApprovalPolicy::AnyMember, share_history: true };
-const NO_HISTORY: SpaceSettings =
-    SpaceSettings { approval: ApprovalPolicy::AnyMember, share_history: false };
+const OPEN: GroupSettings =
+    GroupSettings { approval: ApprovalPolicy::AnyMember, share_history: true };
+const NO_HISTORY: GroupSettings =
+    GroupSettings { approval: ApprovalPolicy::AnyMember, share_history: false };
 
 fn user(n: u8) -> UserId {
     UserId([n; 16])
@@ -108,11 +108,11 @@ impl Device {
         seen
     }
 
-    fn read_chain(&mut self, server: &Server, space: SpaceId) -> ChainReport {
-        let owner = server.spaces[&space].owner;
+    fn read_chain(&mut self, server: &Server, group: GroupId) -> ChainReport {
+        let owner = server.groups[&group].owner;
         loop {
-            let chain = server.chain(space, self.id(), self.vault.chain_position(space));
-            let report = self.vault.apply_chain(space, owner, &chain).unwrap();
+            let chain = server.chain(group, self.id(), self.vault.chain_position(group));
+            let report = self.vault.apply_chain(group, owner, &chain).unwrap();
             self.save();
             if !report.look_up.is_empty() {
                 let sightings = self.meet(server, &report.look_up);
@@ -125,16 +125,16 @@ impl Device {
         }
     }
 
-    fn plan(&mut self, server: &Server, space: SpaceId, settings: Option<SpaceSettings>) -> ListPlan {
+    fn plan(&mut self, server: &Server, group: GroupId, settings: Option<GroupSettings>) -> ListPlan {
         loop {
-            let s = &server.spaces[&space];
-            let facts = SpaceFacts {
+            let s = &server.groups[&group];
+            let facts = GroupFacts {
                 members: s.members.keys().copied().collect(),
                 settings,
                 rekey_requested_at: s.rekey_requested_at,
                 force_new_key: false,
             };
-            match self.vault.plan_list(space, &facts).unwrap() {
+            match self.vault.plan_list(group, &facts).unwrap() {
                 ListPlan::LookUp(people) => {
                     self.meet(server, &people);
                 }
@@ -146,24 +146,24 @@ impl Device {
         }
     }
 
-    /// The whole of what an app does for one space. Returns whether a list was
+    /// The whole of what an app does for one group. Returns whether a list was
     /// published.
-    fn reconcile(&mut self, server: &mut Server, space: SpaceId) -> bool {
-        self.reconcile_with(server, space, None)
+    fn reconcile(&mut self, server: &mut Server, group: GroupId) -> bool {
+        self.reconcile_with(server, group, None)
     }
 
     fn reconcile_with(
         &mut self,
         server: &mut Server,
-        space: SpaceId,
-        settings: Option<SpaceSettings>,
+        group: GroupId,
+        settings: Option<GroupSettings>,
     ) -> bool {
         let mut published = false;
-        let mut report = self.read_chain(server, space);
-        if server.spaces[&space].owner == self.id() {
+        let mut report = self.read_chain(server, group);
+        if server.groups[&group].owner == self.id() {
             for _ in 0..3 {
-                let ListPlan::Publish(p) = self.plan(server, space, settings) else { break };
-                match server.publish(space, self.id(), &p.body) {
+                let ListPlan::Publish(p) = self.plan(server, group, settings) else { break };
+                match server.publish(group, self.id(), &p.body) {
                     Ok(()) => {
                         self.vault.list_published(*p).unwrap();
                         self.save();
@@ -172,33 +172,33 @@ impl Device {
                     }
                     Err("list_changed") => {}
                     Err("members_changed") => {
-                        let members: Vec<_> = server.spaces[&space].members.keys().copied().collect();
+                        let members: Vec<_> = server.groups[&group].members.keys().copied().collect();
                         self.meet(server, &members);
                     }
                     Err(e) => panic!("{e}"),
                 }
-                report = self.read_chain(server, space);
+                report = self.read_chain(server, group);
             }
-            report = ChainReport { waiting: self.read_chain(server, space).waiting, ..report };
+            report = ChainReport { waiting: self.read_chain(server, group).waiting, ..report };
         }
-        let first = self.vault.fill_gaps(space, &report.waiting).unwrap();
+        let first = self.vault.fill_gaps(group, &report.waiting).unwrap();
         self.meet(server, &first.look_up);
-        if let Some(wraps) = self.vault.fill_gaps(space, &report.waiting).unwrap().body {
-            server.wraps(space, self.id(), &wraps).unwrap();
+        if let Some(wraps) = self.vault.fill_gaps(group, &report.waiting).unwrap().body {
+            server.wraps(group, self.id(), &wraps).unwrap();
         }
         published
     }
 
-    fn start_space(&mut self, server: &mut Server, space: SpaceId, others: &[u8], settings: SpaceSettings) {
+    fn start_group(&mut self, server: &mut Server, group: GroupId, others: &[u8], settings: GroupSettings) {
         let others: Vec<_> = others.iter().map(|n| user(*n)).collect();
-        server.new_space(space, self.id(), &others);
+        server.new_group(group, self.id(), &others);
         for u in &others {
-            self.vault.allow_member(space, *u);
+            self.vault.allow_member(group, *u);
         }
-        assert!(self.reconcile_with(server, space, Some(settings)));
+        assert!(self.reconcile_with(server, group, Some(settings)));
     }
 
-    fn draft<'a>(&mut self, n: u8, content: &'a [u8], spaces: &'a [SpaceId]) -> Draft<'a> {
+    fn draft<'a>(&mut self, n: u8, content: &'a [u8], groups: &'a [GroupId]) -> Draft<'a> {
         let at = self.tick();
         Draft {
             item: clip(n),
@@ -209,19 +209,19 @@ impl Device {
             content,
             metadata: b"label",
             file: FilePart::None,
-            spaces,
-            only_pin_or_spaces: false,
+            groups,
+            only_pin_or_groups: false,
         }
     }
 
-    fn seal(&mut self, n: u8, content: &[u8], spaces: &[SpaceId]) -> SealedPush {
-        let draft = self.draft(n, content, spaces);
+    fn seal(&mut self, n: u8, content: &[u8], groups: &[GroupId]) -> SealedPush {
+        let draft = self.draft(n, content, groups);
         self.vault.seal(&draft, self.now).unwrap()
     }
 
     /// Seal, send, and record the answer.
-    fn put(&mut self, server: &mut Server, n: u8, content: &[u8], spaces: &[SpaceId]) -> PushEntry {
-        let entry = self.seal(n, content, spaces).entry;
+    fn put(&mut self, server: &mut Server, n: u8, content: &[u8], groups: &[GroupId]) -> PushEntry {
+        let entry = self.seal(n, content, groups).entry;
         assert_eq!(server.push(self.id(), &entry), Ok(Pushed::Accepted));
         self.accepted(&entry);
         self.shown.insert(clip(n), (self.id(), content.to_vec()));
@@ -242,7 +242,7 @@ impl Device {
                 deleted_at_ms: at,
                 kind: ItemKind::Text,
                 created_at_ms: at,
-                spaces: &[],
+                groups: &[],
             })
             .unwrap();
         assert_eq!(server.push(self.id(), &entry), Ok(Pushed::Accepted));
@@ -288,11 +288,11 @@ impl Device {
         }
     }
 
-    /// A complete pull, after the chains of every space.
+    /// A complete pull, after the chains of every group.
     fn sync(&mut self, server: &Server) -> Vec<Outcome> {
-        for (space, s) in &server.spaces {
+        for (group, s) in &server.groups {
             if s.members.contains_key(&self.id()) {
-                self.read_chain(server, *space);
+                self.read_chain(server, *group);
             }
         }
         let token = self.vault.pull_started();
@@ -322,7 +322,7 @@ impl Device {
 fn name(o: &Outcome) -> String {
     match o {
         Outcome::Applied(_) => "applied".into(),
-        Outcome::Spaces { .. } => "spaces".into(),
+        Outcome::Groups { .. } => "groups".into(),
         Outcome::Deleted { .. } => "deleted".into(),
         Outcome::Hidden(_) => "hidden".into(),
         Outcome::Removed { .. } => "removed".into(),
@@ -333,25 +333,25 @@ fn name(o: &Outcome) -> String {
     }
 }
 
-/// An owner (1) and a member (2), one space, one shared item (10) that both see.
+/// An owner (1) and a member (2), one group, one shared item (10) that both see.
 fn pair() -> (Server, Device, Device) {
     let mut s = Server::default();
     let mut owner = Device::new(&mut s, 1);
     let mut bob = Device::new(&mut s, 2);
-    owner.start_space(&mut s, HOME, &[2], OPEN);
+    owner.start_group(&mut s, HOME, &[2], OPEN);
     owner.put(&mut s, 10, b"hello", &[HOME]);
     bob.sync(&s);
     assert_eq!(bob.sees(10), Some(&b"hello"[..]));
     (s, owner, bob)
 }
 
-/// The same with a third account (3) in the space.
-fn trio(settings: SpaceSettings) -> (Server, Device, Device, Device) {
+/// The same with a third account (3) in the group.
+fn trio(settings: GroupSettings) -> (Server, Device, Device, Device) {
     let mut s = Server::default();
     let mut owner = Device::new(&mut s, 1);
     let mut bob = Device::new(&mut s, 2);
     let mut carol = Device::new(&mut s, 3);
-    owner.start_space(&mut s, HOME, &[2, 3], settings);
+    owner.start_group(&mut s, HOME, &[2, 3], settings);
     owner.put(&mut s, 10, b"hello", &[HOME]);
     bob.sync(&s);
     carol.sync(&s);

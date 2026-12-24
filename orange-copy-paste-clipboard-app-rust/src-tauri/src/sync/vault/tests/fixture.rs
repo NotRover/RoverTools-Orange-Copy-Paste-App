@@ -12,7 +12,7 @@ use super::*;
 const FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/sync/vault/testdata/requests.json");
 const NOTE: &str = "Requests made by src/vault with repeatable random bytes. Replay the steps in \
 order against an empty database. Before step 1: create the four accounts with one device each, turn \
-v3 on, and insert the space with its owner and the members and approval policy given under `space`. Paths leave out the \
+v3 on, and insert the group with its owner and the members and approval policy given under `group`. Paths leave out the \
 API prefix. `expect` is the HTTP status, and for a push also what becomes of its one entry. \
 {request} is the id of the pending join request the actor sees. Steps without a body are ordinary \
 requests that need no vault. Times in the signed objects are from November 2023. All keys are test \
@@ -44,17 +44,17 @@ impl Script {
     }
 
     /// Seal, push and record.
-    fn put(&mut self, d: &mut Device, n: u8, content: &[u8], spaces: &[SpaceId], about: &str) -> PushEntry {
-        let entry = d.seal(n, content, spaces).entry;
+    fn put(&mut self, d: &mut Device, n: u8, content: &[u8], groups: &[GroupId], about: &str) -> PushEntry {
+        let entry = d.seal(n, content, groups).entry;
         assert_eq!(self.push(d.n, &entry, about), Pushed::Accepted);
         d.accepted(&entry);
         entry
     }
 
-    fn publish(&mut self, owner: &mut Device, settings: Option<SpaceSettings>, about: &str) {
+    fn publish(&mut self, owner: &mut Device, settings: Option<GroupSettings>, about: &str) {
         let ListPlan::Publish(p) = owner.plan(&self.server, HOME, settings) else { panic!() };
         self.server.publish(HOME, owner.id(), &p.body).unwrap();
-        self.step(owner.n, &format!("POST /spaces/{}/chain", home()), json!(p.body), status(204), about);
+        self.step(owner.n, &format!("POST /groups/{}/chain", home()), json!(p.body), status(204), about);
         owner.vault.list_published(*p).unwrap();
         owner.save();
     }
@@ -82,7 +82,7 @@ fn build() -> Value {
     }
 
     // The account's own objects.
-    s.server.new_space(HOME, user(1), &[user(2), user(3)]);
+    s.server.new_group(HOME, user(1), &[user(2), user(3)]);
     owner.vault.allow_member(HOME, user(2));
     owner.vault.allow_member(HOME, user(3));
     s.publish(&mut owner, Some(OPEN), "first list: owner, bob, carol; key 1");
@@ -121,12 +121,12 @@ fn build() -> Value {
     s.put(&mut bob, 42, b"by bob", &[HOME], "bob shares an item");
     owner.sync(&s.server);
     let now = owner.tick();
-    let removal = owner.vault.remove_from_space(HOME, user(2), clip(42), now).unwrap();
+    let removal = owner.vault.remove_from_group(HOME, user(2), clip(42), now).unwrap();
     s.server.remove(HOME, user(1), user(2), &text_id(42), &removal);
     owner.vault.removal_sent(HOME, &removal).unwrap();
     s.step(
         1,
-        &format!("POST /spaces/{}/entries/{}/remove", home(), text_id(42)),
+        &format!("POST /groups/{}/entries/{}/remove", home(), text_id(42)),
         json!(removal),
         status(204),
         "the owner takes it down",
@@ -139,18 +139,18 @@ fn build() -> Value {
     let id = CommentId([0xc0; 16]);
     let comment = bob.vault.seal_comment(HOME, user(1), clip(40), id, NOW, b"nice").unwrap();
     s.server.comment(HOME, user(2), &comment).unwrap();
-    let comments = format!("POST /spaces/{}/comments", home());
+    let comments = format!("POST /groups/{}/comments", home());
     s.step(2, &comments, json!(comment), status(201), "bob comments on the owner's item");
     s.step(2, &comments, json!(comment), status(409), "the same comment again: comment_exists");
 
     // Dave is let in by Bob, and listed by the owner.
-    s.step(4, "POST /spaces/join", Value::Null, status(200), "dave asks to join with the invite code");
+    s.step(4, "POST /groups/join", Value::Null, status(200), "dave asks to join with the invite code");
     bob.meet(&s.server, &[user(4)]);
     let admission = bob.vault.admit(HOME, user(4), bob.now).unwrap();
     s.server.join(HOME, user(2), user(4), &admission).unwrap();
     s.step(
         2,
-        &format!("POST /spaces/{}/join-requests/{{request}}/approve", home()),
+        &format!("POST /groups/{}/join-requests/{{request}}/approve", home()),
         json!({ "admission": admission }),
         status(204),
         "bob lets dave in",
@@ -163,7 +163,7 @@ fn build() -> Value {
     s.server.leave(HOME, user(3));
     s.step(
         1,
-        &format!("DELETE /spaces/{}/members/{}", home(), text_id(3)),
+        &format!("DELETE /groups/{}/members/{}", home(), text_id(3)),
         Value::Null,
         status(204),
         "the owner removes carol",
@@ -175,7 +175,7 @@ fn build() -> Value {
     s.put(&mut bob, 43, b"too late", &[HOME], "bob reads the chain and seals again");
     let gaps = owner.vault.fill_gaps(HOME, &[user(2), user(4)]).unwrap().body.unwrap();
     s.server.wraps(HOME, user(1), &gaps).unwrap();
-    s.step(1, &format!("POST /spaces/{}/wraps", home()), json!(gaps), status(204), "the owner sends key 2 again");
+    s.step(1, &format!("POST /groups/{}/wraps", home()), json!(gaps), status(204), "the owner sends key 2 again");
 
     // The end of the item, and the move.
     let gone = owner.delete(&mut s.server, 40);
@@ -191,7 +191,7 @@ fn build() -> Value {
     json!({
         "note": NOTE,
         "actors": [id(1), id(2), id(3), id(4)],
-        "space": { "id": home(), "owner": "owner", "members": ["bob", "carol"],
+        "group": { "id": home(), "owner": "owner", "members": ["bob", "carol"],
                    "members_can_approve": true },
         "steps": s.steps,
         // To check the server's answers with: what a pull by dave must hold.
