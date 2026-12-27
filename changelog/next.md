@@ -24,11 +24,14 @@
   set fails a real release on purpose.
 -->
 
-The app now opens on Windows PCs that are missing the WebView2 Runtime, mostly on Windows 10, and the groups button in the sidebar shows your groups.
+The app now opens on Windows PCs that are missing the WebView2 Runtime, mostly on Windows 10, and the sidebar and Groups screen get a cleaner look.
 
 ### Improved
 - Group and label icons have a rounded, filled style. The icons you picked stay the same.
-- The Groups button in the sidebar shows a small pile of your first three groups, and glows when it is selected. With no groups it shows a plus. The sync dot stays in its corner.
+- The Groups button in the sidebar shows a small pile of your first three groups in their own soft colors, and springs when you click it open. With no groups it shows a plus. The sync dot stays in its corner.
+- The theme, notifications and settings buttons in the sidebar use the same rounded icons, filled while their screen is open.
+- On the Groups screen, a member who cannot read the group yet shows a quiet amber "waiting for key" label instead of a warning badge. It clears on its own once the key arrives.
+- In the light theme, the selected group card stays white with an orange edge, and the owner's crown is filled gold so it reads at a glance.
 
 ### Fixed
 - On Windows PCs without the Microsoft Edge WebView2 Runtime, the app closed as soon as it started. It now offers to download and install the runtime from Microsoft, and setup does the same. If there is no internet connection, or you would rather do it yourself, it shows a link to Microsoft's download page.
