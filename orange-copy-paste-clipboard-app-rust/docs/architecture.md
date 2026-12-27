@@ -171,6 +171,7 @@ src-tauri/
 │   │   ├── commands.rs         # Window control commands (close/resize popups)
 │   │   ├── tray.rs             # System tray icon and menu
 │   │   ├── webview_memory.rs   # Lowers the main webview's memory target while hidden
+│   │   ├── webview_runtime.rs  # Windows: checks for WebView2 before any window, offers to install it
 │   │   ├── platform/
 │   │   │   ├── mod.rs           # cfg-gated module selection + cross-platform popup_position(), position_at()
 │   │   │   ├── windows.rs      # Win32: key simulation, cursor, monitors, DPI
@@ -2116,6 +2117,44 @@ the webview guards), under the target `webview:<window label>`. `health::note` i
 one wrapper: a fault raised anywhere lands at `error` under `health`, with its detail on
 the lines below. The file write takes its lock with `try_lock`, so a panic raised while
 the lock was held cannot hang the hook that reports it.
+
+**A failure to start.** Tauri builds the `tauri.conf.json` windows, and WebView2 with
+them, before `setup` runs, so a failure there comes before the log has a file and
+before the panic hook below. It ends in tauri's own `Failed to setup app` panic, which
+prints only to stderr, and a release build has none. `health::install_startup_report` covers that
+gap: installed in `run()` before the builder, it acts only on a main-thread panic
+before `health::startup_done` (the last line of `setup`). It opens the log itself,
+from `dirs::data_dir()` and the identifier, the way tauri resolves `{app_data}`, writes
+`startup failed` with the message and location under `health`, and on Windows shows a
+dialog with the error, the WebView2 download link and the log's path. Every other panic
+passes through it.
+
+Dialogs shown before any window exists go through `platform::dialog` (Windows): a task
+dialog, so a link in its text (`<a href="https://...">`) is clickable and opens in the
+browser. Task dialogs need common controls v6, which the manifest tauri-build embeds
+asks for; `TaskDialogIndirect` is looked up at run time, and where it is missing (a
+binary without that manifest, such as the test runner) a plain message box shows the
+same text with the tags taken out, which is why each link shows its own address.
+
+**WebView2 missing (Windows).** Every window is a WebView2 webview, so `run()` calls
+`runtime::webview_runtime::ensure` right after the startup report goes in, before the
+builder. It asks WebView2 for its version (`GetAvailableCoreWebView2BrowserVersionString`).
+If there is none, the app opens the log early and asks, in a dialog, whether to
+install the runtime; the dialog also links Microsoft's WebView2 page. On yes it downloads Microsoft's Evergreen bootstrapper (the link
+tauri's NSIS installer uses, capped at 20 MB), checks it with `WinVerifyTrust` and
+requires the signing certificate's organization to be `Microsoft Corporation`, runs it
+with `/install` (Microsoft's progress window shows), deletes it and checks the version
+again. Startup then carries on as normal. On no, or any failure (no internet, say), a
+second dialog names the failed step and links Microsoft's WebView2 page, with Yes to
+open it, and the process exits with code 1.
+
+The installer runs the same check. Tauri's own WebView2 step is off
+(`webviewInstallMode: skip` in `tauri.conf.json`): it installs without asking, and the
+NSIS download plugin it uses speaks plain sockets only, so it cannot fetch the https
+bootstrapper link. Instead `src-tauri/windows/installer-hooks.nsh` runs the installed
+app with `--ensure-webview2` after the files are copied (`ENSURE_FLAG`), which runs only
+`ensure` and exits 0 or 1; setup finishes either way. The hook skips updates and silent
+installs, and the app asks again at its first launch.
 
 - **A panic latches the process as degraded** (`mark_degraded`, one-way). The UI shows
   a banner with a restart. User data keeps being written: every write is one row or a

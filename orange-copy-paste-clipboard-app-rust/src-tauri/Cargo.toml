@@ -127,6 +127,10 @@ zeroize = { version = "1", features = ["derive"] }
 open = "5"
 # The machine's own name, shown as this device's name in the device list
 gethostname = "1"
+# Finds the app data folder before the tauri Builder exists, the same way tauri
+# does: for the startup failure report (health.rs) and, on Windows, the
+# identifier-rename migration in lib.rs.
+dirs = "7"
 
 # Local-time image labels on Linux and macOS (`localtime_r`); Windows uses Win32.
 [target.'cfg(unix)'.dependencies]
@@ -162,21 +166,23 @@ objc2-app-kit = { version = "0.3", features = [
 # Already in the tree transitively and builds on the same windows-sys 0.59
 # below, so this promotes an existing crate rather than adding one.
 winreg = "0.55"
-# Finds local app data before the tauri Builder exists, the same way tauri places
-# the WebView2 profile, for the identifier-rename migration in lib.rs. TEMPORARY -
-# goes with that migration. Already in the tree as tauri's own path resolver.
-dirs = "7"
 # The main webview's memory level while hidden (runtime/webview_memory.rs). The
 # same versions wry links, so these name crates already in the tree.
 webview2-com = "0.39"
 windows-core = "0.62"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_UI_Controls",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
+    "Win32_Security_Cryptography",
+    "Win32_Security_Cryptography_Catalog",
+    "Win32_Security_Cryptography_Sip",
+    "Win32_Security_WinTrust",
+    "Win32_System_Com",
     "Win32_System_DataExchange",
     "Win32_System_LibraryLoader",
     "Win32_System_Memory",

@@ -183,3 +183,137 @@ pub fn work_area_for_point(x: i32, y: i32) -> (i32, i32, i32, i32) {
         }
     }
 }
+
+/// The icon at the top left of a [`dialog`].
+pub enum DialogIcon {
+    Warning,
+    Error,
+}
+
+/// A blocking dialog titled with the app's name, for the few messages that have
+/// to reach the user before any window exists. `heading` is the bold first line.
+/// `body` may hold links, written `<a href="https://...">text</a>`, which open
+/// in the browser; keep the address itself in the text too, since the fallback
+/// below shows the text without the tags. With `yes_no` the buttons are Yes and
+/// No and the result says whether Yes was pressed; otherwise there is one OK
+/// button and the result is `false`.
+///
+/// A task dialog, which is what makes the links clickable. It needs version 6 of
+/// the common controls, which the app's manifest asks for (tauri-build embeds
+/// it), so it is looked up at run time rather than linked: a binary without that
+/// manifest, such as the test runner, would otherwise fail to load at all. If it
+/// is not there, a plain message box shows the same words.
+pub fn dialog(icon: DialogIcon, heading: &str, body: &str, yes_no: bool) -> bool {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        MessageBoxW, IDYES, MB_ICONERROR, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND, MB_YESNO,
+    };
+    if let Some(pressed) = unsafe { task_dialog(&icon, heading, body, yes_no) } {
+        return pressed == IDYES;
+    }
+    let text = wide(&format!("{heading}\r\n\r\n{}", strip_links(body).replace('\n', "\r\n")));
+    let caption = wide("Orange Copy Paste");
+    let style = match icon {
+        DialogIcon::Warning => MB_ICONWARNING,
+        DialogIcon::Error => MB_ICONERROR,
+    } | if yes_no { MB_YESNO } else { MB_OK }
+        | MB_SETFOREGROUND;
+    unsafe { MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), style) == IDYES }
+}
+
+fn wide(s: &str) -> Vec<u16> {
+    s.encode_utf16().chain(Some(0)).collect()
+}
+
+/// `body` without its `<a ...>` and `</a>` tags, for the plain message box.
+fn strip_links(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut rest = body;
+    while let Some(start) = rest.find("<a ") {
+        out.push_str(&rest[..start]);
+        rest = match rest[start..].find('>') {
+            Some(end) => &rest[start + end + 1..],
+            None => "",
+        };
+    }
+    out.push_str(rest);
+    out.replace("</a>", "")
+}
+
+/// The button pressed, or `None` when task dialogs are not available.
+unsafe fn task_dialog(icon: &DialogIcon, heading: &str, body: &str, yes_no: bool) -> Option<i32> {
+    use windows_sys::core::HRESULT;
+    use windows_sys::Win32::Foundation::{BOOL, HWND, LPARAM, WPARAM};
+    use windows_sys::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
+    use windows_sys::Win32::UI::Controls::{
+        TASKDIALOGCONFIG, TDCBF_NO_BUTTON, TDCBF_OK_BUTTON, TDCBF_YES_BUTTON,
+        TDF_ENABLE_HYPERLINKS, TDN_CREATED, TDN_HYPERLINK_CLICKED, TD_ERROR_ICON,
+        TD_WARNING_ICON,
+    };
+    use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+
+    type TaskDialogIndirect =
+        unsafe extern "system" fn(*const TASKDIALOGCONFIG, *mut i32, *mut i32, *mut BOOL) -> HRESULT;
+
+    unsafe extern "system" fn on_event(
+        hwnd: HWND,
+        msg: i32,
+        _w: WPARAM,
+        l: LPARAM,
+        _data: isize,
+    ) -> HRESULT {
+        if msg == TDN_CREATED {
+            // Started from an installer or at login, so make sure it is not
+            // hidden behind another window.
+            SetForegroundWindow(hwnd);
+        } else if msg == TDN_HYPERLINK_CLICKED {
+            let href = l as *const u16;
+            let len = (0..).take_while(|&i| *href.add(i) != 0).count();
+            let href = String::from_utf16_lossy(std::slice::from_raw_parts(href, len));
+            if href.starts_with("https://") {
+                let _ = open::that(href);
+            }
+        }
+        0
+    }
+
+    let lib = LoadLibraryW(wide("comctl32.dll").as_ptr());
+    if lib.is_null() {
+        return None;
+    }
+    let proc = GetProcAddress(lib, c"TaskDialogIndirect".as_ptr().cast())?;
+    let task_dialog_indirect: TaskDialogIndirect = std::mem::transmute(proc);
+
+    let caption = wide("Orange Copy Paste");
+    let heading = wide(heading);
+    let body = wide(body);
+    let mut config: TASKDIALOGCONFIG = std::mem::zeroed();
+    config.cbSize = std::mem::size_of::<TASKDIALOGCONFIG>() as u32;
+    config.dwFlags = TDF_ENABLE_HYPERLINKS;
+    config.dwCommonButtons = if yes_no { TDCBF_YES_BUTTON | TDCBF_NO_BUTTON } else { TDCBF_OK_BUTTON };
+    config.pszWindowTitle = caption.as_ptr();
+    config.Anonymous1.pszMainIcon = match icon {
+        DialogIcon::Warning => TD_WARNING_ICON,
+        DialogIcon::Error => TD_ERROR_ICON,
+    };
+    config.pszMainInstruction = heading.as_ptr();
+    config.pszContent = body.as_ptr();
+    config.pfCallback = Some(on_event);
+
+    let mut pressed = 0;
+    let hr = task_dialog_indirect(&config, &mut pressed, std::ptr::null_mut(), std::ptr::null_mut());
+    (hr >= 0).then_some(pressed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_links;
+
+    #[test]
+    fn strip_links_keeps_the_words_and_drops_the_tags() {
+        assert_eq!(
+            strip_links(r#"Get it from <a href="https://example.com/x">https://example.com/x</a>."#),
+            "Get it from https://example.com/x."
+        );
+        assert_eq!(strip_links("no links"), "no links");
+    }
+}
