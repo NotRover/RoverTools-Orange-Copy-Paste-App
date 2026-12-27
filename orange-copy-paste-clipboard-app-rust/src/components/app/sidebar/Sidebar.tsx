@@ -2,15 +2,8 @@ import React from "react";
 import AccountStatus from "./AccountStatus";
 import GroupStack from "./GroupStack";
 import type { AppScreen, AppTheme, SyncIndicator } from "../../../types";
-import {
-  ClipboardIcon,
-  NotesIcon,
-  KeyboardIcon,
-  SunIcon,
-  MoonIcon,
-  GearIcon,
-  BellIcon,
-} from "../../icons";
+import { ClipboardIcon, NotesIcon, KeyboardIcon } from "../../icons";
+import NavIcon from "./NavIcon";
 import "./Sidebar.css";
 
 interface SidebarProps {
@@ -117,7 +110,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         data-tooltip={theme === "dark" ? "Light mode" : "Dark mode"}
         data-tooltip-pos="right"
       >
-        {theme === "dark" ? <SunIcon /> : <MoonIcon />}
+        <NavIcon name={theme === "dark" ? "light" : "dark"} />
       </button>
 
       {/* The badge lives here rather than on the account button: invites are
@@ -133,7 +126,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         data-notif-bell=""
         aria-expanded={notificationsOpen}
       >
-        <BellIcon size={21} filled={notificationsOpen} />
+        <NavIcon name="bell" on={notificationsOpen} />
         {unreadNotifications > 0 && (
           <span className="nav-badge">
             {unreadNotifications > 9 ? "9+" : unreadNotifications}
@@ -154,7 +147,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         data-tooltip="Settings"
         data-tooltip-pos="right"
       >
-        <GearIcon />
+        <NavIcon name="settings" on={screen === "settings"} />
       </button>
     </div>
   </aside>

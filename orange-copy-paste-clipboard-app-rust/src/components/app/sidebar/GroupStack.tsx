@@ -26,8 +26,8 @@ function scatter(id: string): { dx: number; dy: number; rot: number } {
 }
 
 /**
- * The Groups button's face: the first groups' tiles, solid in their own colour
- * with the icon in white, piled like stickers with the first group on top, so
+ * The Groups button's face: the first groups' tiles, a soft wash of their
+ * own colour with the icon in it, as group avatars draw them, piled like stickers with the first group on top, so
  * the button shows whose groups these are. A plus with none (or signed out,
  * when the saved list is dropped), since creating or joining is the next step.
  * The sync dot sits on the bottom-right corner either way.
@@ -83,7 +83,7 @@ const GroupStack: React.FC<{ signedIn: boolean; dotColor: string }> = ({ signedI
             key={g.id}
             className={`nav-group-tile${shown.length === 1 ? " nav-group-tile--one" : ""}`}
             style={{
-              background: look.color.fill,
+              ["--group-hue" as string]: look.color.fill,
               left: x + dx,
               top: y + dy,
               transform: `rotate(${shown.length === 1 ? Math.round(rot / 3) : rot}deg)`,

@@ -857,6 +857,13 @@
   border-color: var(--accent-dim-strong);
 }
 
+/* In light theme the see-through tint took on the grey panel and read pink:
+   mix it over the card's own white instead, with a clearer border. */
+[data-theme="light"] .sp-group-card.active {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--surface));
+}
+
 .sp-group-card.active::before {
   content: "";
   position: absolute;
@@ -1538,16 +1545,15 @@
 }
 
 /* Removing someone is rare and destructive, so the button stays quiet: a size
-   below the buttons you are meant to press. */
-.sp-member-remove {
+   below the buttons you are meant to press. Written with `.sp-btn` so it wins
+   over that rule, which comes later in the file. */
+.sp-btn.sp-member-remove,
+.sp-btn.sp-member-code {
   padding: 3px 8px;
   border-radius: 6px;
   font-size: 10px;
-}
-
-.sp-member-code {
-  padding: 3px 8px;
-  border-radius: 6px;
+  font-weight: 550;
+  line-height: 14px;
   flex-shrink: 0;
 }
 
@@ -1604,7 +1610,8 @@
   flex-shrink: 0;
 }
 
-/* Ownership as a mark, not a label: a small gold crown. */
+/* Ownership as a mark, not a label: a small gold crown. On a light card a
+   thin gold line alone reads brown, so there it gets a pale gold fill. */
 .sp-owner-crown {
   display: inline-flex;
   align-items: center;
@@ -1613,7 +1620,11 @@
 }
 
 [data-theme="light"] .sp-owner-crown {
-  color: #a87806;
+  color: #d08f00;
+}
+
+[data-theme="light"] .sp-owner-crown svg {
+  fill: #ffd54f;
 }
 
 .sp-badge--warn {
@@ -1621,6 +1632,26 @@
   color: #f59e0b;
   text-transform: none;
   letter-spacing: 0;
+}
+
+/* Waiting for the group key: a soft amber pill with a slow pulsing dot, so it
+   reads as "in progress" rather than as an error. */
+.sp-member-waiting {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  padding: 0 2px;
+  border: none;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 14px;
+  white-space: nowrap;
+  background: none;
+  color: #f5b041;
+}
+
+[data-theme="light"] .sp-member-waiting {
+  color: #e08e0b;
 }
 
 /* Small buttons shared by the settings panel and the invite strip */

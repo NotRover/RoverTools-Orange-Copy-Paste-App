@@ -76,8 +76,9 @@
 }
 
 /* The Groups button has no square or bar, like the account avatar: its face
-   is the pile itself. Open, a soft orange glow with no edge sits behind it and
-   the pile grows a little; hovering grows it a little less. */
+   is the pile itself. Open, the pile grows a little; hovering grows it a
+   little less. A click that opens it springs it: it presses in while held,
+   then overshoots and settles. Clicked while open, it stays still. */
 .nav-btn.nav-btn--groups,
 .nav-btn.nav-btn--groups:hover,
 .nav-btn.nav-btn--groups.active {
@@ -86,23 +87,15 @@
 }
 
 .nav-btn.nav-btn--groups.active::before {
-  content: "";
-  z-index: 0;
-  inset: -9px;
-  top: -9px;
-  left: -9px;
-  width: auto;
-  height: auto;
-  transform: none;
-  border-radius: 50%;
-  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 50%, transparent), transparent);
+  content: none;
 }
 
 .nav-group-pile {
   position: absolute;
   inset: 0;
   z-index: 1;
-  transition: transform 0.15s ease;
+  /* The overshoot in this curve is the spring. */
+  transition: transform 0.45s cubic-bezier(0.34, 1.9, 0.5, 1);
 }
 
 .nav-group-pile--plus {
@@ -119,13 +112,23 @@
   transform: scale(1.14);
 }
 
+.nav-btn--groups:not(.active):active .nav-group-pile {
+  transform: scale(0.86);
+  transition: transform 0.08s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-group-pile,
+  .nav-btn--groups:not(.active):active .nav-group-pile {
+    transition: none;
+  }
+}
+
 .nav-btn--groups .nav-sync-dot {
   z-index: 2;
 }
 
-/* Groups: the first groups' tiles, solid in their own colour with the icon in
-   white (so the orange of the active button does not muddy them), piled like
-   stickers. GroupStack places and tilts each one from its group's id; the
+/* Groups: the first groups' tiles, piled like stickers. GroupStack places and tilts each one from its group's id; the
    ring in the button's own colour keeps overlapping tiles apart. */
 .nav-group-tile {
   position: absolute;
@@ -135,9 +138,18 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  font-size: 10px;
+  font-size: 11px;
   box-shadow: 0 0 0 1.5px var(--nav-ground);
+  /* The group avatar's soft tint, mixed over the sidebar rather than see-through
+     so overlapping tiles stay clean. In light theme the icon is darkened so pale
+     hues (amber, lime) still read. */
+  background: color-mix(in srgb, var(--group-hue) 24%, var(--sidebar-bg));
+  color: color-mix(in srgb, var(--group-hue) 88%, #fff);
+}
+
+[data-theme="light"] .nav-group-tile {
+  background: color-mix(in srgb, var(--group-hue) 22%, var(--sidebar-bg));
+  color: color-mix(in srgb, var(--group-hue) 68%, #000);
 }
 
 .nav-group-tile--one {

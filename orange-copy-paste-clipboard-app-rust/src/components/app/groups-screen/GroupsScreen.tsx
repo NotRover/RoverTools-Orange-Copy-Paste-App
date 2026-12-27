@@ -90,6 +90,7 @@ import {
   IconClipboard,
   IconCloud,
   IconCopy,
+  IconCrown,
   IconDoorEnter,
   IconFile,
   IconFilter,
@@ -99,7 +100,6 @@ import {
   IconPinFilled,
   IconSearch,
   IconShare,
-  IconCrown,
   IconUsers,
   IconX,
   IconNote as NoteIcon,
@@ -2032,7 +2032,7 @@ const GroupSettings: React.FC<{
                     )}
                     {!m.has_group_key && (
                       <span
-                        className="sp-badge sp-badge--warn"
+                        className="sp-member-waiting"
                         data-tooltip="They cannot read this group yet. The owner's app hands over the key and keeps retrying until it lands."
                         data-tooltip-pos="below"
                       >
