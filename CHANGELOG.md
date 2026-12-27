@@ -5,6 +5,29 @@ per-release files in [`changelog/`](changelog/) by
 `.github/scripts/gen-changelog.sh` on each release. Do not edit by hand; edit the
 source file in `changelog/` instead.
 
+## 0.8.1 (patch, stable) - 2026-12-27
+
+The app now opens on Windows PCs that are missing the WebView2 Runtime, mostly on Windows 10, and the sidebar and Groups screen get a cleaner look.
+
+### Improved
+- Group and label icons have a rounded, filled style. The icons you picked stay the same.
+- The Groups button in the sidebar shows a small pile of your first three groups in their own soft colors, and springs when you click it open. With no groups it shows a plus. The sync dot stays in its corner.
+- The theme, notifications and settings buttons in the sidebar use the same rounded icons, filled while their screen is open.
+- On the Groups screen, a member who cannot read the group yet shows a quiet amber "waiting for key" label instead of a warning badge. It clears on its own once the key arrives.
+- In the light theme, the selected group card stays white with an orange edge, and the owner's crown is filled gold so it reads at a glance.
+
+### Fixed
+- On Windows PCs without the Microsoft Edge WebView2 Runtime, the app closed as soon as it started. It now offers to download and install the runtime from Microsoft, and setup does the same. If there is no internet connection, or you would rather do it yourself, it shows a link to Microsoft's download page.
+- If the app cannot start on Windows, it now shows the error and where its log file is, instead of closing without a word.
+- A message from the Orange Copy Paste team now opens with its picture already in place, instead of the picture appearing a moment later.
+
+### Internal
+- Installer: Tauri's WebView2 step is off (webviewInstallMode skip), since its NSIS download plugin cannot fetch https; a post-install hook runs the app with --ensure-webview2 instead.
+- The WebView2 bootstrapper is checked with WinVerifyTrust and must be signed by Microsoft Corporation before it runs.
+- A startup panic hook writes failures before setup to app.log; pre-window dialogs are task dialogs with clickable links.
+
+---
+
 ## 0.8.0 (minor, stable) - 2026-12-24
 
 Spaces are now called groups, and the old groups are now labels. Labels can also have their own icon and color.
