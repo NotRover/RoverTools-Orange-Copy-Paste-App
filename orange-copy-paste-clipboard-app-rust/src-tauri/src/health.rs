@@ -441,6 +441,87 @@ pub fn install_panic_hook(app: tauri::AppHandle) {
     }));
 }
 
+// ── Startup failure ─────────────────────────────────────────────────
+
+/// Set once `setup` has run to the end. Before that, a panic on the main thread
+/// means the app never opened.
+static STARTUP_DONE: AtomicBool = AtomicBool::new(false);
+
+/// Report a failure to start: write it to the app log and, on Windows, show it.
+///
+/// Tauri builds the windows, and WebView2 with them, before `setup` runs, and
+/// `setup` is where the log gets its file and [`install_panic_hook`] goes in. A
+/// failure there ends in tauri's own `Failed to setup app` panic, which only
+/// prints to stderr, and a release build has none: the app just never opens. This hook
+/// covers that gap. It is installed first thing in `run`, and only acts on a
+/// main-thread panic before [`startup_done`]; every other panic passes through
+/// to the hook it replaced.
+///
+/// `app_data` is resolved by hand from the identifier, the same way tauri's
+/// `app_data_dir` does, because there is no `AppHandle` yet.
+pub fn install_startup_report(identifier: &str) {
+    let app_data = dirs::data_dir().map(|d| d.join(identifier));
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        let on_main = std::thread::current().name() == Some("main");
+        if STARTUP_DONE.load(Ordering::SeqCst) || !on_main {
+            default_hook(info);
+            return;
+        }
+        let message = info
+            .payload()
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| info.payload().downcast_ref::<String>().cloned())
+            .unwrap_or_else(|| "unknown error".into());
+        let location = info
+            .location()
+            .map(|l| format!("{}:{}", l.file(), l.line()))
+            .unwrap_or_else(|| "unknown".into());
+        let log_path = app_data.as_ref().map(|dir| {
+            crate::logging::attach_file(dir);
+            crate::logging::dir(dir).join(crate::logging::LOG_FILE)
+        });
+        note(
+            "startup failed",
+            &format!("  location: {location}\n  message:  {message}\n"),
+        );
+        #[cfg(windows)]
+        show_startup_error(&message, log_path.as_deref());
+        #[cfg(not(windows))]
+        let _ = log_path;
+        default_hook(info);
+    }));
+}
+
+/// Mark the app as started, at the end of `setup`. From here on a panic is the
+/// ordinary kind, handled by [`install_panic_hook`].
+pub fn startup_done() {
+    STARTUP_DONE.store(true, Ordering::SeqCst);
+}
+
+/// The error dialog for a failed start. The event loop has not run yet, so a
+/// plain blocking dialog is all there is.
+#[cfg(windows)]
+fn show_startup_error(message: &str, log_path: Option<&Path>) {
+    use crate::runtime::webview_runtime::{link, DOWNLOAD_PAGE};
+    let mut body = format!(
+        "{message}\n\n\
+         If this mentions the webview runtime or WebView2, install the Microsoft Edge \
+         WebView2 Runtime, then open the app again. Get it from:\n{}",
+        link(DOWNLOAD_PAGE)
+    );
+    if let Some(path) = log_path {
+        body.push_str(&format!("\n\nTo report this, attach the log file:\n{}", path.display()));
+    }
+    crate::runtime::platform::dialog(
+        crate::runtime::platform::DialogIcon::Error,
+        "Orange Copy Paste could not start",
+        &body,
+        false,
+    );
+}
+
 // ── Commands ────────────────────────────────────────────────────────
 
 /// Degraded reason, or `None` while healthy. Polled once at startup so a window

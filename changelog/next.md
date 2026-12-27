@@ -24,10 +24,18 @@
   set fails a real release on purpose.
 -->
 
-### New
+The app now opens on Windows PCs that are missing the WebView2 Runtime, mostly on Windows 10, and the groups button in the sidebar shows your groups.
 
 ### Improved
+- Group and label icons have a rounded, filled style. The icons you picked stay the same.
+- The Groups button in the sidebar shows a small pile of your first three groups, and glows when it is selected. With no groups it shows a plus. The sync dot stays in its corner.
 
 ### Fixed
+- On Windows PCs without the Microsoft Edge WebView2 Runtime, the app closed as soon as it started. It now offers to download and install the runtime from Microsoft, and setup does the same. If there is no internet connection, or you would rather do it yourself, it shows a link to Microsoft's download page.
+- If the app cannot start on Windows, it now shows the error and where its log file is, instead of closing without a word.
+- A message from the Orange Copy Paste team now opens with its picture already in place, instead of the picture appearing a moment later.
 
 ### Internal
+- Installer: Tauri's WebView2 step is off (webviewInstallMode skip), since its NSIS download plugin cannot fetch https; a post-install hook runs the app with --ensure-webview2 instead.
+- The WebView2 bootstrapper is checked with WinVerifyTrust and must be signed by Microsoft Corporation before it runs.
+- A startup panic hook writes failures before setup to app.log; pre-window dialogs are task dialogs with clickable links.

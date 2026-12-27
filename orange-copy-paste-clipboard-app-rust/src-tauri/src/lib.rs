@@ -869,6 +869,25 @@ pub fn run() {
     // Before any network client exists; see the function.
     crate::sync::tls::install_default_provider();
     let launch_args: Vec<String> = std::env::args().collect();
+    let context = context();
+    // Before the builder: a failure while tauri builds the windows would
+    // otherwise close the app with nothing logged and nothing shown.
+    crate::health::install_startup_report(&context.config().identifier);
+    // Every window is a WebView2 webview: without the runtime nothing below can
+    // open, so offer to install it first. The installer runs the app with
+    // `--ensure-webview2` to do only this, before anything below can touch a
+    // running copy or the restart marker.
+    #[cfg(windows)]
+    {
+        use crate::runtime::webview_runtime;
+        let ready = webview_runtime::ensure(&context.config().identifier);
+        if launch_args.iter().any(|a| a == webview_runtime::ENSURE_FLAG) {
+            std::process::exit(if ready { 0 } else { 1 });
+        }
+        if !ready {
+            std::process::exit(1);
+        }
+    }
     // A deep link is handled like a trigger: it belongs to the running instance,
     // so this process must forward it rather than replace the app the user is
     // already looking at.
@@ -893,7 +912,6 @@ pub fn run() {
         kill_previous_instance();
     }
 
-    let context = context();
     // Here rather than in `setup`: tauri builds the tauri.conf.json windows, and
     // WebView2 its profile with them, before `setup` runs. Logged from `setup`,
     // once the diag log has a directory. TEMPORARY - remove with
@@ -1292,6 +1310,7 @@ pub fn run() {
                 // Splash disabled in settings: it was never shown, just discard it.
                 let _ = w.close();
             }
+            crate::health::startup_done();
             Ok(())
         })
         .build(context)

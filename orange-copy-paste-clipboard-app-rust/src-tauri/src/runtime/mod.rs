@@ -9,4 +9,6 @@ pub mod platform;
 pub mod popup_windows;
 pub mod tray;
 pub mod webview_memory;
+#[cfg(windows)]
+pub mod webview_runtime;
 pub mod window_state;
