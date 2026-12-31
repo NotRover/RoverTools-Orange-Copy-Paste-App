@@ -49,7 +49,7 @@ const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       <div className={`cs-inline-search${searchQuery ? " cs-inline-search--active" : ""}`}>
-        <SearchIcon className="cs-inline-search-icon" />
+        <SearchIcon size="large" className="cs-inline-search-icon" />
         <input
           ref={inputRef}
           type="text"
@@ -88,6 +88,7 @@ export const SortDropdown: React.FC<{
 }> = ({ sort, onSortChange }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const current = SORT_OPTIONS.find((s) => s.id === sort);
 
   useClickOutside(ref, open, () => setOpen(false));
 
@@ -99,10 +100,10 @@ export const SortDropdown: React.FC<{
           if (!open) document.dispatchEvent(new Event("tooltip:hide"));
           setOpen((v) => !v);
         }}
-        data-tooltip={`Sort: ${SORT_OPTIONS.find((s) => s.id === sort)?.label}`}
+        data-tooltip={`Sort: ${current?.label}`}
         data-tooltip-pos="below"
       >
-        {SORT_OPTIONS.find((s) => s.id === sort)?.icon}
+        {current && <current.Icon size="large" />}
         <ChevronDownIcon className="sort-chevron" />
       </button>
       {open && (
@@ -116,7 +117,7 @@ export const SortDropdown: React.FC<{
                 setOpen(false);
               }}
             >
-              {s.icon}
+              <s.Icon />
               <span>{s.label}</span>
             </button>
           ))}
@@ -143,7 +144,7 @@ export const LayoutSegment: React.FC<{
   showSingle,
   tilesLabel = "Tiles view",
   listLabel = "Grid view",
-  listIcon = <GridIcon />,
+  listIcon = <GridIcon size="large" />,
 }) => {
   const sliderTransform = showSingle
     ? layout === "single"
@@ -164,7 +165,7 @@ export const LayoutSegment: React.FC<{
         data-tooltip={tilesLabel}
         data-tooltip-pos="below"
       >
-        <TilesIcon />
+        <TilesIcon size="large" />
       </button>
       <button
         className={`cs-layout-seg-btn${layout === "list" ? " cs-layout-seg-btn--active" : ""}`}
@@ -181,7 +182,7 @@ export const LayoutSegment: React.FC<{
           data-tooltip="Single column"
           data-tooltip-pos="below"
         >
-          <SingleColumnIcon />
+          <SingleColumnIcon size="large" />
         </button>
       )}
     </div>
@@ -222,7 +223,7 @@ export const LabelsButton: React.FC<{
         data-tooltip="Labels"
         data-tooltip-pos="below"
       >
-        <TagIcon />
+        <TagIcon size="large" />
         {availableLabels.length > 0 && (
           <span className="cs-tb-badge">{availableLabels.length}</span>
         )}

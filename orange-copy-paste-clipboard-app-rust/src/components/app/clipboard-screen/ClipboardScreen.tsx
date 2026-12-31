@@ -584,7 +584,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 }
                 data-tooltip-pos="below"
               >
-                <MultiSelectIcon />
+                <MultiSelectIcon size="large" />
                 {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                   <span className="cs-tb-badge">
                     {multiSelect.selectedCount}
@@ -676,7 +676,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 data-tooltip="Clear history"
                 data-tooltip-pos="below"
               >
-                <TrashIcon />
+                <TrashIcon size="large" />
                 <span className="cs-tb-n">{clearableCount}</span>
               </button>
             )}

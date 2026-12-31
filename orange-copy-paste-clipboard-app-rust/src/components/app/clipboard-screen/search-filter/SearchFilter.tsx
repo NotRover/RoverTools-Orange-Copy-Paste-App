@@ -626,7 +626,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <FilterIcon />
+        <FilterIcon size="large" />
         {sf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{sf.activeFilterCount}</span>
         )}
@@ -745,7 +745,7 @@ interface NoResultsProps {
 export const NoResults: React.FC<NoResultsProps> = ({ sf }) => {
   const names = sf.filterNames.join(", ");
   return (
-    <div className="cs-no-results">
+    <div className="cs-no-results" data-no-highlight>
       <SearchXIcon size="screen" className="cs-no-results-icon" />
       <p className="cs-no-results-title">No results</p>
       <p className="cs-no-results-subtitle">

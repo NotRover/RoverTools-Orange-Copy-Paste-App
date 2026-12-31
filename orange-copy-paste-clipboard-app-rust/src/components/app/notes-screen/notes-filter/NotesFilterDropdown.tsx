@@ -415,7 +415,7 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <FilterIcon />
+        <FilterIcon size="large" />
         {nf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{nf.activeFilterCount}</span>
         )}

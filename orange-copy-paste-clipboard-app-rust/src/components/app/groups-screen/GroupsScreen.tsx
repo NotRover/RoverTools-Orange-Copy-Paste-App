@@ -53,7 +53,7 @@ import {
   CrownIcon,
   LoginIcon,
   FilterIcon,
-  SquaresIcon,
+  DotGridIcon,
   SearchIcon,
   ShareIcon,
   PeopleIcon,
@@ -557,7 +557,7 @@ const FeedFilterDropdown: React.FC<{
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <FilterIcon />
+        <FilterIcon size="large" />
         {sf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{sf.activeFilterCount}</span>
         )}
@@ -3768,7 +3768,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="All items"
           data-tooltip-pos="below"
         >
-          <SquaresIcon />
+          <DotGridIcon size="large" />
         </button>
         <button
           className={`sp-feed-seg-btn${feedFilter === "clipboard" ? " sp-feed-seg-btn--active" : ""}`}
@@ -3776,7 +3776,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="Clipboard only"
           data-tooltip-pos="below"
         >
-          <ClipboardIcon />
+          <ClipboardIcon size="large" />
         </button>
         <button
           className={`sp-feed-seg-btn${feedFilter === "notes" ? " sp-feed-seg-btn--active" : ""}`}
@@ -3784,7 +3784,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="Notes only"
           data-tooltip-pos="below"
         >
-          <NotesIcon />
+          <NotesIcon size="large" />
         </button>
       </div>
       <div className="cs-toolbar-sep" />
@@ -3809,7 +3809,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         }}
         tilesLabel="Cards"
         listLabel="Rows"
-        listIcon={<RowsIcon />}
+        listIcon={<RowsIcon size="large" />}
       />
       {/* Nothing to select in an empty feed, and nothing removable in one
           where everything belongs to other members. */}
@@ -3834,7 +3834,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
               }
               data-tooltip-pos="below"
             >
-              <MultiSelectIcon />
+              <MultiSelectIcon size="large" />
               {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                 <span className="cs-tb-badge">{multiSelect.selectedCount}</span>
               )}
@@ -3866,7 +3866,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             data-tooltip="Clear placeholders"
             data-tooltip-pos="below"
           >
-            <TrashIcon />
+            <TrashIcon size="large" />
             <span className="cs-tb-n">{removedCount}</span>
           </button>
         </>

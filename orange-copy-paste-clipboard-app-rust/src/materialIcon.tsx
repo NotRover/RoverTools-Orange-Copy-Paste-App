@@ -13,9 +13,9 @@ export interface IconData {
 export const ICON_SIZES = {
   /** Chips, arrows, ticks in a checkbox and the cross of a small close button. */
   small: 10,
-  /** Buttons, menus and toolbars. */
+  /** Buttons and menus. */
   regular: 13,
-  /** Section headings, and an icon that stands alone in a row. */
+  /** The top bar, section headings, and an icon that stands alone in a row. */
   large: 16,
   /** The sidebar, and an icon that leads a card. */
   xlarge: 20,

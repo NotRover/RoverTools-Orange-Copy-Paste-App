@@ -2,6 +2,7 @@ import React from "react";
 import { ICON_SIZES, materialIcon, type IconData, type IconProps, type IconSize } from "../materialIcon";
 import accountCircleData from "@iconify-icons/material-symbols/account-circle-rounded";
 import addData from "@iconify-icons/material-symbols/add-rounded";
+import appsData from "@iconify-icons/material-symbols/apps-rounded";
 import arrowDownwardData from "@iconify-icons/material-symbols/arrow-downward-rounded";
 import arrowUpwardData from "@iconify-icons/material-symbols/arrow-upward-rounded";
 import assignmentData from "@iconify-icons/material-symbols/assignment-rounded";
@@ -249,6 +250,7 @@ export const SoundIcon = materialIcon(volumeUpData);
 /* ── Layouts ── */
 
 export const SquaresIcon = materialIcon(gridViewData);
+export const DotGridIcon = materialIcon(appsData);
 export const TilesIcon = materialIcon(dashboardData);
 export const GridIcon = materialIcon(viewColumn2Data);
 export const RowsIcon = materialIcon(tableRowsData);

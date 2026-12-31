@@ -481,7 +481,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               data-tooltip="New note"
               data-tooltip-pos="below"
             >
-              <PlusIcon />
+              <PlusIcon size="large" />
             </button>
 
             <div className="cs-toolbar-sep" />
@@ -525,7 +525,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 }
                 data-tooltip-pos="below"
               >
-                <MultiSelectIcon />
+                <MultiSelectIcon size="large" />
                 {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                   <span className="cs-tb-badge">
                     {multiSelect.selectedCount}
@@ -627,7 +627,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               </p>
             </div>
           ) : sortedNotes.length === 0 ? (
-            <div className="cs-no-results">
+            <div className="cs-no-results" data-no-highlight>
               <SearchXIcon size="screen" className="cs-no-results-icon" />
               <p className="cs-no-results-title">No matching notes</p>
               <p className="cs-no-results-subtitle">

@@ -247,7 +247,7 @@
 .sp-filter-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
 }
 
 /* ── Segmented feed filter control ── */
@@ -256,7 +256,9 @@
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  height: var(--tb-h);
+  box-sizing: border-box;
+  border-radius: var(--tb-radius);
   border: 1px solid var(--border);
   background: var(--surface);
   padding: 2px;
@@ -268,7 +270,7 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: calc(33.333% - 1.333px);
+  width: calc((100% - 4px) / 3);
   height: calc(100% - 4px);
   border-radius: 6px;
   /* Same token as .cs-layout-slider: the two segments sit in one toolbar, so
@@ -286,11 +288,13 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 4px 8px;
+  width: 31px;
+  height: 100%;
+  padding: 0;
   border-radius: 6px;
   border: none;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
   transition: color 0.18s ease;
   user-select: none;
@@ -306,6 +310,18 @@
 
 .sp-feed-seg-btn--active:hover {
   color: #fff;
+}
+
+/* The toolbar's narrow layout; the rest of it is in Topbar.css. */
+
+@container toolbar (max-width: 500px) {
+  .sp-filter-tabs {
+    gap: 4px;
+  }
+
+  .sp-feed-seg-btn {
+    width: 28px;
+  }
 }
 
 /* ── Card layout containers ── */

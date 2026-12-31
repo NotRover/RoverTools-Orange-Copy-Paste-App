@@ -293,11 +293,21 @@
   border-radius: 999px;
   box-shadow: 0 0 0 2px var(--sidebar-bg);
   pointer-events: none;
+  transition:
+    background 0.14s ease-out,
+    color 0.14s ease-out;
 }
 
 [data-theme="light"] .nav-badge {
   color: #fff;
   background: #d92d0c;
+}
+
+/* Open, the bell's own tile is orange, so the count takes the colours the
+   button has at rest. */
+.nav-btn.active .nav-badge {
+  color: var(--nav-ink);
+  background: color-mix(in srgb, var(--nav-hue) 22%, var(--sidebar-bg));
 }
 
 /* Sync status on the Groups icon. The ring in the sidebar's own colour keeps
