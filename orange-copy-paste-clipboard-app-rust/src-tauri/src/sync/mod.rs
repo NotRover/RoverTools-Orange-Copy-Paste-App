@@ -3943,6 +3943,12 @@ impl SyncClient {
         self.signed.lock().clone()
     }
 
+    /// The largest image that syncs inside its item and so takes no storage.
+    /// Zero while the account syncs the old way, which uploads every image.
+    pub(crate) fn inline_image_bytes(&self) -> u64 {
+        self.signed().map_or(0, |_| signed_sync::INLINE_IMAGE_BYTES as u64)
+    }
+
     /// v3, for what goes into this group. `None` as well while the group still
     /// works the old way.
     fn signed_in(&self, group_id: &str) -> Option<Arc<SignedSync>> {
@@ -5350,7 +5356,7 @@ earlier: Vec::new(),
                 crate::notifications::NotificationKind::Reminder,
                 format!("Storage is {}% full", (used * 100.0).round() as u64),
             )
-            .with_body("Images and files stop syncing once it fills. Deleting synced images and files frees the most."),
+            .with_body("Files and larger images stop syncing once it fills. Removing some of them from the cloud makes room."),
         );
     }
 
@@ -6825,9 +6831,9 @@ fn ext_for_mime(mime: &str) -> &'static str {
     }
 }
 
-/// How many refused items the status snapshot names.  Enough to explain a bad
-/// run; the count still covers them all.
-const SKIPPED_HISTORY_LIMIT: usize = 20;
+/// How many refused items the status snapshot names, for the Account screen to
+/// show. The count still covers them all.
+const SKIPPED_HISTORY_LIMIT: usize = 100;
 
 pub(crate) fn format_bytes(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;

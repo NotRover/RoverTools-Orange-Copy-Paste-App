@@ -46,7 +46,7 @@ export const DeviceRows: React.FC<{
         online ? "online" : seen ? `last seen ${seen}` : "offline",
       ];
       return (
-        <details key={d.id} name="device" className="acct-device">
+        <details key={d.id} name="device" className="acct-fold">
           <summary className="ui-press">
             <span className="acct-lead">
               <span className={`acct-tile${online ? " acct-tile--online" : ""}`}>
@@ -57,7 +57,7 @@ export const DeviceRows: React.FC<{
                 desc={facts.filter(Boolean).join(" - ")}
               />
             </span>
-            <ChevronDownIcon size="large" className="acct-device-chevron" />
+            <ChevronDownIcon size="large" className="acct-fold-chevron" />
           </summary>
           <div className="acct-device-body">
             <div className="acct-device-line">

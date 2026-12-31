@@ -5,7 +5,7 @@
 
 /* ── Left column: the profile, then what the account holds ─────────── */
 
-/* Wider than the list in Settings, for the ring and its names. */
+/* Wider than the list in Settings, for the profile and the item counts. */
 .acct-layout {
   grid-template-columns: 300px minmax(0, 1fr);
   max-width: 1066px;
@@ -28,6 +28,7 @@
 }
 
 .acct-panel {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -96,22 +97,23 @@
   color: var(--text-secondary);
 }
 
+.acct-meter-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .acct-meter-value {
   font-weight: var(--weight-medium);
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
 
-.acct-panel-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  width: 100%;
-  margin-top: 14px;
+.acct-panel .acct-refresh {
+  position: absolute;
+  top: 10px;
+  right: 10px;
 }
-
-/* Side by side at one width. In a narrow window, one under the other. */
-.acct-panel-actions > * { flex: 1 1 80px; }
 
 .acct-turning { animation: acctTurn 0.9s linear infinite; }
 
@@ -134,66 +136,38 @@
   color: var(--text-secondary);
 }
 
-.acct-donut {
+.acct-kinds {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 16px;
 }
 
-/* Room around the ring for the kind under the pointer to grow. */
+.acct-kind-list {
+  flex: 1;
+  min-width: 0;
+}
+
 .acct-ring {
   position: relative;
   flex-shrink: 0;
-  width: 150px;
-  height: 150px;
-  animation: acctRingIn var(--speed-slow) var(--ease-out) both;
-}
-
-/* On opening the screen, and on a switch between this device and the cloud. */
-@keyframes acctRingIn {
-  from {
-    opacity: 0;
-    transform: scale(0.92);
-  }
+  width: 124px;
+  height: 124px;
 }
 
 .acct-ring > svg { display: block; }
 
-.acct-slice {
-  fill: var(--type-color);
+.acct-ring path,
+.acct-ring circle {
+  stroke: var(--type-color);
+  stroke-linejoin: round;
   cursor: pointer;
-  transition: d var(--speed-slow) var(--ease-out);
+  transition: opacity var(--speed-fast) ease;
 }
 
-.acct-ring-icon {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  border: 2px solid var(--type-color);
-  border-radius: 50%;
-  color: var(--type-color);
-  background: color-mix(in srgb, var(--type-color) 16%, var(--surface));
-  cursor: pointer;
-  transform: translate(-50%, -50%);
-  transition:
-    transform var(--speed-slow) var(--ease-spring),
-    left var(--speed-slow) var(--ease-move),
-    top var(--speed-slow) var(--ease-move);
-}
+.acct-ring path { fill: var(--type-color); }
+.acct-ring .faded { opacity: 0.25; }
 
-.acct-ring-icon.small {
-  pointer-events: none;
-  transform: translate(-50%, -50%) scale(0);
-}
-
-.acct-ring-icon.over {
-  z-index: 1;
-  transform: translate(-50%, -50%) scale(1.15);
-}
-
-.acct-ring-middle {
+.acct-ring-total {
   position: absolute;
   inset: 0;
   display: flex;
@@ -206,15 +180,10 @@
   pointer-events: none;
 }
 
-.acct-ring-middle b {
+.acct-ring-total b {
   font-size: var(--font-heading);
   font-variant-numeric: tabular-nums;
   color: var(--text);
-}
-
-.acct-kinds {
-  flex: 1;
-  min-width: 0;
 }
 
 /* The fill under the pointer reaches past the text, which lines up with the
@@ -239,7 +208,7 @@
   transition: background var(--speed-fast) ease;
 }
 
-.acct-kind:hover:not(:disabled) { background: var(--fill); }
+.acct-kind.over:not(:disabled) { background: var(--fill); }
 
 .acct-kind:focus-visible {
   outline: none;
@@ -320,16 +289,72 @@
   color: var(--amber);
 }
 
-/* Which items a reason is about, when there is more than one. */
-.acct-skipped-names {
-  display: block;
-  margin-top: 3px;
-  font-size: var(--font-regular);
-  overflow-wrap: anywhere;
+/* The items a reason is about. Every type is the same tile. */
+.acct-failed-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: 8px;
+  padding: 2px 18px 18px;
 }
 
-/* A device: click it for its version and to remove it. */
-.acct-device > summary {
+.acct-failed-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 4px;
+  aspect-ratio: 5 / 4;
+  min-width: 0;
+  padding: 8px;
+  overflow: hidden;
+  font-family: inherit;
+  text-align: left;
+  color: var(--type-color);
+  background: color-mix(in srgb, var(--type-color) 14%, transparent);
+  border: none;
+  border-radius: var(--radius-regular);
+  cursor: pointer;
+  outline: none;
+}
+
+.acct-failed-tile--gone { --type-color: var(--text-secondary); }
+
+.acct-failed-tile img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.acct-failed-name {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
+  line-height: 1.3;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* An edge for a picture as light or dark as the row, and the hover. */
+.acct-failed-tile::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px var(--fill);
+  transition: background var(--speed-fast) ease;
+}
+
+.acct-failed-tile:hover:not([aria-disabled="true"])::after { background: var(--fill-hover); }
+.acct-failed-tile:focus-visible { box-shadow: var(--focus-ring); }
+.acct-failed-tile[aria-disabled="true"] { cursor: default; }
+
+/* A row that opens: a device, or the items that failed for one reason. */
+.acct-fold > summary {
   list-style: none;
 }
 
@@ -347,13 +372,16 @@
 
 .acct-tile--online { color: var(--text); }
 
-.acct-device-chevron {
+.acct-fold-chevron {
   flex-shrink: 0;
   color: var(--text-secondary);
-  transition: transform var(--speed-regular) ease;
+  transition:
+    transform var(--speed-regular) ease,
+    color var(--speed-fast) ease;
 }
 
-.acct-device[open] .acct-device-chevron { transform: rotate(180deg); }
+.acct-fold[open] .acct-fold-chevron { transform: rotate(180deg); }
+.acct-fold[open] > summary:hover .acct-fold-chevron { color: var(--text); }
 
 /* Starts under the device's name. */
 .acct-device-body {
@@ -394,8 +422,8 @@
   .acct-layout { grid-template-columns: 200px minmax(0, 1fr); }
   .acct-panel { padding: 16px 14px 14px; }
   .acct-held { padding: 14px; }
-  .acct-donut { flex-direction: column; }
-  .acct-kinds { align-self: stretch; }
+  .acct-kinds { flex-direction: column; }
+  .acct-kind-list { align-self: stretch; }
 
   .acct-lead { gap: 10px; }
 
@@ -683,12 +711,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .acct-slice,
-  .acct-ring-icon {
-    transition: none;
-  }
-
-  .acct-ring,
   .acct-turning,
   .auth-card,
   .auth-card--waiting .auth-brand-badge {

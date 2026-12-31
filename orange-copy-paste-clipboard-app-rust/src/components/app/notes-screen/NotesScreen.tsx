@@ -63,6 +63,8 @@ const NOTES_SPLIT_MAX = 68;
 
 interface NotesScreenProps {
   notes: Note[];
+  /** A note another screen opened. */
+  openedId?: string;
   entries: ClipboardEntry[];
   availableLabels: string[];
   onAddLabel: (name: string) => void;
@@ -85,6 +87,7 @@ const NOTES_FULLSCREEN_KEY = "notes_editor_fullscreen";
 
 const NotesScreen: React.FC<NotesScreenProps> = ({
   notes,
+  openedId,
   entries,
   availableLabels,
   onAddLabel,
@@ -101,7 +104,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   onBulkAddLabel,
   onBulkRemoveLabel,
 }) => {
-  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(openedId ?? null);
   const [search, setSearch] = useSticky("ns-f-search", "");
   const searchRef = useRef<HTMLInputElement>(null);
 

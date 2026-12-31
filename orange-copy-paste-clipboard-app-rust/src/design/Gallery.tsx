@@ -4,6 +4,7 @@ import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
 import { Button, IconButton } from "./Button";
 import { CheckMark, Checkbox, Segmented, Select, TextField } from "./Fields";
+import { InfoButton, InfoCard, TilePicture } from "./Info";
 import { Block, RowInfo, SubToggle, ToggleRow } from "./Rows";
 import tokensCss from "./tokens.css?raw";
 import "./tokens.css";
@@ -51,6 +52,11 @@ const Name: React.FC<{ name: string; plain?: boolean }> = ({ name, plain = false
     {!plain && <span>{value(name)}</span>}
   </code>
 );
+
+const GROUPS: React.ComponentProps<typeof TilePicture>["groups"] = [
+  { label: "The group it is about", on: true, tiles: [{ type: "file" }, { type: "image", note: "Large" }] },
+  { label: "The other", tiles: [{ type: "text", small: true }, { type: "notes", small: true }] },
+];
 
 const Controls: React.FC = () => {
   const [on, setOn] = useState(true);
@@ -126,6 +132,17 @@ const Controls: React.FC = () => {
           <CheckMark checked={false} />
           Check mark
         </div>
+      </Part>
+      <Part title="Info">
+        <div className="gal-line">
+          Storage
+          <InfoButton title="Storage" picture={<TilePicture groups={GROUPS} />}>
+            Files and larger images take storage.
+          </InfoButton>
+        </div>
+        <InfoCard title="Storage" picture={<TilePicture groups={GROUPS} />}>
+          Files and larger images take storage.
+        </InfoCard>
       </Part>
       <Part title="Rows">
         <Block title="Block title">

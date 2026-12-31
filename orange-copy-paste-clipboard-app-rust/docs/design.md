@@ -13,7 +13,7 @@ The named colors, sizes and shared controls the app is drawn with, what each one
 |---|---|
 | `src/design/tokens.css` | Every named color, size and timing, for both themes. Each window imports it first |
 | `src/design/controls.css` | How the shared controls look. Their classes start with `ui-` |
-| `src/design/Button.tsx`, `Fields.tsx`, `Rows.tsx` | The shared controls |
+| `src/design/Button.tsx`, `Fields.tsx`, `Info.tsx`, `Rows.tsx` | The shared controls |
 | `src/design/gallery.html` | A page that shows all of it in both themes. Development only |
 | `scripts/design-check.mjs` | The check in section 6 |
 
@@ -142,6 +142,8 @@ The icon of an item type (text, image, secret and so on) comes from `TypeIcon` i
 | `ToggleRow` | An on/off setting. The whole row is the switch |
 | `SubToggle` | A part of what a `ToggleRow` covers. Folds away while that is off |
 | `RowInfo` | The name and description of a row that holds another control |
+| `InfoButton` | The small "?" beside a name that needs explaining. Pointing at it, pressing it or reaching it with the keyboard opens a card with a title and one or two short sentences, and a `picture` above them where one helps. It goes beside a row that is a button, not inside it |
+| `TilePicture` | A picture for an `InfoButton`: item types as tiles in their own colors, in one group or in two that differ |
 
 `Button`, `IconButton`, `TextField` and `Segmented` take a `size` of `small`, `regular` or `large`, which are the heights in section 3.
 
@@ -157,10 +159,10 @@ These were tried, compared and decided. A change to one of them is the user's ca
 | Light theme | White raised cards on a light gray page | Tinted pages, colored panels |
 | Top bar | Gently rounded square buttons, one gray for icons at rest, solid orange when selected | Very rounded buttons. A taller bar |
 | Sidebar | Color tiles with filled icons, solid orange when selected, no shadow | One color for all icons |
-| Icons | Rounded Material icons for buttons, menus and item types. The states at the bottom right of a card, such as synced or shared, keep their own shapes from `cardIcons.tsx`, filled and in full color, with a large tick or arrow on the corner. The older pin is used everywhere, one step larger beside the time | Line icons for item types or card states. The Material cloud, share and shield for card states. A light bulb icon |
+| Icons | Rounded Material icons for buttons, menus and item types. The states at the bottom right of a card, such as synced or shared, keep their own shapes from `cardIcons.tsx`, filled and in full color, with the tick or arrow cut out of the middle. The older pin is used everywhere, one step larger beside the time | Line icons for item types or card states. The Material cloud, share and shield for card states. Ticks on the corner of a state icon. A light bulb icon |
 | Hover | A fill under the pointer stays inside the rounded corners around it | A square fill in a rounded tile |
 | Settings | Two panes, one column of rows, a switch close to its label | Two columns of rows. Chips in place of switches or rows |
-| Account | A column that stays in view, with the profile over a ring of the item counts, and one column of rows beside it. The ring is thin with round ends, in one shade per type, and the counts are on its right. One switch for automatic sync, and Remove from cloud last | Two panes like Settings, an overview list, status tiles. A two-shade ring, counts under it |
+| Account | A column that stays in view, with the profile over the item counts, and one column of rows beside it. The counts are a plain ring in the type colors with slightly rounded pieces and the total in the middle, and a row per type beside it that has the type's icon. Pointing at a type fades the rest of the ring. One switch for automatic sync. Remove from cloud is last in its block, and Sign out has a block of its own at the bottom. The count of items that did not sync is in the first row of their list, beside its buttons, not under the profile. Under it, each reason is a row that opens like a device does, and shows every item as the same small tile: the picture of an image, or the icon and name of anything else. An open row does not fill on hover, only its arrow brightens. Refresh is an icon in the corner of the profile. A "?" beside Storage and Items explains them, without a picture for now | Two panes like Settings, an overview list, status tiles. A bar of the counts. Refresh and Sign out as wide buttons under the profile. File names in place of the pictures, or a Show button for them. A line of explanation under each limit, or an "i" in place of the "?". Icons, a second shade or growing pieces on the ring |
 | Notifications | Joined tiles with a large soft icon in the corner. Marked read only when the user says so | Blue or mustard icons, borders, badges behind icons, marking read on open |
 
 ---

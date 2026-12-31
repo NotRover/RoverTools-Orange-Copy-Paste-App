@@ -35,7 +35,6 @@ import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
 import { showOnlyNotesCloud } from "../notes-screen/notes-filter/NotesFilterDropdown";
 import {
   GoogleIcon,
-  AlertIcon,
   CheckIcon,
   CloudDoneIcon,
   CloudUploadIcon,
@@ -68,6 +67,7 @@ import {
 import { BulkBar } from "./BulkBar";
 import { DeviceRows } from "./DeviceRows";
 import { HeldItems, type HeldRow } from "./HeldItems";
+import { NotSynced, type ItemRef } from "./NotSynced";
 import { ProfilePanel } from "./ProfilePanel";
 import { SideColumn } from "./SideColumn";
 
@@ -124,6 +124,8 @@ interface AccountScreenProps {
   notes: Note[];
   /** Used by the composition rows to open what they are counting. */
   onNavigate: (screen: AppScreen) => void;
+  /** Opens one item on its own screen. */
+  onOpenItem: (item: ItemRef) => void;
   /** Rust is retrying a session restore that failed for a transient reason.
    *  The credentials are good, so this screen must not ask for a password. */
   restoringSession: boolean;
@@ -135,8 +137,8 @@ interface AccountScreenProps {
 
 /** The order kinds are shown in, on this device and in the cloud. Fixed rather
  *  than sorted by count, so a row does not move under the pointer when something
- *  is copied while the screen is open. Kinds with like colors stand apart: the
- *  ring closes on itself, so text parts images from files. */
+ *  is copied while the screen is open. Kinds with like colors stand apart in
+ *  the ring. */
 const KIND_ORDER = ["text", "image", "url", "html", "document", "folder", "video", "notes", "file"];
 const inOrder = (a: HeldRow, b: HeldRow) =>
   KIND_ORDER.indexOf(a.key) - KIND_ORDER.indexOf(b.key);
@@ -145,6 +147,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   entries,
   notes,
   onNavigate,
+  onOpenItem,
   restoringSession,
   resetCode,
   onResetCodeConsumed,
@@ -1057,18 +1060,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
   // items or why, so it opens a list carrying the reason for each.
   const skipped = syncStatus?.skipped ?? [];
   const skippedCount = syncStatus?.skipped_count ?? 0;
-  // One row per item turns a single cause - an account out of storage, say -
-  // into hundreds of identical lines. Label by reason and name the items
-  // inside each group instead.
-  const skippedLabels = React.useMemo(() => {
-    const byReason = new Map<string, typeof skipped>();
-    for (const item of skipped) {
-      const bucket = byReason.get(item.reason);
-      if (bucket) bucket.push(item);
-      else byReason.set(item.reason, [item]);
-    }
-    return [...byReason.entries()].sort((a, b) => b[1].length - a[1].length);
-  }, [skipped]);
 
   // What the panel says under the status, the most pressing first.
   const halted = haltedText(syncStatus);
@@ -1080,8 +1071,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
       text: `Your ${accountPlan.name} plan has ended. Its limits still apply for now.`,
       warn: true,
     });
-  if (skippedCount > 0)
-    panelNotes.push({ text: `${skippedCount.toLocaleString()} not synced`, warn: true });
   if (pending > 0 && status.kind !== "pending")
     panelNotes.push({
       text: `${pending.toLocaleString()} change${pending === 1 ? "" : "s"} waiting to upload`,
@@ -1789,7 +1778,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
                 refreshing={syncNowLoading}
                 refreshDisabled={syncNowLoading || restoring}
                 onRefresh={handleSyncNow}
-                onSignOut={handleLogout}
               />
               <HeldItems
                 view={statsView}
@@ -1809,45 +1797,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
             <div className="acct-rows">
               {skippedCount > 0 && (
-                <Block title="Not synced">
-                  {skippedLabels.map(([reason, items]) => (
-                    <div key={reason} className="ui-row">
-                      <span className="acct-lead">
-                        <AlertIcon size="xlarge" className="acct-warn-icon" />
-                        <RowInfo
-                          label={items.length === 1 ? items[0].label : `${items.length} items`}
-                          desc={
-                            <>
-                              {reason}
-                              {items.length > 1 && (
-                                <span className="acct-skipped-names">
-                                  {items
-                                    .slice(0, 6)
-                                    .map((i) => i.label)
-                                    .join(", ")}
-                                  {items.length > 6 ? ` and ${items.length - 6} more` : ""}
-                                </span>
-                              )}
-                            </>
-                          }
-                        />
-                      </span>
-                    </div>
-                  ))}
-                  <div className="ui-row">
-                    <span className="ui-row-desc">
-                      To send an item again, change it or try again.
-                    </span>
-                    <span className="acct-actions">
-                      <Button kind="quiet" onClick={handleDismissSkipped}>
-                        Dismiss
-                      </Button>
-                      <Button onClick={handleRetrySkipped} disabled={retrying}>
-                        {retrying ? "Retrying..." : "Try again"}
-                      </Button>
-                    </span>
-                  </div>
-                </Block>
+                <NotSynced
+                  skipped={skipped}
+                  count={skippedCount}
+                  entries={entries}
+                  notes={notes}
+                  retrying={retrying}
+                  onDismiss={handleDismissSkipped}
+                  onRetry={handleRetrySkipped}
+                  onOpen={onOpenItem}
+                />
               )}
 
               <Block title="Sync">
@@ -1943,10 +1902,11 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     <div className="acct-more">
                       <p className="ui-row-desc ui-row-desc--warn">
                         {plan.images - plan.images_that_fit} of {plan.images} image
-                        {plan.images === 1 ? "" : "s"} will not fit.{" "}
+                        {plan.images === 1 ? "" : "s"} that need{plan.images === 1 ? "s" : ""}{" "}
+                        storage will not fit.{" "}
                         {formatBytes(plan.image_bytes)} of images, but only{" "}
-                        {formatBytes(plan.free_bytes)} is free. Text and notes still
-                        upload.
+                        {formatBytes(plan.free_bytes)} is free. Items that
+                        take no storage still upload.
                       </p>
                       <span className="acct-actions">
                         <Button kind="quiet" onClick={() => setPlan(null)}>
@@ -2017,6 +1977,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   void handleUnpushAll();
                 }}
               />
+
+              <Block title="This account">
+                <div className="ui-row">
+                  <RowInfo
+                    label="Sign out of this device"
+                    desc="Syncing stops, and your items stay here."
+                  />
+                  <Button onClick={handleLogout}>Sign out</Button>
+                </div>
+              </Block>
 
               <p className="auth-secure">
                 <KeyIcon />

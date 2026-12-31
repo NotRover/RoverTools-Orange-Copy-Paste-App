@@ -146,6 +146,9 @@ const entryId = (e: ClipboardEntry) => e.id;
 
 interface ClipboardScreenProps {
   entries: ClipboardEntry[];
+  /** An entry another screen opened. `onOpenedDone` goes back there. */
+  openedId?: string;
+  onOpenedDone?: () => void;
   onCopy: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
@@ -173,6 +176,8 @@ const NO_IDS: string[] = [];
 
 const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   entries,
+  openedId,
+  onOpenedDone,
   onCopy,
   onDelete,
   onPin,
@@ -208,11 +213,16 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
 
   // The entry being read in full, if any. Held as an id rather than the entry
   // so a live update (a label change, a sync badge) reaches the open panel.
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(openedId ?? null);
   const viewingEntry = viewingId
     ? (entries.find((e) => e.id === viewingId) ?? null)
     : null;
   const listShown = viewingEntry === null;
+  // Closed, or deleted from its own view.
+  const openedDone = openedId !== undefined && listShown;
+  useEffect(() => {
+    if (openedDone) onOpenedDone?.();
+  }, [openedDone, onOpenedDone]);
 
   // The viewer replaces the list, so its scroller comes back at the top. Keep
   // the offset it had and put it back before the list paints. `columnStore`

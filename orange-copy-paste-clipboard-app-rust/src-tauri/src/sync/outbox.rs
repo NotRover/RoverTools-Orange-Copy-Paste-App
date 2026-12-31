@@ -121,7 +121,7 @@ impl Refusal {
                 "Over the size limit for synced images and files. It stays on this device."
             }
             Self::StorageFull => {
-                "Cloud storage is full. Remove some synced images or files, then try again."
+                "Cloud storage is full. Remove some synced files or larger images, then try again."
             }
             Self::Unreadable => "The file could not be read. It may have been moved or deleted.",
             Self::NewerFormat => "Update the app to sync this item. Until then it stays on this device.",

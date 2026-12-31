@@ -250,15 +250,6 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
-.search-icon {
-  position: absolute;
-  left: 11px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: var(--text-muted);
-  pointer-events: none;
-}
-
 .search-input {
   width: 100%;
   padding: 8px 34px 8px 34px;

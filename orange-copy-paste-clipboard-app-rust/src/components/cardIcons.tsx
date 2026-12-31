@@ -43,18 +43,16 @@ function cardIcon(
   );
 }
 
-/** The space between a shape and its mark, in units of the 24-unit box. */
-const MARK_GAP = 2;
-
 /**
- * A filled shape with a mark on its corner or across it. The mark is cut out of the
- * shape with some space around it, so it shows on any background.
+ * A filled shape with a mark cut out of it, so the mark shows on any background.
+ * `line` is drawn over the cut, for a mark that reaches past the shape.
  */
 /*#__NO_SIDE_EFFECTS__*/
 function markedIcon(
   shape: string,
   mark: string,
-  markStroke = 3.4,
+  cutWidth = 3,
+  line = false,
 ): React.FC<Pick<CardIconProps, "size">> {
   return ({ size = "small" }) => {
     const cutOut = useId();
@@ -63,7 +61,6 @@ function markedIcon(
         width={ICON_SIZES[size]}
         height={ICON_SIZES[size]}
         viewBox="0 0 24 24"
-        overflow="visible"
         fill="none"
         stroke="currentColor"
         strokeWidth={2.5}
@@ -73,10 +70,10 @@ function markedIcon(
       >
         <mask id={cutOut} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
           <rect width="24" height="24" fill="white" stroke="none" />
-          <path d={mark} stroke="black" strokeWidth={markStroke + 2 * MARK_GAP} />
+          <path d={mark} stroke="black" strokeWidth={cutWidth} />
         </mask>
         <path d={shape} fill="currentColor" mask={`url(#${cutOut})`} />
-        <path d={mark} strokeWidth={markStroke} />
+        {line && <path d={mark} />}
       </svg>
     );
   };
@@ -106,12 +103,11 @@ const cloudPath =
   "M6.657 18.004c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487z";
 const shieldPath =
   "M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3z";
-const checkMark = "M12.6 18.2l3.2 3.2l6.6 -6.6";
 
-export const CardSyncedIcon = markedIcon(cloudPath, checkMark);
-export const CardUploadIcon = markedIcon(cloudPath, "M18 22.4v-7.8M22 17.8l-4 -4l-4 4");
-export const CardNotSyncedIcon = markedIcon(cloudPath, "M3 3l18 18", 2.5);
-export const CardShieldIcon = markedIcon(shieldPath, checkMark);
+export const CardSyncedIcon = markedIcon(cloudPath, "M8 12.4l2.9 2.9l5.2 -5.2");
+export const CardUploadIcon = markedIcon(cloudPath, "M12 16.4v-6.4M8.8 12.8l3.2 -3.2l3.2 3.2");
+export const CardNotSyncedIcon = markedIcon(cloudPath, "M3 3l18 18", 6.5, true);
+export const CardShieldIcon = markedIcon(shieldPath, "M7.9 11.8l2.9 2.9l5.4 -5.4");
 export const CardShareIcon = cardIcon(
   <path d="M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8.7 10.7l6.6 -3.4M8.7 13.3l6.6 3.4" />,
   2.5,

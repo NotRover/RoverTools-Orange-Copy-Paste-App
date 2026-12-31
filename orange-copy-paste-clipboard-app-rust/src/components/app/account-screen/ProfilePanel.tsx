@@ -1,7 +1,8 @@
 import React from "react";
 import type { SyncQuota, SyncUser } from "../../../types";
 import { formatBytes } from "../../../types";
-import { Button } from "../../../design/Button";
+import { IconButton } from "../../../design/Button";
+import { InfoButton } from "../../../design/Info";
 import { RefreshIcon } from "../../icons";
 import { UserAvatar } from "../../UserAvatar";
 
@@ -12,12 +13,15 @@ const Meter: React.FC<{
   label: string;
   value: string;
   share: number;
-  hint: string;
-}> = ({ label, value, share, hint }) => {
+  info: React.ReactNode;
+}> = ({ label, value, share, info }) => {
   const pct = Math.min(100, Math.round(share * 100));
   return (
-    <div className="acct-meter" data-tooltip={hint} data-tooltip-pos="below">
-      <span>{label}</span>
+    <div className="acct-meter">
+      <span className="acct-meter-label">
+        {label}
+        {info}
+      </span>
       <span className="acct-meter-value">{value}</span>
       <div
         className="acct-track"
@@ -37,6 +41,21 @@ const Meter: React.FC<{
   );
 };
 
+/** `inlineMax` is the largest image that takes no storage, 0 when all do. */
+const StorageInfo: React.FC<{ inlineMax: number }> = ({ inlineMax }) => (
+  <InfoButton title="Storage">
+    {inlineMax > 0
+      ? `Images over ${formatBytes(inlineMax)} take storage, and so do all files. Smaller images, text and notes take none, so they still sync when storage is full.`
+      : "Files and images take storage. Text and notes take none, so they still sync when storage is full."}
+  </InfoButton>
+);
+
+const ItemsInfo: React.FC = () => (
+  <InfoButton title="Items">
+    Everything you sync counts as one item, whatever its size. That includes small images.
+  </InfoButton>
+);
+
 /** Who is signed in, how syncing stands and how full the account is. */
 export const ProfilePanel: React.FC<{
   user: SyncUser;
@@ -50,7 +69,6 @@ export const ProfilePanel: React.FC<{
   refreshing: boolean;
   refreshDisabled: boolean;
   onRefresh: () => void;
-  onSignOut: () => void;
 }> = ({
   user,
   status,
@@ -60,11 +78,21 @@ export const ProfilePanel: React.FC<{
   refreshing,
   refreshDisabled,
   onRefresh,
-  onSignOut,
 }) => {
   const name = user.email || user.display_name || "Your account";
   return (
     <section className="acct-side-tile acct-panel" aria-label="Your account">
+      <IconButton
+        className="acct-refresh"
+        label={refreshing ? "Refreshing" : "Refresh"}
+        data-tooltip-pos="below"
+        size="regular"
+        onClick={onRefresh}
+        disabled={refreshDisabled}
+        aria-busy={refreshing}
+      >
+        <RefreshIcon size="large" className={refreshing ? "acct-turning" : undefined} />
+      </IconButton>
       <UserAvatar
         className="acct-avatar"
         url={user.avatar_url}
@@ -87,7 +115,7 @@ export const ProfilePanel: React.FC<{
           label="Storage"
           value={`${formatBytes(quota.used_bytes)} of ${formatBytes(quota.quota_bytes)}`}
           share={quota.used_bytes / quota.quota_bytes}
-          hint="Images and files you uploaded. Text and notes take no storage."
+          info={<StorageInfo inlineMax={quota.inline_image_bytes} />}
         />
       )}
       {/* A server too old to report a limit sends zero. */}
@@ -96,23 +124,9 @@ export const ProfilePanel: React.FC<{
           label="Items"
           value={`${quota.entry_count.toLocaleString()} of ${quota.entry_limit.toLocaleString()}`}
           share={quota.entry_count / quota.entry_limit}
-          hint={
-            quota.max_entry_bytes > 0
-              ? `Synced items and notes. Each one can be up to ${formatBytes(quota.max_entry_bytes)}.`
-              : "Synced items and notes."
-          }
+          info={<ItemsInfo />}
         />
       )}
-
-      <div className="acct-panel-actions">
-        <Button onClick={onRefresh} disabled={refreshDisabled} aria-busy={refreshing}>
-          <RefreshIcon className={refreshing ? "acct-turning" : undefined} />
-          Refresh
-        </Button>
-        <Button onClick={onSignOut}>
-          Sign out
-        </Button>
-      </div>
     </section>
   );
 };

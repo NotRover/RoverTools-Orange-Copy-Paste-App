@@ -34,6 +34,7 @@ import OfflineBar from "./offline-bar/OfflineBar";
 import StatusPill from "./status-pill/StatusPill";
 import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
+import type { ItemRef } from "./account-screen/NotSynced";
 import SettingsScreen from "./settings-screen/SettingsScreen";
 import ShortcutsScreen from "./shortcuts-screen/ShortcutsScreen";
 import { reuseEntries } from "./reuseEntries";
@@ -318,6 +319,14 @@ const App: React.FC = () => {
       ? saved
       : "clipboard";
   });
+  // An item the Account screen opened, until its screen is left.
+  const [openedItem, setOpenedItem] = useState<ItemRef | null>(null);
+  useEffect(() => {
+    setOpenedItem((item) =>
+      item && screen === (item.type === "note" ? "notes" : "clipboard") ? item : null,
+    );
+  }, [screen]);
+  const backToAccount = useCallback(() => setScreen("account"), []);
   const didRecoverLabelsRef = useRef(false);
   // Whether any history read has landed yet, or startup gave up without one.
   const historyLoadRef = useRef<"loading" | "loaded" | "failed">("loading");
@@ -1665,6 +1674,10 @@ const App: React.FC = () => {
           <AccountScreen
             entries={entries}
             notes={notes}
+            onOpenItem={(item) => {
+              setOpenedItem(item);
+              setScreen(item.type === "note" ? "notes" : "clipboard");
+            }}
             restoringSession={restoringSession}
             resetCode={resetCode}
             onResetCodeConsumed={() => setResetCode(null)}
@@ -1692,6 +1705,7 @@ const App: React.FC = () => {
         ) : screen === "notes" ? (
           <NotesScreen
             notes={notes}
+            openedId={openedItem?.type === "note" ? openedItem.id : undefined}
             entries={entries}
             availableLabels={availableLabels}
             onAddLabel={handleAddLabel}
@@ -1711,6 +1725,8 @@ const App: React.FC = () => {
         ) : (
           <ClipboardScreen
             entries={entries}
+            openedId={openedItem?.type === "clipboard" ? openedItem.id : undefined}
+            onOpenedDone={backToAccount}
             onCopy={handleCopy}
             onDelete={handleDelete}
             onPin={handlePin}

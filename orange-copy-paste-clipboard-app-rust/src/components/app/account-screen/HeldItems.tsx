@@ -14,141 +14,95 @@ export type HeldRow = {
   open: () => void;
 };
 
-/** In parts of a hundred: the space between two kinds, the least a kind gets,
- *  and the least that has room for an icon on the ring. */
-const GAP = 1.2;
-const LEAST = 0.6;
-const ICON_FITS = 10;
+/** The ring, in units of its 120-unit box. */
+const OUTER = 60;
+const INNER = 46;
+const GAP = 2;
+const CORNER = 3;
+/** The least of the ring a kind gets, so that one item among thousands shows. */
+const LEAST = 0.03;
 
-/** The wall of the ring, in units of its 200-unit box. */
-const WALL = { inner: 62, outer: 82 };
-/** How far the wall grows, both ways, for the kind under the pointer. */
-const GROW = 3;
-
-/** One kind's piece of the ring, with round ends. `from` and `length` are in
- *  parts of a hundred, clockwise from the top. */
-function piece(from: number, length: number, grow: number) {
-  const inner = WALL.inner - grow;
-  const outer = WALL.outer + grow;
+/** One kind's piece of the ring, between two parts of a full turn. It is drawn
+ *  smaller by CORNER, and a line of that width around it rounds the corners. */
+function piece(from: number, to: number) {
+  const middle = (from + to) * Math.PI;
+  const half = (to - from) * Math.PI;
+  const edge = (radius: number) => Math.max(0.001, half - (CORNER + GAP / 2) / radius);
   const at = (radius: number, angle: number) =>
-    `${(100 + radius * Math.sin(angle)).toFixed(2)} ${(100 - radius * Math.cos(angle)).toFixed(2)}`;
-  const arc = (radius: number, sweep: 0 | 1, to: string) =>
-    `A${radius} ${radius} 0 0 ${sweep} ${to}`;
-  // The only kind there is: a closed ring.
-  if (length === 100) {
-    const ring = (radius: number, sweep: 0 | 1) =>
-      `M${at(radius, 0)}${arc(radius, sweep, at(radius, Math.PI))}${arc(radius, sweep, at(radius, 0))}Z`;
-    return ring(outer, 1) + ring(inner, 0);
-  }
-  const start = (from / 100) * 2 * Math.PI;
-  const end = ((from + length) / 100) * 2 * Math.PI;
-  const middle = (start + end) / 2;
-  // Half the wall, or as much as a narrow piece has room for.
-  const narrow = Math.sin(Math.min(middle - start, Math.PI / 2));
-  const round = Math.min(
-    (outer - inner) / 2,
-    narrow < 1 ? (inner * narrow) / (1 - narrow) : Infinity,
+    `${60 + radius * Math.sin(angle)} ${60 - radius * Math.cos(angle)}`;
+  const outer = OUTER - CORNER;
+  const inner = INNER + CORNER;
+  const long = half > Math.PI / 2 ? 1 : 0;
+  return (
+    `M${at(outer, middle - edge(outer))}` +
+    `A${outer} ${outer} 0 ${long} 1 ${at(outer, middle + edge(outer))}` +
+    `L${at(inner, middle + edge(inner))}` +
+    `A${inner} ${inner} 0 ${long} 0 ${at(inner, middle - edge(inner))}Z`
   );
-  const turnOut = Math.asin(round / (outer - round));
-  const turnIn = Math.asin(round / (inner + round));
-  const sideOut = (outer - round) * Math.cos(turnOut);
-  const sideIn = (inner + round) * Math.cos(turnIn);
-  // Each long side is two arcs, so neither is ever more than half a turn.
-  return [
-    `M${at(sideOut, start)}`,
-    arc(round, 1, at(outer, start + turnOut)),
-    arc(outer, 1, at(outer, middle)),
-    arc(outer, 1, at(outer, end - turnOut)),
-    arc(round, 1, at(sideOut, end)),
-    `L${at(sideIn, end)}`,
-    arc(round, 1, at(inner, end - turnIn)),
-    arc(inner, 0, at(inner, middle)),
-    arc(inner, 0, at(inner, start + turnIn)),
-    arc(round, 1, at(sideIn, start)),
-    "Z",
-  ].join("");
 }
 
-const percent = (share: number) => (share < 1 ? "<1%" : `${Math.round(share)}%`);
-
-/** The share of each kind as a ring, with its icon on it and the counts beside
- *  it. Pointing at a kind, on the ring or in the list, makes its piece thicker
- *  and puts its share in the middle. A piece too short for an icon shows it only
- *  then. */
-const Donut: React.FC<{ rows: HeldRow[]; total: number; opening: boolean }> = ({
+/** A ring with the total in it, and a row per kind beside it. Pointing at a kind
+ *  in either one marks it in both: its row fills, and the rest of the ring fades. */
+const Kinds: React.FC<{ rows: HeldRow[]; total: number; opening: boolean }> = ({
   rows,
   total,
   opening,
 }) => {
-  const [over, setOver] = useState<string | null>(null);
-  let before = 0;
-  const kinds = rows.map((row) => {
-    const share = (row.count / total) * 100;
-    const length = rows.length > 1 ? Math.max(LEAST, share - GAP) : 100;
-    const middle = before + share / 2;
-    before += share;
-    const turn = (middle / 100) * 2 * Math.PI;
-    return {
-      ...row,
-      share,
-      from: middle - length / 2,
-      length,
-      icon: <TypeIcon type={row.key} size="regular" />,
-      // The middle of its piece, from the top left corner.
-      spot: { left: `${50 + 36 * Math.sin(turn)}%`, top: `${50 - 36 * Math.cos(turn)}%` },
-    };
-  });
-  const shown = kinds.find((k) => k.key === over);
+  const [over, setOver] = useState<ItemType | null>(null);
+  // The kind may be gone after a switch between this device and the cloud.
+  const marked = rows.some((r) => r.key === over) ? over : null;
+  const sizes = rows.map((r) => Math.max(LEAST, r.count / total));
+  const whole = sizes.reduce((sum, size) => sum + size, 0);
+  let end = 0;
   return (
-    <div className="acct-donut">
-      <div className="acct-ring" aria-hidden="true" onMouseLeave={() => setOver(null)}>
-        <svg viewBox="0 0 200 200">
-          {kinds.map((k) => (
-            <path
-              key={k.key}
-              className={`acct-slice type-tint--${k.tint}`}
-              d={piece(k.from, k.length, k === shown ? GROW : 0)}
-              onMouseEnter={() => setOver(k.key)}
-              onClick={opening ? undefined : k.open}
-            />
-          ))}
+    <div className="acct-kinds">
+      <div className="acct-ring" aria-hidden="true">
+        <svg viewBox="0 0 120 120" onMouseLeave={() => setOver(null)}>
+          {rows.map((r, i) => {
+            const start = end;
+            end += sizes[i] / whole;
+            const shared = {
+              className: `type-tint--${r.tint}${marked && marked !== r.key ? " faded" : ""}`,
+              onMouseEnter: () => setOver(r.key),
+              onClick: opening ? undefined : r.open,
+            };
+            return rows.length === 1 ? (
+              <circle
+                key={r.key}
+                {...shared}
+                cx={60}
+                cy={60}
+                r={(OUTER + INNER) / 2}
+                fill="none"
+                strokeWidth={OUTER - INNER}
+              />
+            ) : (
+              <path key={r.key} {...shared} d={piece(start, end)} strokeWidth={2 * CORNER} />
+            );
+          })}
         </svg>
-        {kinds.map((k) => (
-          <span
-            key={k.key}
-            className={`acct-ring-icon type-tint--${k.tint}${k === shown ? " over" : ""}${
-              k.share < ICON_FITS ? " small" : ""
-            }`}
-            style={k.spot}
-            onMouseEnter={() => setOver(k.key)}
-            onClick={opening ? undefined : k.open}
-          >
-            {k.icon}
-          </span>
-        ))}
-        <span className="acct-ring-middle">
-          <b>{shown ? percent(shown.share) : total.toLocaleString()}</b>
-          {shown?.label ?? (total === 1 ? "item" : "items")}
+        <span className="acct-ring-total">
+          <b>{total.toLocaleString()}</b>
+          {total === 1 ? "item" : "items"}
         </span>
       </div>
-      <div className="acct-kinds">
-        {kinds.map((k) => (
+      <div className="acct-kind-list" onMouseLeave={() => setOver(null)}>
+        {rows.map((r) => (
           <button
-            key={k.key}
+            key={r.key}
             type="button"
-            className="acct-kind"
-            onClick={k.open}
-            onMouseEnter={() => setOver(k.key)}
-            onMouseLeave={() => setOver(null)}
-            onFocus={() => setOver(k.key)}
+            className={`acct-kind${marked === r.key ? " over" : ""}`}
+            onClick={r.open}
+            onMouseEnter={() => setOver(r.key)}
+            onFocus={() => setOver(r.key)}
             onBlur={() => setOver(null)}
             disabled={opening}
           >
-            <span className={`acct-kind-icon type-tint--${k.tint}`}>
-              {k.icon}
+            <span className={`acct-kind-icon type-tint--${r.tint}`}>
+              <TypeIcon type={r.key} size="regular" />
             </span>
-            <span className="acct-kind-name">{k.label}</span>
-            {k.count.toLocaleString()}
+            <span className="acct-kind-name">{r.label}</span>
+            {r.count.toLocaleString()}
           </button>
         ))}
       </div>
@@ -180,7 +134,7 @@ export const HeldItems: React.FC<{
       ]}
       onChange={onView}
     />
-    {held && <Donut key={view} rows={held.rows} total={held.total} opening={opening} />}
+    {held && <Kinds rows={held.rows} total={held.total} opening={opening} />}
     {note && <p className="acct-held-note">{note}</p>}
     {!held && action}
   </section>

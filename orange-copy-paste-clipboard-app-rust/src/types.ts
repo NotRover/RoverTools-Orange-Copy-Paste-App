@@ -262,6 +262,9 @@ export interface SyncQuota {
   entry_count: number;
   entry_limit: number;
   max_entry_bytes: number;
+  /** An image up to this size syncs inside its item and takes no storage.
+   *  Zero while every image takes some. */
+  inline_image_bytes: number;
 }
 
 /** What the account holds on the server, split by kind. Account-wide, unlike
@@ -322,7 +325,7 @@ export interface AppNotification {
 }
 
 /** One entry the server would not take, with the reason to show the user. */
-interface SkippedEntry {
+export interface SkippedEntry {
   client_id: string;
   label: string;
   /** Stable name for the reason, e.g. "account_full". */
