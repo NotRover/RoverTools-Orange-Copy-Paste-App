@@ -91,11 +91,11 @@ const Notification: React.FC = () => {
     >
       <div className="cn-row">
         {action === "Pasted" ? (
-          <ClipboardPasteIcon size={14} />
+          <ClipboardPasteIcon size="large" />
         ) : detail ? (
-          <WarningIcon size={14} />
+          <WarningIcon size="large" />
         ) : (
-          <ClipboardIcon size={14} />
+          <ClipboardIcon size="large" />
         )}
         <span className="cn-label">{action}</span>
         <span className="cn-dot">-</span>

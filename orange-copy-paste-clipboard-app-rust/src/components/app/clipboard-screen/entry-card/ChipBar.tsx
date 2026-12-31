@@ -18,8 +18,17 @@ import {
   TYPE_ICONS,
   TYPE_LABELS,
 } from "../../../entry-types/EntryTypePill";
-import { ExpandIcon, CheckIcon, ClipboardIcon, KeyIcon } from "../../../icons";
-import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare, IconShieldCheck } from "@tabler/icons-react";
+import {
+  CardCheckIcon,
+  CardClipboardIcon,
+  CardExpandIcon,
+  CardKeyIcon,
+  CardNotSyncedIcon,
+  CardShareIcon,
+  CardShieldIcon,
+  CardSyncedIcon,
+  CardUploadIcon,
+} from "../../../cardIcons";
 import { LabelIcon } from "../../../LabelIcon";
 
 const CHIP_GAP_PX = 4;
@@ -274,7 +283,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
         }
       >
         {secret ? (
-          <KeyIcon size={9} strokeWidth={2.4} />
+          <CardKeyIcon />
         ) : isFileGroup ? (
           allImages ? ImageIcon : FileIcon
         ) : (
@@ -289,7 +298,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
                 : "Files"
               : TYPE_LABELS[dk]}
         </span>
-        <ExpandIcon size={9} className="card-type-view-icon" />
+        <CardExpandIcon className="card-type-view-icon" />
       </button>
     );
   };
@@ -322,7 +331,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
         ref={withMeasureRef ? clipboardMeasureRef : undefined}
         className="card-type-chip card-type-chip--in-clipboard"
       >
-        <ClipboardIcon size={9} strokeWidth={2.5} />
+        <CardClipboardIcon strokeWidth={2.5} />
         <span className="card-type-label">In clipboard</span>
       </span>
     ) : null;
@@ -346,7 +355,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
         className="card-type-chip card-type-chip--label"
         style={{ background: gc.bg, color: gc.fg }}
       >
-        <LabelIcon name={label} size={12} />
+        <LabelIcon name={label} size="small" />
         <span className="card-type-label">{label}</span>
       </span>
     );
@@ -416,7 +425,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
                   : `Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`
             }
           >
-            <IconShare size={14} stroke={2.5} />
+            <CardShareIcon size="large" strokeWidth={2.5} />
             {sharedGroupNames.length > 1 && (
               <span className="card-share-count">
                 {sharedGroupNames.length}
@@ -429,7 +438,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--synced"
             data-tooltip="Synced"
           >
-            <IconCloudCheck size={14} stroke={2.5} />
+            <CardSyncedIcon size="large" strokeWidth={2.5} />
           </span>
         )}
         {syncState === "pending" && (
@@ -437,7 +446,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--pending"
             data-tooltip="Waiting to upload"
           >
-            <IconCloudUp size={14} stroke={2.5} />
+            <CardUploadIcon size="large" strokeWidth={2.5} />
           </span>
         )}
         {syncState === "refused" && (
@@ -445,7 +454,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--refused"
             data-tooltip={REFUSED_HINT}
           >
-            <IconCloudOff size={14} stroke={2.5} />
+            <CardNotSyncedIcon size="large" strokeWidth={2.5} />
           </span>
         )}
         {entry.encrypted && (
@@ -453,7 +462,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--encrypted"
             data-tooltip="Encrypted on this PC"
           >
-            <IconShieldCheck size={14} stroke={2.5} />
+            <CardShieldIcon size="large" strokeWidth={2.5} />
           </span>
         )}
         {justPinned ? (
@@ -463,7 +472,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
           </span>
         ) : copied ? (
           <span className="card-time card-time--copied">
-            <CheckIcon size={9} strokeWidth={2.8} />
+            <CardCheckIcon strokeWidth={2.8} />
             Copied
           </span>
         ) : (
@@ -490,7 +499,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
                 className="card-type-chip card-type-chip--label"
                 style={{ background: gc.bg, color: gc.fg }}
               >
-                <LabelIcon name={g} size={12} />
+                <LabelIcon name={g} size="small" />
                 <span className="card-type-label">{g}</span>
               </span>
             );

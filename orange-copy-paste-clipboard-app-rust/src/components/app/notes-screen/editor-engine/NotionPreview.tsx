@@ -208,7 +208,7 @@ function renderNode(
         <span key={key} className="ee-embed">
           <AttachmentCard
             kind="label"
-            icon={<info.Icon size={12} />}
+            icon={<info.Icon size="regular" />}
             kindClassName={info.className}
             kindStyle={info.style}
             title={info.label}

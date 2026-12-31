@@ -161,18 +161,21 @@
 
 /* Color picker */
 
-.gm-label-icon--pinned {
+/* One width for all three, so the names beside them line up. */
+.gm-label-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--accent);
+  justify-content: center;
+  width: 14px;
   flex-shrink: 0;
 }
 
+.gm-label-icon--pinned {
+  color: var(--accent);
+}
+
 .gm-label-icon--secret {
-  display: inline-flex;
-  align-items: center;
   color: #d99a1e;
-  flex-shrink: 0;
 }
 
 [data-theme="light"] .gm-label-icon--secret {
@@ -180,10 +183,7 @@
 }
 
 .gm-label-icon--saved {
-  display: inline-flex;
-  align-items: center;
   color: #22c55e;
-  flex-shrink: 0;
 }
 
 .gm-label-badge {

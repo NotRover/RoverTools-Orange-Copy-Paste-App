@@ -2,19 +2,21 @@ import { sharedNow } from "../../../clock";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
-import { Icon, type IconifyIcon } from "@iconify/react";
-import invite from "@iconify-icons/material-symbols/group-add-rounded";
-import joinRequest from "@iconify-icons/material-symbols/person-add-rounded";
-import group from "@iconify-icons/material-symbols/groups-rounded";
-import comment from "@iconify-icons/material-symbols/chat-rounded";
-import storage from "@iconify-icons/material-symbols/cloud-alert-rounded";
-import notSent from "@iconify-icons/material-symbols/cancel-schedule-send-rounded";
-import waiting from "@iconify-icons/material-symbols/schedule-rounded";
-import tooLarge from "@iconify-icons/material-symbols/content-paste-off-rounded";
-import security from "@iconify-icons/material-symbols/key-rounded";
-import news from "@iconify-icons/material-symbols/campaign-rounded";
-import bell from "@iconify-icons/material-symbols/notifications-rounded";
-import close from "@iconify-icons/material-symbols/close-rounded";
+import type { IconProps } from "../../../materialIcon";
+import {
+  AddPeopleIcon,
+  AddPersonIcon,
+  BellIcon,
+  ChatIcon,
+  ClockIcon,
+  CloseIcon,
+  CloudAlertIcon,
+  GroupsIcon,
+  KeyIcon,
+  MegaphoneIcon,
+  PasteOffIcon,
+  SendCancelIcon,
+} from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import type { AppNotification, NotificationKind } from "../../../types";
@@ -90,24 +92,24 @@ function relativeTime(ms: number): string {
 
 /** The row's icon and the tone that colours it. The kind decides, then the id's
  * prefix where one kind covers several subjects. */
-function glyphFor(n: AppNotification): { icon: IconifyIcon; tone: string } {
+function glyphFor(n: AppNotification): { Icon: React.FC<IconProps>; tone: string } {
   const about = (prefix: string) => n.id.startsWith(prefix);
   switch (n.kind) {
     case "group_invite":
-      return { icon: n.data.request_id ? joinRequest : invite, tone: "invite" };
+      return { Icon: n.data.request_id ? AddPersonIcon : AddPeopleIcon, tone: "invite" };
     case "group_activity":
-      return { icon: about("group-comment:") ? comment : group, tone: "group" };
+      return { Icon: about("group-comment:") ? ChatIcon : GroupsIcon, tone: "group" };
     case "sync_warning":
       return about("security-code:") || about("group-key-rejected:")
-        ? { icon: security, tone: "danger" }
-        : { icon: notSent, tone: "sync" };
+        ? { Icon: KeyIcon, tone: "danger" }
+        : { Icon: SendCancelIcon, tone: "sync" };
     case "announcement":
-      return { icon: news, tone: "news" };
+      return { Icon: MegaphoneIcon, tone: "news" };
     default:
-      if (about("reminder:storage")) return { icon: storage, tone: "sync" };
-      if (about("reminder:manual-queue")) return { icon: waiting, tone: "sync" };
-      if (about("clipboard-")) return { icon: tooLarge, tone: "plain" };
-      return { icon: bell, tone: "plain" };
+      if (about("reminder:storage")) return { Icon: CloudAlertIcon, tone: "sync" };
+      if (about("reminder:manual-queue")) return { Icon: ClockIcon, tone: "sync" };
+      if (about("clipboard-")) return { Icon: PasteOffIcon, tone: "plain" };
+      return { Icon: BellIcon, tone: "plain" };
   }
 }
 
@@ -376,7 +378,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       <div className="ntf-list">
         {labels.length === 0 && (
           <div className="ntf-empty">
-            <Icon icon={bell} width={28} height={28} />
+            <BellIcon size="panel" />
             <p className="ntf-empty-title">You are all caught up</p>
             <p className="ntf-empty-body">
               Group invites and sync warnings show up here.
@@ -424,7 +426,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   }
                 >
                   <span className={`ntf-glyph ntf-glyph--${glyph.tone}`}>
-                    <Icon icon={glyph.icon} width={56} height={56} />
+                    <glyph.Icon size="notice" />
                   </span>
                   <div className="ntf-body">
                     <p className="ntf-row-title">{n.title}</p>
@@ -478,7 +480,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                     data-tooltip="Dismiss"
                     data-tooltip-pos="left"
                   >
-                    <Icon icon={close} width={14} height={14} />
+                    <CloseIcon />
                   </button>
                 </div>
               );

@@ -1,7 +1,6 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { Group } from "../../../types";
-import { IconCloudOff, IconCloudUp, IconPencil, IconShare } from "@tabler/icons-react";
 import {
   CheckIcon,
   CopyIcon,
@@ -14,6 +13,10 @@ import {
   CollapseIcon,
   MultiSelectIcon,
   KeyIcon,
+  CloudOffIcon,
+  CloudUploadIcon,
+  EditIcon,
+  ShareIcon,
 } from "../../icons";
 import { MemberFaces } from "../groups-screen/MemberFaces";
 import { GroupAvatar } from "../groups-screen/GroupAvatar";
@@ -222,7 +225,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className={`card-menu-item card-menu-item--copy${copied ? " card-menu-item--success" : ""}`}
           onClick={closeAfter(onCopy)}
         >
-          {copied ? <CheckIcon size={13} /> : <CopyIcon />}
+          {copied ? <CheckIcon /> : <CopyIcon />}
           <span>{copied ? "Copied!" : "Copy"}</span>
         </button>
       )}
@@ -232,7 +235,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className="card-menu-item card-menu-item--select"
           onClick={closeAfter(onSelect)}
         >
-          <MultiSelectIcon size={13} />
+          <MultiSelectIcon />
           <span>Select</span>
         </button>
       )}
@@ -241,7 +244,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
         className={`card-menu-item card-menu-item--pin${isPinned ? " card-menu-item--pinned" : ""}`}
         onClick={closeAfter(() => onPin(!isPinned))}
       >
-        <PinIcon size={13} filled={isPinned} />
+        <PinIcon size="regular" filled={isPinned} />
         <span>{isPinned ? "Unpin" : "Pin"}</span>
       </button>
 
@@ -250,7 +253,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className={`card-menu-item card-menu-item--save${isSaved ? " card-menu-item--saved" : ""}`}
           onClick={closeAfter(onToggleSave)}
         >
-          <SaveStarIcon size={13} filled={isSaved} />
+          <SaveStarIcon filled={isSaved} />
           <span>{isSaved ? "Unsave" : "Save"}</span>
         </button>
       )}
@@ -260,14 +263,14 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className="card-menu-item"
           onClick={closeAfter(onToggleSecret)}
         >
-          <KeyIcon size={13} strokeWidth={2} />
+          <KeyIcon />
           <span>{isSecret ? "Not a secret" : "Mark as secret"}</span>
         </button>
       )}
 
       {onRename && (
         <button className="card-menu-item" onClick={closeAfter(onRename)}>
-          <IconPencil size={13} stroke={2} />
+          <EditIcon />
           <span>Rename</span>
         </button>
       )}
@@ -289,7 +292,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
             onClose();
           }}
         >
-          {inCloud ? <IconCloudOff size={13} /> : <IconCloudUp size={13} />}
+          {inCloud ? <CloudOffIcon /> : <CloudUploadIcon />}
           <span>{inCloud ? "Remove from cloud" : "Upload to cloud"}</span>
         </button>
       )}
@@ -309,7 +312,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
               setFlyoutOpen((v) => (v === "groups" ? null : "groups"));
             }}
           >
-            <IconShare size={13} />
+            <ShareIcon />
             <span style={{ flex: 1 }}>Share to group</span>
             {/* A count, not a parenthetical: the number says how many groups this
                 item is already in, which is state rather than part of the label.
@@ -375,7 +378,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
                 setFlyoutOpen((v) => (v === "labels" ? null : "labels"))
               }
             >
-              <TagIcon size={13} />
+              <TagIcon />
               <span style={{ flex: 1 }}>Labels</span>
               <ChevronRightIcon className="card-menu-chevron" />
             </button>
@@ -389,7 +392,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
                     name: label,
                     active: entryLabels.includes(label),
                     mark: (
-                      <LabelIcon name={label} size={13} />
+                      <LabelIcon name={label} />
                     ),
                     onPick: () => onToggleLabel(label),
                   }))}
@@ -415,7 +418,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className="card-menu-item card-menu-item--view"
           onClick={closeAfter(onToggleExpand)}
         >
-          {isExpanded ? <CollapseIcon size={13} /> : <ExpandIcon size={13} />}
+          {isExpanded ? <CollapseIcon /> : <ExpandIcon />}
           <span>{isExpanded ? "Collapse" : "Expand"}</span>
         </button>
       )}
@@ -426,7 +429,7 @@ const CardMenu: React.FC<CardMenuProps> = ({
           className="card-menu-item card-menu-item--view"
           onClick={closeAfter(onView)}
         >
-          <ExpandIcon size={13} />
+          <ExpandIcon />
           <span>View</span>
         </button>
       )}

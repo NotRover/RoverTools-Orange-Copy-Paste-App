@@ -90,7 +90,7 @@ export const SidePicker: React.FC<SidePickerProps> = ({
   return (
     <div onKeyDown={handleKeyDown}>
       <div className="card-menu-search">
-        <SearchIcon size={12} />
+        <SearchIcon />
         <input
           ref={inputRef}
           type="text"
@@ -124,7 +124,7 @@ export const SidePicker: React.FC<SidePickerProps> = ({
             className={`card-menu-pick${cursor === shown.length ? " card-menu-pick--cursor" : ""}`}
             onClick={add}
           >
-            <PlusIcon size={12} />
+            <PlusIcon />
             <span className="card-menu-pick-name">Add "{typed}"</span>
           </button>
         )}

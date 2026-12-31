@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconCheck, IconChevronRight, IconX } from "@tabler/icons-react";
+import { CheckIcon, ChevronRightIcon, CloseIcon } from "../../icons";
 import { useKept } from "../../../kept";
 import { ChangedMark } from "./ChangedMark";
 import { readSecretFormats } from "./settingReads";
@@ -121,7 +121,7 @@ export const SecretFormatsRow: React.FC<{
                   data-tooltip-pos="left"
                   onClick={() => remove(i)}
                 >
-                  <IconX size={13} />
+                  <CloseIcon />
                 </button>
               </li>
             ))}
@@ -158,7 +158,7 @@ export const SecretFormatsRow: React.FC<{
           aria-expanded={showBuiltin}
           onClick={() => setShowBuiltin((o) => !o)}
         >
-          <IconChevronRight size={13} />
+          <ChevronRightIcon size="regular" />
           Built-in formats ({onCount} of {view.builtin.length} on)
         </button>
         {showBuiltin && (
@@ -179,7 +179,7 @@ export const SecretFormatsRow: React.FC<{
                       }
                     }}
                   >
-                    {b.enabled && <IconCheck size={9} />}
+                    {b.enabled && <CheckIcon size="small" />}
                   </span>
                   <code className="sf-prefix">{b.prefix}</code>
                   <span className="sf-name">{b.name}</span>

@@ -118,7 +118,7 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
       <div className="cdd-card">
         <div className="cdd-head">
           <span className="cdd-icon" aria-hidden="true">
-            <WarningIcon size={17} />
+            <WarningIcon size="large" />
           </span>
           <div className="cdd-title">
             {title ?? (plural ? `Delete ${count} items?` : "Delete this item?")}

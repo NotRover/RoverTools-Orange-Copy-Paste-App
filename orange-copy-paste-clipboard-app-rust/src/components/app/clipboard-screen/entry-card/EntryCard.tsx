@@ -17,7 +17,7 @@ import {
 } from "../../../../types";
 import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
-import { CheckIcon } from "../../../icons";
+import { CardCheckIcon } from "../../../cardIcons";
 import ChipBar from "./ChipBar";
 import { SecretContent, SecretTitle } from "../../../entry-types/SecretContent";
 import { sanitizeHtml } from "../sanitize-html";
@@ -323,7 +323,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
       {/* Selection checkbox overlay */}
       {isSelecting && (
         <div className="entry-card-checkbox">
-          <CheckIcon size={10} strokeWidth={3} />
+          <CardCheckIcon strokeWidth={3} />
         </div>
       )}
       {/*  Media preview (image/video)  */}

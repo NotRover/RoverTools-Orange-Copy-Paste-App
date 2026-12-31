@@ -1,7 +1,6 @@
 import React from "react";
-import { Icon } from "@iconify/react";
-import checkRounded from "@iconify-icons/material-symbols/check-rounded";
 import { groupLook, LOOK_COLORS, LOOK_ICONS } from "../../../looks";
+import { CheckIcon } from "../../icons";
 import { DotMark } from "../../LabelIcon";
 import "./GroupAvatar.css";
 
@@ -60,7 +59,7 @@ export const LookPicker: React.FC<PickerProps> = ({ icon, color, hue, reset, dot
           style={{ background: c.fill }}
           onClick={() => onPick({ color: c.key })}
         >
-          {color === c.key && <Icon icon={checkRounded} width="1em" height="1em" aria-hidden />}
+          {color === c.key && <CheckIcon size="1em" />}
         </button>
       ))}
     </div>
@@ -77,7 +76,7 @@ export const LookPicker: React.FC<PickerProps> = ({ icon, color, hue, reset, dot
           style={icon === "dot" ? ({ "--group-hue": hue } as React.CSSProperties) : undefined}
           onClick={() => onPick({ icon: "dot" })}
         >
-          <DotMark size={17} />
+          <DotMark size="large" />
         </button>
       )}
       {LOOK_ICONS.map(({ key, label, Icon }) => {

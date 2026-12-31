@@ -3,21 +3,21 @@ import { useClickOutside } from "../../../hooks/useClickOutside";
 import { invoke } from "@tauri-apps/api/core";
 import { readSlots } from "../../../types";
 import {
-  IconAdjustmentsHorizontal,
-  IconCheck,
-  IconCode,
-  IconChevronDown,
-  IconClipboardText,
-  IconDownload,
-  IconFolderOpen,
-  IconHistory,
-  IconKeyboard,
-  IconPlayerPlayFilled,
-  IconRefresh,
-  IconShieldCheck,
-  IconVolume,
-} from "@tabler/icons-react";
-import { BellIcon } from "../../icons";
+  BellIcon,
+  TuneIcon,
+  CheckIcon,
+  CodeIcon,
+  ChevronDownIcon,
+  ClipboardIcon,
+  DownloadIcon,
+  FolderOpenIcon,
+  HistoryIcon,
+  KeyboardIcon,
+  PlayIcon,
+  RefreshIcon,
+  ShieldIcon,
+  SoundIcon,
+} from "../../icons";
 import { isLinux } from "../../../platform";
 import { useUpdater } from "../../../hooks/useUpdater";
 import {
@@ -76,7 +76,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({ value, options, onChange })
         type="button"
       >
         <span>{value}</span>
-        <IconChevronDown className="settings-select-chevron" size={10} />
+        <ChevronDownIcon className="settings-select-chevron" />
       </button>
       {open && (
         <div className="settings-select-list">
@@ -88,7 +88,7 @@ const CustomSelect: React.FC<CustomSelectProps> = ({ value, options, onChange })
               onMouseDown={() => { onChange(n); setOpen(false); }}
             >
               {n}
-              {n === value && <IconCheck size={10} />}
+              {n === value && <CheckIcon size="small" />}
             </button>
           ))}
         </div>
@@ -170,16 +170,16 @@ const ShortcutRow: React.FC<{
 // top of the view is lit. A search shows only the rows that match.
 
 const SECTIONS: SettingsSection[] = [
-  { id: "set-general", label: "General", Icon: IconAdjustmentsHorizontal },
-  { id: "set-popups", label: "Popups", Icon: IconKeyboard },
-  { id: "set-confirmations", label: "Confirmations", Icon: IconShieldCheck },
+  { id: "set-general", label: "General", Icon: TuneIcon },
+  { id: "set-popups", label: "Popups", Icon: KeyboardIcon },
+  { id: "set-confirmations", label: "Confirmations", Icon: ShieldIcon },
   { id: "set-notifications", label: "Notifications", Icon: BellIcon },
-  { id: "set-sounds", label: "Sounds", Icon: IconVolume },
-  { id: "set-quick-paste", label: "Quick Paste", Icon: IconClipboardText },
-  { id: "set-history", label: "History", Icon: IconHistory },
-  { id: "set-data", label: "Data", Icon: IconFolderOpen },
-  { id: "set-updates", label: "Updates", Icon: IconDownload },
-  { id: "set-developer", label: "Developer", Icon: IconCode },
+  { id: "set-sounds", label: "Sounds", Icon: SoundIcon },
+  { id: "set-quick-paste", label: "Quick Paste", Icon: ClipboardIcon },
+  { id: "set-history", label: "History", Icon: HistoryIcon },
+  { id: "set-data", label: "Data", Icon: FolderOpenIcon },
+  { id: "set-updates", label: "Updates", Icon: DownloadIcon },
+  { id: "set-developer", label: "Developer", Icon: CodeIcon },
 ];
 
 // What a fresh install has. The rows compare against these for their
@@ -552,7 +552,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── General ── */}
         <section className="set-section" id="set-general">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconAdjustmentsHorizontal size={15} /></span>
+            <span className="set-section-icon"><TuneIcon size="large" /></span>
             <h3 className="set-section-title">General</h3>
           </div>
           <div className="set-group">
@@ -601,7 +601,7 @@ const SettingsScreen: React.FC = () => {
 
         <section className="set-section" id="set-popups">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconKeyboard size={15} /></span>
+            <span className="set-section-icon"><KeyboardIcon size="large" /></span>
             <h3 className="set-section-title">Popups</h3>
           </div>
           <div className="set-group">
@@ -642,7 +642,7 @@ const SettingsScreen: React.FC = () => {
 
         <section className="set-section" id="set-confirmations">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconShieldCheck size={15} /></span>
+            <span className="set-section-icon"><ShieldIcon size="large" /></span>
             <h3 className="set-section-title">Confirmations</h3>
           </div>
           <div className="set-group">
@@ -693,7 +693,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── Notifications ── */}
         <section className="set-section" id="set-notifications">
           <div className="set-section-head">
-            <span className="set-section-icon"><BellIcon size={15} /></span>
+            <span className="set-section-icon"><BellIcon size="large" /></span>
             <h3 className="set-section-title">Notifications</h3>
           </div>
           <div className="set-group">
@@ -732,7 +732,7 @@ const SettingsScreen: React.FC = () => {
                       className={`settings-checkbox${notifCopy ? " checked" : ""}`}
                       onClick={() => toggleBoolSetting(notifCopy, setNotifCopy, "notif_copy")}
                     >
-                      {notifCopy && <IconCheck size={9} />}
+                      {notifCopy && <CheckIcon size="small" />}
                     </span>
                     <div className="settings-checkbox-info">
                       <span className="settings-checkbox-label">
@@ -747,7 +747,7 @@ const SettingsScreen: React.FC = () => {
                       className={`settings-checkbox${notifPaste ? " checked" : ""}`}
                       onClick={() => toggleBoolSetting(notifPaste, setNotifPaste, "notif_paste")}
                     >
-                      {notifPaste && <IconCheck size={9} />}
+                      {notifPaste && <CheckIcon size="small" />}
                     </span>
                     <div className="settings-checkbox-info">
                       <span className="settings-checkbox-label">
@@ -767,7 +767,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── Sounds ── */}
         <section className="set-section" id="set-sounds">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconVolume size={15} /></span>
+            <span className="set-section-icon"><SoundIcon size="large" /></span>
             <h3 className="set-section-title">Sounds</h3>
           </div>
           <div className="set-group">
@@ -784,7 +784,7 @@ const SettingsScreen: React.FC = () => {
                     className="set-cue-test"
                     onClick={() => playCue(cue, true)}
                   >
-                    <IconPlayerPlayFilled size={8} />
+                    <PlayIcon />
                     {label}
                   </button>
                 ))}
@@ -820,7 +820,7 @@ const SettingsScreen: React.FC = () => {
                       className={`settings-checkbox${soundCopy ? " checked" : ""}`}
                       onClick={() => handleSoundCue("sound_copy")}
                     >
-                      {soundCopy && <IconCheck size={9} />}
+                      {soundCopy && <CheckIcon size="small" />}
                     </span>
                     <div className="settings-checkbox-info">
                       <span className="settings-checkbox-label">
@@ -837,7 +837,7 @@ const SettingsScreen: React.FC = () => {
                       className={`settings-checkbox${soundPaste ? " checked" : ""}`}
                       onClick={() => handleSoundCue("sound_paste")}
                     >
-                      {soundPaste && <IconCheck size={9} />}
+                      {soundPaste && <CheckIcon size="small" />}
                     </span>
                     <div className="settings-checkbox-info">
                       <span className="settings-checkbox-label">
@@ -857,7 +857,7 @@ const SettingsScreen: React.FC = () => {
 
         <section className="set-section" id="set-quick-paste">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconClipboardText size={15} /></span>
+            <span className="set-section-icon"><ClipboardIcon size="large" /></span>
             <h3 className="set-section-title">Quick Paste</h3>
           </div>
           <div className="set-group">
@@ -882,7 +882,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── History ── */}
         <section className="set-section" id="set-history">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconHistory size={15} /></span>
+            <span className="set-section-icon"><HistoryIcon size="large" /></span>
             <h3 className="set-section-title">History</h3>
           </div>
           <div className="set-group">
@@ -955,7 +955,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── Data ── */}
         <section className="set-section" id="set-data">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconFolderOpen size={15} /></span>
+            <span className="set-section-icon"><FolderOpenIcon size="large" /></span>
             <h3 className="set-section-title">Data</h3>
           </div>
           <div className="set-group">
@@ -989,7 +989,7 @@ const SettingsScreen: React.FC = () => {
                 className="settings-action-btn"
                 onClick={() => invoke("open_data_folder")}
               >
-                <IconFolderOpen size={14} />
+                <FolderOpenIcon />
                 Open
               </button>
             </div>
@@ -1005,7 +1005,7 @@ const SettingsScreen: React.FC = () => {
                 className="settings-action-btn"
                 onClick={() => invoke("open_log_folder")}
               >
-                <IconFolderOpen size={14} />
+                <FolderOpenIcon />
                 Open
               </button>
             </div>
@@ -1015,7 +1015,7 @@ const SettingsScreen: React.FC = () => {
         {/* ── Updates ── */}
         <section className="set-section" id="set-updates">
           <div className="set-section-head">
-            <span className="set-section-icon"><IconDownload size={15} /></span>
+            <span className="set-section-icon"><DownloadIcon size="large" /></span>
             <h3 className="set-section-title">Updates</h3>
           </div>
           <div className="set-group">
@@ -1038,7 +1038,7 @@ const SettingsScreen: React.FC = () => {
                     onClick={updater.install}
                     disabled={updateBusy}
                   >
-                    <IconRefresh size={14} />
+                    <RefreshIcon />
                     Restart &amp; install
                   </button>
                 ) : updater.stage === "available" ? (
@@ -1048,7 +1048,7 @@ const SettingsScreen: React.FC = () => {
                     onClick={updater.download}
                     disabled={updateBusy}
                   >
-                    <IconDownload size={14} />
+                    <DownloadIcon />
                     Download
                   </button>
                 ) : (
@@ -1058,7 +1058,7 @@ const SettingsScreen: React.FC = () => {
                     onClick={handleCheckUpdates}
                     disabled={updateBusy}
                   >
-                    <IconRefresh size={14} />
+                    <RefreshIcon />
                     {updater.stage === "checking" ? "Checking..." : "Check now"}
                   </button>
                 )}

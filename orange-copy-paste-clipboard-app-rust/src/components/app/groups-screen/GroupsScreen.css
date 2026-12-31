@@ -1610,8 +1610,7 @@
   flex-shrink: 0;
 }
 
-/* Ownership as a mark, not a label: a small gold crown. On a light card a
-   thin gold line alone reads brown, so there it gets a pale gold fill. */
+/* Ownership as a mark, not a label: a small gold crown, darker on light cards. */
 .sp-owner-crown {
   display: inline-flex;
   align-items: center;
@@ -1621,10 +1620,6 @@
 
 [data-theme="light"] .sp-owner-crown {
   color: #d08f00;
-}
-
-[data-theme="light"] .sp-owner-crown svg {
-  fill: #ffd54f;
 }
 
 .sp-badge--warn {

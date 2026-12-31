@@ -25,6 +25,7 @@ import {
   GridIcon,
   RowsIcon,
 } from "../icons";
+import type { IconSize } from "../../materialIcon";
 import "./fileEntryList.css";
 
 // The multi-file body of a file entry, in two interchangeable shapes: a preview
@@ -38,7 +39,7 @@ import "./fileEntryList.css";
 type ViewMode = "grid" | "list";
 const VIEW_SETTING = "file_view_mode";
 
-type Glyph = React.FC<{ size?: number; strokeWidth?: number }>;
+type Glyph = React.FC<{ size?: IconSize }>;
 
 const TYPE_GLYPH: Record<FileType, Glyph> = {
   image: ImageIcon,
@@ -116,7 +117,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
               data-tooltip="Grid"
               onClick={() => choose("grid")}
             >
-              <GridIcon size={13} />
+              <GridIcon />
             </button>
             <button
               type="button"
@@ -126,7 +127,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
               data-tooltip="List"
               onClick={() => choose("list")}
             >
-              <RowsIcon size={13} />
+              <RowsIcon />
             </button>
           </div>
         </div>
@@ -148,7 +149,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
                     <img src={preview} alt="" className="fe-thumb-img" />
                   ) : (
                     <span className="fe-glyph">
-                      <G size={30} strokeWidth={1.8} />
+                      <G size="panel" />
                     </span>
                   )}
                 </div>
@@ -176,7 +177,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
                   <img src={preview} alt="" className="fe-row-thumb" />
                 ) : (
                   <span className="fe-badge">
-                    <G size={18} strokeWidth={1.9} />
+                    <G size="xlarge" />
                   </span>
                 )}
                 <div className="fe-mid">

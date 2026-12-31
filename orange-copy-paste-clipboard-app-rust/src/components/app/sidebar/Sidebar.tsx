@@ -118,7 +118,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       </button>
 
       <button
-        className={`nav-btn nav-btn--shortcuts ${screen === "shortcuts" ? "active" : ""}`}
+        className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}
         onClick={() => onNavigate("shortcuts")}
         aria-label="Shortcuts"
         aria-current={screen === "shortcuts" ? "page" : undefined}

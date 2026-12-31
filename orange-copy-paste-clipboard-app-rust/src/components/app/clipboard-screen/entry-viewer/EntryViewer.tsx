@@ -46,16 +46,16 @@ import {
   CheckIcon,
   CopyIcon,
   ChevronRightIcon,
-  ClipboardIcon,
+  MoreIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
 } from "../../../icons";
 import {
-  IconCloudCheck,
-  IconCloudOff,
-  IconCloudUp,
-  IconDots,
-  IconZoomIn,
-  IconZoomOut,
-} from "@tabler/icons-react";
+  CardClipboardIcon,
+  CardNotSyncedIcon,
+  CardSyncedIcon,
+  CardUploadIcon,
+} from "../../../cardIcons";
 import VideoPlayer from "../entry-card/VideoPlayer";
 import {
   useMissingFiles,
@@ -497,7 +497,7 @@ const EntryViewer: React.FC<{
                 data-tooltip="Zoom out"
                 data-tooltip-pos="below"
               >
-                <IconZoomOut size={13} />
+                <ZoomOutIcon />
               </button>
               <button
                 className={`cv-btn cv-zoom-level${atDefault ? "" : " cv-btn--on"}`}
@@ -515,7 +515,7 @@ const EntryViewer: React.FC<{
                 data-tooltip="Zoom in"
                 data-tooltip-pos="below"
               >
-                <IconZoomIn size={13} />
+                <ZoomInIcon />
               </button>
             </div>
           )}
@@ -528,11 +528,11 @@ const EntryViewer: React.FC<{
           >
             {copied ? (
               <>
-                <CheckIcon size={11} strokeWidth={3} /> Copied
+                <CheckIcon /> Copied
               </>
             ) : (
               <>
-                <CopyIcon size={12} /> Copy
+                <CopyIcon /> Copy
               </>
             )}
           </button>
@@ -549,7 +549,7 @@ const EntryViewer: React.FC<{
             data-tooltip="More actions"
             data-tooltip-pos="below"
           >
-            <IconDots size={16} />
+            <MoreIcon size="large" />
           </button>
         </div>
       </div>
@@ -577,7 +577,7 @@ const EntryViewer: React.FC<{
         )}
         {isInClipboard && (
           <span className="card-type-chip card-type-chip--in-clipboard">
-            <ClipboardIcon size={9} strokeWidth={2.5} />
+            <CardClipboardIcon strokeWidth={2.5} />
             <span className="card-type-label">In clipboard</span>
           </span>
         )}
@@ -590,7 +590,7 @@ const EntryViewer: React.FC<{
               className="card-type-chip card-type-chip--label"
               style={{ background: gc.bg, color: gc.fg }}
             >
-              <LabelIcon name={g} size={12} />
+              <LabelIcon name={g} size="small" />
               <span className="card-type-label">{g}</span>
             </span>
           );
@@ -607,7 +607,7 @@ const EntryViewer: React.FC<{
               style={{ "--group-hue": look.color.fill } as React.CSSProperties}
               data-tooltip={waiting ? `Waiting for the key to group: ${name}` : `Shared to group: ${name}`}
             >
-              <look.icon.Icon size={12} />
+              <look.icon.Icon size="small" />
               <span className="card-type-label">
                 {waiting ? `${name} (no key yet)` : name}
               </span>
@@ -623,13 +623,13 @@ const EntryViewer: React.FC<{
         })}
         {syncState === "synced" && (
           <span className="card-type-chip cv-chip--synced">
-            <IconCloudCheck size={10} />
+            <CardSyncedIcon />
             <span className="card-type-label">Synced</span>
           </span>
         )}
         {syncState === "pending" && (
           <span className="card-type-chip cv-chip--pending">
-            <IconCloudUp size={10} />
+            <CardUploadIcon />
             <span className="card-type-label">Waiting to upload</span>
           </span>
         )}
@@ -638,7 +638,7 @@ const EntryViewer: React.FC<{
             className="card-type-chip cv-chip--refused"
             data-tooltip={REFUSED_HINT}
           >
-            <IconCloudOff size={10} />
+            <CardNotSyncedIcon />
             <span className="card-type-label">Not synced</span>
           </span>
         )}

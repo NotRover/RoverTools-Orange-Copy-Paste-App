@@ -13,8 +13,14 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { CheckIcon, CopyIcon, ChevronRightIcon } from "../../icons";
-import { IconDots, IconZoomIn, IconZoomOut } from "@tabler/icons-react";
+import {
+  CheckIcon,
+  CopyIcon,
+  ChevronRightIcon,
+  MoreIcon,
+  ZoomInIcon,
+  ZoomOutIcon,
+} from "../../icons";
 import "./view-toolbar.css";
 import { MOD } from "../../../platform";
 
@@ -59,11 +65,11 @@ export const ToolbarCopyButton: React.FC<{
   >
     {copied ? (
       <>
-        <CheckIcon size={11} strokeWidth={3} /> Copied
+        <CheckIcon /> Copied
       </>
     ) : (
       <>
-        <CopyIcon size={12} /> Copy
+        <CopyIcon /> Copy
       </>
     )}
   </button>
@@ -126,7 +132,7 @@ export const ToolbarZoom: React.FC<{
       data-tooltip={`Zoom out (${MOD} and minus)`}
       data-tooltip-pos="below"
     >
-      <IconZoomOut size={13} />
+      <ZoomOutIcon />
     </button>
     <button
       className={`vt-btn vt-zoom-level${atDefault ? "" : " vt-btn--on"}`}
@@ -144,7 +150,7 @@ export const ToolbarZoom: React.FC<{
       data-tooltip={`Zoom in (${MOD} and plus)`}
       data-tooltip-pos="below"
     >
-      <IconZoomIn size={13} />
+      <ZoomInIcon />
     </button>
   </div>
 );
@@ -235,6 +241,6 @@ export const ToolbarMoreButton: React.FC<{
     data-tooltip="More actions"
     data-tooltip-pos="below"
   >
-    <IconDots size={16} />
+    <MoreIcon size="large" />
   </button>
 );

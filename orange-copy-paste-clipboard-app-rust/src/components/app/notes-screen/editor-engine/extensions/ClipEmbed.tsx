@@ -34,7 +34,7 @@ export const ClipChip: React.FC<{
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <KindIcon kind={kind} size={11} />
+      <KindIcon kind={kind} size="small" />
       <span className="ee-chip-label">{entryTitle(entry, 48)}</span>
     </span>
   );

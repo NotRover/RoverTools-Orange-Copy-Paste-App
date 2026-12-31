@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useClickOutside } from "../../../../hooks/useClickOutside";
 import type { ClipboardEntry } from "../../../../types";
-import { PinIcon } from "../../../entry-types/EntryTypePill";
 import {
   labelColor,
   labelColorKey,
@@ -11,13 +10,13 @@ import {
 } from "../../../../types";
 import { LabelIcon } from "../../../LabelIcon";
 import { LookPicker } from "../../groups-screen/GroupAvatar";
-import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
+import { TagIcon, PinIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
 import { labelNameProblem, MAX_LABEL_LENGTH } from "../../../../labelNames";
 import "./LabelManagerCard.css";
 
 const TagIconEl = <TagIcon />;
-const SaveIconEl = <SaveStarIcon size={11} filled />;
-const KeyIconEl = <KeyIcon size={11} strokeWidth={2.4} />;
+const SaveIconEl = <SaveStarIcon filled />;
+const KeyIconEl = <KeyIcon />;
 
 interface LabelManagerCardProps {
   labels: string[];
@@ -175,7 +174,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
       >
         {/* System label: Pinned */}
         <div className="gm-label-row gm-label-row--system">
-          <span className="gm-label-icon gm-label-icon--pinned">{PinIcon}</span>
+          <span className="gm-label-icon gm-label-icon--pinned"><PinIcon size="regular" /></span>
           <span className="gm-row-name">Pinned</span>
           <span className="gm-label-badge">System</span>
           <span className="gm-row-count">
@@ -228,7 +227,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
                     }}
                     onClick={() => handleSelectLabel(label)}
                   >
-                    <LabelIcon name={label} size={13} />
+                    <LabelIcon name={label} />
                     <span className="gm-chip-name">{label}</span>
                     <span className="gm-chip-count">{count}</span>
                   </button>
@@ -244,7 +243,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
           <div className="gm-divider" />
           <div className="gm-detail-panel">
             <div className="gm-detail-row">
-              <LabelIcon name={selectedLabel} size={16} />
+              <LabelIcon name={selectedLabel} size="large" />
               <span className="gm-detail-label">{selectedLabel}</span>
               <button
                 className="gm-detail-delete"
@@ -256,7 +255,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
                 }}
                 title="Delete label"
               >
-                <CloseIcon size={10} />
+                <CloseIcon size="small" />
               </button>
             </div>
 

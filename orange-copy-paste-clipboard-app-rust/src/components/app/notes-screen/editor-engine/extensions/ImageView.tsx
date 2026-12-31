@@ -50,7 +50,7 @@ const ImageView: React.FC<NodeViewProps> = ({ node, selected, updateAttributes, 
                 data-tooltip-pos="below"
                 aria-label="Open"
               >
-                <ExpandIcon size={12} />
+                <ExpandIcon />
               </button>
             )}
             <button
@@ -61,7 +61,7 @@ const ImageView: React.FC<NodeViewProps> = ({ node, selected, updateAttributes, 
               data-tooltip-pos="below"
               aria-label="Remove"
             >
-              <CloseIcon size={12} />
+              <CloseIcon />
             </button>
           </span>
           <span className="ee-image-sizes" onMouseDown={(e) => e.preventDefault()}>

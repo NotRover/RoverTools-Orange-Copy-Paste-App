@@ -43,7 +43,38 @@ import {
   MultiSelectIcon,
   RowsIcon,
   TrashIcon,
+  ExpandIcon,
+  BlockIcon,
+  ChevronDownIcon,
+  DotIcon,
+  ClipboardIcon,
+  CloudIcon,
+  CopyIcon,
+  CrownIcon,
+  LoginIcon,
+  FilterIcon,
+  SquaresIcon,
+  SearchIcon,
+  ShareIcon,
+  PeopleIcon,
+  CloseIcon,
+  NotesIcon,
+  LockIcon,
+  AddPeopleIcon,
 } from "../../icons";
+import {
+  CardCheckIcon,
+  CardClipboardIcon,
+  CardCommentIcon,
+  CardCopyIcon,
+  CardFileIcon,
+  CardIncomingIcon,
+  CardNewCommentIcon,
+  CardNoteIcon,
+  CardOutgoingIcon,
+  CardPinIcon,
+  CardRemovedIcon,
+} from "../../cardIcons";
 import { useMultiSelect } from "../../../hooks/useMultiSelect";
 import { timeAgoFor } from "../../../hooks/useRelativeTime";
 import {
@@ -92,33 +123,6 @@ import type {
   OwnerFilter,
 } from "../clipboard-screen/search-filter/FilterParts";
 import { LabelIcon } from "../../LabelIcon";
-import {
-  IconArrowDownLeft,
-  IconArrowUpRight,
-  IconArrowsMaximize,
-  IconBan,
-  IconCheck,
-  IconChevronDown,
-  IconCircleFilled,
-  IconClipboard,
-  IconCloud,
-  IconCopy,
-  IconCrown,
-  IconDoorEnter,
-  IconFile,
-  IconFilter,
-  IconLayoutGrid,
-  IconMessageCircle,
-  IconMessageCircleFilled,
-  IconPinFilled,
-  IconSearch,
-  IconShare,
-  IconUsers,
-  IconX,
-  IconNote as NoteIcon,
-  IconLock as LockSimpleIcon,
-  IconUsersPlus,
-} from "@tabler/icons-react";
 import { createPortal } from "react-dom";
 import "../card-menu/CardMenu.css";
 import {
@@ -402,13 +406,13 @@ const FeedCardMenu: React.FC<{
           className={`card-menu-item card-menu-item--copy${copied ? " card-menu-item--success" : ""}`}
           onClick={closeAfter(onCopy)}
         >
-          {copied ? <IconCheck size={13} /> : <IconCopy size={13} />}
+          {copied ? <CheckIcon /> : <CopyIcon />}
           <span>{copied ? "Copied!" : "Copy"}</span>
         </button>
       )}
       {onOpen && (
         <button className="card-menu-item" onClick={closeAfter(onOpen)}>
-          <IconArrowsMaximize size={13} />
+          <ExpandIcon />
           <span>Open</span>
         </button>
       )}
@@ -418,7 +422,7 @@ const FeedCardMenu: React.FC<{
           className="card-menu-item card-menu-item--danger-soft"
           onClick={closeAfter(onRemove)}
         >
-          <IconBan size={13} />
+          <BlockIcon />
           <span>Remove from group</span>
         </button>
       )}
@@ -427,7 +431,7 @@ const FeedCardMenu: React.FC<{
           className="card-menu-item card-menu-item--danger"
           onClick={closeAfter(onDeleteForMe)}
         >
-          <TrashIcon size={13} />
+          <TrashIcon />
           <span>Delete for me</span>
         </button>
       )}
@@ -553,7 +557,7 @@ const FeedFilterDropdown: React.FC<{
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <IconFilter size={12} />
+        <FilterIcon />
         {sf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{sf.activeFilterCount}</span>
         )}
@@ -723,9 +727,9 @@ const DirectionBadge: React.FC<{ incoming: boolean }> = ({ incoming }) => (
     data-tooltip-pos="right"
   >
     {incoming ? (
-      <IconArrowDownLeft size={11} />
+      <CardIncomingIcon />
     ) : (
-      <IconArrowUpRight size={11} />
+      <CardOutgoingIcon />
     )}
   </span>
 );
@@ -754,7 +758,7 @@ const OwnerBadge: React.FC<{
         className="sp-owner-avatar"
         url={owner?.avatar_url}
         label={owner?.display_name?.trim() || ""}
-        glyphSize={9}
+        glyphSize="small"
       />
       <span className="sp-owner-name">{name}</span>
     </span>
@@ -841,14 +845,14 @@ const RemovedRow: React.FC<{
   return (
     <div className="sp-removed-row">
       <span className="sp-removed-icon">
-        <IconBan size={11} />
+        <CardRemovedIcon />
       </span>
       <DirectionBadge incoming={incoming} />
       <OwnerBadge owner={owner} incoming={incoming} />
       <span
         className={`sp-list-source-badge sp-list-source-badge--${isNote ? "note" : "clip"}`}
       >
-        {isNote ? <NoteIcon size={10} /> : <IconClipboard size={10} />}
+        {isNote ? <CardNoteIcon /> : <CardClipboardIcon />}
       </span>
       <span className="sp-removed-text">{removedText(item, byMe, remover, incoming, what)}</span>
       <span
@@ -902,7 +906,7 @@ const CommentChip: React.FC<{
       data-tooltip-pos="top"
       aria-label={count === 0 ? "Add a comment" : `${count} comments`}
     >
-      {mark?.unread ? <IconMessageCircleFilled size={10} /> : <IconMessageCircle size={10} />}
+      {mark?.unread ? <CardNewCommentIcon /> : <CardCommentIcon />}
       {count > 0 && <span className="sp-cmt-chip-n">{count}</span>}
     </button>
   );
@@ -912,7 +916,7 @@ const CommentChip: React.FC<{
    both screens. Every feed card shape gets it. */
 const SelectBox: React.FC = () => (
   <div className="entry-card-checkbox">
-    <CheckIcon size={10} strokeWidth={3} />
+    <CardCheckIcon strokeWidth={3} />
   </div>
 );
 
@@ -1018,7 +1022,7 @@ const ClipFeedCard: React.FC<{
           <DirectionBadge incoming={incoming} />
           {showSourceBadge && (
             <span className="sp-list-source-badge sp-list-source-badge--clip">
-              <IconClipboard size={10} />
+              <CardClipboardIcon />
             </span>
           )}
           <span className="sp-list-type-wrap">
@@ -1043,7 +1047,7 @@ const ClipFeedCard: React.FC<{
               className={`sp-list-action${copied ? " sp-list-action--done" : ""}`}
               onClick={handleCopy}
             >
-              {copied ? <IconCheck size={10} /> : <IconCopy size={10} />}
+              {copied ? <CardCheckIcon strokeWidth={2} /> : <CardCopyIcon />}
             </button>
           )}
         </div>
@@ -1103,7 +1107,7 @@ const ClipFeedCard: React.FC<{
       <div className="card-file-preview">
         {paths.slice(0, 3).map((p) => (
           <div key={p} className="card-file-preview-item">
-            <IconFile size={9} />
+            <CardFileIcon strokeWidth={2} />
             <span className="card-file-preview-name">
               {fileNameFromPath(p)}
             </span>
@@ -1131,7 +1135,7 @@ const ClipFeedCard: React.FC<{
             <div className="card-chips">
               {showSourceBadge && (
                 <span className="card-type-chip sp-source-chip--clip">
-                  <IconClipboard size={9} />
+                  <CardClipboardIcon />
                   <span className="card-type-label">Clipboard</span>
                 </span>
               )}
@@ -1149,7 +1153,7 @@ const ClipFeedCard: React.FC<{
             </div>
             {copied ? (
               <span className="card-time card-time--copied">
-                <IconCheck size={9} />
+                <CardCheckIcon strokeWidth={2} />
                 Copied
               </span>
             ) : (
@@ -1164,7 +1168,7 @@ const ClipFeedCard: React.FC<{
                 data-tooltip="Copy"
                 data-tooltip-pos="top"
               >
-                <IconCopy size={10} />
+                <CardCopyIcon />
               </button>
             )}
           </div>
@@ -1251,7 +1255,7 @@ const NoteFeedCard: React.FC<{
           {selecting && <SelectBox />}
           <DirectionBadge incoming={incoming} />
           <span className="sp-list-note-badge">
-            <NoteIcon size={12} />
+            <CardNoteIcon size="regular" />
           </span>
           <OwnerBadge owner={owner} incoming={incoming} />
           <div className="sp-list-note-content">
@@ -1306,7 +1310,7 @@ const NoteFeedCard: React.FC<{
             <div className="ns-card-chips">
               {showSourceBadge && (
                 <span className="card-type-chip sp-source-chip--note">
-                  <NoteIcon size={9} />
+                  <CardNoteIcon />
                   <span className="card-type-label">Note</span>
                 </span>
               )}
@@ -1320,7 +1324,7 @@ const NoteFeedCard: React.FC<{
                     className="ns-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <LabelIcon name={g} size={12} />
+                    <LabelIcon name={g} size="small" />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -1329,7 +1333,7 @@ const NoteFeedCard: React.FC<{
             <span
               className={`ns-card-time${note.pinned ? " ns-card-time--pinned" : ""}`}
             >
-              {note.pinned && <IconPinFilled size={8} />}
+              {note.pinned && <CardPinIcon />}
               {timeAgoFor(note.updated_at, `note:${note.id}`)}
             </span>
           </div>
@@ -1427,7 +1431,7 @@ const ReadOnlyNotePanel: React.FC<{
                     className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <LabelIcon name={g} size={12} />
+                    <LabelIcon name={g} size="small" />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -1442,7 +1446,7 @@ const ReadOnlyNotePanel: React.FC<{
         </div>
 
         <div className="ns-readonly-bar">
-          <LockSimpleIcon size={12} />
+          <LockIcon />
           <span>
             {incoming
               ? sharer
@@ -1517,7 +1521,7 @@ const CreateForm: React.FC<{
           {loading ? "Creating..." : "Create"}
         </button>
         <button className="sp-inline-btn" onClick={onCancel}>
-          <IconX size={10} />
+          <CloseIcon size="small" />
         </button>
       </div>
     </div>
@@ -1558,7 +1562,7 @@ const JoinForm: React.FC<{
           {loading ? "Joining..." : "Join"}
         </button>
         <button className="sp-inline-btn" onClick={onCancel}>
-          <IconX size={10} />
+          <CloseIcon size="small" />
         </button>
       </div>
     </div>
@@ -1835,7 +1839,7 @@ const GroupSettings: React.FC<{
                   data-tooltip-pos="top"
                   aria-label="Applies on all your signed-in devices"
                 >
-                  <IconCloud size={11} stroke={2} />
+                  <CloudIcon />
                 </span>
               </span>
               <span className="sp-toggle-desc">
@@ -2027,7 +2031,7 @@ const GroupSettings: React.FC<{
                       className="sp-member-pic"
                       url={m.avatar_url}
                       label={m.display_name || ""}
-                      glyphSize={10}
+                      glyphSize="small"
                     />
                     <span className="sp-member-name">
                       {m.user_id === selfUserId
@@ -2041,7 +2045,7 @@ const GroupSettings: React.FC<{
                         data-tooltip-pos="above"
                         aria-label="Owner"
                       >
-                        <IconCrown size={12} />
+                        <CrownIcon />
                       </span>
                     )}
                     {!m.has_group_key && (
@@ -2089,8 +2093,7 @@ const GroupSettings: React.FC<{
                       data-tooltip={m.online ? "Online now" : "Offline"}
                       data-tooltip-pos="left"
                     >
-                      <IconCircleFilled
-                        size={8}
+                      <DotIcon
 
                         color={m.online ? "#22c55e" : "#6b7280"}
                       />
@@ -2125,7 +2128,7 @@ const GroupSettings: React.FC<{
                   data-tooltip="Copy code"
                   data-tooltip-pos="top"
                 >
-                  {copied === "code" ? <IconCheck size={12} /> : <IconCopy size={12} />}
+                  {copied === "code" ? <CheckIcon /> : <CopyIcon />}
                   <span className="sp-btn-label">
                     {copied === "code" ? "Copied" : "Copy code"}
                   </span>
@@ -2140,9 +2143,9 @@ const GroupSettings: React.FC<{
                   data-tooltip-pos="top"
                 >
                   {copied === "link" ? (
-                    <IconCheck size={12} />
+                    <CheckIcon />
                   ) : (
-                    <IconShare size={12} />
+                    <ShareIcon />
                   )}
                   <span className="sp-btn-label">
                     {copied === "link" ? "Copied" : "Copy link"}
@@ -3765,7 +3768,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="All items"
           data-tooltip-pos="below"
         >
-          <IconLayoutGrid size={12} />
+          <SquaresIcon />
         </button>
         <button
           className={`sp-feed-seg-btn${feedFilter === "clipboard" ? " sp-feed-seg-btn--active" : ""}`}
@@ -3773,7 +3776,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="Clipboard only"
           data-tooltip-pos="below"
         >
-          <IconClipboard size={11} />
+          <ClipboardIcon />
         </button>
         <button
           className={`sp-feed-seg-btn${feedFilter === "notes" ? " sp-feed-seg-btn--active" : ""}`}
@@ -3781,7 +3784,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="Notes only"
           data-tooltip-pos="below"
         >
-          <NoteIcon size={11} />
+          <NotesIcon />
         </button>
       </div>
       <div className="cs-toolbar-sep" />
@@ -3806,7 +3809,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         }}
         tilesLabel="Cards"
         listLabel="Rows"
-        listIcon={<RowsIcon size={12} />}
+        listIcon={<RowsIcon />}
       />
       {/* Nothing to select in an empty feed, and nothing removable in one
           where everything belongs to other members. */}
@@ -3831,7 +3834,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
               }
               data-tooltip-pos="below"
             >
-              <MultiSelectIcon size={13} />
+              <MultiSelectIcon />
               {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                 <span className="cs-tb-badge">{multiSelect.selectedCount}</span>
               )}
@@ -3863,7 +3866,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             data-tooltip="Clear placeholders"
             data-tooltip-pos="below"
           >
-            <TrashIcon size={13} />
+            <TrashIcon />
             <span className="cs-tb-n">{removedCount}</span>
           </button>
         </>
@@ -3982,7 +3985,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
               <div ref={feedScrollRef} className="sp-feed-scroll">
                 {feedItems.length === 0 ? (
                   <div className="sp-feed-empty">
-                    <IconSearch size={38} />
+                    <SearchIcon size="screen" />
                     <span className="sp-feed-empty-title">
                       {isFiltering ? "No results" : "Nothing shared yet"}
                     </span>
@@ -4031,9 +4034,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                                 {items.length}
                               </span>
                             )}
-                            <IconChevronDown
+                            <ChevronDownIcon
                               className="sp-timeline-day-chevron"
-                              size={10}
                             />
                           </button>
                           <div
@@ -4204,7 +4206,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         ) : (
           <div className="sp-no-selection">
             <div className="sp-no-selection-inner">
-              <IconUsers size={40} />
+              <PeopleIcon size="screen" />
               <span className="sp-no-selection-title">
                 {groups.length === 0 ? "No groups yet" : "Pick a group"}
               </span>
@@ -4298,7 +4300,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           {groups.length === 0 && !loaded ? null : groups.length === 0 ? (
             <div className="sp-panel-empty">
               <span className="sp-panel-empty-icon">
-                <IconUsers size={22} />
+                <PeopleIcon size="xlarge" />
               </span>
               <span className="sp-panel-empty-title">
                 {!signedIn
@@ -4364,7 +4366,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                               data-tooltip-pos="left"
                               aria-label="You own this group"
                             >
-                              <IconCrown size={13} />
+                              <CrownIcon />
                             </span>
                           )}
                           <MemberFaces
@@ -4378,7 +4380,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                               data-tooltip="Copies new items to your clipboard"
                               data-tooltip-pos="left"
                             >
-                              <IconClipboard size={9} />
+                              <ClipboardIcon size="small" />
                             </span>
                           )}
                           {rules > 0 && (
@@ -4387,7 +4389,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                               data-tooltip="Shares matching new items automatically"
                               data-tooltip-pos="left"
                             >
-                              <IconFilter size={9} />
+                              <FilterIcon size="small" />
                             </span>
                           )}
                         </span>
@@ -4488,7 +4490,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 }
                 data-tooltip-pos="top"
               >
-                <IconUsersPlus size={14} />
+                <AddPeopleIcon />
                 Create
               </button>
               <button
@@ -4507,7 +4509,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 }
                 data-tooltip-pos="top"
               >
-                <IconDoorEnter size={14} />
+                <LoginIcon />
                 Join
               </button>
             </div>

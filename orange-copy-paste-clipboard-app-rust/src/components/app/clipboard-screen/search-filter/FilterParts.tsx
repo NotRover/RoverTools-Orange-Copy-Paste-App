@@ -1,16 +1,17 @@
 import { sharedNow } from "../../../../clock";
 import React from "react";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconCloudCheck,
-  IconCloudOff,
-  IconShare,
-} from "@tabler/icons-react";
 import type { DisplayKind, Group } from "../../../../types";
 import { labelColor } from "../../../../types";
 import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
-import { CloseIcon, FilterIcon } from "../../../icons";
+import {
+  CloseIcon,
+  FilterIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CloudDoneIcon,
+  CloudOffIcon,
+  ShareIcon,
+} from "../../../icons";
 import "./SearchFilter.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -115,14 +116,14 @@ export const OwnerChips: React.FC<{
       on={value === "mine"}
       onToggle={() => set(value === "mine" ? "any" : "mine")}
       count={counts?.mine}
-      icon={<IconArrowUp size={10} />}
+      icon={<ArrowUpIcon />}
     />
     <FilterChip
       label="From others"
       on={value === "others"}
       onToggle={() => set(value === "others" ? "any" : "others")}
       count={counts?.others}
-      icon={<IconArrowDown size={10} />}
+      icon={<ArrowDownIcon />}
     />
   </>
 );
@@ -167,7 +168,7 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
     }${secondary && compact ? " cs-filter-card--compact" : ""}`}
   >
     <div className="cs-card-head">
-      <FilterIcon size={12} className="cs-card-head-icon" />
+      <FilterIcon className="cs-card-head-icon" />
       <span className="cs-card-title">Filters</span>
       <span className="cs-card-result">
         <b>{matched}</b> of {total}
@@ -271,7 +272,7 @@ export const LabelChips: React.FC<LabelChipsProps> = ({
           onToggle={() => onToggle(g)}
           count={counts?.[g]}
           color={c}
-          icon={<LabelIcon name={g} size={13} />}
+          icon={<LabelIcon name={g} />}
         />
       );
     })}
@@ -340,7 +341,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
         className={`cs-seg-btn${cloudFilter === "in" ? " cs-seg-btn--on" : ""}`}
         onClick={() => setCloudFilter(cloudFilter === "in" ? "any" : "in")}
       >
-        <IconCloudCheck size={11} />
+        <CloudDoneIcon />
         In cloud
         {counts?.inCloud !== undefined && (
           <span className="cs-seg-count">{counts.inCloud}</span>
@@ -350,7 +351,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
         className={`cs-seg-btn${cloudFilter === "out" ? " cs-seg-btn--on" : ""}`}
         onClick={() => setCloudFilter(cloudFilter === "out" ? "any" : "out")}
       >
-        <IconCloudOff size={11} />
+        <CloudOffIcon />
         Local
         {counts?.localOnly !== undefined && (
           <span className="cs-seg-count">{counts.localOnly}</span>
@@ -375,7 +376,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
               setShareFilter(shareFilter === "shared" ? "any" : "shared")
             }
           >
-            <IconShare size={11} />
+            <ShareIcon />
             In a group
             {counts?.shared !== undefined && (
               <span className="cs-seg-count">{counts.shared}</span>
@@ -402,7 +403,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
               on={selectedGroupIds.has(s.id)}
               onToggle={() => toggleGroup(s.id)}
               count={counts?.groups?.[s.id]}
-              icon={<IconShare size={10} />}
+              icon={<ShareIcon />}
             />
           ))}
         </ChipRow>
@@ -522,7 +523,7 @@ export const ActiveFilterStrip: React.FC<ActiveFilterStripProps> = ({
   if (names.length === 0) return null;
   return (
     <div className="cs-filter-strip">
-      <FilterIcon size={10} className="cs-filter-strip-icon" />
+      <FilterIcon className="cs-filter-strip-icon" />
       <span>
         Showing{" "}
         <span className="cs-filter-strip-count">
@@ -531,7 +532,7 @@ export const ActiveFilterStrip: React.FC<ActiveFilterStripProps> = ({
       </span>
       <span className="cs-filter-strip-names">{names.join(", ")}</span>
       <button className="cs-filter-strip-clear" onClick={onClear}>
-        <CloseIcon size={8} />
+        <CloseIcon size="small" />
         Clear
       </button>
     </div>

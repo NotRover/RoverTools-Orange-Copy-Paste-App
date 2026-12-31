@@ -1,11 +1,5 @@
 import React, { useMemo, useState } from "react";
-import {
-  IconAlertCircle,
-  IconChevronDown,
-  IconDownload,
-  IconRefresh,
-  IconX,
-} from "@tabler/icons-react";
+import { AlertIcon, ChevronDownIcon, DownloadIcon, RefreshIcon, CloseIcon } from "../../icons";
 import type { Updater } from "../../../hooks/useUpdater";
 import { parseNotes, type ParsedNotes } from "./parseNotes";
 import "./UpdateBanner.css";
@@ -52,11 +46,11 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
     <div className="app-update" role="status" aria-live="polite" data-stage={stage}>
       <span className="app-update-icon" aria-hidden="true">
         {stage === "error" ? (
-          <IconAlertCircle size={15} />
+          <AlertIcon size="large" />
         ) : stage === "ready" ? (
-          <IconRefresh size={14} />
+          <RefreshIcon />
         ) : (
-          <IconDownload size={14} />
+          <DownloadIcon />
         )}
       </span>
 
@@ -76,8 +70,7 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
                 aria-expanded={notesOpen}
               >
                 What's new
-                <IconChevronDown
-                  size={10}
+                <ChevronDownIcon
                   className={notesOpen ? "is-open" : undefined}
                 />
               </button>
@@ -116,7 +109,7 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
         <div className="app-update-primary-wrap">
           {stage === "ready" ? (
             <button type="button" className="app-update-primary" onClick={install} disabled={busy}>
-              <IconRefresh size={13} />
+              <RefreshIcon />
               Restart &amp; install
             </button>
           ) : (
@@ -126,7 +119,7 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
               onClick={download}
               disabled={busy}
             >
-              <IconDownload size={13} />
+              <DownloadIcon />
               {stage === "error" ? "Try again" : "Download"}
             </button>
           )}
@@ -168,7 +161,7 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
             data-tooltip="Remind me later"
             data-tooltip-pos="bottom"
           >
-            <IconX size={12} />
+            <CloseIcon />
           </button>
         )}
       </div>

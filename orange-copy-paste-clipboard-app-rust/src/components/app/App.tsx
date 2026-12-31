@@ -59,7 +59,6 @@ import {
   type ToastGlyph,
   type ToastRequest,
 } from "./toast/toastBus";
-import { IconCloud, IconCloudExclamation } from "@tabler/icons-react";
 import TooltipPortal from "./tooltip/TooltipPortal";
 import UpdateBanner from "./update-banner/UpdateBanner";
 import { useHealthWarning } from "../../hooks/useHealthWarning";
@@ -78,6 +77,8 @@ import {
   RestoreIcon,
   WindowCloseIcon,
   WarningIcon,
+  CloudIcon,
+  CloudAlertIcon,
 } from "../icons";
 import { switchTheme } from "./switchTheme";
 import "./App.css";
@@ -297,13 +298,13 @@ function toastGlyph(glyph: ToastGlyph | undefined, tone?: string) {
     case "trash":
       return <TrashIcon />;
     case "pin":
-      return <PinIcon size={13} />;
+      return <PinIcon size="regular" />;
     case "warning":
       return <WarningIcon />;
     case "cloud-off":
-      return <IconCloudExclamation size={13} />;
+      return <CloudAlertIcon />;
     default:
-      return <IconCloud size={13} />;
+      return <CloudIcon />;
   }
 }
 

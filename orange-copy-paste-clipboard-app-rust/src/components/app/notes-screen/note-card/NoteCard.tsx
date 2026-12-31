@@ -1,14 +1,21 @@
 import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
 import { labelColor } from "../../../../types";
-import { CheckIcon, PinIcon, TrashIcon } from "../../../icons";
+import {
+  CardCheckIcon,
+  CardNotSyncedIcon,
+  CardPinIcon,
+  CardShareIcon,
+  CardSyncedIcon,
+  CardTrashIcon,
+  CardUploadIcon,
+} from "../../../cardIcons";
 import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
 import { deriveNoteTitle } from "../notes-utils";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import NotePreview from "../NotePreview";
-import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare } from "@tabler/icons-react";
 import "./note-card.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -73,7 +80,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
     >
       {isSelecting && (
         <span className="ns-card-checkbox">
-          <CheckIcon size={10} strokeWidth={3} />
+          <CardCheckIcon strokeWidth={3} />
         </span>
       )}
       <div className="ns-card-body">
@@ -96,7 +103,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
           <div className="ns-card-chips">
             {note.pinned && (
               <span className="ns-chip ns-chip--pinned">
-                <PinIcon size={9} />
+                <CardPinIcon />
                 <span className="ns-chip-label">Pinned</span>
               </span>
             )}
@@ -109,7 +116,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
                   className="ns-chip"
                   style={{ background: c.bg, color: c.fg }}
                 >
-                  <LabelIcon name={g} size={12} />
+                  <LabelIcon name={g} size="small" />
                   <span className="ns-chip-label">{g}</span>
                 </span>
               );
@@ -123,7 +130,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               className="ns-card-sync ns-card-sync--shared"
               data-tooltip={`Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`}
             >
-              <IconShare size={15} />
+              <CardShareIcon size="large" />
               {sharedGroupNames.length > 1 && (
                 <span className="ns-card-sync-count">
                   {sharedGroupNames.length}
@@ -143,16 +150,16 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               }
             >
               {syncState === "synced" ? (
-                <IconCloudCheck size={15} />
+                <CardSyncedIcon size="large" />
               ) : syncState === "refused" ? (
-                <IconCloudOff size={15} />
+                <CardNotSyncedIcon size="large" />
               ) : (
-                <IconCloudUp size={15} />
+                <CardUploadIcon size="large" />
               )}
             </span>
           )}
           <span className="ns-card-time ns-card-time--pinned">
-            {note.pinned && <PinIcon size={9} filled />}
+            {note.pinned && <CardPinIcon />}
             {relTime}
           </span>
         </div>
@@ -166,7 +173,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
         data-tooltip="Delete"
         data-tooltip-pos="left"
       >
-        <TrashIcon size={10} />
+        <CardTrashIcon />
       </button>
     </div>
   );

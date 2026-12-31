@@ -481,7 +481,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               data-tooltip="New note"
               data-tooltip-pos="below"
             >
-              <PlusIcon size={13} />
+              <PlusIcon />
             </button>
 
             <div className="cs-toolbar-sep" />
@@ -525,7 +525,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                 }
                 data-tooltip-pos="below"
               >
-                <MultiSelectIcon size={13} />
+                <MultiSelectIcon />
                 {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                   <span className="cs-tb-badge">
                     {multiSelect.selectedCount}
@@ -620,7 +620,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
         >
           {notes.length === 0 ? (
             <div className="ns-empty">
-              <NotesIcon size={36} className="ns-empty-icon" />
+              <NotesIcon size="screen" className="ns-empty-icon" />
               <h3 className="ns-empty-title">No notes yet</h3>
               <p className="ns-empty-subtitle">
                 Click New note to write your first note.
@@ -628,7 +628,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
             </div>
           ) : sortedNotes.length === 0 ? (
             <div className="cs-no-results">
-              <SearchXIcon size={44} className="cs-no-results-icon" />
+              <SearchXIcon size="screen" className="cs-no-results-icon" />
               <p className="cs-no-results-title">No matching notes</p>
               <p className="cs-no-results-subtitle">
                 {search.trim() ? (
@@ -665,10 +665,9 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                       }
                       aria-expanded={!collapsedSections.pinned}
                     >
-                      <PinIcon size={9} />
+                      <PinIcon size="regular" />
                       Pinned
                       <ChevronRightIcon
-                        size={10}
                         className={`ns-section-chevron${collapsedSections.pinned ? "" : " ns-section-chevron--open"}`}
                       />
                     </button>
@@ -685,10 +684,9 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
                       }
                       aria-expanded={!collapsedSections.notes}
                     >
-                      <NotesIcon size={10} />
+                      <NotesIcon />
                       Notes
                       <ChevronRightIcon
-                        size={10}
                         className={`ns-section-chevron${collapsedSections.notes ? "" : " ns-section-chevron--open"}`}
                       />
                     </button>

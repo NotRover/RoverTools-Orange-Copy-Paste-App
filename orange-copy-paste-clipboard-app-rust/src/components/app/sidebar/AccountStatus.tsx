@@ -1,7 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
-import { IconCloudUp, IconHistory } from "@tabler/icons-react";
+import { CloudUploadIcon, HistoryIcon } from "../../icons";
 import { formatBytes, timeAgo } from "../../../types";
 import type { SyncDevice, SyncIndicator, SyncQuota, SyncStatusInfo, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
@@ -100,13 +100,13 @@ function sinceShort(ms: number): string {
 /** One fact about syncing: an icon, a figure if it has one, and the words
  *  in its tooltip. */
 function Fact({ icon: Icon, words, children }: {
-  icon: typeof IconCloudUp;
+  icon: typeof CloudUploadIcon;
   words: string;
   children?: React.ReactNode;
 }) {
   return (
     <span className="sbacct-fact" role="img" aria-label={words} title={words}>
-      <Icon size={13} />
+      <Icon size="regular" />
       {children}
     </span>
   );
@@ -239,7 +239,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
           className="sbacct-pic"
           url={user?.avatar_url}
           label={user?.display_name || user?.email || ""}
-          glyphSize={13}
+          glyphSize="regular"
         />
         <span className="nav-sync-dot" aria-hidden />
       </button>
@@ -260,12 +260,12 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                 className="sbacct-pic sbacct-pic--lg"
                 url={user?.avatar_url}
                 label={user?.display_name || user?.email || ""}
-                glyphSize={16}
+                glyphSize="large"
               />
               <div className="sbacct-pop-names">
                 <div className="sbacct-pop-name-row">
                   <span className="sbacct-pop-name">{name}</span>
-                  <Fact icon={IconHistory} words={syncedWords}>
+                  <Fact icon={HistoryIcon} words={syncedWords}>
                     {lastSynced ? sinceShort(lastSynced) : "-"}
                   </Fact>
                 </div>
@@ -290,7 +290,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                   {thisName}
                 </span>
                 {waiting > 0 && (
-                  <Fact icon={IconCloudUp} words={`${waiting} change${waiting === 1 ? "" : "s"} waiting to upload`}>
+                  <Fact icon={CloudUploadIcon} words={`${waiting} change${waiting === 1 ? "" : "s"} waiting to upload`}>
                     {waiting}
                   </Fact>
                 )}

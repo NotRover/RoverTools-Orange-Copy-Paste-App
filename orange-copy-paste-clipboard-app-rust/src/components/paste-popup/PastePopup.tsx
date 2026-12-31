@@ -36,14 +36,19 @@ import {
   useSecretReveal,
 } from "../entry-types/SecretContent";
 import { DegradedPill } from "../DegradedPill";
-import { IconGripVertical, IconHelp } from "@tabler/icons-react";
 import {
   CloseIcon,
   PinIcon,
   CopyIcon,
   TrashIcon,
   SearchIcon,
+  GripIcon,
+  HelpIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  SidePanelIcon,
 } from "../icons";
+import { CardPinIcon } from "../cardIcons";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import {
   shouldConfirmDelete,
@@ -479,9 +484,8 @@ const PastePopup: React.FC = () => {
     >
       {/* Header */}
       <div className="paste-header" onMouseDown={onHeaderDrag}>
-        <IconGripVertical
+        <GripIcon
           className="paste-grip"
-          size={14}
           aria-hidden="true"
         />
         <div className="paste-header-left">
@@ -496,7 +500,7 @@ const PastePopup: React.FC = () => {
           aria-label="How to use quick paste"
           onMouseDown={stop}
         >
-          <IconHelp size={13} aria-hidden="true" />
+          <HelpIcon aria-hidden="true" />
           <div className="paste-help-pop" role="tooltip">
             <span className="paste-help-title">How to use</span>
             <ul className="paste-help-list">
@@ -549,7 +553,7 @@ const PastePopup: React.FC = () => {
           onMouseDown={stop}
           onClick={togglePreview}
         >
-          <PreviewPanelIcon open={previewOpen} />
+          <SidePanelIcon filled={previewOpen} />
         </button>
         <button
           className="paste-close"
@@ -557,13 +561,13 @@ const PastePopup: React.FC = () => {
           onMouseDown={stop}
           onClick={handleClose}
         >
-          <CloseIcon size={10} />
+          <CloseIcon size="small" />
         </button>
       </div>
 
       {/* Search */}
       <div className="paste-search">
-        <SearchIcon size={13} />
+        <SearchIcon />
         <input
           ref={searchRef}
           className="paste-search-input"
@@ -585,7 +589,7 @@ const PastePopup: React.FC = () => {
               searchRef.current?.focus();
             }}
           >
-            <CloseIcon size={9} />
+            <CloseIcon size="small" />
           </button>
         )}
       </div>
@@ -594,7 +598,7 @@ const PastePopup: React.FC = () => {
       <div className="paste-body">
         {entries.length === 0 ? (
           <div className="paste-empty">
-            <SearchIcon size={26} />
+            <SearchIcon size="panel" />
             <span>{query ? "No matches" : tab === "pinned" ? "No pinned items" : "No recent items"}</span>
           </div>
         ) : (
@@ -644,7 +648,7 @@ const PastePopup: React.FC = () => {
                 )}
 
                 <span className="paste-item-meta">
-                  {entry.pinned && <PinIcon className="paste-pin-icon" size={9} filled />}
+                  {entry.pinned && <CardPinIcon className="paste-pin-icon" />}
                   <span className="paste-item-time">{relativeTime(entry.timestamp)}</span>
                 </span>
 
@@ -659,7 +663,7 @@ const PastePopup: React.FC = () => {
                       handlePin(entry);
                     }}
                   >
-                    <PinIcon size={12} filled={entry.pinned} />
+                    <PinIcon size="regular" filled={entry.pinned} />
                   </span>
                   <span
                     className="paste-ia paste-ia--copy"
@@ -670,7 +674,7 @@ const PastePopup: React.FC = () => {
                       handleCopyOnly(entry.id);
                     }}
                   >
-                    <CopyIcon size={12} />
+                    <CopyIcon />
                   </span>
                   <span
                     className="paste-ia paste-ia--danger"
@@ -681,7 +685,7 @@ const PastePopup: React.FC = () => {
                       handleDelete(entry);
                     }}
                   >
-                    <TrashIcon size={12} />
+                    <TrashIcon />
                   </span>
                 </span>
               </button>
@@ -695,7 +699,7 @@ const PastePopup: React.FC = () => {
       {/* Hints */}
       <div className="paste-hints">
         <span className="paste-hint"><kbd>1-{numbered === 10 ? "0" : numbered}</kbd> paste</span>
-        <span className="paste-hint"><kbd><ArrowKeyIcon dir="up" />Up</kbd><kbd><ArrowKeyIcon dir="down" />Dn</kbd> move</span>
+        <span className="paste-hint"><kbd><ArrowUpIcon size="small" />Up</kbd><kbd><ArrowDownIcon size="small" />Dn</kbd> move</span>
         <span className="paste-hint"><kbd>Enter</kbd> paste</span>
         <span className="paste-hint"><kbd>type</kbd> search</span>
       </div>
@@ -714,32 +718,6 @@ const PastePopup: React.FC = () => {
     </div>
   );
 };
-
-/** Up / down arrow glyph for the move hint (SVG, not a unicode arrow). */
-const ArrowKeyIcon: React.FC<{ dir: "up" | "down" }> = ({ dir }) => (
-  <svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round">
-    {dir === "up" ? (
-      <>
-        <line x1="12" y1="19" x2="12" y2="5" />
-        <polyline points="6 11 12 5 18 11" />
-      </>
-    ) : (
-      <>
-        <line x1="12" y1="5" x2="12" y2="19" />
-        <polyline points="6 13 12 19 18 13" />
-      </>
-    )}
-  </svg>
-);
-
-/** Small two-pane glyph for the preview toggle. */
-const PreviewPanelIcon: React.FC<{ open: boolean }> = ({ open }) => (
-  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8}>
-    <rect x="3" y="4" width="18" height="16" rx="2" />
-    <line x1="15" y1="4" x2="15" y2="20" />
-    {open && <rect x="15" y="4" width="6" height="16" fill="currentColor" opacity="0.25" stroke="none" />}
-  </svg>
-);
 
 /** A secret row's mask, which shows the text while Alt is held on it. */
 const RowSecret: React.FC<{ entry: ClipboardEntry; peek: boolean }> = ({
@@ -851,7 +829,7 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
       label: g,
       node: (
         <span className="paste-preview-label" style={{ background: gc.bg, color: gc.fg }}>
-          <LabelIcon name={g} size={12} />
+          <LabelIcon name={g} size="small" />
           <span className="paste-preview-label-label">{g}</span>
         </span>
       ),
@@ -914,16 +892,16 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
       <div className="paste-preview-actions">
         <button className={`paste-pa paste-pa--pin${entry.pinned ? " is-on" : ""}`} title={entry.pinned ? "Unpin" : "Pin"} onMouseDown={stop} onClick={() => onPin(entry)}>
           <span>{entry.pinned ? "Unpin" : "Pin"}</span>
-          <PinIcon size={13} filled={entry.pinned} />
+          <PinIcon size="regular" filled={entry.pinned} />
         </button>
         <button className="paste-pa paste-pa--copy" title="Copy without pasting" onMouseDown={stop} onClick={() => onCopy(entry.id)}>
           <span>Copy</span>
-          <CopyIcon size={13} />
+          <CopyIcon />
         </button>
         <span className="paste-pa-divider" />
         <button className="paste-pa paste-pa--danger" title="Delete" onMouseDown={stop} onClick={() => onDelete(entry)}>
           <span>Delete</span>
-          <TrashIcon size={13} />
+          <TrashIcon />
         </button>
       </div>
     </div>

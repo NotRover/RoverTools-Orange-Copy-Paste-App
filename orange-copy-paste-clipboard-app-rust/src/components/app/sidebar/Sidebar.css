@@ -80,7 +80,6 @@
 
 .nav-btn--clipboard { --nav-hue: var(--accent); }
 .nav-btn--notes { --nav-hue: #ec407a; }
-.nav-btn--shortcuts { --nav-hue: #4caf50; }
 
 /* On the light ground the hues are darkened, so they still read. */
 [data-theme="light"] .nav-btn {

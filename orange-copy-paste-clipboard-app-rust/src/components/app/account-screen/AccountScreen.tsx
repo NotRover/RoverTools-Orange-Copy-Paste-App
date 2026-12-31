@@ -36,24 +36,6 @@ import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
 import { showOnlyNotesCloud } from "../notes-screen/notes-filter/NotesFilterDropdown";
 import {
-  IconAlertCircle,
-  IconChartBar,
-  IconCheck,
-  IconChevronDown,
-  IconChevronRight,
-  IconChevronUp,
-  IconCloud,
-  IconCloudCheck,
-  IconCloudUp,
-  IconDeviceDesktop,
-  IconKey,
-  IconKeyFilled,
-  IconLogout,
-  IconPackage,
-  IconServer,
-  IconStack2,
-} from "@tabler/icons-react";
-import {
   AndroidIcon,
   AppleIcon,
   ClipboardIcon,
@@ -61,6 +43,21 @@ import {
   LinuxIcon,
   NotesIcon,
   WindowsIcon,
+  AlertIcon,
+  BarChartIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  ChevronUpIcon,
+  CloudIcon,
+  CloudDoneIcon,
+  CloudUploadIcon,
+  DesktopIcon,
+  KeyIcon,
+  LogoutIcon,
+  PackageIcon,
+  ServerIcon,
+  LayersIcon,
 } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { haltedText } from "../offline-bar/OfflineBar";
@@ -135,7 +132,7 @@ function deviceIcon(platform: string) {
   if (p.includes("mac") || p.includes("darwin") || p.includes("ios")) return AppleIcon;
   if (p.includes("android")) return AndroidIcon;
   if (p.includes("linux")) return LinuxIcon;
-  return IconDeviceDesktop;
+  return DesktopIcon;
 }
 
 // ── Account & Cloud Sync screen ───────────────────────────────────────
@@ -1286,7 +1283,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           <div className="auth-card">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <IconKey size={20} />
+                <KeyIcon size="xlarge" />
               </div>
               <h3 className="auth-title">Save your recovery code</h3>
               <p className="auth-subtitle">
@@ -1398,7 +1395,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           <div className="auth-card">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <IconCloudCheck size={20} />
+                <CloudDoneIcon size="xlarge" />
               </div>
               <h3 className="auth-title">
                 {changeOpen ? "Change your password" : "Set a new password"}
@@ -1520,7 +1517,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           /* ── Sync disabled: enable hero ── */
           <div className="acct-card acct-hero">
             <div className="acct-hero-badge">
-              <IconCloudCheck size={26} />
+              <CloudDoneIcon size="panel" />
             </div>
             <h3 className="acct-hero-title">Sync across your devices</h3>
             <p className="acct-hero-desc">
@@ -1542,7 +1539,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           <div className="auth-card auth-card--waiting">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <IconCloudUp size={20} />
+                <CloudUploadIcon size="xlarge" />
               </div>
               <h3 className="auth-title">
                 {syncStatus?.stopped
@@ -1570,7 +1567,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             <div className="auth-card">
               <div className="auth-brand">
                 <div className="auth-brand-badge">
-                  <IconCloudCheck size={20} />
+                  <CloudDoneIcon size="xlarge" />
                 </div>
                 <h3 className="auth-title">
                   {oauthStage === "password"
@@ -1668,7 +1665,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   {resetSent ? (
                     <div className="auth-reset-done">
                       <span className="auth-reset-check">
-                        <IconCheck size={16} />
+                        <CheckIcon size="large" />
                       </span>
                       <p>
                         If an account exists for <strong>{resetEmail}</strong>,
@@ -1836,7 +1833,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         conn?.configured === false
                       }
                     >
-                      <GoogleIcon size={16} />
+                      <GoogleIcon />
                       {oauthLoading
                         ? "Waiting for browser..."
                         : "Continue with Google"}
@@ -1856,7 +1853,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               )}
 
               <div className="auth-secure">
-                <IconKeyFilled size={12} />
+                <KeyIcon />
                 End-to-end encrypted. Only you can read it, and group members can read what you share with them.
               </div>
             </div>
@@ -1888,7 +1885,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   className="acct-avatar"
                   url={syncUser.avatar_url}
                   label={syncUser.display_name || syncUser.email || "?"}
-                  glyphSize={18}
+                  glyphSize="xlarge"
                 />
                 <div className="acct-id-text">
                   <span className="acct-id-email">
@@ -1925,9 +1922,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     >
                       {skippedCount} not synced
                       {showSkipped ? (
-                        <IconChevronUp size={10} />
+                        <ChevronUpIcon />
                       ) : (
-                        <IconChevronDown size={10} />
+                        <ChevronDownIcon />
                       )}
                     </button>
                   )}
@@ -1988,7 +1985,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   is not the same kind of action as opening a dialog, and the line
                   is the only place that says what the code is for. */}
               <div className="acct-id-recovery">
-                <IconKey size={15} className="acct-id-recovery-icon" />
+                <KeyIcon size="large" className="acct-id-recovery-icon" />
                 <span className="acct-id-recovery-text">
                   {recoveryNeeded === false
                     ? "Recovery code saved. It is the only way back in without your password."
@@ -2013,7 +2010,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               <div className="acct-skipped">
                 {skippedLabels.map(([reason, items]) => (
                     <div key={reason} className="acct-skipped-row">
-                      <IconAlertCircle size={13} className="acct-skipped-icon" />
+                      <AlertIcon className="acct-skipped-icon" />
                       <span className="acct-skipped-text">
                         <span className="acct-skipped-label">
                           {items.length === 1
@@ -2059,7 +2056,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             <section className="acct-zone">
               <div className="acct-zone-head">
                 <span className="acct-zone-icon">
-                  <IconCloud size={13} />
+                  <CloudIcon size="large" />
                 </span>
                 <span className="acct-zone-label">Cloud sync</span>
               </div>
@@ -2240,7 +2237,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             <section className="acct-zone">
               <div className="acct-zone-head">
                 <span className="acct-zone-icon">
-                  <IconDeviceDesktop size={13} />
+                  <DesktopIcon size="large" />
                 </span>
                 <span className="acct-zone-label">Devices</span>
               </div>
@@ -2258,7 +2255,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         <details key={d.id} name="device" className="acct-device">
                           <summary className="acct-row">
                             <span className="acct-row-icon">
-                              <DeviceGlyph size={20} />
+                              <DeviceGlyph size="xlarge" />
                             </span>
                             <div className="acct-row-main">
                               <span className="acct-row-name">
@@ -2286,15 +2283,15 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             <span
                               className={`acct-dot${online ? " online" : ""}`}
                             />
-                            <IconChevronDown
-                              size={16}
+                            <ChevronDownIcon
+                              size="large"
                               className="acct-device-chevron"
                             />
                           </summary>
                           <div className="acct-device-body">
                             <div className="acct-device-line">
                               <span className="acct-device-label">
-                                <IconPackage size={14} />
+                                <PackageIcon />
                                 App version
                               </span>
                               <span className="acct-device-value">
@@ -2304,7 +2301,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             {!d.is_current && (
                               <div className="acct-device-line">
                                 <span className="acct-device-label">
-                                  <IconLogout size={14} />
+                                  <LogoutIcon />
                                   Removing this device signs it out
                                 </span>
                                 <button
@@ -2331,7 +2328,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             <section className="acct-zone">
               <div className="acct-zone-head">
                 <span className="acct-zone-icon">
-                  <IconChartBar size={13} />
+                  <BarChartIcon size="large" />
                 </span>
                 <span className="acct-zone-label">Storage and activity</span>
               </div>
@@ -2417,8 +2414,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             <span className="acct-comp-pct">
                               {Math.round((r.count / shownComp.total) * 100)}%
                             </span>
-                            <IconChevronRight
-                              size={11}
+                            <ChevronRightIcon
+                              size="regular"
                               className="acct-comp-go"
                             />
                           </button>
@@ -2456,7 +2453,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       return (
                         <div className="acct-quota">
                           <div className="acct-quota-head">
-                            <IconServer size={13} />
+                            <ServerIcon />
                             <span>Cloud file storage</span>
                             {/* The share is the part that says whether this
                                 matters; the bytes say by how much. */}
@@ -2503,7 +2500,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       return (
                         <div className="acct-quota">
                           <div className="acct-quota-head">
-                            <IconStack2 size={13} />
+                            <LayersIcon />
                             <span>Synced items</span>
                             <span className="acct-quota-value">
                               {pct < 1 && quota.entry_count > 0
@@ -2545,7 +2542,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     <>
                       <div className="acct-row">
                         <span className="acct-row-icon">
-                          <ClipboardIcon size={13} />
+                          <ClipboardIcon />
                         </span>
                         <div className="acct-row-main">
                           <span className="acct-row-name">Clipboard</span>
@@ -2574,7 +2571,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
                       <div className="acct-row">
                         <span className="acct-row-icon">
-                          <NotesIcon size={13} />
+                          <NotesIcon />
                         </span>
                         <div className="acct-row-main">
                           <span className="acct-row-name">Notes</span>
@@ -2593,7 +2590,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
                       <div className="acct-row">
                         <span className="acct-row-icon">
-                          <IconCloudUp size={13} />
+                          <CloudUploadIcon />
                         </span>
                         <div className="acct-row-main">
                           <span className="acct-row-name">
@@ -2612,7 +2609,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
                       <div className="acct-row">
                         <span className="acct-row-icon">
-                          <IconDeviceDesktop size={13} />
+                          <DesktopIcon />
                         </span>
                         <div className="acct-row-main">
                           <span className="acct-row-name">Devices</span>
@@ -2632,7 +2629,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             </section>
 
             <p className="auth-secure acct-secure-foot">
-              <IconKeyFilled size={12} />
+              <KeyIcon />
               End-to-end encrypted. Only you can read it, and group members can read what you share with them.
             </p>
           </>

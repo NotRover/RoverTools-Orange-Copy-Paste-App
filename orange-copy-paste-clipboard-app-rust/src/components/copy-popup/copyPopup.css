@@ -91,7 +91,7 @@ body {
   border-radius: var(--radius);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
-  padding: 10px;
+  padding: 12px;
   width: 100%;
   height: 100%;
   display: flex;
@@ -266,14 +266,15 @@ body {
    buttons; each one's role colour only appears on hover (or while its picker is
    open). Delete is the exception — red at rest. */
 .popup-menu-item {
-  flex: 1;
+  /* As wide as its own name, then an even share of what is left: five equal
+     columns would cut every name but Pin. */
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   min-width: 0;
-  width: 100%;
-  padding: 7px 6px;
+  padding: 8px 6px;
   border: none;
   border-radius: var(--radius-xs);
   background: transparent;

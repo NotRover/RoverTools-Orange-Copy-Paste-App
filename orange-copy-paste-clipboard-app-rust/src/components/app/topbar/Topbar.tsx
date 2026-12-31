@@ -49,7 +49,7 @@ const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       <div className={`cs-inline-search${searchQuery ? " cs-inline-search--active" : ""}`}>
-        <SearchIcon size={11} className="cs-inline-search-icon" />
+        <SearchIcon className="cs-inline-search-icon" />
         <input
           ref={inputRef}
           type="text"
@@ -66,7 +66,7 @@ const Topbar: React.FC<TopbarProps> = ({
               inputRef.current?.focus();
             }}
           >
-            <CloseIcon size={8} />
+            <CloseIcon size="small" />
           </button>
         )}
       </div>
@@ -143,7 +143,7 @@ export const LayoutSegment: React.FC<{
   showSingle,
   tilesLabel = "Tiles view",
   listLabel = "Grid view",
-  listIcon = <GridIcon size={12} />,
+  listIcon = <GridIcon />,
 }) => {
   const sliderTransform = showSingle
     ? layout === "single"
@@ -164,7 +164,7 @@ export const LayoutSegment: React.FC<{
         data-tooltip={tilesLabel}
         data-tooltip-pos="below"
       >
-        <TilesIcon size={12} />
+        <TilesIcon />
       </button>
       <button
         className={`cs-layout-seg-btn${layout === "list" ? " cs-layout-seg-btn--active" : ""}`}
@@ -181,7 +181,7 @@ export const LayoutSegment: React.FC<{
           data-tooltip="Single column"
           data-tooltip-pos="below"
         >
-          <SingleColumnIcon size={12} />
+          <SingleColumnIcon />
         </button>
       )}
     </div>
@@ -222,7 +222,7 @@ export const LabelsButton: React.FC<{
         data-tooltip="Labels"
         data-tooltip-pos="below"
       >
-        <TagIcon size={13} strokeWidth={2} />
+        <TagIcon />
         {availableLabels.length > 0 && (
           <span className="cs-tb-badge">{availableLabels.length}</span>
         )}

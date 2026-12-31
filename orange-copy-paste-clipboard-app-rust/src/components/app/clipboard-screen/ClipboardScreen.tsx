@@ -44,12 +44,7 @@ import Topbar, {
   LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
-import {
-  ClipboardIcon,
-  ChevronDownIcon,
-  MultiSelectIcon,
-  TrashIcon,
-} from "../../icons";
+import { ClipboardIcon, ChevronDownIcon, MultiSelectIcon, TrashIcon } from "../../icons";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
@@ -520,7 +515,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   if (entries.length === 0) {
     return (
       <div className="empty-state">
-        <ClipboardIcon size={48} strokeWidth={1.2} className="empty-icon" />
+        <ClipboardIcon size="screen" className="empty-icon" />
         <p className="empty-title">No clipboard history yet</p>
         <p className="empty-subtitle">
           Press <strong>{keysLabel(hotkeys.copy.keys)}</strong> to capture anything here.
@@ -589,7 +584,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 }
                 data-tooltip-pos="below"
               >
-                <MultiSelectIcon size={13} />
+                <MultiSelectIcon />
                 {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
                   <span className="cs-tb-badge">
                     {multiSelect.selectedCount}
@@ -681,7 +676,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                 data-tooltip="Clear history"
                 data-tooltip-pos="below"
               >
-                <TrashIcon size={13} />
+                <TrashIcon />
                 <span className="cs-tb-n">{clearableCount}</span>
               </button>
             )}
@@ -736,8 +731,6 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
                     )}
                     <ChevronDownIcon
                       className="timeline-day-chevron"
-                      size={10}
-                      strokeWidth={2.5}
                     />
                   </button>
 

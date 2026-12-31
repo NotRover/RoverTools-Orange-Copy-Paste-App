@@ -1,33 +1,33 @@
 import React from "react";
 import type { DisplayKind } from "../../types";
 import {
-  ImageIcon as ImageIconComp,
-  FileIcon as FileIconComp,
-  TextLinesIcon,
-  VideoIcon as VideoIconComp,
-  LinkIcon as LinkIconComp,
-  DocumentIcon as DocumentIconComp,
-  FolderIcon as FolderIconComp,
-  HtmlCodeIcon,
-  PinIcon as PinIconComp,
-  SaveStarIcon,
-  FilesStackIcon,
-} from "../icons";
+  CardCodeIcon,
+  CardDocumentIcon,
+  CardFileIcon,
+  CardFilesIcon,
+  CardFolderIcon,
+  CardImageIcon,
+  CardLinkIcon,
+  CardPinIcon,
+  CardStarIcon,
+  CardTextIcon,
+  CardVideoIcon,
+} from "../cardIcons";
 import "./entryTypes.css";
 
 /* ── SVG icons (9×9 for pills, but scalable via viewBox) ── */
 
-export const ImageIcon = <ImageIconComp />;
-export const FileIcon = <FileIconComp />;
-const TextIcon = <TextLinesIcon />;
-const VideoIcon = <VideoIconComp />;
-const LinkIcon = <LinkIconComp />;
-const DocumentIcon = <DocumentIconComp />;
-const FolderIcon = <FolderIconComp size={9} strokeWidth={2.2} />;
-const HtmlIcon = <HtmlCodeIcon />;
-const FilesStack = <FilesStackIcon />;
-export const PinIcon = <PinIconComp size={9} filled />;
-export const SaveIcon = <SaveStarIcon size={9} filled />;
+export const ImageIcon = <CardImageIcon />;
+export const FileIcon = <CardFileIcon />;
+const TextIcon = <CardTextIcon />;
+const VideoIcon = <CardVideoIcon />;
+const LinkIcon = <CardLinkIcon />;
+const DocumentIcon = <CardDocumentIcon />;
+const FolderIcon = <CardFolderIcon />;
+const HtmlIcon = <CardCodeIcon />;
+const FilesStack = <CardFilesIcon />;
+export const PinIcon = <CardPinIcon />;
+export const SaveIcon = <CardStarIcon />;
 
 /* ── Icon + label maps ── */
 

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconActivity, IconCode, IconRefresh } from "@tabler/icons-react";
+import { ActivityIcon, CodeIcon, RefreshIcon } from "../../icons";
 import { NAVIGATE_EVENT } from "../../../types";
 import type {
   BackendProfile,
@@ -114,7 +114,7 @@ const DeveloperSection: React.FC<{
 }> = ({ enabled, toggle, onChanged }) => (
   <section className="set-section dev-section" id="set-developer">
     <div className="set-section-head">
-      <span className="set-section-icon"><IconCode size={15} /></span>
+      <span className="set-section-icon"><CodeIcon size="large" /></span>
       <h3 className="set-section-title">Developer</h3>
     </div>
     <div className="set-group">
@@ -507,7 +507,7 @@ const DeveloperTools: React.FC<{ onChanged: (changed: boolean) => void }> = ({ o
               onClick={refreshStatus}
               disabled={statusBusy}
             >
-              <IconRefresh size={14} />
+              <RefreshIcon />
               {statusBusy ? "Checking..." : "Refresh"}
             </button>
           </div>
@@ -527,7 +527,7 @@ const DeveloperTools: React.FC<{ onChanged: (changed: boolean) => void }> = ({ o
                     data-tooltip={`Test latency: ${PING_COUNT} requests in a row`}
                     data-tooltip-pos="top"
                   >
-                    <IconActivity size={11} />
+                    <ActivityIcon />
                   </button>
                 }
                 value={

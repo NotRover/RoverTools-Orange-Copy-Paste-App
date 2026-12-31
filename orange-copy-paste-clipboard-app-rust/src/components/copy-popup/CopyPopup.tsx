@@ -25,7 +25,6 @@ import {
 import { loadImagePreview } from "../../hooks/useFileMeta";
 import { EntryTypePill } from "../entry-types/EntryTypePill";
 import { DegradedPill } from "../DegradedPill";
-import { IconGripVertical, IconShare } from "@tabler/icons-react";
 import {
   TrashIcon,
   CloseIcon,
@@ -35,7 +34,10 @@ import {
   CheckIcon,
   TagIcon,
   KeyIcon,
+  GripIcon,
+  ShareIcon,
 } from "../icons";
+import { CardPinIcon, CardShareIcon, CardStarIcon } from "../cardIcons";
 import {
   SECRET_LABEL,
   SecretMask,
@@ -54,7 +56,7 @@ import { LabelIcon } from "../LabelIcon";
 // Window-height budget (logical px), width fixed at Rust COPY_POPUP_W. The
 // preview is flex:1, so these only need to give it enough room — a little slack
 // shows as breathing group, never a clip.
-const CHROME_H = 120; // header + command row + paddings + base gaps
+const CHROME_H = 126; // header + command row + paddings + base gaps
 // A picker takes over the content slot (replacing the preview) rather than
 // stacking below it. To avoid the window jumping taller when a picker opens, it
 // keeps the preview's height and only leaves that range at the extremes: it
@@ -69,14 +71,14 @@ const BLOCKED_REGION_H = 96; // the "sign in / make a group" hint
 // Enough window height for the delete-confirm card (overlay padding + card) so
 // it never clips in a short popup.
 const CONFIRM_DIALOG_H = 264;
-const MIN_PREVIEW_H = 44;
+const MIN_PREVIEW_H = 60;
 const MAX_PREVIEW_H = 172; // text cap
 const MAX_MEDIA_H = 300; // image/video cap — they get more room than text
 
-// The preview's usable inner width at the fixed window width (COPY_POPUP_W 340):
+// The preview's usable inner width at the fixed window width (COPY_POPUP_W 388):
 // minus body, container and preview padding + borders. Used to turn an image's
 // natural size into the height it will actually render at.
-const PREVIEW_INNER_W = 284;
+const PREVIEW_INNER_W = 324;
 
 // The one label the app treats specially; the quick Save toggle targets it.
 const SAVED = "Saved";
@@ -94,9 +96,9 @@ function estimateTextHeight(kind: string, content: string): number {
     const count = content.split("\n").filter((l) => l.trim()).length;
     return Math.min(Math.max(count * 20, MIN_PREVIEW_H), MAX_PREVIEW_H);
   }
-  // Preview text is truncated to ~200 chars; ~38 chars per wrapped line at the
+  // Preview text is truncated to ~200 chars; ~43 chars per wrapped line at the
   // mono size, ~18px per line, plus the box padding.
-  const lines = Math.ceil(Math.min(content.length, 200) / 38);
+  const lines = Math.ceil(Math.min(content.length, 200) / 43);
   return Math.min(Math.max(lines * 18 + 16, MIN_PREVIEW_H), MAX_PREVIEW_H);
 }
 
@@ -312,7 +314,7 @@ const CopyPopup: React.FC = () => {
       previewH = MAX_PREVIEW_H;
     } else if (secret) {
       // The "Saved as a secret" line over one row of dots.
-      previewH = Math.max(52, MIN_PREVIEW_H);
+      previewH = MIN_PREVIEW_H;
     } else {
       previewH = estimateTextHeight(kind, content);
     }
@@ -605,7 +607,7 @@ const CopyPopup: React.FC = () => {
       label: "Pinned",
       node: (
         <span className="popup-chip popup-chip--pin">
-          <PinIcon size={9} filled />
+          <CardPinIcon />
           Pinned
         </span>
       ),
@@ -617,7 +619,7 @@ const CopyPopup: React.FC = () => {
       label: "Saved",
       node: (
         <span className="popup-chip popup-chip--saved">
-          <SaveStarIcon size={9} filled />
+          <CardStarIcon />
           Saved
         </span>
       ),
@@ -630,7 +632,7 @@ const CopyPopup: React.FC = () => {
       label: g,
       node: (
         <span className="popup-chip popup-chip--label" style={{ color: c.fg, background: c.bg }}>
-          <LabelIcon name={g} size={12} />
+          <LabelIcon name={g} size="small" />
           {g}
         </span>
       ),
@@ -649,7 +651,7 @@ const CopyPopup: React.FC = () => {
               : undefined
           }
         >
-          <IconShare size={10} />
+          <CardShareIcon />
           {s.name}
         </span>
       ),
@@ -667,7 +669,7 @@ const CopyPopup: React.FC = () => {
     >
       {deleted ? (
         <div className="popup-deleted-state">
-          <TrashIcon size={20} />
+          <TrashIcon size="xlarge" />
           <span>Removed from history</span>
         </div>
       ) : (
@@ -683,9 +685,8 @@ const CopyPopup: React.FC = () => {
               onHeaderDrag(e);
             }}
           >
-            <IconGripVertical
+            <GripIcon
               className="popup-grip"
-              size={14}
               aria-hidden="true"
             />
             <div className="popup-header-left">
@@ -709,7 +710,7 @@ const CopyPopup: React.FC = () => {
               </div>
             </div>
             <button className="popup-close" onMouseDown={cancelBlur} onClick={handleClose}>
-              <CloseIcon size={10} />
+              <CloseIcon size="small" />
             </button>
           </div>
 
@@ -720,7 +721,7 @@ const CopyPopup: React.FC = () => {
             {secret ? (
               <div className="popup-preview-secret">
                 <p className="popup-preview-secret-line">
-                  <KeyIcon size={12} strokeWidth={2.2} />
+                  <KeyIcon />
                   <span>Saved as a secret</span>
                   {secret.token && (
                     <span className="popup-preview-secret-hint">
@@ -784,8 +785,8 @@ const CopyPopup: React.FC = () => {
                   onMouseDown={cancelBlur}
                   onClick={handleQuickSave}
                 >
-                  <span className="popup-picker-check">{saved && <CheckIcon size={10} />}</span>
-                  <SaveStarIcon size={11} filled={saved} />
+                  <span className="popup-picker-check">{saved && <CheckIcon size="small" />}</span>
+                  <SaveStarIcon filled={saved} />
                   <span className="popup-picker-name">Saved</span>
                 </button>
                 {pickerLabels.map((g) => {
@@ -797,15 +798,15 @@ const CopyPopup: React.FC = () => {
                       onMouseDown={cancelBlur}
                       onClick={() => toggleLabel(g)}
                     >
-                      <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
-                      <LabelIcon name={g} size={12} />
+                      <span className="popup-picker-check">{on && <CheckIcon size="small" />}</span>
+                      <LabelIcon name={g} />
                       <span className="popup-picker-name">{g}</span>
                     </button>
                   );
                 })}
               </div>
               <div className="popup-picker-new">
-                <PlusIcon size={12} />
+                <PlusIcon />
                 <input
                   ref={newLabelRef}
                   className="popup-picker-input"
@@ -852,7 +853,7 @@ const CopyPopup: React.FC = () => {
                             : "Waiting for this group's key. Your choice is kept and sent when it arrives."
                         }
                       >
-                        <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
+                        <span className="popup-picker-check">{on && <CheckIcon size="small" />}</span>
                         <span className="popup-picker-name">{sp.name}</span>
                         {!sp.has_key && <span className="popup-picker-wait">waiting</span>}
                       </button>
@@ -872,7 +873,7 @@ const CopyPopup: React.FC = () => {
               disabled={!entryId}
             >
               <span>{pinned ? "Unpin" : "Pin"}</span>
-              <PinIcon size={13} filled={pinned} />
+              <PinIcon size="regular" filled={pinned} />
             </button>
 
             <button
@@ -882,7 +883,7 @@ const CopyPopup: React.FC = () => {
               disabled={!entryId}
             >
               <span>Labels</span>
-              <TagIcon size={13} />
+              <TagIcon />
             </button>
 
             {canBeSecret && (
@@ -891,9 +892,11 @@ const CopyPopup: React.FC = () => {
                 onMouseDown={cancelBlur}
                 onClick={() => void handleToggleSecret()}
                 disabled={!entryId}
+                aria-pressed={!!secret}
+                title={secret ? "Not a secret" : undefined}
               >
-                <span>{secret ? "Not a secret" : "Secret"}</span>
-                <KeyIcon size={13} strokeWidth={2} />
+                <span>Secret</span>
+                <KeyIcon />
               </button>
             )}
 
@@ -904,7 +907,7 @@ const CopyPopup: React.FC = () => {
               disabled={!entryId}
             >
               <span>Share</span>
-              <IconShare size={13} />
+              <ShareIcon />
             </button>
 
             <span className="popup-menu-divider" />

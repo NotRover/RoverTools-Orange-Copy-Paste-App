@@ -2,8 +2,7 @@ import { isInCloud } from "../../../../hooks/useEntrySyncStates";
 import React, { useCallback, useMemo, useRef, useState } from "react";
 import type { Note, Group } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
-import { FilterIcon } from "../../../icons";
-import { PinIcon as PinIconElement } from "../../../entry-types/EntryTypePill";
+import { FilterIcon, PinIcon } from "../../../icons";
 import {
   CardDivider,
   ChipRow,
@@ -416,7 +415,7 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <FilterIcon size={12} />
+        <FilterIcon />
         {nf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{nf.activeFilterCount}</span>
         )}
@@ -466,7 +465,7 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
                 on={nf.pinnedOnly}
                 onToggle={() => nf.setPinnedOnly((v) => !v)}
                 count={nf.optionCounts.pinned}
-                icon={PinIconElement}
+                icon={<PinIcon size="regular" />}
               />
               {nf.cloud?.signedIn && (
                 <OwnerChips

@@ -1,12 +1,13 @@
 import React from "react";
-import { IconSearch, IconX } from "@tabler/icons-react";
+import { SearchIcon, CloseIcon } from "../../icons";
+import type { IconSize } from "../../../materialIcon";
 
 export interface SettingsSection {
   /** The section element's id. */
   id: string;
   label: string;
   /** Tabler icon or one of the app's own; both take `size`. */
-  Icon: React.ComponentType<{ size?: number }>;
+  Icon: React.ComponentType<{ size?: IconSize }>;
 }
 
 /**
@@ -29,7 +30,7 @@ const SettingsNav: React.FC<{
   return (
     <nav className="set-nav" aria-label="Settings sections">
       <label className="set-nav-search">
-        <IconSearch size={13} />
+        <SearchIcon />
         <input
           type="search"
           value={query}
@@ -48,7 +49,7 @@ const SettingsNav: React.FC<{
             onClick={() => onQuery("")}
             aria-label="Clear search"
           >
-            <IconX size={12} />
+            <CloseIcon />
           </button>
         )}
       </label>
@@ -64,7 +65,7 @@ const SettingsNav: React.FC<{
             }}
             aria-current={!searching && active === id ? "location" : undefined}
           >
-            <Icon size={14} />
+            <Icon size="large" />
             {label}
             {marked.includes(id) && (
               <span

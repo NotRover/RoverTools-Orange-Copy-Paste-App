@@ -4,7 +4,9 @@ use crate::clipboard::history::ClipboardEntry;
 
 //  Popup dimensions
 
-pub(crate) const COPY_POPUP_W: f64 = 340.0;
+/// As wide as the paste popup's list, so the two look like a pair. The preview
+/// sizes in `CopyPopup.tsx` are worked out from it.
+pub(crate) const COPY_POPUP_W: f64 = 388.0;
 pub(crate) const COPY_POPUP_H: f64 = 260.0;
 
 /// List-only width (side preview collapsed). Must match `BASE_W` in

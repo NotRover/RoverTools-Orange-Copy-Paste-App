@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { IconCloudOff, IconX } from "@tabler/icons-react";
+import { CloudOffIcon, CloseIcon } from "../../icons";
 import type { SyncStatusInfo } from "../../../types";
 import "./offlineBar.css";
 
@@ -65,7 +65,7 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
 
   return (
     <div className="offline-bar" role="status">
-      <IconCloudOff size={15} className="offline-bar-icon" />
+      <CloudOffIcon size="large" className="offline-bar-icon" />
       <span className="offline-bar-text">
         {halted}
         {!halted && <strong>Can't reach the sync server.</strong>}{" "}
@@ -84,7 +84,7 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
         data-tooltip-pos="left"
         onClick={() => setDismissed(true)}
       >
-        <IconX size={13} />
+        <CloseIcon />
       </button>
     </div>
   );

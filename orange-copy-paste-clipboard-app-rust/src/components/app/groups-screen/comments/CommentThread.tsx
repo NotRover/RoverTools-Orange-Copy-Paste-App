@@ -7,9 +7,8 @@ import React, {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconSendFilled, IconX } from "@tabler/icons-react";
 
-import { TrashIcon } from "../../../icons";
+import { TrashIcon, SendIcon, CloseIcon } from "../../../icons";
 
 import type { GroupComment, GroupMember } from "../../../../types";
 import { timeAgo } from "../../../../types";
@@ -349,7 +348,7 @@ const Composer: React.FC<{
                 className="cmt-avatar cmt-avatar--sm"
                 url={m.avatar_url}
                 label={m.display_name || ""}
-                glyphSize={9}
+                glyphSize="small"
               />
               <span className="cmt-picker-name">
                 {m.display_name || "Member"}
@@ -397,7 +396,7 @@ const Composer: React.FC<{
           data-tooltip="Post"
           data-tooltip-pos="top"
         >
-          <IconSendFilled size={12} />
+          <SendIcon />
         </button>
       </div>
       {/* Silent until the limit is close enough to matter - a counter sitting
@@ -602,7 +601,7 @@ const CommentThread: React.FC<{
         {shown.length > 0 && <span className="cmt-head-n">{shown.length}</span>}
         {onClose && (
           <button className="cmt-close" onClick={onClose} aria-label="Close">
-            <IconX size={11} />
+            <CloseIcon size="small" />
           </button>
         )}
       </div>
@@ -639,7 +638,7 @@ const CommentThread: React.FC<{
                   className="cmt-avatar"
                   url={author?.avatar_url}
                   label={author?.display_name || ""}
-                  glyphSize={10}
+                  glyphSize="small"
                 />
                 <div className="cmt-main">
                   <div className="cmt-meta">
@@ -655,7 +654,7 @@ const CommentThread: React.FC<{
                         }
                         data-tooltip-pos="left"
                       >
-                        <TrashIcon size={13} />
+                        <TrashIcon />
                       </button>
                     )}
                   </div>

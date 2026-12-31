@@ -49,7 +49,7 @@ export const MemberFaces: React.FC<{
             className="mf-pic"
             url={m.avatar_url}
             label={m.display_name || ""}
-            glyphSize={9}
+            glyphSize="small"
           />
           {m.online && <span className="mf-online" />}
         </span>

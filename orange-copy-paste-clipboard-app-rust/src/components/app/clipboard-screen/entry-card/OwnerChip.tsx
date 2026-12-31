@@ -19,7 +19,7 @@ const OwnerChip: React.FC<{ owner: EntryOwner }> = ({ owner }) => {
         className="card-owner-avatar"
         url={owner.avatar_url}
         label={owner.display_name?.trim() || ""}
-        glyphSize={9}
+        glyphSize="small"
       />
       <span className="card-owner-name">{name}</span>
     </span>

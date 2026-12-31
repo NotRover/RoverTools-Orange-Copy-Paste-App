@@ -7,35 +7,6 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  IconAlignCenter,
-  IconAlignLeft,
-  IconAlignRight,
-  IconBlockquote,
-  IconBold,
-  IconBulb,
-  IconCards,
-  IconChevronDown,
-  IconCode,
-  IconCopy,
-  IconDownload,
-  IconH1,
-  IconH2,
-  IconH3,
-  IconHighlight,
-  IconItalic,
-  IconLink,
-  IconList,
-  IconListCheck,
-  IconListNumbers,
-  IconLock,
-  IconMinus,
-  IconPalette,
-  IconSourceCode,
-  IconStrikethrough,
-  IconTable,
-  IconUnderline,
-} from "@tabler/icons-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Note, ClipboardEntry } from "../../../../types";
 import { fileNameFromPath, labelColor } from "../../../../types";
@@ -44,6 +15,33 @@ import {
   PaperclipIcon,
   ExpandIcon,
   CollapseIcon,
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  QuoteIcon,
+  BoldIcon,
+  InfoIcon,
+  CardStackIcon,
+  ChevronDownIcon,
+  CodeIcon,
+  CopyIcon,
+  DownloadIcon,
+  Heading1Icon,
+  Heading2Icon,
+  Heading3Icon,
+  HighlighterIcon,
+  ItalicIcon,
+  LinkIcon,
+  BulletListIcon,
+  ChecklistIcon,
+  NumberedListIcon,
+  LockIcon,
+  DividerIcon,
+  PaletteIcon,
+  CodeBlockIcon,
+  StrikethroughIcon,
+  TableIcon,
+  UnderlineIcon,
 } from "../../../icons";
 import {
   deriveNoteTitle,
@@ -132,10 +130,10 @@ const HIGHLIGHT_COLORS: Swatch[] = [
 
 type HeadingLevel = 1 | 2 | 3;
 
-const HEADINGS: { level: HeadingLevel; label: string; Icon: typeof IconH1 }[] = [
-  { level: 1, label: "Heading 1", Icon: IconH1 },
-  { level: 2, label: "Heading 2", Icon: IconH2 },
-  { level: 3, label: "Heading 3", Icon: IconH3 },
+const HEADINGS: { level: HeadingLevel; label: string; Icon: typeof Heading1Icon }[] = [
+  { level: 1, label: "Heading 1", Icon: Heading1Icon },
+  { level: 2, label: "Heading 2", Icon: Heading2Icon },
+  { level: 3, label: "Heading 3", Icon: Heading3Icon },
 ];
 
 const CALLOUT_TONES: { tone: CalloutTone; label: string }[] = [
@@ -146,10 +144,10 @@ const CALLOUT_TONES: { tone: CalloutTone; label: string }[] = [
   { tone: "neutral", label: "Neutral" },
 ];
 
-const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof IconAlignLeft }[] = [
-  { value: "left", label: "Align left", Icon: IconAlignLeft },
-  { value: "center", label: "Align center", Icon: IconAlignCenter },
-  { value: "right", label: "Align right", Icon: IconAlignRight },
+const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof AlignLeftIcon }[] = [
+  { value: "left", label: "Align left", Icon: AlignLeftIcon },
+  { value: "center", label: "Align center", Icon: AlignCenterIcon },
+  { value: "right", label: "Align right", Icon: AlignRightIcon },
 ];
 
 /** Every panel the toolbar can have open. One at a time, by construction. */
@@ -276,7 +274,7 @@ const EmbedPreview: React.FC<{
     <span className="ee-embed">
       <AttachmentCard
         kind="label"
-        icon={<info.Icon size={12} />}
+        icon={<info.Icon size="regular" />}
         kindClassName={info.className}
         kindStyle={info.style}
         title={info.label}
@@ -815,8 +813,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   const caret = (id: MenuId) => (
-    <IconChevronDown
-      size={11}
+    <ChevronDownIcon
+      size="regular"
       className={`ns-fmt-btn-caret${openMenu === id ? " ns-fmt-btn-caret--open" : ""}`}
     />
   );
@@ -853,18 +851,18 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     data-tooltip="Save the note out, or copy it as Markdown"
                     data-tooltip-pos="below"
                   >
-                    <IconDownload size={13} />
+                    <DownloadIcon />
                     Export
                   </button>
                 }
               >
                 <MenuItem onClick={handleExportMarkdown}>
-                  <IconDownload size={12} />
+                  <DownloadIcon />
                   Save as .md
                 </MenuItem>
                 <div className="ns-popover-sep" />
                 <MenuItem onClick={handleCopyMarkdown}>
-                  <IconCopy size={12} />
+                  <CopyIcon />
                   Copy as Markdown
                 </MenuItem>
               </ToolbarPopover>
@@ -898,11 +896,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 >
                   {fullscreen ? (
                     <>
-                      <CollapseIcon size={13} /> Collapse
+                      <CollapseIcon /> Collapse
                     </>
                   ) : (
                     <>
-                      <ExpandIcon size={13} /> Expand
+                      <ExpandIcon /> Expand
                     </>
                   )}
                 </button>
@@ -947,7 +945,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     className="ns-editor-label-chip"
                     style={{ background: c.bg, color: c.fg }}
                   >
-                    <LabelIcon name={g} size={12} />
+                    <LabelIcon name={g} size="small" />
                     <span className="ns-chip-label">{g}</span>
                   </span>
                 );
@@ -963,7 +961,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
         {readOnly && (
           <div className="ns-readonly-bar">
-            <IconLock size={12} />
+            <LockIcon />
             <span>
               {ownerName ? `${ownerName} shared this note.` : "Shared with you."}{" "}
               Only they can edit it.
@@ -983,7 +981,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Bold (${MOD}+B)`}
               data-tooltip-pos="below"
             >
-              <IconBold size={13} />
+              <BoldIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.italic ? " ns-fmt-btn--active" : ""}`}
@@ -991,7 +989,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Italic (${MOD}+I)`}
               data-tooltip-pos="below"
             >
-              <IconItalic size={13} />
+              <ItalicIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.underline ? " ns-fmt-btn--active" : ""}`}
@@ -999,7 +997,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Underline (${MOD}+U)`}
               data-tooltip-pos="below"
             >
-              <IconUnderline size={13} />
+              <UnderlineIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.strike ? " ns-fmt-btn--active" : ""}`}
@@ -1007,7 +1005,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Strikethrough"
               data-tooltip-pos="below"
             >
-              <IconStrikethrough size={13} />
+              <StrikethroughIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.code ? " ns-fmt-btn--active" : ""}`}
@@ -1015,7 +1013,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Inline code (${MOD}+E)`}
               data-tooltip-pos="below"
             >
-              <IconCode size={13} />
+              <CodeIcon />
             </button>
           </div>
 
@@ -1033,7 +1031,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip-pos="below"
                   style={active.textColor ? { color: active.textColor } : undefined}
                 >
-                  <IconPalette size={13} />
+                  <PaletteIcon />
                 </button>
               }
             >
@@ -1057,7 +1055,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     active.highlight ? { background: active.highlight } : undefined
                   }
                 >
-                  <IconHighlight size={13} />
+                  <HighlighterIcon />
                 </button>
               }
             >
@@ -1081,7 +1079,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Heading size"
                   data-tooltip-pos="below"
                 >
-                  <HeadingIcon size={14} />
+                  <HeadingIcon size="regular" />
                   {caret("heading")}
                 </button>
               }
@@ -1092,7 +1090,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   active={preferredHeadingLevel === level}
                   onClick={() => applyHeadingLevel(level)}
                 >
-                  <Icon size={13} />
+                  <Icon size="regular" />
                   <span className={`ns-heading-size-text ns-heading-size-text--h${level}`}>
                     {label}
                   </span>
@@ -1106,7 +1104,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Quote"
               data-tooltip-pos="below"
             >
-              <IconBlockquote size={13} />
+              <QuoteIcon />
             </button>
 
             <ToolbarPopover
@@ -1120,7 +1118,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Callout"
                   data-tooltip-pos="below"
                 >
-                  <IconBulb size={13} />
+                  <InfoIcon />
                   {caret("callout")}
                 </button>
               }
@@ -1142,7 +1140,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Code block"
               data-tooltip-pos="below"
             >
-              <IconSourceCode size={13} />
+              <CodeBlockIcon />
             </button>
             <button
               className={`ns-fmt-btn${bk === "todo" || bk === "todoChecked" ? " ns-fmt-btn--active" : ""}`}
@@ -1150,7 +1148,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Checklist"
               data-tooltip-pos="below"
             >
-              <IconListCheck size={13} />
+              <ChecklistIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.inTable ? " ns-fmt-btn--active" : ""}`}
@@ -1158,7 +1156,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Insert table"
               data-tooltip-pos="below"
             >
-              <IconTable size={13} />
+              <TableIcon />
             </button>
             <button
               className="ns-fmt-btn"
@@ -1166,7 +1164,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Horizontal rule"
               data-tooltip-pos="below"
             >
-              <IconMinus size={13} />
+              <DividerIcon />
             </button>
           </div>
 
@@ -1183,17 +1181,17 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Lists"
                   data-tooltip-pos="below"
                 >
-                  <IconList size={13} />
+                  <BulletListIcon />
                   {caret("lists")}
                 </button>
               }
             >
               <MenuItem active={bk === "ul"} onClick={() => pick({ kind: "bulletList" })}>
-                <IconList size={13} />
+                <BulletListIcon />
                 Bullet list
               </MenuItem>
               <MenuItem active={bk === "ol"} onClick={() => pick({ kind: "orderedList" })}>
-                <IconListNumbers size={13} />
+                <NumberedListIcon />
                 Numbered list
               </MenuItem>
             </ToolbarPopover>
@@ -1209,7 +1207,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Alignment"
                   data-tooltip-pos="below"
                 >
-                  <AlignIcon size={13} />
+                  <AlignIcon />
                   {caret("align")}
                 </button>
               }
@@ -1220,7 +1218,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   active={alignValue === value}
                   onClick={() => pick({ kind: "align", value })}
                 >
-                  <Icon size={13} />
+                  <Icon size="regular" />
                   {label}
                 </MenuItem>
               ))}
@@ -1241,7 +1239,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Insert link"
                   data-tooltip-pos="below"
                 >
-                  <IconLink size={12} />
+                  <LinkIcon />
                 </button>
               }
             >
@@ -1279,7 +1277,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Attach image or file"
               data-tooltip-pos="below"
             >
-              <PaperclipIcon size={12} />
+              <PaperclipIcon />
             </button>
             <input
               ref={attachInputRef}
@@ -1306,7 +1304,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Insert a clipboard entry or a label"
                   data-tooltip-pos="below"
                 >
-                  <IconCards size={15} />
+                  <CardStackIcon size="large" />
                   {caret("embed")}
                 </button>
               }
@@ -1382,7 +1380,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                       <span
                                         className={`ns-ip-tile ${info.className}`}
                                       >
-                                        <info.Icon size={11} />
+                                        <info.Icon size="regular" />
                                       </span>
                                       <span className="ns-ip-row-text">
                                         {row.label}
@@ -1396,7 +1394,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                         className="ns-ip-chip"
                                         style={{ color: labelColor(row.name).fg }}
                                       >
-                                        <LabelIcon name={row.name} size={12} />
+                                        <LabelIcon name={row.name} size="small" />
                                         <span className="ns-ip-chip-name">
                                           {row.label}
                                         </span>
@@ -1442,7 +1440,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   onDoubleClick={() => insertRow(row, embedForm)}
                                 >
                                   <span className={`ns-ip-tile ee-kind--${kind}`}>
-                                    <KindIcon kind={kind} size={11} />
+                                    <KindIcon kind={kind} />
                                   </span>
                                   <span className="ns-ip-row-text">
                                     {entryTitle(row.entry, 64)}

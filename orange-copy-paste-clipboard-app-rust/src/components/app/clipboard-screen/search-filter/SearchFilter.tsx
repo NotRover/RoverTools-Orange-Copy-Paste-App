@@ -626,7 +626,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
         data-tooltip="Filters"
         data-tooltip-pos="below"
       >
-        <FilterIcon size={12} />
+        <FilterIcon />
         {sf.activeFilterCount > 0 && (
           <span className="cs-tb-badge">{sf.activeFilterCount}</span>
         )}
@@ -690,7 +690,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                 onToggle={() => sf.toggleFilterLabel(SAVED_LABEL)}
                 count={sf.optionCounts.saved}
                 color={{ bg: "rgba(34, 197, 94, 0.16)", fg: "#22c55e" }}
-                icon={<SaveStarIcon size={9} filled />}
+                icon={<SaveStarIcon filled />}
               />
               <FilterChip
                 label="Secrets"
@@ -698,7 +698,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                 onToggle={() => sf.toggleFilterLabel(SECRET_LABEL)}
                 count={sf.optionCounts.secret}
                 color={{ bg: "rgba(217, 154, 30, 0.16)", fg: "#d99a1e" }}
-                icon={<KeyIcon size={9} strokeWidth={2.4} />}
+                icon={<KeyIcon />}
               />
               {sf.cloud?.signedIn && (
                 <OwnerChips
@@ -746,7 +746,7 @@ export const NoResults: React.FC<NoResultsProps> = ({ sf }) => {
   const names = sf.filterNames.join(", ");
   return (
     <div className="cs-no-results">
-      <SearchXIcon size={44} className="cs-no-results-icon" />
+      <SearchXIcon size="screen" className="cs-no-results-icon" />
       <p className="cs-no-results-title">No results</p>
       <p className="cs-no-results-subtitle">
         {sf.searchQuery.trim() ? (

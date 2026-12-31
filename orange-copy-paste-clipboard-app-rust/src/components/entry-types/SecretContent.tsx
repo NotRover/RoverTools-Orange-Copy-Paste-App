@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, SecretHint } from "../../types";
-import { KeyIcon } from "../icons";
+import { CardKeyIcon } from "../cardIcons";
 import "./secretContent.css";
 
 /* Secret entries. Rust sends a secret with empty `content` and a hint in its
@@ -143,7 +143,7 @@ export const SecretTitle: React.FC<{
 
 export const SecretPill: React.FC = () => (
   <span className="type-pill type-pill--secret">
-    <KeyIcon size={9} strokeWidth={2.4} />
+    <CardKeyIcon />
     <span className="type-pill-label">Secret</span>
   </span>
 );

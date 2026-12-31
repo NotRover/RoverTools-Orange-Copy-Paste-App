@@ -32,7 +32,7 @@ interface ShortcutSection {
 /** The two popup shortcuts are the user's to change, so they are read live. */
 const globalSection = (hotkeys: HotkeysConfig): ShortcutSection => ({
   title: "Global shortcuts",
-  icon: <KeyboardIcon size={13} />,
+  icon: <KeyboardIcon size="large" />,
   entries: [
     {
       keys: [MOD, "C"],
@@ -57,7 +57,7 @@ const globalSection = (hotkeys: HotkeysConfig): ShortcutSection => ({
 const SECTIONS: ShortcutSection[] = [
   {
     title: "Paste Popup",
-    icon: <ClipboardPasteIcon />,
+    icon: <ClipboardPasteIcon size="large" />,
     entries: [
       { keys: ["Type"], description: "Search the whole list" },
       {
@@ -75,7 +75,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "Copy Popup",
-    icon: <CopyIcon size={13} />,
+    icon: <CopyIcon size="large" />,
     entries: [
       { keys: ["P"], description: "Pin / unpin the copied entry" },
       { keys: ["S"], description: "Save / unsave the copied entry" },
@@ -87,7 +87,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "Clipboard cards",
-    icon: <ClipboardIcon size={13} />,
+    icon: <ClipboardIcon size="large" />,
     entries: [
       { keys: ["Click"], description: "Copy entry to clipboard" },
       {
@@ -103,7 +103,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "Pin & Save",
-    icon: <PinIcon size={13} filled strokeWidth={1.5} />,
+    icon: <PinIcon size="large" filled />,
     entries: [
       { keys: ["Pin"], description: "Pin entry. Shows in quick-paste popup (max 10)." },
       {
@@ -122,7 +122,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "Labels",
-    icon: <TagIcon size={13} strokeWidth={2} />,
+    icon: <TagIcon size="large" />,
     entries: [
       {
         keys: ["Labels menu"],
@@ -157,7 +157,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "System Labels",
-    icon: <SystemLabelsIcon />,
+    icon: <SystemLabelsIcon size="large" />,
     entries: [
       {
         keys: ["Pinned"],
@@ -177,7 +177,7 @@ const SECTIONS: ShortcutSection[] = [
   },
   {
     title: "Search and filter",
-    icon: <SearchIcon size={13} />,
+    icon: <SearchIcon size="large" />,
     entries: [
       { keys: ["Type"], description: "Filter entries by content" },
       { keys: ["Esc or the clear button"], description: "Clear search" },

@@ -29,7 +29,7 @@ const LabelCardView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
     <NodeViewWrapper as="span" className="ee-embed" data-label-card={name} contentEditable={false}>
       <AttachmentCard
         kind="label"
-        icon={<info.Icon size={12} />}
+        icon={<info.Icon size="regular" />}
         kindClassName={info.className}
         kindStyle={info.style}
         title={info.label}

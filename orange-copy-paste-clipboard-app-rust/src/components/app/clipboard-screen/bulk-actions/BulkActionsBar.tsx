@@ -2,21 +2,19 @@ import React, { useEffect, useRef, useState } from "react";
 import { labelColor } from "../../../../types";
 import type { Group } from "../../../../types";
 import {
-  IconBan,
-  IconCheck,
-  IconCloud,
-  IconCloudOff,
-  IconCloudUp,
-  IconCopy,
-  IconShare,
-} from "@tabler/icons-react";
-import {
   TrashIcon,
   PinIcon,
   SaveStarIcon,
   TagIcon,
   CloseIcon,
   ChevronDownIcon,
+  BlockIcon,
+  CheckIcon,
+  CloudIcon,
+  CloudOffIcon,
+  CloudUploadIcon,
+  CopyIcon,
+  ShareIcon,
 } from "../../../icons";
 import "./BulkActionsBar.css";
 import { LabelIcon } from "../../../LabelIcon";
@@ -201,7 +199,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           data-tooltip={copyDisabledReason ?? "Copy selected"}
           data-tooltip-pos="below"
         >
-          <IconCopy size={11} />
+          <CopyIcon />
           <span>Copy</span>
         </button>
       )}
@@ -214,7 +212,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         data-tooltip={allPinned ? "Unpin selected" : "Pin selected"}
         data-tooltip-pos="below"
       >
-        <PinIcon size={10} filled={allPinned} />
+        <PinIcon size="regular" filled={allPinned} />
         <span>{allPinned ? "Pinned" : "Pin"}</span>
       </button>
       )}
@@ -227,7 +225,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         data-tooltip={allSaved ? "Unsave selected" : "Save selected"}
         data-tooltip-pos="below"
       >
-        <SaveStarIcon size={10} filled={allSaved} />
+        <SaveStarIcon filled={allSaved} />
         <span>{allSaved ? "Saved" : "Save"}</span>
       </button>
       )}
@@ -241,10 +239,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             data-tooltip="Assign labels"
             data-tooltip-pos="below"
           >
-            <TagIcon size={10} strokeWidth={2} />
+            <TagIcon />
             <span>Labels</span>
             <ChevronDownIcon
-              size={8}
               className={`bulk-popup-chevron${labelsOpen ? " bulk-popup-chevron--open" : ""}`}
             />
           </button>
@@ -252,7 +249,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           {labelsOpen && (
             <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
-                <TagIcon size={9} strokeWidth={2} />
+                <TagIcon />
                 <span>Assign Labels</span>
               </div>
               <div className="bulk-popup-flyout-chips">
@@ -273,7 +270,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         else onBulkAddLabel?.(label);
                       }}
                     >
-                      <LabelIcon name={label} size={13} />
+                      <LabelIcon name={label} />
                       <span className="bulk-popup-flyout-name">{label}</span>
                     </button>
                   );
@@ -293,10 +290,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             data-tooltip="Share with a group"
             data-tooltip-pos="below"
           >
-            <IconShare size={10} />
+            <ShareIcon />
             <span>Share</span>
             <ChevronDownIcon
-              size={8}
               className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
             />
           </button>
@@ -304,7 +300,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           {groupsOpen && (
             <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
-                <IconShare size={9} />
+                <ShareIcon />
                 <span>Share to group</span>
               </div>
               <div className="bulk-popup-flyout-groups">
@@ -329,7 +325,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                       }}
                     >
                       <span className="bulk-popup-group-check">
-                        {active && <IconCheck size={9} />}
+                        {active && <CheckIcon size="small" />}
                       </span>
                       <span className="bulk-popup-row-label">{group.name}</span>
                       {waiting && (
@@ -353,10 +349,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             data-tooltip="Upload or remove from your account"
             data-tooltip-pos="below"
           >
-            <IconCloud size={11} />
+            <CloudIcon />
             <span>Cloud</span>
             <ChevronDownIcon
-              size={8}
               className={`bulk-popup-chevron${cloudOpen ? " bulk-popup-chevron--open" : ""}`}
             />
           </button>
@@ -364,7 +359,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           {cloudOpen && (
             <div className="bulk-popup-labels-flyout">
               <div className="bulk-popup-flyout-header">
-                <IconCloud size={9} />
+                <CloudIcon />
                 <span>Cloud copy</span>
               </div>
               <div className="bulk-popup-flyout-groups">
@@ -376,7 +371,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                     onExitSelectMode();
                   }}
                 >
-                  <IconCloudUp size={11} />
+                  <CloudUploadIcon />
                   <span className="bulk-popup-row-label">Upload to cloud</span>
                 </button>
                 <button
@@ -387,7 +382,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                     onExitSelectMode();
                   }}
                 >
-                  <IconCloudOff size={11} />
+                  <CloudOffIcon />
                   <span className="bulk-popup-row-label">
                     Remove from cloud
                   </span>
@@ -414,7 +409,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           data-tooltip="Remove selected from this group"
           data-tooltip-pos="below"
         >
-          <IconBan size={10} />
+          <BlockIcon />
           <span>Remove</span>
         </button>
       )}
@@ -427,7 +422,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           data-tooltip="Delete selected"
           data-tooltip-pos="below"
         >
-          <TrashIcon size={10} />
+          <TrashIcon />
           <span>Delete</span>
         </button>
       )}
@@ -439,7 +434,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         data-tooltip="Exit selection mode"
         data-tooltip-pos="below"
       >
-        <CloseIcon size={9} strokeWidth={2.5} />
+        <CloseIcon size="small" />
       </button>
     </div>
   );

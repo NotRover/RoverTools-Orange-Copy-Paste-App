@@ -32,7 +32,7 @@ export const DegradedPill: React.FC = () => {
       role="status"
       title={`${health.reason}. ${detail}`}
     >
-      <WarningIcon size={10} />
+      <WarningIcon size="small" />
       Not saving
     </span>
   );

@@ -443,3 +443,21 @@
   background: var(--accent);
   color: #fff;
 }
+
+/* ── Narrow windows ──
+ * With its words the bar is wider than the room beside the sidebar. Icons only:
+ * the tooltips name them, and screen readers still get the words. */
+
+@media (max-width: 800px) {
+  .bulk-popup-chip {
+    padding: 3px 6px;
+  }
+
+  .bulk-popup-chip > span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
