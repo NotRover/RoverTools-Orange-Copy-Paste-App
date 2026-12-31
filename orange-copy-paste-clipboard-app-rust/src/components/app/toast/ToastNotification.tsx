@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from "react";
+import { Button } from "../../../design/Button";
 import "./ToastNotification.css";
 
 // Types 
@@ -60,10 +61,10 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
 
       {/* Action button */}
       {action && (
-        <button className="toast-action-btn" onClick={action.onClick}>
+        <Button kind="quiet" size="small" className="toast-action" onClick={action.onClick}>
           {action.icon}
           {action.label}
-        </button>
+        </Button>
       )}
 
       {/* Timer bar — hidden when duration is 0 */}

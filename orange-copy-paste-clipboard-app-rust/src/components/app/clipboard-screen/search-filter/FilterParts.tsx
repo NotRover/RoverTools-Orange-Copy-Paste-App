@@ -12,6 +12,8 @@ import {
   CloudOffIcon,
   ShareIcon,
 } from "../../../icons";
+import { Button } from "../../../../design/Button";
+import { Checkbox, Segmented, TextField } from "../../../../design/Fields";
 import "./SearchFilter.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -173,13 +175,9 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
       <span className="cs-card-result">
         <b>{matched}</b> of {total}
       </span>
-      <button
-        className="cs-card-head-clear"
-        onClick={onClear}
-        disabled={activeCount === 0}
-      >
+      <Button size="small" onClick={onClear} disabled={activeCount === 0}>
         Clear
-      </button>
+      </Button>
     </div>
     <div className="cs-card-body">
       <div className="cs-card-col">{children}</div>
@@ -223,13 +221,7 @@ export const TypeGrid: React.FC<TypeGridProps> = ({
           }`}
           title={held ? locked?.reason : undefined}
         >
-          <input
-            type="checkbox"
-            checked={on}
-            disabled={held}
-            onChange={() => onToggle(k)}
-            className="cs-type-cb"
-          />
+          <Checkbox checked={on} disabled={held} onChange={() => onToggle(k)} />
           <span className={`cs-type-icon type-pill type-pill--${k}`}>
             {TYPE_ICONS[k]}
           </span>
@@ -297,6 +289,9 @@ export type CloudFilter = "any" | "in" | "out";
 /** Sharing filter: either state, in at least one group, or in none. */
 export type ShareFilter = "any" | "shared" | "private";
 
+const SegCount: React.FC<{ n: number | undefined }> = ({ n }) =>
+  n === undefined ? null : <span className="cs-seg-count">{n}</span>;
+
 interface CloudSectionProps {
   groups: Group[];
   cloudFilter: CloudFilter;
@@ -330,70 +325,69 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
   <div className="cs-card-section">
     <SectionLabel name="Cloud" count={count} />
 
-    <div className="cs-seg">
-      <button
-        className={`cs-seg-btn${cloudFilter === "any" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter("any")}
-      >
-        Any
-      </button>
-      <button
-        className={`cs-seg-btn${cloudFilter === "in" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter(cloudFilter === "in" ? "any" : "in")}
-      >
-        <CloudDoneIcon />
-        In cloud
-        {counts?.inCloud !== undefined && (
-          <span className="cs-seg-count">{counts.inCloud}</span>
-        )}
-      </button>
-      <button
-        className={`cs-seg-btn${cloudFilter === "out" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter(cloudFilter === "out" ? "any" : "out")}
-      >
-        <CloudOffIcon />
-        Local
-        {counts?.localOnly !== undefined && (
-          <span className="cs-seg-count">{counts.localOnly}</span>
-        )}
-      </button>
-    </div>
+    {/* Pressing the choice that is on goes back to "Any". */}
+    <Segmented
+      size="small"
+      label="In the cloud"
+      value={cloudFilter}
+      onChange={(v) => setCloudFilter(v === cloudFilter ? "any" : v)}
+      options={[
+        { value: "any", label: "Any" },
+        {
+          value: "in",
+          label: (
+            <>
+              <CloudDoneIcon />
+              In cloud
+              <SegCount n={counts?.inCloud} />
+            </>
+          ),
+        },
+        {
+          value: "out",
+          label: (
+            <>
+              <CloudOffIcon />
+              Local
+              <SegCount n={counts?.localOnly} />
+            </>
+          ),
+        },
+      ]}
+    />
 
     {/* With no groups, "In a group" and "Not shared" are the same set - the
         same reason the whole section is hidden when signed out. */}
     {groups.length > 0 && (
       <>
-        <div className="cs-seg">
-          <button
-            className={`cs-seg-btn${shareFilter === "any" ? " cs-seg-btn--on" : ""}`}
-            onClick={() => setShareFilter("any")}
-          >
-            Any
-          </button>
-          <button
-            className={`cs-seg-btn${shareFilter === "shared" ? " cs-seg-btn--on" : ""}`}
-            onClick={() =>
-              setShareFilter(shareFilter === "shared" ? "any" : "shared")
-            }
-          >
-            <ShareIcon />
-            In a group
-            {counts?.shared !== undefined && (
-              <span className="cs-seg-count">{counts.shared}</span>
-            )}
-          </button>
-          <button
-            className={`cs-seg-btn${shareFilter === "private" ? " cs-seg-btn--on" : ""}`}
-            onClick={() =>
-              setShareFilter(shareFilter === "private" ? "any" : "private")
-            }
-          >
-            Not shared
-            {counts?.notShared !== undefined && (
-              <span className="cs-seg-count">{counts.notShared}</span>
-            )}
-          </button>
-        </div>
+        <Segmented
+          size="small"
+          label="Shared"
+          value={shareFilter}
+          onChange={(v) => setShareFilter(v === shareFilter ? "any" : v)}
+          options={[
+            { value: "any", label: "Any" },
+            {
+              value: "shared",
+              label: (
+                <>
+                  <ShareIcon />
+                  In a group
+                  <SegCount n={counts?.shared} />
+                </>
+              ),
+            },
+            {
+              value: "private",
+              label: (
+                <>
+                  Not shared
+                  <SegCount n={counts?.notShared} />
+                </>
+              ),
+            },
+          ]}
+        />
 
         <ChipRow>
           {groups.map((s) => (
@@ -449,29 +443,27 @@ export const DateSection: React.FC<DateSectionProps> = ({
       count={preset === "any" ? 0 : 1}
       hint="any time"
     />
-    <div className="cs-seg">
-      {DATE_PRESETS.map((p) => (
-        <button
-          key={p.value}
-          className={`cs-seg-btn${preset === p.value ? " cs-seg-btn--on" : ""}`}
-          onClick={() => setPreset(p.value)}
-        >
-          {p.label}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      size="small"
+      label="Date"
+      value={preset}
+      options={DATE_PRESETS}
+      onChange={setPreset}
+    />
     {preset === "range" && (
       <div className="cs-date-row">
-        <input
+        <TextField
           type="date"
+          size="regular"
           className="cs-date-input"
           value={after}
           onChange={(e) => setAfter(e.target.value)}
           title="After"
         />
         <span className="cs-date-sep">-</span>
-        <input
+        <TextField
           type="date"
+          size="regular"
           className="cs-date-input"
           value={before}
           onChange={(e) => setBefore(e.target.value)}
@@ -531,10 +523,10 @@ export const ActiveFilterStrip: React.FC<ActiveFilterStripProps> = ({
         </span>
       </span>
       <span className="cs-filter-strip-names">{names.join(", ")}</span>
-      <button className="cs-filter-strip-clear" onClick={onClear}>
+      <Button kind="quiet" size="small" onClick={onClear}>
         <CloseIcon size="small" />
         Clear
-      </button>
+      </Button>
     </div>
   );
 };

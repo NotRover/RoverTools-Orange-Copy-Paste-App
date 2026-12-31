@@ -21,8 +21,14 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from "../../icons";
+import { Button, IconButton } from "../../../design/Button";
 import "./view-toolbar.css";
 import { MOD } from "../../../platform";
+
+/** The words on a button that also has an icon. They go when the bar is narrow. */
+export const ToolbarLabel: React.FC<{ children: string }> = ({ children }) => (
+  <span className="vt-label">{children}</span>
+);
 
 /** The bar itself: the way out, then the middle, then the actions. */
 export const ViewToolbar: React.FC<{
@@ -34,10 +40,10 @@ export const ViewToolbar: React.FC<{
   actions?: React.ReactNode;
 }> = ({ onBack, backLabel = "Back", children, actions }) => (
   <div className="vt-bar">
-    <button className="vt-back" onClick={onBack}>
+    <Button size="regular" onClick={onBack}>
       <ChevronRightIcon className="vt-back-chevron" />
-      {backLabel}
-    </button>
+      <ToolbarLabel>{backLabel}</ToolbarLabel>
+    </Button>
     {children}
     {actions && <div className="vt-actions">{actions}</div>}
   </div>
@@ -59,20 +65,17 @@ export const ToolbarCopyButton: React.FC<{
   copied: boolean;
   onClick: () => void;
 }> = ({ copied, onClick }) => (
-  <button
-    className={`vt-btn vt-btn--primary${copied ? " vt-btn--done" : ""}`}
-    onClick={onClick}
-  >
+  <Button size="regular" kind={copied ? "done" : "primary"} onClick={onClick}>
     {copied ? (
       <>
-        <CheckIcon /> Copied
+        <CheckIcon /> <ToolbarLabel>Copied</ToolbarLabel>
       </>
     ) : (
       <>
-        <CopyIcon /> Copy
+        <CopyIcon /> <ToolbarLabel>Copy</ToolbarLabel>
       </>
     )}
-  </button>
+  </Button>
 );
 
 /**
@@ -125,33 +128,35 @@ export const ToolbarZoom: React.FC<{
   onReset: () => void;
 }> = ({ label, atDefault, resetTooltip, onIn, onOut, onReset }) => (
   <div className="vt-zoom" role="group" aria-label="Zoom">
-    <button
-      className="vt-btn vt-btn--icon"
+    <IconButton
+      size="regular"
       onClick={onOut}
-      aria-label="Zoom out"
+      label="Zoom out"
       data-tooltip={`Zoom out (${MOD} and minus)`}
       data-tooltip-pos="below"
     >
       <ZoomOutIcon />
-    </button>
-    <button
-      className={`vt-btn vt-zoom-level${atDefault ? "" : " vt-btn--on"}`}
+    </IconButton>
+    <Button
+      kind="quiet"
+      size="regular"
+      className={`vt-zoom-level${atDefault ? "" : " vt-zoom-level--away"}`}
       onClick={onReset}
-      aria-label={`Zoom ${label}. Click to reset.`}
+      aria-label={`Zoom ${label}. ${resetTooltip}.`}
       data-tooltip={resetTooltip}
       data-tooltip-pos="below"
     >
       {label}
-    </button>
-    <button
-      className="vt-btn vt-btn--icon"
+    </Button>
+    <IconButton
+      size="regular"
       onClick={onIn}
-      aria-label="Zoom in"
+      label="Zoom in"
       data-tooltip={`Zoom in (${MOD} and plus)`}
       data-tooltip-pos="below"
     >
       <ZoomInIcon />
-    </button>
+    </IconButton>
   </div>
 );
 
@@ -231,16 +236,16 @@ export function useCloseOnEscape(onClose: () => void, blocked: boolean) {
 export const ToolbarMoreButton: React.FC<{
   menu: ReturnType<typeof useToolbarMenu>;
 }> = ({ menu }) => (
-  <button
+  <IconButton
     ref={menu.buttonRef}
-    className={`vt-btn vt-btn--icon${menu.isOpen ? " vt-btn--on" : ""}`}
+    kind="fill"
+    size="regular"
     onClick={menu.open}
     aria-haspopup="menu"
     aria-expanded={menu.isOpen}
-    aria-label="More actions"
-    data-tooltip="More actions"
+    label="More actions"
     data-tooltip-pos="below"
   >
     <MoreIcon size="large" />
-  </button>
+  </IconButton>
 );

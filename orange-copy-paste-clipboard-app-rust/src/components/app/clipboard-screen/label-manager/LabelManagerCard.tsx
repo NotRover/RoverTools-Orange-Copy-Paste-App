@@ -12,6 +12,8 @@ import { LabelIcon } from "../../../LabelIcon";
 import { LookPicker } from "../../groups-screen/GroupAvatar";
 import { TagIcon, PinIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
 import { labelNameProblem, MAX_LABEL_LENGTH } from "../../../../labelNames";
+import { Button, IconButton } from "../../../../design/Button";
+import { TextField } from "../../../../design/Fields";
 import "./LabelManagerCard.css";
 
 const TagIconEl = <TagIcon />;
@@ -245,18 +247,17 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
             <div className="gm-detail-row">
               <LabelIcon name={selectedLabel} size="large" />
               <span className="gm-detail-label">{selectedLabel}</span>
-              <button
-                className="gm-detail-delete"
+              <IconButton
+                label="Delete label"
                 onClick={() => {
                   onDeleteLabel(selectedLabel);
                   setSelectedLabel(null);
                   setInputValue("");
                   setError("");
                 }}
-                title="Delete label"
               >
                 <CloseIcon size="small" />
-              </button>
+              </IconButton>
             </div>
 
             <div className="gm-look">
@@ -280,10 +281,10 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
 
       {/* Unified input: Add or Rename */}
       <div className="gm-add-row">
-        <input
+        <TextField
           ref={inputRef}
-          type="text"
-          className={`gm-add-input${error ? " gm-add-input--error" : ""}`}
+          size="regular"
+          aria-invalid={!!error}
           placeholder={isRenaming ? "Rename label..." : "New label name..."}
           value={inputValue}
           onChange={(e) => {
@@ -293,13 +294,14 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
           onKeyDown={handleKeyDown}
           maxLength={MAX_LABEL_LENGTH}
         />
-        <button
-          className="gm-add-btn"
+        <Button
+          kind="primary"
+          size="regular"
           onClick={handleSubmit}
           disabled={!inputValue.trim()}
         >
           {isRenaming ? "Save" : "Add"}
-        </button>
+        </Button>
       </div>
       {error && <span className="gm-error">{error}</span>}
     </div>

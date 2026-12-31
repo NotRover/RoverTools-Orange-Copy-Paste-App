@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, SecretHint } from "../../types";
 import { CardKeyIcon } from "../cardIcons";
+import { Button } from "../../design/Button";
 import "./secretContent.css";
 
 /* Secret entries. Rust sends a secret with empty `content` and a hint in its
@@ -280,8 +281,8 @@ export const SecretContent: React.FC<SecretContentProps> = ({
           <SecretMask hint={entry.secret} seed={entry.id} />
         )}
       </div>
-      <button
-        type="button"
+      <Button
+        size="small"
         className="secret-toggle"
         data-tooltip={shown ? undefined : "Hold to peek"}
         data-tooltip-pos="above"
@@ -289,7 +290,7 @@ export const SecretContent: React.FC<SecretContentProps> = ({
         onKeyDown={onKeyDown}
       >
         {shown ? "Hide" : "Show"}
-      </button>
+      </Button>
     </div>
   );
 };

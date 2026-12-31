@@ -4,7 +4,12 @@
 // toolbar keeps a single `openMenu` id and this component only knows whether
 // it is the open one.
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef } from "react";
+
+/** Kept free between a panel and the editor's edge. */
+const EDGE = 8;
+/** With less room than this below the button, the panel moves up instead. */
+const MIN_HEIGHT = 240;
 
 interface ToolbarPopoverProps {
   open: boolean;
@@ -30,34 +35,33 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  // A wide panel hangs off a button near the right end of the bar, so at the
-  // window's 640px minimum it can start left of the window. Measure once the
-  // panel is laid out and nudge it back inside.
-  const [shift, setShift] = useState(0);
-
+  // The editor clips what hangs outside it, and beside the notes list it can be
+  // narrower than a panel. So the panel is capped to the editor's size, then
+  // moved until it is inside.
   useLayoutEffect(() => {
-    if (!open) {
-      setShift(0);
-      return;
-    }
-    const clamp = () => {
-      const el = panelRef.current;
-      if (!el) return;
-      // Measure the unshifted position: the current rect already includes
-      // whatever nudge is applied, so subtract it before deciding.
-      setShift((prev) => {
-        const left = el.getBoundingClientRect().left - prev;
-        const right = left + el.offsetWidth;
-        if (left < 8) return 8 - left;
-        if (right > window.innerWidth - 8)
-          return Math.min(0, window.innerWidth - 8 - right);
-        return 0;
-      });
+    const el = panelRef.current;
+    const editor = wrapRef.current?.closest(".ns-editor");
+    if (!open || !el || !editor) return;
+    const place = () => {
+      // Back to its own size and place first, so each pass measures the same.
+      el.style.margin = "0";
+      const room = editor.getBoundingClientRect();
+      const right = room.right - EDGE;
+      const bottom = room.bottom - EDGE;
+      el.style.maxWidth = `${room.width - 2 * EDGE}px`;
+      const { left, top } = el.getBoundingClientRect();
+      const least = Math.min(MIN_HEIGHT, room.height - 2 * EDGE);
+      el.style.maxHeight = `${Math.max(bottom - top, least)}px`;
+      const x = Math.max(room.left + EDGE - left, Math.min(0, right - left - el.offsetWidth));
+      const y = Math.min(0, bottom - top - el.offsetHeight);
+      // Margins, not a transform: the open animation owns `transform`.
+      el.style.margin = align === "right" ? `${y}px ${-x}px 0 0` : `${y}px 0 0 ${x}px`;
     };
-    clamp();
-    window.addEventListener("resize", clamp);
-    return () => window.removeEventListener("resize", clamp);
-  }, [open]);
+    place();
+    const watch = new ResizeObserver(place);
+    watch.observe(editor);
+    return () => watch.disconnect();
+  }, [open, align]);
 
   useEffect(() => {
     if (!open) return;
@@ -82,14 +86,6 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
       {open && (
         <div
           ref={panelRef}
-          // A margin, not a transform: the open animation owns `transform`.
-          style={
-            shift
-              ? align === "right"
-                ? { marginRight: -shift }
-                : { marginLeft: shift }
-              : undefined
-          }
           className={`ns-popover ns-popover--${align}${
             panelClassName ? " " + panelClassName : ""
           }`}

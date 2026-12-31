@@ -2,7 +2,7 @@
 
 The named colors, sizes and shared controls the app is drawn with, what each one is for, and the look that has been settled.
 
-**Owns:** when to use which color, size or control, the design choices already made and the ones already rejected, and which screens have not moved to the shared controls yet.
+**Owns:** when to use which color, size or control, the design choices already made and the ones already rejected, and which parts keep controls of their own.
 **Not here:** the values. Colors, sizes and timings are in [`src/design/tokens.css`](../src/design/tokens.css), icon sizes in [`src/materialIcon.tsx`](../src/materialIcon.tsx). How the screens work is in [`architecture.md`](architecture.md), and the rules for text on screen are in the root [`docs/writing-docs.md`](../../docs/writing-docs.md).
 
 ---
@@ -128,18 +128,19 @@ Icon sizes are names too: `ICON_SIZES` in `src/materialIcon.tsx` lists them with
 
 | Control | For |
 |---|---|
-| `Button` | A button with words. `kind` is `fill` (the usual one), `primary` (the one thing a form is there to do), `quiet` (beside a louder one) or `danger` |
+| `Button` | A button with words. `kind` is `fill` (the usual one), `primary` (the one thing a form is there to do), `quiet` (beside a louder one), `danger` or `done` (just after it worked, such as "Copied"). `aria-pressed` marks one that is on, `aria-haspopup` with `aria-expanded` one whose menu is open |
 | `IconButton` | A button that is only an icon. Its `label` is also its tooltip, and it is `quiet` unless given another `kind` |
-| `TextField` | One line of text. `mono` for keys and addresses |
+| `TextField` | One line of text. `mono` for keys and addresses. `aria-invalid` gives it a red border |
 | `Checkbox` | Ticking items in a list or a form |
-| `Segmented` | One choice out of two or three, all in view. `size` is `regular` or `large` |
+| `CheckMark` | The same box on a card or row that takes the click itself |
+| `Segmented` | One choice out of two to four, all in view. Use `small` in a filter panel, where each choice is as wide as its words |
 | `Select` | One choice out of a longer list |
 | `Block` | Joined tiles that belong together, under a heading. `small` is for a side panel |
 | `ToggleRow` | An on/off setting. The whole row is the switch |
 | `SubToggle` | A part of what a `ToggleRow` covers. Folds away while that is off |
 | `RowInfo` | The name and description of a row that holds another control |
 
-`Button` and `IconButton` take a `size` of `small`, `regular` or `large`, which are the heights in section 3.
+`Button`, `IconButton`, `TextField` and `Segmented` take a `size` of `small`, `regular` or `large`, which are the heights in section 3.
 
 ---
 
@@ -196,20 +197,23 @@ The heights of the paste popup are also numbers in `PastePopup.tsx` and `src-tau
 
 ---
 
-## 8. Not on the shared controls yet
+## 8. Parts with their own controls
 
-Every screen uses the named colors and sizes. Settings, Account and Groups use the shared controls. These still draw their own buttons, fields, checkboxes or switches:
+Every screen and popup uses the shared controls for its buttons, fields, checkboxes and choices. These parts draw their own, because they do another job:
 
-| Part | Classes |
+| Part | Why |
 |---|---|
-| Filter panel of Clipboard, and the sharing rules of Groups | `cs-seg-btn` |
-| Clipboard | `cv-btn`, `gm-add-btn`, `gm-add-input`, `entry-card-checkbox` |
-| Notes | `vt-btn`, `ns-link-insert-btn`, `ns-picker-input`, `ns-card-checkbox` |
-| Notifications | `ntf-btn`, `ntf-corner-btn`, `ntf-head-btn` |
-| Dialogs, account card, toasts | `cdd-btn`, `cdd-check`, `sbacct-pop-btn`, `toast-action-btn` |
-| Popups | `popup-picker-check`, `popup-picker-input` |
+| Sidebar, title bar and top bar | Their look is settled in section 5 |
+| Menus, and the action rows of the popups | A list of actions, some with a color per action |
+| Chips and tabs | They filter, or name what an item has, and show a count or a label's color |
+| List rows, group cards and the sections of Settings | The whole row is the button |
+| Note editor toolbar, note title and comment box | They are part of writing |
+| Pickers for a color, an icon or a shortcut | Each choice is a picture or a key |
+| Video player | Its buttons lie on the video |
+| Links in running text | They read as text |
+| The page shown when the app cannot draw itself | It has to work when styles do not load |
 
-The sidebar, the top bar, the note editor's toolbar and the comment box have controls of their own by design.
+A new button, field or choice in one of these parts still starts from the shared controls.
 
 ---
 

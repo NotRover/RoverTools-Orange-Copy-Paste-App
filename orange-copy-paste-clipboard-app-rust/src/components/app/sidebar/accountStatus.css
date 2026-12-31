@@ -339,44 +339,6 @@
 
 .sbacct-usage-fill--high { background: var(--amber); }
 
-.sbacct-pop-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.sbacct-pop-btn {
-  flex: 1;
-  height: var(--control-regular);
-  padding: 0 10px;
-  font-family: inherit;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-medium);
-  color: var(--text);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  cursor: pointer;
-}
-
-.sbacct-pop-btn:hover {
-  border-color: var(--border-light);
-}
-
-.sbacct-pop-btn--primary {
-  color: var(--on-color);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.sbacct-pop-btn--primary:hover {
-  filter: brightness(1.08);
-}
-
-.sbacct-pop-btn:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
-
 .sbacct-pop-hint {
   margin-top: -2px;
   font-size: var(--font-note);

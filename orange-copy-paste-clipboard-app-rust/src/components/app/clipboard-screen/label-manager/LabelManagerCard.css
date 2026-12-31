@@ -236,28 +236,6 @@
   white-space: nowrap;
 }
 
-.gm-detail-delete {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-small);
-  height: var(--control-small);
-  border: none;
-  border-radius: var(--radius-tiny);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.gm-detail-delete:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
 .gm-look .group-look {
   padding: 2px 2px 0;
   border-bottom: none;
@@ -306,69 +284,6 @@
 .gm-add-row {
   display: flex;
   gap: 4px;
-}
-
-.gm-add-input {
-  flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface-hover);
-  color: var(--text);
-  font-size: var(--font-regular);
-  font-family: inherit;
-  outline: none;
-  transition:
-    border-color var(--speed-regular) ease,
-    box-shadow var(--speed-regular) ease;
-}
-
-.gm-add-input::placeholder {
-  color: var(--text-muted);
-}
-
-.gm-add-input:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring-soft);
-}
-
-.gm-add-input--error {
-  border-color: var(--danger);
-}
-
-.gm-add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: var(--control-regular);
-  height: var(--control-regular);
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  letter-spacing: 0.3px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease,
-    border-color var(--speed-fast) ease;
-}
-
-.gm-add-btn:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-color);
-}
-
-.gm-add-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 /* Error text */

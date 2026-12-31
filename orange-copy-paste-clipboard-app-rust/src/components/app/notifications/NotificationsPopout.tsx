@@ -22,6 +22,7 @@ import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import type { AppNotification, NotificationKind } from "../../../types";
 import { isNotice } from "../notices/notice";
+import { Button, IconButton } from "../../../design/Button";
 import "./NotificationsPopout.css";
 
 interface NotificationsPopoutProps {
@@ -297,18 +298,20 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
         <span className="ntf-title">Notifications</span>
         <div className="ntf-head-actions">
           {unreadCount > 0 && (
-            <button
-              className="ntf-head-btn"
+            <Button
+              kind="quiet"
+              size="small"
               onClick={() =>
                 void invoke("notifications_mark_all_read").then(onRefresh).catch(() => {})
               }
             >
               Mark all read
-            </button>
+            </Button>
           )}
           {items.some((n) => n.read) && (
-            <button
-              className="ntf-head-btn"
+            <Button
+              kind="quiet"
+              size="small"
               onClick={() => {
                 deferDestructive(
                   "Read notifications cleared",
@@ -326,7 +329,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
               }}
             >
               Clear read
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -426,8 +429,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                     {actionable &&
                       (signedIn ? (
                         <div className="ntf-actions">
-                          <button
-                            className="ntf-btn ntf-btn--primary"
+                          <Button
+                            kind="primary"
+                            size="regular"
                             disabled={busy.includes(n.id)}
                             onClick={() =>
                               isJoinRequest
@@ -436,9 +440,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                             }
                           >
                             {isJoinRequest ? "Accept" : "Join"}
-                          </button>
-                          <button
-                            className="ntf-btn"
+                          </Button>
+                          <Button
+                            size="regular"
                             disabled={busy.includes(n.id)}
                             onClick={() =>
                               isJoinRequest
@@ -447,7 +451,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                             }
                           >
                             Decline
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <p className="ntf-row-signin">
@@ -457,31 +461,29 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   </div>
                   {!n.read && <span className="ntf-dot" aria-hidden />}
                   {!n.read && (
-                    <button
+                    <IconButton
+                      label="Mark read"
                       className="ntf-corner-btn ntf-mark-read"
                       onClick={(e) => {
                         e.stopPropagation();
                         markRead(n.id);
                       }}
-                      aria-label="Mark read"
-                      data-tooltip="Mark read"
                       data-tooltip-pos="left"
                     >
                       <CheckIcon />
-                    </button>
+                    </IconButton>
                   )}
-                  <button
-                    className="ntf-corner-btn ntf-dismiss"
+                  <IconButton
+                    label="Dismiss"
+                    className="ntf-corner-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       dismiss(n.id);
                     }}
-                    aria-label="Dismiss"
-                    data-tooltip="Dismiss"
                     data-tooltip-pos="left"
                   >
                     <CloseIcon />
-                  </button>
+                  </IconButton>
                 </div>
               );
             })}
@@ -489,9 +491,14 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
         ))}
 
         {remaining > 0 && (
-          <button className="ntf-more" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+          <Button
+            kind="quiet"
+            size="regular"
+            className="ntf-more"
+            onClick={() => setShown((n) => n + PAGE_SIZE)}
+          >
             Show {Math.min(remaining, PAGE_SIZE)} more
-          </button>
+          </Button>
         )}
       </div>
     </div>,

@@ -1,6 +1,7 @@
 import React from "react";
 import { MegaphoneIcon, CloseIcon } from "../../icons";
 import type { AppNotification } from "../../../types";
+import { Button, IconButton } from "../../../design/Button";
 import "./notices.css";
 
 interface NoticeBarProps {
@@ -16,19 +17,12 @@ const NoticeBar: React.FC<NoticeBarProps> = ({ notice, onOpen, onClose }) => (
     <span className="notice-bar-text">
       <strong>{notice.title}</strong> {notice.body}
     </span>
-    <button type="button" className="notice-bar-open" onClick={onOpen}>
+    <Button size="small" onClick={onOpen}>
       Read more
-    </button>
-    <button
-      type="button"
-      className="notice-bar-close"
-      aria-label="Close"
-      data-tooltip="Close"
-      data-tooltip-pos="left"
-      onClick={onClose}
-    >
+    </Button>
+    <IconButton label="Close" data-tooltip-pos="left" onClick={onClose}>
       <CloseIcon />
-    </button>
+    </IconButton>
   </div>
 );
 

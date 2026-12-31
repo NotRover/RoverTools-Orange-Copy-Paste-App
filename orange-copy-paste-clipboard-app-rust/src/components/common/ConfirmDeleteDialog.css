@@ -108,55 +108,9 @@
   color: var(--text);
 }
 
-.cdd-check input {
-  width: 14px;
-  height: 14px;
-  accent-color: var(--accent);
-  cursor: pointer;
-}
-
 .cdd-actions {
   display: flex;
   gap: 8px;
   margin-left: auto;
 }
 
-.cdd-btn {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  padding: 7px 15px;
-  border-radius: var(--radius-large);
-  border: 1px solid transparent;
-  cursor: pointer;
-  transition: background var(--speed-fast) ease, filter var(--speed-fast) ease, border-color var(--speed-fast) ease;
-}
-
-.cdd-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.cdd-btn--cancel {
-  background: transparent;
-  color: var(--text-secondary);
-  border-color: var(--border);
-}
-
-.cdd-btn--cancel:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-  border-color: var(--border-light);
-}
-
-.cdd-btn--delete {
-  background: var(--danger);
-  color: var(--on-color);
-}
-
-.cdd-btn--delete:hover {
-  filter: brightness(1.08);
-}
-
-.cdd-btn--delete:active {
-  filter: brightness(0.95);
-}

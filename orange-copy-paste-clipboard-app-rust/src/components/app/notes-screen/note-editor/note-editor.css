@@ -331,6 +331,7 @@
   z-index: 350;
   display: flex;
   flex-direction: column;
+  overflow: hidden auto;
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -354,7 +355,6 @@
 
 .ns-popover--panel {
   border-radius: var(--radius-xlarge);
-  overflow: hidden;
 }
 
 .ns-popover-item {
@@ -480,28 +480,6 @@
 
 /* ── Text inputs inside pickers ──────────────────────────────────── */
 
-.ns-picker-input {
-  padding: 6px 10px;
-  border-radius: var(--radius-regular);
-  border: 1px solid var(--border);
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--font-regular);
-  font-family: inherit;
-  outline: none;
-  flex-shrink: 0;
-  min-width: 0;
-}
-
-.ns-picker-input:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring-soft);
-}
-
-.ns-picker-input::placeholder {
-  color: var(--text-muted);
-}
-
 /* ── Link picker ─────────────────────────────────────────────────── */
 
 .ns-link-picker {
@@ -516,33 +494,6 @@
   align-items: center;
 }
 
-.ns-link-picker-row .ns-picker-input {
-  flex: 1;
-}
-
-.ns-link-insert-btn {
-  flex-shrink: 0;
-  padding: 6px 12px;
-  border-radius: var(--radius-regular);
-  border: none;
-  background: var(--accent);
-  color: var(--on-color);
-  font-size: var(--font-regular);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  cursor: pointer;
-  transition: opacity var(--speed-fast) ease;
-}
-
-.ns-link-insert-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.ns-link-insert-btn:not(:disabled):hover {
-  opacity: 0.88;
-}
-
 /* ── Clipboard insert button ─────────────────────────────────────── */
 
 /* The one labelled control in the bar. It was a nineteenth icon in the same
@@ -552,10 +503,10 @@
    thing in the bar that looks like a door. */
 
 .ns-embed-picker {
-  /* The panel hangs off a button near the right end of the bar and the
-     window can be 640px wide; ToolbarPopover nudges it back inside. */
-  width: min(580px, calc(100vw - 24px));
+  /* At most: ToolbarPopover caps it to the editor. */
+  width: 580px;
   height: 344px;
+  container: embed-picker / inline-size;
 }
 
 .ns-ip {
@@ -579,10 +530,6 @@
   padding: 8px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-}
-
-.ns-ip-search {
-  width: 100%;
 }
 
 .ns-ip-list {
@@ -729,39 +676,7 @@
 }
 
 .ns-ip-form {
-  display: inline-flex;
-  gap: 1px;
-  padding: 2px;
-  border-radius: var(--radius-regular);
-  border: 1px solid var(--border);
-  background: var(--bg);
   flex-shrink: 0;
-}
-
-.ns-ip-form-btn {
-  padding: 3px 11px;
-  border: none;
-  border-radius: var(--radius-small);
-  background: transparent;
-  font-family: inherit;
-  font-size: var(--font-note);
-  font-weight: var(--weight-bold);
-  line-height: 1.3;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.ns-ip-form-btn:hover {
-  color: var(--text);
-}
-
-.ns-ip-form-btn--on,
-.ns-ip-form-btn--on:hover {
-  background: var(--accent);
-  color: var(--on-color);
 }
 
 .ns-ip-form-hint {
@@ -819,28 +734,43 @@
   color: var(--text-muted);
 }
 
-.ns-ip-insert {
-  flex-shrink: 0;
-  padding: 6px 15px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: var(--accent);
-  color: var(--on-color);
-  font-family: inherit;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-bold);
-  cursor: pointer;
-  transition: opacity var(--speed-fast) ease;
+/* No room for the preview: the list takes the width, and the format and the
+   Insert button sit under it. */
+@container embed-picker (max-width: 420px) {
+  .ns-ip {
+    flex-direction: column;
+  }
+
+  .ns-ip-list-pane {
+    flex: 1;
+    width: auto;
+    border-right: none;
+  }
+
+  .ns-ip-preview-pane {
+    flex: none;
+    flex-direction: row;
+    align-items: center;
+    border-top: 1px solid var(--border);
+  }
+
+  .ns-ip-head,
+  .ns-ip-actions {
+    flex: none;
+    border: none;
+  }
+
+  .ns-ip-actions {
+    margin-left: auto;
+  }
+
+  .ns-ip-stage,
+  .ns-ip-form-hint,
+  .ns-ip-kbd-hint {
+    display: none;
+  }
 }
 
-.ns-ip-insert:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-.ns-ip-insert:not(:disabled):hover {
-  opacity: 0.88;
-}
 /* ── Export ──────────────────────────────────────────────────────── */
 
 .ns-export-menu {

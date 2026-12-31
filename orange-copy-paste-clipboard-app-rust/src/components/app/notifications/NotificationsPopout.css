@@ -54,21 +54,6 @@
   gap: 10px;
 }
 
-.ntf-head-btn {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: var(--font-note);
-  white-space: nowrap;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--speed-fast) ease;
-}
-
-.ntf-head-btn:hover {
-  color: var(--accent);
-}
-
 /* Filter chips */
 
 .ntf-chips {
@@ -299,39 +284,6 @@
   color: var(--text-secondary);
 }
 
-.ntf-btn {
-  padding: 4px 11px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-note);
-  cursor: pointer;
-  transition: all var(--speed-fast) ease;
-}
-
-.ntf-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.ntf-btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--on-color);
-}
-
-.ntf-btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: var(--on-color);
-}
-
-.ntf-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* Dismiss - pinned to the row's top right corner, revealed on hover but always
    reachable by keyboard. Out of the flex flow so it stays put whether the row is
    one line or has a body and buttons under it. */
@@ -340,18 +292,7 @@
   position: absolute;
   top: 6px;
   right: 6px;
-  width: var(--control-small);
-  height: var(--control-small);
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
   opacity: 0;
-  transition: all var(--speed-fast) ease;
 }
 
 .ntf-row:hover .ntf-corner-btn,
@@ -363,34 +304,11 @@
   right: 28px;
 }
 
-.ntf-mark-read:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.ntf-dismiss:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
 /* Show more - the feed pages in rather than rendering every row at once. */
 
 .ntf-more {
   width: 100%;
   margin-top: 8px;
-  padding: 8px 12px;
-  border: none;
-  border-radius: var(--radius-tile);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-note);
-  cursor: pointer;
-  transition: all var(--speed-fast) ease;
-}
-
-.ntf-more:hover {
-  background: var(--surface);
-  color: var(--accent);
 }
 
 /* Empty state */

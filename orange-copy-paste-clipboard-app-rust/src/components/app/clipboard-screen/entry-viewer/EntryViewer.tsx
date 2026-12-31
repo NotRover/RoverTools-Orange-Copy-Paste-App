@@ -43,14 +43,6 @@ import {
 } from "../../../entry-types/EntryTypePill";
 import { FileEntryList } from "../../../entry-types/FileEntryList";
 import {
-  CheckIcon,
-  CopyIcon,
-  ChevronRightIcon,
-  MoreIcon,
-  ZoomInIcon,
-  ZoomOutIcon,
-} from "../../../icons";
-import {
   CardClipboardIcon,
   CardNotSyncedIcon,
   CardSyncedIcon,
@@ -70,7 +62,16 @@ import {
   SecretTitle,
 } from "../../../entry-types/SecretContent";
 import { ZoomImage } from "../../../common/ZoomImage";
-import { stepZoom } from "../../view-toolbar/ViewToolbar";
+import {
+  ToolbarCopyButton,
+  ToolbarFacts,
+  ToolbarMoreButton,
+  ToolbarZoom,
+  ViewToolbar,
+  stepZoom,
+  useToolbarMenu,
+} from "../../view-toolbar/ViewToolbar";
+import { Button } from "../../../../design/Button";
 import "../entry-card/EntryCard.css";
 import "./EntryViewer.css";
 import { LabelIcon } from "../../../LabelIcon";
@@ -268,22 +269,7 @@ const EntryViewer: React.FC<{
   // The overflow menu is the card's own CardMenu, anchored under the button
   // rather than at a cursor position - it is opened by a click on a control,
   // not by a right click on a card.
-  const moreRef = useRef<HTMLButtonElement>(null);
-  const [menuPos, setMenuPos] = useState<{ x: number; y: number } | null>(null);
-  // CardMenu dismisses itself on any mousedown outside it, which includes the
-  // mousedown half of a click on this very button. Without this the button
-  // could open the menu but never close it: the menu would shut on mousedown
-  // and the click would immediately reopen it.
-  const closedAt = useRef(0);
-  const closeMenu = useCallback(() => {
-    closedAt.current = Date.now();
-    setMenuPos(null);
-  }, []);
-  const openMenu = () => {
-    if (Date.now() - closedAt.current < 250) return;
-    const r = moreRef.current?.getBoundingClientRect();
-    if (r) setMenuPos({ x: r.left, y: r.bottom + 4 });
-  };
+  const menu = useToolbarMenu();
 
   const handleCopy = useCallback(() => {
     onCopy(entry.id);
@@ -301,8 +287,8 @@ const EntryViewer: React.FC<{
 
   // Read through refs so neither the menu nor the zoom tears down and rebuilds
   // the key listener below on every change.
-  const menuPosRef = useRef(menuPos);
-  menuPosRef.current = menuPos;
+  const menuOpenRef = useRef(menu.isOpen);
+  menuOpenRef.current = menu.isOpen;
   const zoomRef = useRef<{
     in: () => void;
     out: () => void;
@@ -316,7 +302,7 @@ const EntryViewer: React.FC<{
     const onKey = (e: KeyboardEvent) => {
       // The menu has its own Escape. Closing both at once would take the whole
       // screen away when the user only meant to dismiss the menu.
-      if (menuPosRef.current) return;
+      if (menuOpenRef.current) return;
       if (e.key === "Escape") {
         e.preventDefault();
         onClose();
@@ -445,115 +431,62 @@ const EntryViewer: React.FC<{
 
   return (
     <div className="cv-panel">
-      <div className="cv-toolbar">
-        <button className="cv-back" onClick={onClose}>
-          <ChevronRightIcon className="cv-back-chevron" />
-          Back
-        </button>
-
-        <div className="cv-toolbar-meta">
-          {facts.map((f) => (
-            <span key={f} className="cv-fact">
-              {f}
-            </span>
-          ))}
-          <span className="cv-fact">
-            {absoluteTime(entry.timestamp)} ({relTime})
-          </span>
-        </div>
-
-        {/* Two things and a door: how you are looking at the entry, the thing
-            you came to do, and the menu holding everything else. Pin, Save and
-            Delete all live in that menu - putting them out here as well would
-            be a second place to learn for no reach they do not already have. */}
-        <div className="cv-toolbar-actions">
-          {hasAlt && (
-            <button
-              className="cv-btn cv-btn--ghost"
-              onClick={() => setAlt((v) => !v)}
-              aria-pressed={alt}
-              data-tooltip={
-                entry.type === "html"
-                  ? "Switch between the rendered page and its markup"
-                  : entry.type === "image"
-                    ? "Switch between fitting the window and full size"
-                    : "Switch line wrapping"
-              }
-              data-tooltip-pos="below"
-            >
-              {altLabel}
-            </button>
-          )}
-
-          {hasAlt && zoomKind && (
-            <span className="cv-btn-sep" aria-hidden="true" />
-          )}
-
-          {zoomKind && (
-            <div className="cv-zoom" role="group" aria-label="Zoom">
-              <button
-                className="cv-btn cv-btn--icon cv-zoom-step"
-                onClick={zoomOut}
-                aria-label="Zoom out"
-                data-tooltip="Zoom out"
+      {/* Two things and a door: how you are looking at the entry, the thing
+          you came to do, and the menu holding everything else. Pin, Save and
+          Delete all live in that menu - putting them out here as well would
+          be a second place to learn for no reach they do not already have. */}
+      <ViewToolbar
+        onBack={onClose}
+        actions={
+          <>
+            {hasAlt && (
+              <Button
+                kind="quiet"
+                size="regular"
+                onClick={() => setAlt((v) => !v)}
+                aria-pressed={alt}
+                data-tooltip={
+                  entry.type === "html"
+                    ? "Switch between the rendered page and its markup"
+                    : entry.type === "image"
+                      ? "Switch between fitting the window and full size"
+                      : "Switch line wrapping"
+                }
                 data-tooltip-pos="below"
               >
-                <ZoomOutIcon />
-              </button>
-              <button
-                className={`cv-btn cv-zoom-level${atDefault ? "" : " cv-btn--on"}`}
-                onClick={zoomToggle}
-                aria-label={`Zoom ${zoomLabel}. ${zoomLevelTip}.`}
-                data-tooltip={zoomLevelTip}
-                data-tooltip-pos="below"
-              >
-                {zoomLabel}
-              </button>
-              <button
-                className="cv-btn cv-btn--icon cv-zoom-step"
-                onClick={zoomIn}
-                aria-label="Zoom in"
-                data-tooltip="Zoom in"
-                data-tooltip-pos="below"
-              >
-                <ZoomInIcon />
-              </button>
-            </div>
-          )}
-
-          <span className="cv-btn-sep" aria-hidden="true" />
-
-          <button
-            className={`cv-btn cv-btn--primary${copied ? " cv-btn--done" : ""}`}
-            onClick={handleCopy}
-          >
-            {copied ? (
-              <>
-                <CheckIcon /> Copied
-              </>
-            ) : (
-              <>
-                <CopyIcon /> Copy
-              </>
+                {altLabel}
+              </Button>
             )}
-          </button>
 
-          {/* The rest of the right-click menu, unchanged and in one piece.
-              Rebuilding those rows here is how the two would drift apart. */}
-          <button
-            ref={moreRef}
-            className={`cv-btn cv-btn--icon${menuPos ? " cv-btn--on" : ""}`}
-            onClick={openMenu}
-            aria-haspopup="menu"
-            aria-expanded={menuPos !== null}
-            aria-label="More actions"
-            data-tooltip="More actions"
-            data-tooltip-pos="below"
-          >
-            <MoreIcon size="large" />
-          </button>
-        </div>
-      </div>
+            {hasAlt && zoomKind && (
+              <span className="vt-sep" aria-hidden="true" />
+            )}
+
+            {zoomKind && (
+              <ToolbarZoom
+                label={zoomLabel}
+                atDefault={atDefault}
+                resetTooltip={zoomLevelTip}
+                onIn={zoomIn}
+                onOut={zoomOut}
+                onReset={zoomToggle}
+              />
+            )}
+
+            <span className="vt-sep" aria-hidden="true" />
+
+            <ToolbarCopyButton copied={copied} onClick={handleCopy} />
+
+            {/* The rest of the right-click menu, unchanged and in one piece.
+                Rebuilding those rows here is how the two would drift apart. */}
+            <ToolbarMoreButton menu={menu} />
+          </>
+        }
+      >
+        <ToolbarFacts
+          facts={[...facts, `${absoluteTime(entry.timestamp)} (${relTime})`]}
+        />
+      </ViewToolbar>
 
       {/* Everything the card's chip bar has to drop for want of room. Same
           chips, same colours - the card hides what does not fit, and here
@@ -678,10 +611,10 @@ const EntryViewer: React.FC<{
       </div>
 
       <CardMenu
-        open={menuPos !== null}
-        anchorX={menuPos?.x ?? 0}
-        anchorY={menuPos?.y ?? 0}
-        onClose={closeMenu}
+        open={menu.isOpen}
+        anchorX={menu.pos?.x ?? 0}
+        anchorY={menu.pos?.y ?? 0}
+        onClose={menu.close}
         isPinned={entry.pinned}
         isSaved={isSaved}
         isSecret={!!entry.secret}

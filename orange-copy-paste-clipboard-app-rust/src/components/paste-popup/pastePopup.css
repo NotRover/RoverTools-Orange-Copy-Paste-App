@@ -164,40 +164,6 @@ body {
 
 /* ── Preview toggle + close ── */
 
-.paste-preview-toggle,
-.paste-close {
-  width: var(--control-small);
-  height: var(--control-small);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  border-radius: var(--radius-small);
-  transition: all var(--speed-fast) ease;
-  padding: 0;
-  flex-shrink: 0;
-}
-
-.paste-preview-toggle:hover {
-  color: var(--text);
-  border-color: var(--border-light);
-}
-
-.paste-preview-toggle.is-open {
-  color: var(--accent);
-  border-color: var(--accent);
-  background: var(--accent-dim);
-}
-
-.paste-close:hover {
-  background: var(--danger);
-  border-color: var(--danger);
-  color: var(--on-color);
-}
-
 /* Header icon-button tooltips. In-DOM rather than the native title, which is
    unreliable in the always-on-top popup. Anchored right so they never clip the
    window edge, and dropped below the header so they sit over the search row. */
@@ -761,7 +727,7 @@ body {
   align-items: center;
   height: var(--chip-h);
   padding: 0 6px;
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   font-size: var(--font-small);
   font-weight: var(--weight-bold);
   color: var(--text-secondary);
@@ -783,7 +749,7 @@ body {
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 5px;
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
@@ -799,7 +765,7 @@ body {
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 6px;
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
@@ -815,25 +781,6 @@ body {
 
 .paste-preview-paste {
   margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: var(--control-regular);
-  border: none;
-  border-radius: var(--radius-regular);
-  background: var(--accent);
-  color: var(--on-color);
-  font-family: inherit;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition: background var(--speed-fast) ease;
-}
-
-.paste-preview-paste:hover {
-  background: var(--accent-hover);
 }
 
 .paste-preview-paste kbd {

@@ -176,7 +176,7 @@ import {
 import "../notes-screen/note-editor/note-editor.css";
 import InvitesPopover from "./invites/InvitesPopover";
 import { Button, IconButton } from "../../../design/Button";
-import { Checkbox, TextField } from "../../../design/Fields";
+import { CheckMark, Checkbox, Segmented, TextField } from "../../../design/Fields";
 import { Block, ToggleRow } from "../../../design/Rows";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
@@ -916,14 +916,6 @@ const CommentChip: React.FC<{
   );
 };
 
-/* The same box the clipboard cards draw, so a selection reads identically on
-   both screens. Every feed card shape gets it. */
-const SelectBox: React.FC = () => (
-  <div className="entry-card-checkbox">
-    <CardCheckIcon strokeWidth={3} />
-  </div>
-);
-
 const ClipFeedCard: React.FC<{
   entry: ClipboardEntry;
   /** An image's own size, so the card has its height before it loads. */
@@ -1022,7 +1014,7 @@ const ClipFeedCard: React.FC<{
           onClick={handleCardClick}
           onContextMenu={handleContext}
         >
-          {selecting && <SelectBox />}
+          {selecting && <CheckMark className="card-check" checked={!!selected} />}
           <DirectionBadge incoming={incoming} />
           {showSourceBadge && (
             <span className="sp-list-source-badge sp-list-source-badge--clip">
@@ -1132,7 +1124,7 @@ const ClipFeedCard: React.FC<{
         onClick={handleCardClick}
         onContextMenu={handleContext}
       >
-        {selecting && <SelectBox />}
+        {selecting && <CheckMark className="card-check" checked={!!selected} />}
         {mediaSection}
         <div className="card-body">
           {preview}
@@ -1167,14 +1159,9 @@ const ClipFeedCard: React.FC<{
               </span>
             )}
             {!selecting && (
-              <button
-                className="sp-card-copy-btn"
-                onClick={handleCopy}
-                data-tooltip="Copy"
-                data-tooltip-pos="top"
-              >
+              <IconButton label="Copy" data-tooltip-pos="top" onClick={handleCopy}>
                 <CardCopyIcon />
-              </button>
+              </IconButton>
             )}
           </div>
         </div>
@@ -1257,7 +1244,7 @@ const NoteFeedCard: React.FC<{
           onClick={handleCardClick}
           onContextMenu={openMenu}
         >
-          {selecting && <SelectBox />}
+          {selecting && <CheckMark className="card-check" checked={!!selected} />}
           <DirectionBadge incoming={incoming} />
           <span className="sp-list-note-badge">
             <CardNoteIcon size="regular" />
@@ -1297,7 +1284,7 @@ const NoteFeedCard: React.FC<{
         onClick={handleCardClick}
         onContextMenu={openMenu}
       >
-        {selecting && <SelectBox />}
+        {selecting && <CheckMark className="card-check" checked={!!selected} />}
         <div className="ns-card-body">
           <div className="ns-card-title">
             {deriveNoteTitle(note.title, note.content)}
@@ -1872,27 +1859,22 @@ const GroupSettings: React.FC<{
               <div className="sp-filter-body">
                 <div className="cs-card-section">
                   <SectionLabel name="Content" />
-                  <div className="cs-seg">
-                    {CONTENT_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`cs-seg-btn${filter.content === opt.value ? " cs-seg-btn--on" : ""}`}
-                        onClick={() =>
-                          onFilter({
-                            ...filter,
-                            content: opt.value,
-                            // Notes have no clipboard type, so the type rule stops
-                            // applying. Drop it rather than hiding a selection
-                            // that quietly comes back on the way out.
-                            kinds: opt.value === "notes" ? [] : filter.kinds,
-                          })
-                        }
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    size="small"
+                    label="Content"
+                    value={filter.content}
+                    options={CONTENT_OPTIONS}
+                    onChange={(content) =>
+                      onFilter({
+                        ...filter,
+                        content,
+                        // Notes have no clipboard type, so the type rule stops
+                        // applying. Drop it rather than hiding a selection
+                        // that quietly comes back on the way out.
+                        kinds: content === "notes" ? [] : filter.kinds,
+                      })
+                    }
+                  />
                 </div>
 
                 {filter.content !== "notes" && (

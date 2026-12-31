@@ -82,34 +82,6 @@
   font-weight: var(--weight-bold);
 }
 
-.cs-card-head-clear {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-  transition:
-    color var(--speed-fast) ease,
-    background var(--speed-fast) ease,
-    border-color var(--speed-fast) ease;
-}
-
-.cs-card-head-clear:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-}
-
-.cs-card-head-clear:disabled {
-  opacity: 0.32;
-  cursor: default;
-}
-
 /* The body does not scroll: a filter list you have to scroll cannot be read
    at a glance, which is the only job it has. When one column would run long
    the card widens instead, and the columns split the height between them. */
@@ -257,75 +229,6 @@
   gap: 0;
 }
 
-/* Segmented control for the cloud/share filters. These are three-way choices
-   rather than independent toggles - asking for "in cloud" and "local only" at
-   once can only ever return nothing, so the shape rules it out.
-
-   Wrapping is the floor under the sizing below: past about a 600px window,
-   which takes a zoom level rather than a resize to reach, even content-sized
-   buttons run out of room. Given the choice the control drops one onto a
-   second row rather than letting two labels collide. */
-.cs-seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 4px 2px 6px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  background: var(--bg);
-}
-
-/* `auto` basis, not the flex default of zero: a zero basis sizes every button
-   by the grow ratio alone, so "Any" - three characters - is handed exactly as
-   much room as "Not shared 460". A third of the control goes to the one option
-   that needs none of it, and the two that carry counts are starved. Nothing
-   catches it either, because these are `nowrap` with no ellipsis: a button too
-   narrow for its label does not wrap or truncate, it runs into its neighbour.
-
-   Sized from content instead, with the surplus shared out, the share segment
-   needs 188px rather than 249px at a real history's counts, and 198px rather
-   than 264px at four digits - comfortably inside the column at every width the
-   card can take, including the one it clamps to in a minimum-width window.
-   Evenly-matched labels barely move: the four date presets go from 98px each to
-   108/94/96/96, because the surplus dwarfs the difference between them. */
-.cs-seg-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 4px 5px;
-  border: 0;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.cs-seg-btn:hover {
-  color: var(--text-secondary);
-  background: var(--surface-hover);
-}
-
-.cs-seg-btn--on {
-  color: var(--accent);
-  background: var(--accent-dim-strong);
-}
-
-.cs-seg-btn--on:hover {
-  color: var(--accent);
-  background: var(--accent-dim-strong);
-}
-
 .cs-type-option {
   display: flex;
   align-items: center;
@@ -354,21 +257,8 @@
 }
 
 /* Held: the last ticked type in a share rule, which has nowhere to go. */
-.cs-type-cb:disabled {
+.cs-type-option:has(:disabled) {
   cursor: default;
-}
-
-.cs-type-option:has(.cs-type-cb:disabled) {
-  cursor: default;
-}
-
-.cs-type-cb {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-  flex-shrink: 0;
 }
 
 .cs-type-icon {
@@ -445,23 +335,7 @@
 }
 
 .cs-date-input {
-  width: 0;
   flex: 1;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--bg);
-  color: var(--text);
-  font-size: var(--font-note);
-  font-family: inherit;
-  outline: none;
-  transition: border-color var(--speed-regular) ease;
-  box-sizing: border-box;
-}
-
-.cs-date-input:focus {
-  border-color: var(--accent);
 }
 
 .cs-date-input::-webkit-calendar-picker-indicator {
@@ -484,7 +358,7 @@
   width: max-content;
   max-width: calc(100% - 24px);
   margin: 6px 12px 0;
-  padding: 3px 4px 3px 8px;
+  padding: 1px 2px 1px 8px;
   border: 0.5px solid var(--border);
   border-radius: var(--radius-regular);
   background: var(--surface);
@@ -511,44 +385,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Sits right after the names, not at the far edge, with a hairline to keep it
-   from reading as part of the sentence.
-
-   It has to reach the strip's own edges to read as the end of it. Left to sit
-   inside the strip's padding it kept a gap on three sides, and its hover fill
-   then drew as a rounded pill stopping short of the corner - which looks like
-   the button has been cropped rather than butted up against it. The negative
-   margins cancel the padding on the three outer sides, `stretch` takes the
-   full height, and the corner is the strip's radius less its hairline, so the
-   fill follows the strip's curve exactly. */
-.cs-filter-strip-clear {
-  flex-shrink: 0;
-  align-self: stretch;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin: -3px -4px -3px 0;
-  padding: 2px 7px;
-  border: 0;
-  border-left: 0.5px solid var(--border);
-  border-radius: 0 calc(var(--radius-regular) - 0.5px)
-    calc(var(--radius-regular) - 0.5px) 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-  transition:
-    color var(--speed-fast) ease,
-    background var(--speed-fast) ease;
-}
-
-.cs-filter-strip-clear:hover {
-  color: var(--danger);
-  background: var(--danger-dim);
 }
 
 /* No search results */

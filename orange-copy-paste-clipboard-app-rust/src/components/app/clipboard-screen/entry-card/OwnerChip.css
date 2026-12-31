@@ -11,7 +11,7 @@
   padding: 0 7px 0 2px;
   border: 1px solid var(--border);
   /* Squircle, matching the member chip on the Groups screen. */
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   background: var(--surface-hover);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
@@ -30,7 +30,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-tiny);
   background: var(--accent-dim-strong);
   color: var(--accent);
   font-size: var(--font-tiny);

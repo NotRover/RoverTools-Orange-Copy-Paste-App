@@ -2,7 +2,6 @@ import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
 import { labelColor } from "../../../../types";
 import {
-  CardCheckIcon,
   CardNotSyncedIcon,
   CardPinIcon,
   CardShareIcon,
@@ -16,6 +15,8 @@ import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
 import { deriveNoteTitle } from "../notes-utils";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import NotePreview from "../NotePreview";
+import { IconButton } from "../../../../design/Button";
+import { CheckMark } from "../../../../design/Fields";
 import "./note-card.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -79,11 +80,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
         onOpen(note.id);
       }}
     >
-      {isSelecting && (
-        <span className="ns-card-checkbox">
-          <CardCheckIcon strokeWidth={3} />
-        </span>
-      )}
+      {isSelecting && <CheckMark className="card-check" checked={!!isSelected} />}
       <div className="ns-card-body">
         <div className="ns-card-title">
           {deriveNoteTitle(note.title, note.content)}
@@ -165,17 +162,18 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
           </span>
         </div>
       </div>
-      <button
+      <IconButton
+        kind="danger"
+        label="Delete"
         className="ns-card-delete"
         onClick={(e) => {
           e.stopPropagation();
           onDelete(note.id);
         }}
-        data-tooltip="Delete"
         data-tooltip-pos="left"
       >
         <CardTrashIcon />
-      </button>
+      </IconButton>
     </div>
   );
 };

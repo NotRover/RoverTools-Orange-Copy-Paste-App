@@ -9,13 +9,14 @@ import {
   CloseIcon,
   ChevronDownIcon,
   BlockIcon,
-  CheckIcon,
   CloudIcon,
   CloudOffIcon,
   CloudUploadIcon,
   CopyIcon,
   ShareIcon,
 } from "../../../icons";
+import { Button, IconButton } from "../../../../design/Button";
+import { CheckMark } from "../../../../design/Fields";
 import "./BulkActionsBar.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -173,12 +174,9 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         <strong>{selectedCount}</strong> selected
       </span>
 
-      <button
-        className="bulk-popup-toggle"
-        onClick={allSelected ? onDeselectAll : onSelectAll}
-      >
+      <Button kind="quiet" size="small" onClick={allSelected ? onDeselectAll : onSelectAll}>
         {allSelected ? "Deselect all" : "Select all"}
-      </button>
+      </Button>
 
       {/* Thin rule */}
       <div className="bulk-popup-vsep" />
@@ -188,8 +186,10 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
           aria-disabled (not the native attribute) so the reason tooltip still
           shows on hover. */}
       {onBulkCopy && (
-        <button
-          className={`bulk-popup-chip bulk-popup-chip--copy${copyDisabledReason ? " bulk-popup-chip--disabled" : ""}`}
+        <Button
+          kind="quiet"
+          size="small"
+          className="bulk-popup-action"
           onClick={() => {
             if (copyDisabledReason) return;
             onBulkCopy();
@@ -201,40 +201,50 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
         >
           <CopyIcon />
           <span>Copy</span>
-        </button>
+        </Button>
       )}
 
       {/* Pin chip */}
       {onBulkTogglePin && (
-      <button
-        className={`bulk-popup-chip bulk-popup-chip--pin${allPinned ? " bulk-popup-chip--pin-active" : ""}`}
+      <Button
+        kind="quiet"
+        size="small"
+        className="bulk-popup-action"
+        aria-pressed={allPinned}
         onClick={thenExit(onBulkTogglePin)}
         data-tooltip={allPinned ? "Unpin selected" : "Pin selected"}
         data-tooltip-pos="below"
       >
         <PinIcon size="regular" filled={allPinned} />
         <span>{allPinned ? "Pinned" : "Pin"}</span>
-      </button>
+      </Button>
       )}
 
       {/* Save chip */}
       {onBulkToggleSave && (
-      <button
-        className={`bulk-popup-chip bulk-popup-chip--save${allSaved ? " bulk-popup-chip--save-active" : ""}`}
+      <Button
+        kind="quiet"
+        size="small"
+        className="bulk-popup-action"
+        aria-pressed={allSaved}
         onClick={thenExit(onBulkToggleSave)}
         data-tooltip={allSaved ? "Unsave selected" : "Save selected"}
         data-tooltip-pos="below"
       >
         <SaveStarIcon filled={allSaved} />
         <span>{allSaved ? "Saved" : "Save"}</span>
-      </button>
+      </Button>
       )}
 
       {/* Labels chip + flyout */}
       {hasLabels && (
         <div className="bulk-popup-labels-wrap" ref={labelsWrapRef}>
-          <button
-            className={`bulk-popup-chip${labelsOpen ? " bulk-popup-chip--labels-active" : ""}`}
+          <Button
+            kind="quiet"
+            size="small"
+            className="bulk-popup-action"
+            aria-haspopup
+            aria-expanded={labelsOpen}
             onClick={() => setLabelsOpen((v) => !v)}
             data-tooltip="Assign labels"
             data-tooltip-pos="below"
@@ -244,7 +254,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <ChevronDownIcon
               className={`bulk-popup-chevron${labelsOpen ? " bulk-popup-chevron--open" : ""}`}
             />
-          </button>
+          </Button>
 
           {labelsOpen && (
             <div className="bulk-popup-labels-flyout">
@@ -284,8 +294,12 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
       {/* Share to group chip + flyout */}
       {canShare && (
         <div className="bulk-popup-labels-wrap" ref={groupsWrapRef}>
-          <button
-            className={`bulk-popup-chip${groupsOpen ? " bulk-popup-chip--labels-active" : ""}`}
+          <Button
+            kind="quiet"
+            size="small"
+            className="bulk-popup-action"
+            aria-haspopup
+            aria-expanded={groupsOpen}
             onClick={() => setGroupsOpen((v) => !v)}
             data-tooltip="Share with a group"
             data-tooltip-pos="below"
@@ -295,7 +309,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <ChevronDownIcon
               className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
             />
-          </button>
+          </Button>
 
           {groupsOpen && (
             <div className="bulk-popup-labels-flyout">
@@ -324,9 +338,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
                         onBulkToggleGroup?.(group.id, !active);
                       }}
                     >
-                      <span className="bulk-popup-group-check">
-                        {active && <CheckIcon size="small" />}
-                      </span>
+                      <CheckMark checked={active} />
                       <span className="bulk-popup-row-label">{group.name}</span>
                       {waiting && (
                         <span className="bulk-popup-group-wait">waiting</span>
@@ -343,8 +355,12 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
       {/* Cloud chip: upload the selection, or take it back off the server. */}
       {(onBulkSync || onBulkUnsync) && (
         <div className="bulk-popup-labels-wrap" ref={cloudWrapRef}>
-          <button
-            className={`bulk-popup-chip${cloudOpen ? " bulk-popup-chip--labels-active" : ""}`}
+          <Button
+            kind="quiet"
+            size="small"
+            className="bulk-popup-action"
+            aria-haspopup
+            aria-expanded={cloudOpen}
             onClick={() => setCloudOpen((v) => !v)}
             data-tooltip="Upload or remove from your account"
             data-tooltip-pos="below"
@@ -354,7 +370,7 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
             <ChevronDownIcon
               className={`bulk-popup-chevron${cloudOpen ? " bulk-popup-chevron--open" : ""}`}
             />
-          </button>
+          </Button>
 
           {cloudOpen && (
             <div className="bulk-popup-labels-flyout">
@@ -403,39 +419,42 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
 
       {/* Remove from group: not a delete. Whoever shared each item keeps it. */}
       {onBulkRemoveFromGroup && (
-        <button
-          className="bulk-popup-chip bulk-popup-chip--delete"
+        <Button
+          kind="danger"
+          size="small"
+          className="bulk-popup-action"
           onClick={thenExit(onBulkRemoveFromGroup)}
           data-tooltip="Remove selected from this group"
           data-tooltip-pos="below"
         >
           <BlockIcon />
           <span>Remove</span>
-        </button>
+        </Button>
       )}
 
       {/* Delete */}
       {onBulkDelete && (
-        <button
-          className="bulk-popup-chip bulk-popup-chip--delete"
+        <Button
+          kind="danger"
+          size="small"
+          className="bulk-popup-action"
           onClick={thenExit(onBulkDelete)}
           data-tooltip="Delete selected"
           data-tooltip-pos="below"
         >
           <TrashIcon />
           <span>Delete</span>
-        </button>
+        </Button>
       )}
 
       {/* Close */}
-      <button
-        className="bulk-popup-close"
-        onClick={onExitSelectMode}
-        data-tooltip="Exit selection mode"
+      <IconButton
+        label="Exit selection mode"
         data-tooltip-pos="below"
+        onClick={onExitSelectMode}
       >
         <CloseIcon size="small" />
-      </button>
+      </IconButton>
     </div>
   );
 };

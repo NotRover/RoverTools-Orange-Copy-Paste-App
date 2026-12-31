@@ -82,6 +82,7 @@ import {
 } from "../icons";
 import { switchTheme } from "./switchTheme";
 import "../../design/tokens.css";
+import { Button } from "../../design/Button";
 import "./App.css";
 
 /** The screen's name, centred in the title bar. */
@@ -1640,14 +1641,15 @@ const App: React.FC = () => {
             {/* A restart clears a fault or a wedged thread. It does nothing about
                 a full disk, and offering it there sends the user in a circle. */}
             {health.kind !== "unwritable" && (
-              <button
-                type="button"
+              <Button
+                kind="primary"
+                size="regular"
                 onClick={() => {
                   invoke("health_restart_app").catch(() => {});
                 }}
               >
                 Restart app
-              </button>
+              </Button>
             )}
           </div>
         )}

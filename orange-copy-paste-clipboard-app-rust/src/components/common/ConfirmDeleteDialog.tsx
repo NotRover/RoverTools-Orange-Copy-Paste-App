@@ -2,6 +2,8 @@ import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { WarningIcon } from "../icons";
 import { describeDelete, deleteMessage, type DeleteOrigin } from "../../confirmDelete";
+import { Button } from "../../design/Button";
+import { Checkbox } from "../../design/Fields";
 import "./ConfirmDeleteDialog.css";
 
 interface Props {
@@ -141,8 +143,7 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
             <span />
           ) : (
             <label className="cdd-check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={dontAsk}
                 onChange={(e) => setDontAsk(e.target.checked)}
               />
@@ -150,16 +151,12 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
             </label>
           )}
           <div className="cdd-actions">
-            <button className="cdd-btn cdd-btn--cancel" onClick={onCancel}>
+            <Button kind="quiet" onClick={onCancel}>
               Cancel
-            </button>
-            <button
-              className="cdd-btn cdd-btn--delete"
-              onClick={() => onConfirm(dontAsk)}
-              autoFocus
-            >
+            </Button>
+            <Button kind="danger" onClick={() => onConfirm(dontAsk)} autoFocus>
               {confirmLabel}
-            </button>
+            </Button>
           </div>
         </div>
       </div>

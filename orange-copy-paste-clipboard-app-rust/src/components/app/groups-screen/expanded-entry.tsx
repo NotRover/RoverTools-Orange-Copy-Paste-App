@@ -44,6 +44,7 @@ import {
 // rather than approximately true.
 import "../clipboard-screen/entry-viewer/EntryViewer.css";
 import { SecretContent, secretTitle } from "../../entry-types/SecretContent";
+import { Button } from "../../../design/Button";
 
 /** Zoom stops for a picture: a multiple of the file's own pixels, so this range
  *  goes far past anything you would read text at. The text stops are the shared
@@ -270,15 +271,16 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
 export const EntryViewControls: React.FC<{ view: EntryView }> = ({ view }) => (
   <>
     {view.hasAlt && (
-      <button
-        className="vt-btn vt-btn--ghost"
+      <Button
+        kind="quiet"
+        size="regular"
         onClick={view.toggleAlt}
         aria-pressed={view.alt}
         data-tooltip={view.altTooltip}
         data-tooltip-pos="below"
       >
         {view.altLabel}
-      </button>
+      </Button>
     )}
 
     {view.hasAlt && view.zoomKind && (

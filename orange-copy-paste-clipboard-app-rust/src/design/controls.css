@@ -94,9 +94,46 @@
   background: color-mix(in srgb, var(--danger) 20%, transparent);
 }
 
+.ui-btn--done,
+.ui-btn--done:hover:not(:disabled) {
+  color: var(--on-color);
+  background: var(--success);
+}
+
+.ui-btn--done svg {
+  color: inherit;
+}
+
 .ui-btn--icon {
   padding: 0;
   aspect-ratio: 1;
+}
+
+/* On, or its menu is open. */
+.ui-btn[aria-pressed="true"],
+.ui-btn[aria-haspopup][aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.ui-btn[aria-pressed="true"]:hover:not(:disabled),
+.ui-btn[aria-haspopup][aria-expanded="true"]:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-dim-strong);
+}
+
+.ui-btn[aria-pressed="true"] svg,
+.ui-btn[aria-haspopup][aria-expanded="true"] svg {
+  color: inherit;
+}
+
+/* Off, with a tooltip that says why: a disabled button shows no tooltip. */
+.ui-btn[aria-disabled="true"],
+.ui-btn[aria-disabled="true"]:hover {
+  color: var(--text-secondary);
+  background: transparent;
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ── Text field ────────────────────────────────────────────────── */
@@ -133,6 +170,22 @@
   cursor: default;
 }
 
+.ui-field[aria-invalid="true"] {
+  border-color: var(--danger);
+}
+
+.ui-field--regular {
+  height: var(--control-regular);
+  font-size: var(--font-regular);
+}
+
+.ui-field--small {
+  height: var(--control-small);
+  padding: 0 7px;
+  font-size: var(--font-note);
+  border-radius: var(--radius-small);
+}
+
 .ui-field--mono {
   font-family: var(--family-mono);
 }
@@ -148,7 +201,7 @@
   margin: 0;
   border: 1.5px solid var(--border-light);
   border-radius: var(--radius-tiny);
-  background: var(--surface-hover);
+  background: var(--surface);
   flex-shrink: 0;
   cursor: pointer;
   outline: none;
@@ -171,13 +224,15 @@
   cursor: default;
 }
 
-.ui-check:checked {
+.ui-check:checked,
+.ui-check[data-checked="true"] {
   background: var(--accent);
   border-color: var(--accent);
 }
 
 /* The tick: the bottom and right edges of a box, turned. */
-.ui-check:checked::after {
+.ui-check:checked::after,
+.ui-check[data-checked="true"]::after {
   content: "";
   width: 3px;
   height: 7px;
@@ -245,6 +300,33 @@
 
 .ui-seg-option[aria-pressed="true"] {
   color: var(--accent);
+}
+
+/* Uneven columns, so the fill belongs to each choice and does not slide. */
+.ui-seg--small {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.ui-seg--small::before {
+  content: none;
+}
+
+.ui-seg--small .ui-seg-option {
+  flex: 1 1 auto;
+  gap: 4px;
+  height: var(--control-small);
+  padding: 0 6px;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.ui-seg--small .ui-seg-option[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
 }
 
 .ui-seg--regular {

@@ -55,6 +55,7 @@ import {
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
 import "../../design/tokens.css";
+import { Button, IconButton } from "../../design/Button";
 import "./pastePopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
@@ -548,22 +549,25 @@ const PastePopup: React.FC = () => {
             {pinnedCount > 0 && <span className="paste-tab-count">{pinnedCount}</span>}
           </button>
         </div>
-        <button
-          className={`paste-preview-toggle${previewOpen ? " is-open" : ""}`}
+        <IconButton
+          kind="fill"
+          label="Preview"
+          aria-pressed={previewOpen}
           data-tip={previewOpen ? "Hide preview (Group)" : "Show preview (Group)"}
           onMouseDown={stop}
           onClick={togglePreview}
         >
           <SidePanelIcon filled={previewOpen} />
-        </button>
-        <button
-          className="paste-close"
+        </IconButton>
+        <IconButton
+          kind="fill"
+          label="Close"
           data-tip="Close (Esc)"
           onMouseDown={stop}
           onClick={handleClose}
         >
           <CloseIcon size="small" />
-        </button>
+        </IconButton>
       </div>
 
       {/* Search */}
@@ -887,9 +891,15 @@ const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onP
         )}
       </div>
 
-      <button className="paste-preview-paste" onMouseDown={stop} onClick={() => onPaste(entry.id)}>
+      <Button
+        kind="primary"
+        size="regular"
+        className="paste-preview-paste"
+        onMouseDown={stop}
+        onClick={() => onPaste(entry.id)}
+      >
         Paste <kbd>Enter</kbd>
-      </button>
+      </Button>
       <div className="paste-preview-actions">
         <button className={`paste-pa paste-pa--pin${entry.pinned ? " is-on" : ""}`} title={entry.pinned ? "Unpin" : "Pin"} onMouseDown={stop} onClick={() => onPin(entry)}>
           <span>{entry.pinned ? "Unpin" : "Pin"}</span>

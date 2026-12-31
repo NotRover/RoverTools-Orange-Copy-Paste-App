@@ -26,6 +26,7 @@ import {
   RowsIcon,
 } from "../icons";
 import type { IconSize } from "../../materialIcon";
+import { Segmented } from "../../design/Fields";
 import "./fileEntryList.css";
 
 // The multi-file body of a file entry, in two interchangeable shapes: a preview
@@ -37,6 +38,11 @@ import "./fileEntryList.css";
 // in the viewers that call this.
 
 type ViewMode = "grid" | "list";
+
+const FILE_VIEWS = [
+  { value: "grid", name: "Grid", label: <GridIcon /> },
+  { value: "list", name: "List", label: <RowsIcon /> },
+] as const;
 const VIEW_SETTING = "file_view_mode";
 
 type Glyph = React.FC<{ size?: IconSize }>;
@@ -108,28 +114,13 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
       {showToggle && (
         <div className="fe-bar">
           <span className="fe-count">{paths.length} files</span>
-          <div className="fe-toggle" role="group" aria-label="File view">
-            <button
-              type="button"
-              className={`fe-tg${effective === "grid" ? " is-on" : ""}`}
-              aria-pressed={effective === "grid"}
-              aria-label="Grid"
-              data-tooltip="Grid"
-              onClick={() => choose("grid")}
-            >
-              <GridIcon />
-            </button>
-            <button
-              type="button"
-              className={`fe-tg${effective === "list" ? " is-on" : ""}`}
-              aria-pressed={effective === "list"}
-              aria-label="List"
-              data-tooltip="List"
-              onClick={() => choose("list")}
-            >
-              <RowsIcon />
-            </button>
-          </div>
+          <Segmented
+            size="small"
+            label="File view"
+            value={effective}
+            options={FILE_VIEWS}
+            onChange={choose}
+          />
         </div>
       )}
 

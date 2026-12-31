@@ -61,32 +61,10 @@
 
 /*  Action button  */
 
-.toast-action-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 8px;
-  border-radius: var(--radius-large);
-  border: none;
-  background: none;
-  color: var(--accent);
+/* Two classes, to win over the button's own color. */
+.toast .toast-action {
   font-size: var(--font-regular);
-  font-weight: var(--weight-bold);
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    opacity var(--speed-fast) ease,
-    transform var(--speed-fast) ease;
-}
-
-.toast-action-btn:hover {
-  opacity: 0.75;
-}
-
-.toast-action-btn:active {
-  transform: scale(0.92);
-  opacity: 1;
+  color: var(--accent);
 }
 
 /* Timer progress bar */

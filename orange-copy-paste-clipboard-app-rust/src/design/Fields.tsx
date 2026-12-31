@@ -4,14 +4,15 @@ import { CheckIcon, ChevronDownIcon } from "../components/icons";
 import "./controls.css";
 
 /** A one-line text box. `mono` is for text that is copied exactly, such as a
- *  key or an address. */
-export const TextField: React.FC<React.ComponentProps<"input"> & { mono?: boolean }> = ({
-  mono = false,
-  className,
-  ...rest
-}) => (
+ *  key or an address. `aria-invalid` turns its border red. */
+export const TextField: React.FC<
+  Omit<React.ComponentProps<"input">, "size"> & {
+    mono?: boolean;
+    size?: "small" | "regular" | "large";
+  }
+> = ({ mono = false, size = "large", className, ...rest }) => (
   <input
-    className={`ui-field${mono ? " ui-field--mono" : ""}${className ? ` ${className}` : ""}`}
+    className={`ui-field ui-field--${size}${mono ? " ui-field--mono" : ""}${className ? ` ${className}` : ""}`}
     {...rest}
   />
 );
@@ -25,8 +26,22 @@ export const Checkbox: React.FC<Omit<React.ComponentProps<"input">, "type">> = (
   <input type="checkbox" className={`ui-check${className ? ` ${className}` : ""}`} {...rest} />
 );
 
-/** One choice out of two or three, all of them in view. It is as wide as its
- *  words, or as the box it is alone in. */
+/** The same box where the card or row around it takes the click. */
+export const CheckMark: React.FC<{ checked: boolean; className?: string }> = ({
+  checked,
+  className,
+}) => (
+  <span
+    aria-hidden
+    className={`ui-check${className ? ` ${className}` : ""}`}
+    data-checked={checked}
+  />
+);
+
+/** One choice out of two to four, all of them in view. It is as wide as its
+ *  words, or as the box it is alone in. "small" is for a filter panel: each
+ *  choice takes the room its words need, and they wrap when there is too
+ *  little. An option that is only an icon needs a `name`. */
 export function Segmented<T extends string>({
   label,
   value,
@@ -36,9 +51,9 @@ export function Segmented<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: React.ReactNode }[];
+  options: readonly { value: T; label: React.ReactNode; name?: string }[];
   onChange: (value: T) => void;
-  size?: "regular" | "large";
+  size?: "small" | "regular" | "large";
 }) {
   return (
     <div
@@ -58,6 +73,8 @@ export function Segmented<T extends string>({
           type="button"
           className="ui-seg-option"
           aria-pressed={o.value === value}
+          aria-label={o.name}
+          data-tooltip={o.name}
           onClick={() => onChange(o.value)}
         >
           {o.label}

@@ -3,7 +3,7 @@ import ReactDOM from "react-dom/client";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
 import { Button, IconButton } from "./Button";
-import { Checkbox, Segmented, Select, TextField } from "./Fields";
+import { CheckMark, Checkbox, Segmented, Select, TextField } from "./Fields";
 import { Block, RowInfo, SubToggle, ToggleRow } from "./Rows";
 import tokensCss from "./tokens.css?raw";
 import "./tokens.css";
@@ -75,6 +75,12 @@ const Controls: React.FC = () => {
             <Button size={size} kind="danger">
               <TrashIcon /> Delete
             </Button>
+            <Button size={size} kind="done">
+              Copied
+            </Button>
+            <Button size={size} aria-pressed>
+              On
+            </Button>
             <Button size={size} disabled>
               Disabled
             </Button>
@@ -92,7 +98,12 @@ const Controls: React.FC = () => {
           <Select label="Count" value={count} options={[1, 2, 3]} onChange={setCount} />
         </div>
         <div className="gal-line">
-          {(["large", "regular"] as const).map((size) => (
+          <TextField size="regular" placeholder="Regular" aria-label="Regular field" />
+          <TextField size="small" placeholder="Small" aria-label="Small field" />
+          <TextField size="regular" aria-invalid defaultValue="Taken" aria-label="Refused field" />
+        </div>
+        <div className="gal-line">
+          {(["large", "regular", "small"] as const).map((size) => (
             <Segmented
               key={size}
               size={size}
@@ -110,6 +121,11 @@ const Controls: React.FC = () => {
           <Checkbox checked={ticked} onChange={() => setTicked((t) => !t)} />
           Checkbox
         </label>
+        <div className="gal-line">
+          <CheckMark checked />
+          <CheckMark checked={false} />
+          Check mark
+        </div>
       </Part>
       <Part title="Rows">
         <Block title="Block title">

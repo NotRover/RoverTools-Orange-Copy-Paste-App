@@ -317,34 +317,6 @@
   white-space: nowrap;
 }
 
-/* Delete button on card (appears on hover) */
-.ns-card-delete {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: var(--control-small);
-  height: var(--control-small);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  opacity: 0;
-  transition: all var(--speed-regular) ease;
-  box-shadow: var(--shadow-sm);
-}
-.ns-card:hover .ns-card-delete {
-  opacity: 1;
-}
-.ns-card-delete:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-}
-
 /* Selection styles */
 
 .ns-card--selectable {
@@ -357,40 +329,6 @@
 
 .ns-card--selected:hover {
   transform: none;
-}
-
-.ns-card-checkbox {
-  position: absolute;
-  top: 6px;
-  left: 6px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-tiny);
-  border: 1.5px solid var(--border-light);
-  background: var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 5;
-  transition:
-    background var(--speed-fast) ease,
-    border-color var(--speed-fast) ease;
-  pointer-events: none;
-}
-
-.ns-card--selected .ns-card-checkbox {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.ns-card-checkbox svg {
-  opacity: 0;
-  color: var(--on-color);
-  transition: opacity var(--speed-fast) ease;
-}
-
-.ns-card--selected .ns-card-checkbox svg {
-  opacity: 1;
 }
 
 /* Empty state (matches .empty-state) */

@@ -48,27 +48,6 @@
 
 /* ── "Select all / Deselect all" ghost link ── */
 
-.bulk-popup-toggle {
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  padding: 2px 5px;
-  border-radius: var(--radius-regular);
-  cursor: pointer;
-  font-family: inherit;
-  white-space: nowrap;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.bulk-popup-toggle:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
 /* ── Vertical separator ── */
 
 .bulk-popup-vsep {
@@ -81,97 +60,6 @@
 
 /* ── Action chips ── */
 
-.bulk-popup-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px 3px 6px;
-  border-radius: var(--radius-regular);
-  border: none;
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  letter-spacing: 0.1px;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-  color: var(--text-muted);
-  background: transparent;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.bulk-popup-chip:hover {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
-
-/* Shown, dimmed, with the reason on hover. Uses aria-disabled rather than the
-   native attribute so the tooltip still fires; the hover override keeps it from
-   looking clickable. */
-.bulk-popup-chip--disabled,
-.bulk-popup-chip--disabled:hover {
-  opacity: 0.4;
-  cursor: not-allowed;
-  background: transparent;
-  color: var(--text-muted);
-}
-
-/* Copy — the primary bulk action; accent tint on hover, but not when it is
-   disabled for a mixed selection (the guard keeps the greyed chip inert). */
-.bulk-popup-chip--copy:not(.bulk-popup-chip--disabled):hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Pin — always hoverable with accent tint (matches card-menu-item--pin:hover) */
-.bulk-popup-chip--pin:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Save — always hoverable with green tint (matches card-menu-item--save:hover) */
-.bulk-popup-chip--save:hover {
-  background: color-mix(in srgb, var(--green) 12%, transparent);
-  color: var(--green);
-}
-
-/* Pin — active */
-.bulk-popup-chip--pin-active {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-.bulk-popup-chip--pin-active:hover {
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-}
-
-/* Save — active */
-.bulk-popup-chip--save-active {
-  background: color-mix(in srgb, var(--green) 10%, transparent);
-  color: var(--green);
-}
-.bulk-popup-chip--save-active:hover {
-  background: color-mix(in srgb, var(--green) 18%, transparent);
-  color: var(--green);
-}
-
-/* Labels — open */
-.bulk-popup-chip--labels-active {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
-
-/* Delete: red at rest so it never reads as one more neutral chip. */
-.bulk-popup-chip--delete {
-  color: var(--danger);
-}
-.bulk-popup-chip--delete:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
 /* Chevron inside Labels chip */
 .bulk-popup-chevron {
   opacity: 0.55;
@@ -182,30 +70,6 @@
 }
 
 /* ── Close button ── */
-
-.bulk-popup-close {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--control-small);
-  height: var(--control-small);
-  padding: 0;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  margin-left: 2px;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.bulk-popup-close:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
 
 /* ── Labels flyout dropdown ── */
 
@@ -330,38 +194,14 @@
   background-image: none;
 }
 
-.entry-card-checkbox {
+/* A card has no place of its own for the box, so it lies over the corner. The
+   notes and group cards use it too. */
+.card-check {
   position: absolute;
   top: 6px;
   left: 6px;
-  width: 16px;
-  height: 16px;
-  border-radius: var(--radius-tiny);
-  border: 1.5px solid var(--border-light);
-  background: var(--surface);
-  display: flex;
-  align-items: center;
-  justify-content: center;
   z-index: 5;
-  transition:
-    background var(--speed-fast) ease,
-    border-color var(--speed-fast) ease;
   pointer-events: none;
-}
-
-.entry-card--selected .entry-card-checkbox {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.entry-card-checkbox svg {
-  opacity: 0;
-  color: var(--on-color);
-  transition: opacity var(--speed-fast) ease;
-}
-
-.entry-card--selected .entry-card-checkbox svg {
-  opacity: 1;
 }
 
 /* ── Share to group rows ── */
@@ -427,33 +267,12 @@
   background: var(--danger-dim);
 }
 
-.bulk-popup-group-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-tiny);
-  flex-shrink: 0;
-}
-
-.bulk-popup-group-row--active .bulk-popup-group-check {
-  border-color: var(--accent);
-  background: var(--accent);
-  color: var(--on-color);
-}
-
 /* ── Narrow windows ──
  * With its words the bar is wider than the room beside the sidebar. Icons only:
  * the tooltips name them, and screen readers still get the words. */
 
 @media (max-width: 800px) {
-  .bulk-popup-chip {
-    padding: 3px 6px;
-  }
-
-  .bulk-popup-chip > span {
+  .bulk-popup-action > span {
     position: absolute;
     width: 1px;
     height: 1px;

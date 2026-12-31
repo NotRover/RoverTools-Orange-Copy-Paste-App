@@ -4,6 +4,9 @@
 
 .card-menu-dropdown {
   z-index: 1000;
+  /* Its own width even when it opens at the window edge, so it is measured
+     at full size before it is moved back in. */
+  width: max-content;
   min-width: 142px;
   background: var(--surface);
   border: 1px solid var(--border);

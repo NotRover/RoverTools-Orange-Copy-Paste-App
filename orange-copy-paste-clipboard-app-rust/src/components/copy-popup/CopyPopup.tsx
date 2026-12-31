@@ -30,8 +30,6 @@ import {
   CloseIcon,
   PinIcon,
   SaveStarIcon,
-  PlusIcon,
-  CheckIcon,
   TagIcon,
   KeyIcon,
   GripIcon,
@@ -49,6 +47,8 @@ import {
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
 import "../../design/tokens.css";
+import { IconButton } from "../../design/Button";
+import { CheckMark, TextField } from "../../design/Fields";
 import "./copyPopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
@@ -710,9 +710,9 @@ const CopyPopup: React.FC = () => {
                 )}
               </div>
             </div>
-            <button className="popup-close" onMouseDown={cancelBlur} onClick={handleClose}>
+            <IconButton kind="fill" label="Close" onMouseDown={cancelBlur} onClick={handleClose}>
               <CloseIcon size="small" />
-            </button>
+            </IconButton>
           </div>
 
           {/* Content slot: the preview, or a picker in its place while one is
@@ -786,7 +786,7 @@ const CopyPopup: React.FC = () => {
                   onMouseDown={cancelBlur}
                   onClick={handleQuickSave}
                 >
-                  <span className="popup-picker-check">{saved && <CheckIcon size="small" />}</span>
+                  <CheckMark checked={saved} />
                   <SaveStarIcon filled={saved} />
                   <span className="popup-picker-name">Saved</span>
                 </button>
@@ -799,7 +799,7 @@ const CopyPopup: React.FC = () => {
                       onMouseDown={cancelBlur}
                       onClick={() => toggleLabel(g)}
                     >
-                      <span className="popup-picker-check">{on && <CheckIcon size="small" />}</span>
+                      <CheckMark checked={on} />
                       <LabelIcon name={g} />
                       <span className="popup-picker-name">{g}</span>
                     </button>
@@ -807,11 +807,9 @@ const CopyPopup: React.FC = () => {
                 })}
               </div>
               <div className="popup-picker-new">
-                <PlusIcon />
-                <input
+                <TextField
                   ref={newLabelRef}
-                  className="popup-picker-input"
-                  type="text"
+                  size="small"
                   placeholder="New label"
                   value={newLabel}
                   spellCheck={false}
@@ -854,7 +852,7 @@ const CopyPopup: React.FC = () => {
                             : "Waiting for this group's key. Your choice is kept and sent when it arrives."
                         }
                       >
-                        <span className="popup-picker-check">{on && <CheckIcon size="small" />}</span>
+                        <CheckMark checked={on} />
                         <span className="popup-picker-name">{sp.name}</span>
                         {!sp.has_key && <span className="popup-picker-wait">waiting</span>}
                       </button>

@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { AlertIcon, ChevronDownIcon, DownloadIcon, RefreshIcon, CloseIcon } from "../../icons";
 import type { Updater } from "../../../hooks/useUpdater";
 import { parseNotes, type ParsedNotes } from "./parseNotes";
+import { Button, IconButton } from "../../../design/Button";
 import "./UpdateBanner.css";
 
 /**
@@ -108,20 +109,15 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
       <div className="app-update-actions">
         <div className="app-update-primary-wrap">
           {stage === "ready" ? (
-            <button type="button" className="app-update-primary" onClick={install} disabled={busy}>
+            <Button kind="primary" size="regular" onClick={install} disabled={busy}>
               <RefreshIcon />
               Restart &amp; install
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="app-update-primary"
-              onClick={download}
-              disabled={busy}
-            >
+            <Button kind="primary" size="regular" onClick={download} disabled={busy}>
               <DownloadIcon />
               {stage === "error" ? "Try again" : "Download"}
-            </button>
+            </Button>
           )}
 
           {/* The bar sits directly under the button, its width, so the text column
@@ -147,22 +143,20 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
             bytes are on disk the useful choice is "now or next launch", not
             "never". */}
         {!busy && stage !== "ready" && (
-          <button type="button" className="app-update-secondary" onClick={skip}>
+          <Button size="regular" onClick={skip}>
             Skip this version
-          </button>
+          </Button>
         )}
 
         {!busy && (
-          <button
-            type="button"
-            className="app-update-close"
+          <IconButton
+            size="regular"
+            label="Remind me later"
             onClick={dismiss}
-            aria-label="Remind me later"
-            data-tooltip="Remind me later"
             data-tooltip-pos="bottom"
           >
             <CloseIcon />
-          </button>
+          </IconButton>
         )}
       </div>
     </div>

@@ -487,7 +487,7 @@
   border: 1px solid var(--border);
   /* Squircle rather than a pill, so the member chip reads the same here as on
      the clipboard and notes cards. */
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   background: var(--surface-hover);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
@@ -625,7 +625,7 @@
     order: 2;
   }
 
-  .sp-list-card > .entry-card-checkbox {
+  .sp-list-card > .card-check {
     order: 0;
   }
 
@@ -1028,7 +1028,7 @@
   justify-content: center;
   height: var(--chip-h);
   padding: 0 5px;
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
 }
@@ -1044,30 +1044,6 @@
 }
 
 /* ── Minimal card copy button (tiles mode) ── */
-
-.sp-card-copy-btn {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    border-color var(--speed-fast) ease,
-    color var(--speed-fast) ease,
-    background var(--speed-fast) ease;
-}
-
-.sp-card-copy-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
-}
 
 /* ── Hide NoteCard's delete button inside sync feed ── */
 
@@ -1355,7 +1331,7 @@
 /* Send filter body */
 
 /* The rule editor is a filter, so it is built from the filter card's parts
-   (`cs-card-section`, `cs-section-label`, `cs-seg`, `cs-chip`) and only needs
+   (`cs-card-section`, `cs-section-label`, `cs-chip`) and only needs
    its own frame. Spacing comes from the dividers inside. */
 .sp-filter-body {
   display: flex;
@@ -1376,7 +1352,7 @@
   color: var(--text-muted);
 }
 
-/* Content, types and labels here are the filter card's own `cs-seg`,
+/* Content, types and labels here are the filter card's own `Segmented`,
    `cs-type-grid` and `cs-chip`, so the picker looks the same in group rules
    as it does on every other screen. */
 
@@ -1559,7 +1535,7 @@
 }
 
 /* ── Bulk selection ──
-   The checkbox itself is .entry-card-checkbox from BulkActionsBar.css, so a
+   The checkbox itself is .card-check from BulkActionsBar.css, so a
    selection looks the same here as on the clipboard screen. These rules are
    what the three feed card shapes need on top of it. */
 
@@ -1572,20 +1548,10 @@
   border-color: var(--accent);
 }
 
-.sp-selected .entry-card-checkbox {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.sp-selected .entry-card-checkbox svg {
-  opacity: 1;
-}
-
 /* A row has somewhere to put the box: it is the first thing on the line,
    rather than floating over the content the way it does on a card. */
-.sp-list-card .entry-card-checkbox {
+.sp-list-card .card-check {
   position: static;
-  flex-shrink: 0;
 }
 
 /* ── Comment chip ──
@@ -1600,7 +1566,7 @@
   height: var(--chip-h);
   padding: 0 6px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-regular);
+  border-radius: var(--radius-small);
   color: var(--text-secondary);
   font-size: var(--font-small);
   line-height: 1.5;

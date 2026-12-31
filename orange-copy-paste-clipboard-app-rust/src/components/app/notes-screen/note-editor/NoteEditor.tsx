@@ -76,6 +76,7 @@ import {
 import {
   TEXT_ZOOM_STEPS,
   ToolbarFacts,
+  ToolbarLabel,
   ToolbarMoreButton,
   ToolbarZoom,
   ViewToolbar,
@@ -89,6 +90,8 @@ import { LabelIcon } from "../../../LabelIcon";
 // do with theirs.
 import CardMenu from "../../card-menu/CardMenu";
 import ToolbarPopover from "./ToolbarPopover";
+import { Button } from "../../../../design/Button";
+import { Segmented, TextField } from "../../../../design/Fields";
 import "./note-editor.css";
 import { MOD } from "../../../../platform";
 
@@ -843,8 +846,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 align="right"
                 panelClassName="ns-popover--menu ns-export-menu"
                 trigger={
-                  <button
-                    className={`vt-btn${openMenu === "export" ? " vt-btn--on" : ""}`}
+                  <Button
+                    size="regular"
                     onClick={() => toggleMenu("export")}
                     aria-haspopup="menu"
                     aria-expanded={openMenu === "export"}
@@ -852,8 +855,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     data-tooltip-pos="below"
                   >
                     <DownloadIcon />
-                    Export
-                  </button>
+                    <ToolbarLabel>Export</ToolbarLabel>
+                  </Button>
                 }
               >
                 <MenuItem onClick={handleExportMarkdown}>
@@ -883,10 +886,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               />
 
               {onToggleFullscreen && (
-                <button
-                  className="vt-btn"
+                <Button
+                  size="regular"
                   onClick={onToggleFullscreen}
-                  aria-pressed={fullscreen}
                   data-tooltip={
                     fullscreen
                       ? "Bring the notes list back"
@@ -896,14 +898,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 >
                   {fullscreen ? (
                     <>
-                      <CollapseIcon /> Collapse
+                      <CollapseIcon /> <ToolbarLabel>Collapse</ToolbarLabel>
                     </>
                   ) : (
                     <>
-                      <ExpandIcon /> Expand
+                      <ExpandIcon /> <ToolbarLabel>Expand</ToolbarLabel>
                     </>
                   )}
-                </button>
+                </Button>
               )}
 
               <span className="vt-sep" aria-hidden="true" />
@@ -1243,29 +1245,30 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 </button>
               }
             >
-              <input
-                className="ns-picker-input"
+              <TextField
+                size="regular"
                 placeholder="Display text (optional)"
                 value={linkText}
                 onChange={(e) => setLinkText(e.target.value)}
                 onKeyDown={linkKeys}
               />
               <div className="ns-link-picker-row">
-                <input
-                  className="ns-picker-input"
+                <TextField
+                  size="regular"
                   placeholder="https://..."
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   onKeyDown={linkKeys}
                   autoFocus
                 />
-                <button
-                  className="ns-link-insert-btn"
+                <Button
+                  kind="primary"
+                  size="regular"
                   onClick={() => insertLink(linkUrl, linkText)}
                   disabled={!linkUrl.trim()}
                 >
                   Insert
-                </button>
+                </Button>
               </div>
             </ToolbarPopover>
 
@@ -1312,8 +1315,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               <div className="ns-ip">
                 <div className="ns-ip-list-pane">
                   <div className="ns-ip-search-row">
-                    <input
-                      className="ns-picker-input ns-ip-search"
+                    <TextField
+                      size="regular"
                       placeholder="Search clipboard and labels"
                       value={embedSearch}
                       onChange={(e) => {
@@ -1463,24 +1466,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
                 <div className="ns-ip-preview-pane">
                   <div className="ns-ip-head">
-                    <div
-                      className="ns-ip-form"
-                      role="radiogroup"
-                      aria-label="Insert as"
-                    >
-                      {EMBED_FORMS.map((f) => (
-                        <button
-                          key={f.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={embedForm === f.value}
-                          className={`ns-ip-form-btn${embedForm === f.value ? " ns-ip-form-btn--on" : ""}`}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setEmbedForm(f.value)}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
+                    {/* The caret stays in the search box while a format is picked. */}
+                    <div className="ns-ip-form" onMouseDown={(e) => e.preventDefault()}>
+                      <Segmented
+                        size="small"
+                        label="Insert as"
+                        value={embedForm}
+                        options={EMBED_FORMS}
+                        onChange={setEmbedForm}
+                      />
                     </div>
                     <span className="ns-ip-form-hint">
                       {
@@ -1506,15 +1500,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     <span className="ns-ip-kbd-hint">
                       Enter inserts at the caret
                     </span>
-                    <button
-                      type="button"
-                      className="ns-ip-insert"
+                    <Button
+                      kind="primary"
+                      size="regular"
                       disabled={!activeRow}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertRow(activeRow, embedForm)}
                     >
                       Insert {embedForm}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>

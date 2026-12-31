@@ -8,6 +8,7 @@ import { UserAvatar } from "../../UserAvatar";
 import { KEPT, useKept } from "../../../kept";
 import { prefetchAccount, readStatus, readUser } from "../../../reads";
 import NavIcon from "./NavIcon";
+import { Button } from "../../../design/Button";
 import "./accountStatus.css";
 
 /* The account at the foot of the sidebar: the ring round the avatar is the
@@ -347,16 +348,9 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
             )}
 
             {syncState === "offline" ? (
-              <div className="sbacct-pop-actions">
-                <button
-                  type="button"
-                  className="sbacct-pop-btn sbacct-pop-btn--primary"
-                  onClick={retry}
-                  disabled={retrying}
-                >
-                  {retrying ? "Retrying..." : "Retry now"}
-                </button>
-              </div>
+              <Button kind="primary" size="regular" onClick={retry} disabled={retrying}>
+                {retrying ? "Retrying..." : "Retry now"}
+              </Button>
             ) : (
               <span className="sbacct-pop-hint">Click to open Account and sync</span>
             )}
