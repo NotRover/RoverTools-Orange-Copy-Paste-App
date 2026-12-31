@@ -579,6 +579,9 @@ fn handle_copy_shortcut(
             if copy_popup_enabled(&app) {
                 show_copy_popup(&app, &entry);
             }
+            if let Some(url) = crate::reminders::link_to_offer(&app, &entry) {
+                crate::reminders::offer(&app, url);
+            }
         }
     });
 }

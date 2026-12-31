@@ -26,6 +26,9 @@
 
 ### New
 
+- Copy a link to a post or a video on Instagram, Facebook, TikTok, YouTube or a similar site, and a small popup offers to remind you about it. Pick a time and add a note about what it is. When the time comes, the popup brings the link back so you can open it, put it off or mark it done. You can turn the offer off in Settings, under Popups.
+- A new **Reminders** screen lists the links you want to come back to, with their notes. You can add any link there yourself, and change or delete a reminder.
+
 ### Improved
 
 ### Fixed

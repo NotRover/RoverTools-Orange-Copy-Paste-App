@@ -1,0 +1,183 @@
+/* Orange Copy Paste - Reminder Popup */
+
+:root {
+  --bg: #0e0e0e;
+  --surface: #181818;
+  --surface-hover: #202020;
+  --border: #272727;
+  --border-light: #333333;
+  --text: #f0f0f0;
+  --text-secondary: #a0a0a0;
+  --text-muted: #606060;
+  --accent: #ff3e1c;
+  --accent-hover: #ff5535;
+  --accent-dim: rgba(255, 62, 28, 0.1);
+  --accent-dim-strong: rgba(255, 62, 28, 0.18);
+  --danger: #ef4444;
+  --danger-dim: rgba(239, 68, 68, 0.12);
+  --success: #22c55e;
+  --radius: 12px;
+  --radius-sm: 10px;
+  --radius-xs: 7px;
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+[data-theme="light"] {
+  --bg: #f0f0f0;
+  --surface: #ffffff;
+  --surface-hover: #f7f7f7;
+  --border: #dcdcdc;
+  --border-light: #c8c8c8;
+  --text: #111111;
+  --text-secondary: #555555;
+  --text-muted: #909090;
+  --accent: #ff3e1c;
+  --accent-hover: #e0300f;
+  --accent-dim: rgba(255, 62, 28, 0.08);
+  --accent-dim-strong: rgba(255, 62, 28, 0.15);
+  --danger: #dc2626;
+  --danger-dim: rgba(220, 38, 38, 0.1);
+  --success: #16a34a;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+/* The 6px around the card (FRAME in LinkPopup.tsx) is where its shadow goes. */
+body {
+  padding: 6px;
+  font-family:
+    "Segoe UI",
+    -apple-system,
+    BlinkMacSystemFont,
+    "Inter",
+    sans-serif;
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.lp-card {
+  padding: 10px 12px 12px;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+}
+
+.lp-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--accent);
+}
+
+.lp-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-close {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.lp-close:hover {
+  color: var(--text);
+  background: var(--surface-hover);
+}
+
+.lp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.lp-lead {
+  font-size: 12.5px;
+}
+
+.lp-link {
+  overflow: hidden;
+  font-size: 11.5px;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-error {
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.lp-saved {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+
+.lp-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.lp-btn {
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.lp-btn:hover {
+  background: var(--surface-hover);
+}
+
+.lp-btn--primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.lp-btn--primary:hover {
+  background: var(--accent-hover);
+}
+
+.lp-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.lp-btn:focus-visible,
+.lp-close:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

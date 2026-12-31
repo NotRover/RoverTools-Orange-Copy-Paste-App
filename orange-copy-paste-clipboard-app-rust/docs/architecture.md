@@ -134,6 +134,11 @@ src-tauri/
 │   │   ├── mod.rs              # Module re-exports
 │   │   ├── commands.rs         # list/refresh/mark-read/dismiss; reconciles invites with the server
 │   │   └── store.rs            # Notification model + write-through to the notifications table, read TTL, cap
+│   ├── reminders/              # Links to come back to at a chosen time
+│   │   ├── mod.rs              # The offer on copy, the due sweep, what the popup shows
+│   │   ├── links.rs            # Which copied links get the offer
+│   │   ├── commands.rs         # Create, change, finish, open; show and close the popup
+│   │   └── store.rs            # Reminder model + write-through to the reminders table
 │   ├── sync/                   # Cloud sync module (optional, runtime-gated)
 │   │   ├── mod.rs              # SyncClient init, background Tokio runtime
 │   │   ├── client.rs           # reqwest HTTP client, Bearer + X-Device-Id injection, 401 refresh
@@ -204,6 +209,7 @@ src/
 │   │   ├── topbar/             # Sort/layout/filter/group controls (shared)
 │   │   ├── view-toolbar/       # Toolbar above a single opened item (entry/group item/note)
 │   │   ├── notes-screen/       # Notes UI (editor-engine, list, filters, groups)
+│   │   ├── reminders-screen/   # Links to come back to: due, upcoming, done
 │   │   ├── groups-screen/      # Groups: shared feed + group management/settings
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
 │   │   ├── settings-screen/    # User preferences + Cloud Sync controls
@@ -225,6 +231,7 @@ src/
 │   │   ├── notification.html   # Copy/paste notification HTML entry
 │   │   ├── Notification.tsx    # Notification component ("Copied"/"Pasted")
 │   │   └── notification.css
+│   ├── link-popup/             # Reminder popup: the offer for a copied link, and a due reminder
 │   └── paste-popup/
 │       ├── paste-popup.html    # Paste popup HTML entry
 │       ├── PastePopup.tsx      # Quick paste popup (keyboard slots, tabs)
@@ -870,6 +877,42 @@ nobody moves twice. The preview ignores the per-cue settings because the user ha
 to hear a cue to decide whether to turn it on.
 
 ---
+
+### 4.5.1 Reminders
+
+A reminder is a link, a note and a time (`reminders/`). It lives on this device only and
+never goes through sync. Times are the machine's own clock (`clock::local_ms`), not the
+shared one: "tomorrow at 9" means 9 on the clock the user sees.
+
+**The offer.** `links::offered` accepts a text copy that is nothing but one web address, on
+a site in its list (Instagram, Facebook, TikTok, YouTube and similar), and not the site's
+front page. `link_to_offer` also refuses secrets, a link that already has a reminder
+waiting, and everything while the setting `link_reminders` is off. Both capture paths ask
+it: the watcher and the copy shortcut. The watcher leaves out the "Copied" toast for such
+a copy, because the popup confirms it from the same corner.
+
+**Coming due.** `start_sweep` looks every 5 seconds. `ReminderStore::take_due` marks what it
+returns with `fired_at`, so a reminder is told once, including one whose time passed while
+the app was closed. A new time clears `fired_at` and `done_at`. Each one adds a `reminder`
+row to the notification centre, without the note while encryption at rest is on, since that
+table is not sealed. Finished ones are deleted 30 days later, at launch.
+
+**The popup** (`link-popup`) shows one thing at a time, held in `LinkPopup`. An offer goes in
+front of a due reminder, which comes back after it; a due reminder waits for an offer to
+close, because the user may be typing a note into it. `present_link_popup` sizes and shows
+the window without taking focus (`show_in_corner`). An offer closes after 10 seconds unless
+the user points at it or uses it. A due reminder stays until it is answered or closed.
+
+Linux has no popup in the corner (section 8.1), so there is no offer there, and a due
+reminder is a desktop notification.
+
+| Command | Purpose |
+|---------|---------|
+| `reminders_list` | Every reminder, soonest first |
+| `reminder_create` / `reminder_update` | Add one; change its note, its time or both |
+| `reminder_finish` / `reminder_delete` | Mark it done; remove it |
+| `reminder_open` | Open the link in the browser; finishes a reminder that is due |
+| `link_popup_content` / `present_link_popup` / `close_link_popup` | The popup window's own calls |
 
 ### 4.6 Cloud Sync Module
 
@@ -2017,10 +2060,11 @@ Creates popup windows at startup (hidden, off-screen, frameless, transparent, al
 - **copy-popup** (340x260) - Copy confirmation with preview.
 - **paste-popup** (360x540) - Quick paste list with keyboard shortcuts.
 - **notification** (320x104) - Brief "Copied"/"Pasted" toast at bottom-right of screen.
+- **link-popup** (340 wide, height follows its content) - Offers a reminder for a copied link and shows due ones, at bottom-right of screen (section 4.5.1). Not on Linux.
 
 **Hiding**: `hide_popup()` moves the window to `(-9999, -9999)` **before** calling `hide()`. **Why:** an invisible window left in place would intercept mouse clicks on the content underneath.
 
-The module also sets up a handler that hides all popups when the main window gains focus.
+The module also sets up a handler that hides the copy and paste popups when the main window gains focus.
 
 #### `notifications.rs` - Copy/Paste Notifications
 
@@ -2217,6 +2261,8 @@ summarizes the emitted events; the code is authoritative.
 | `paste-popup:entries` | `runtime/hotkeys.rs` | Entries for the paste popup |
 | `notification:show` | `runtime/notifications.rs` | Show the copy/paste toast |
 | `notifications:changed` | `notifications/commands.rs` | The notification feed changed |
+| `reminders:changed` | `reminders/` | A reminder was added, changed, finished, deleted or came due |
+| `reminders:popup` | `reminders/mod.rs` | The reminder popup has something new to draw (to `link-popup` only) |
 | `ui:cue` | `notifications/mod.rs` | Play a sound cue by name |
 | `health:trouble` | `health.rs` | Saving started failing, or recovered (`None`) |
 | `health:degraded` | `health.rs` | The process entered a degraded state |
@@ -2261,7 +2307,7 @@ by `ws_listener.rs`, not emitted to the webview directly; see section 4.6.
 
 ### 5.1 Build & Entry Points
 
-Vite is configured for a **multi-page build** (five separate HTML entry points -> five separate JS bundles):
+Vite is configured for a **multi-page build** (six separate HTML entry points -> six separate JS bundles):
 
 | Window       | Entry HTML                                       | Entry Component    | Dimensions         |
 | ------------ | ------------------------------------------------ | ------------------ | ------------------ |
@@ -2269,6 +2315,7 @@ Vite is configured for a **multi-page build** (five separate HTML entry points -
 | copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | 340x260, frameless |
 | paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | 360x540, frameless |
 | notification | `src/components/notifications/notification.html` | `Notification.tsx` | 320x104, frameless |
+| link-popup   | `src/components/link-popup/link-popup.html`      | `LinkPopup.tsx`    | 340 wide, frameless |
 | splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 340x76, frameless  |
 
 Dev server runs on port 1420 (fixed for Tauri dev mode).
@@ -2309,6 +2356,7 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useImageSizes` | Pixel sizes and blurs of image entries, so a card has its height and a preview before its image loads |
 | `useMediaQuery` | Whether a CSS media query matches, kept current |
 | `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
+| `useReminders` | Every reminder, kept current by `reminders:changed` |
 | `useGroupPeople` | Who is in each group and who is online, for the faces in the card menu and the full view. Reads again on `group:presence-changed` and `group:list-changed` |
 
 #### Showing a command error
@@ -2465,6 +2513,7 @@ Among its settings (the screen is the full list):
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
+- **`Reminder popup for links`**: on by default, per device. Offers a reminder when a link to a post or a video is copied (section 4.5.1). Setting `link_reminders`.
 - **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
 - **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
 - **`In-app popup`**: master toggle (`notification`) plus checkboxes for the copy and paste notifications (`notif_copy`, `notif_paste`).
@@ -2548,6 +2597,10 @@ Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the p
 - Dynamic resize via `invoke("resize_paste_popup", { width, height })`.
 
 Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
+
+#### Reminder Popup (`LinkPopup.tsx`)
+
+What it shows and when it closes is in section 4.5.1. It reads its content with `link_popup_content` when `reminders:popup` arrives and once when it loads, draws it, then calls `present_link_popup` with the height, so the window never appears with the previous content in it. `WhenPicker` and the note styles (`common/stickyNote.css`) are shared with the Reminders screen.
 
 ### 5.7 UI Components
 
@@ -2708,6 +2761,7 @@ a newer file than the build knows is refused rather than guessed at.
 | `entries` | One clipboard entry: `id, kind, content, ts, pinned, name, labels` (JSON), `enc` | `ClipboardHistory` |
 | `notes` | One note: `id, title, content, created_at, updated_at, pinned, labels` (JSON), `enc` | `NoteStore` |
 | `notifications` | One feed row: `id, created_at, read`, and the whole record as `data` (JSON) | `NotificationStore` |
+| `reminders` | One link to come back to: `id, url, note, due_at, created_at, fired_at, done_at, enc` | `ReminderStore` |
 | `sync_entries` | The id map, one row per entry key: `server_id, shares, remote, owner, arrival, unpushed, deleted_marker` | `IdMap` |
 | `sync_outbox` | One item the server still has to hear about per row: `key, action, created_at, touched_at, refused, refused_at, dismissed` | `Outbox` |
 | `sync_work` | One `(key, kind)` per download under way | `PendingWork` |
@@ -2716,8 +2770,8 @@ a newer file than the build knows is refused rather than guessed at.
 | `sync_vault` | What signed sharing remembers: pins, member lists, item versions. Empty while it is off. Holds no key in the clear | `SignedSync` |
 
 **Encryption at rest** (`storage/cipher.rs`, off by default). With the setting
-`encrypt_at_rest` on, `entries.content`, `entries.label`, `notes.title` and
-`notes.content` are sealed with AES-256-GCM before they are written, and `enc = 1`
+`encrypt_at_rest` on, `entries.content`, `entries.label`, `notes.title`,
+`notes.content`, `reminders.url` and `reminders.note` are sealed with AES-256-GCM before they are written, and `enc = 1`
 marks the row; the additional data names the table, row id and column, so a value
 cannot be moved to another row. The key is 32 random bytes in the OS keychain
 (`db_key:_install`, the keychain helpers of section 4.6), never in the file or in `settings.json`. Each store
@@ -2732,7 +2786,7 @@ Not covered, by design: the columns the list is ordered and grouped by (`ts`, `k
 and `note-attachments/`. The threat is a copied `app.db`, not a copied folder.
 
 Turning it on or off is `storage_set_encrypt_at_rest`: on stores the key first, then
-rewrites every row (`persist_all` on both stores), writes the setting, and runs
+rewrites every row (`persist_all` on each store), writes the setting, and runs
 `VACUUM` plus a WAL checkpoint so the pages that held the plaintext are gone; off
 rewrites in plain text, writes the setting, then deletes the key. A rewrite that fails
 leaves the setting as it was, so the next launch retries. At startup
@@ -2866,7 +2920,7 @@ old files would be orphaned, not gone.
 
 ### 8.1 Windows
 
-Only `main` and `splash` are declared in `tauri.conf.json`. The three popups (copy-popup, paste-popup, notification) are created programmatically at startup in `runtime/popup_windows.rs`.
+Only `main` and `splash` are declared in `tauri.conf.json`. The four popups (copy-popup, paste-popup, notification, link-popup) are created programmatically at startup in `runtime/popup_windows.rs`.
 
 Every window has the same `additionalBrowserArgs`, because WebView2 will not start two
 webviews of one app with different arguments. The popups read theirs from
@@ -2881,7 +2935,7 @@ holding on to images that were scrolled past:
 | `--force-gpu-mem-available-mb=64` | Bounds the graphics memory for drawn parts of the page |
 | `--enable-zero-copy` | Skips a second copy of each drawn part |
 
-On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so the splash is never created, and `popup_windows.rs` skips the notification window. Both are transparent always-on-top windows placed in a corner, which native Wayland cannot do and some X11 window managers do badly; each would also cost a webview. Settings hides **Show splash screen on startup**, **In-app popup** and **Install updates automatically** there (the startup install runs inside the splash). The background update check and its banner do not depend on the splash.
+On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so the splash is never created, and `popup_windows.rs` skips the notification window and the reminder popup. All three are transparent always-on-top windows placed in a corner, which native Wayland cannot do and some X11 window managers do badly; each would also cost a webview. Settings hides **Show splash screen on startup**, **In-app popup** and **Install updates automatically** there (the startup install runs inside the splash). The background update check and its banner do not depend on the splash.
 
 | Window       | Size    | Properties                                                                                              |
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------- |
@@ -2890,10 +2944,11 @@ On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so
 | copy-popup   | 340x260 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
 | paste-popup  | 360x540 | Same as copy-popup                                                                                      |
 | notification | 320x104 | Same as copy-popup, plus `ignore_cursor_events`, positioned at bottom-right of screen                   |
+| link-popup   | 340x260 | Same as copy-popup; shown without taking focus, at bottom-right of screen, resized to its content       |
 
 ### 8.2 Permissions (capabilities/default.json)
 
-Applied to four windows: `main`, `copy-popup`, `paste-popup` and `notification` (not `splash`):
+Applied to every window:
 
 - `core:default` - basic Tauri runtime
 - `core:window:allow-show`, `allow-hide`, `allow-close`, `allow-set-position`, `allow-start-dragging`, `allow-minimize`, `allow-maximize`, `allow-unmaximize`, and the `is-visible`/`is-maximized` queries

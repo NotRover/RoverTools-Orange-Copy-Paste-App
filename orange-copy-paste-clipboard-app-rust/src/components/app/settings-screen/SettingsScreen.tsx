@@ -206,6 +206,7 @@ const DEFAULTS = {
   clickToView: false,
   autosave: true,
   moveRepeats: true,
+  linkReminders: true,
   keepPasswordManagerCopies: true,
   pasteKeepOpenAfterCopy: true,
   encryptAtRest: false,
@@ -235,6 +236,7 @@ const SettingsScreen: React.FC = () => {
   const [notifPaste, setNotifPaste] = useState(true);
   const [autosave, setAutosave] = useState(true);
   const [moveRepeats, setMoveRepeats] = useState(true);
+  const [linkReminders, setLinkReminders] = useState(true);
   const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useState(true);
   const [formatsChanged, setFormatsChanged] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
@@ -287,6 +289,7 @@ const SettingsScreen: React.FC = () => {
     loadBool("notif_paste", setNotifPaste, true);
     loadBool("autosave", setAutosave, true);
     loadBool("move_repeats", setMoveRepeats, true);
+    loadBool("link_reminders", setLinkReminders, true);
     loadBool("keep_password_manager_copies", setKeepPasswordManagerCopies, true);
     loadBool("paste_keep_open_after_copy", setPasteKeepOpenAfterCopy, true);
     loadBool("show_splash", setShowSplash, true);
@@ -487,7 +490,7 @@ const SettingsScreen: React.FC = () => {
     confirmSyncDelete, confirmGroupRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
     sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
-    keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
+    keepHistory, clickToView, autosave, moveRepeats, linkReminders, keepPasswordManagerCopies,
     pasteKeepOpenAfterCopy, encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
   };
   // Settings Linux does not show cannot mark a section as changed there: a
@@ -502,7 +505,7 @@ const SettingsScreen: React.FC = () => {
     differs("confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove") && "set-confirmations",
     differs("osNotifications", "notificationEnabled", "notifCopy", "notifPaste") && "set-notifications",
     differs("sound", "soundCopy", "soundPaste") && "set-sounds",
-    (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
+    (differs("copyPopup", "pastePopup", "linkReminders") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
       && "set-popups",
     differs("pasteSlots") && "set-quick-paste",
     (differs("keepHistory", "clickToView", "autosave", "moveRepeats", "keepPasswordManagerCopies", "pasteKeepOpenAfterCopy")
@@ -679,6 +682,15 @@ const SettingsScreen: React.FC = () => {
               onRecord={(acc) => setShortcut("paste", acc)}
               onReset={() => void setShortcut("paste", null)}
             />
+            {!isLinux && (
+              <ToggleRow
+                label="Reminder popup for links"
+                desc="When you copy a link to a post or a video, offer to remind you about it. When off, reminders you already set still arrive."
+                active={linkReminders}
+                defaultActive={DEFAULTS.linkReminders}
+                onToggle={() => toggleBoolSetting(linkReminders, setLinkReminders, "link_reminders")}
+              />
+            )}
             {hotkeyError && (
               <span className="set-row-desc set-row-desc--warn">{hotkeyError}</span>
             )}

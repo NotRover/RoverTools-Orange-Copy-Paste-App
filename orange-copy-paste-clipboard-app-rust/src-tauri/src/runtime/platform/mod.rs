@@ -84,7 +84,12 @@ pub fn popup_position(popup_w: i32, popup_h: i32) -> (i32, i32) {
 /// Position for a notification toast: bottom-right corner of the work area
 /// on the monitor containing the cursor, with a small margin above the taskbar.
 pub fn notification_position(popup_w: i32, popup_h: i32) -> (i32, i32) {
-    let (cx, cy) = cursor_pos();
+    corner_position(cursor_pos(), popup_w, popup_h)
+}
+
+/// [`notification_position`] on the monitor containing `(cx, cy)`, for a window
+/// that must stay on the monitor it opened on.
+pub fn corner_position((cx, cy): (i32, i32), popup_w: i32, popup_h: i32) -> (i32, i32) {
     let (_wa_left, _wa_top, wa_right, wa_bottom) = work_area_for_point(cx, cy);
 
     let scale = scale_factor_for_point(cx, cy);

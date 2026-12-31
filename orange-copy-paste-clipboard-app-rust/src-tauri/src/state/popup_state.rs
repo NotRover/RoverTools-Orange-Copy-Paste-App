@@ -55,6 +55,11 @@ pub(crate) const PASTE_HISTORY_CAP: usize = 200;
 pub(crate) const NOTIF_W: f64 = 320.0;
 pub(crate) const NOTIF_H: f64 = 104.0;
 
+/// The reminder popup. Its height follows what it draws; this is only the size
+/// it is created with.
+pub(crate) const LINK_POPUP_W: f64 = 340.0;
+pub(crate) const LINK_POPUP_H: f64 = 260.0;
+
 //  Event payloads
 
 /// Payload emitted with the `"clipboard:copied"` event to the copy-popup

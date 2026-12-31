@@ -1,0 +1,65 @@
+/* Shared by the reminder popup and the Reminders screen. Both define the
+   colour variables. */
+
+.when {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.when-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.when-choice {
+  padding: 4px 9px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.when-choice:hover {
+  color: var(--text);
+  border-color: var(--border-light);
+}
+
+.when-choice--on,
+.when-choice--on:hover {
+  color: var(--text);
+  background: var(--accent-dim-strong);
+  border-color: var(--accent);
+}
+
+.when-choice:focus-visible,
+.when-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.when-input {
+  align-self: flex-start;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text);
+  color-scheme: dark;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+}
+
+[data-theme="light"] .when-input {
+  color-scheme: light;
+}
+
+.when-at {
+  font-size: 11.5px;
+  color: var(--text-secondary);
+}

@@ -6,6 +6,7 @@ pub mod health;
 pub mod logging;
 pub mod notes;
 pub mod notifications;
+pub mod reminders;
 pub mod runtime;
 pub mod settings_file;
 pub mod state;
@@ -653,6 +654,14 @@ fn setup_runtime(
             feed.load_from_db();
         }
     }
+    // Reminders are younger than the database, so there is no file to import.
+    if let Some(db) = &db {
+        let state_ref: tauri::State<'_, AppState> = app.state();
+        let mut reminders = state_ref.reminders.lock();
+        reminders.set_cipher(startup_cipher.cipher.clone());
+        reminders.attach_db(Arc::clone(db));
+        reminders.load_from_db(crate::clock::local_ms());
+    }
     // The launch after the import, on the real file, is proof enough that the
     // database holds what the files did: the retired copies go, with the
     // files older builds left that nothing reads.
@@ -663,7 +672,7 @@ fn setup_runtime(
     }
     if startup_cipher.finish_turning_off {
         let state_ref: tauri::State<'_, AppState> = app.state();
-        crate::storage::commands::finish_turning_off(&history, &state_ref.notes);
+        crate::storage::commands::finish_turning_off(&history, &state_ref.notes, &state_ref.reminders);
     }
 
     // Drop anything a history written before the capture cap can be holding.
@@ -694,6 +703,7 @@ fn setup_runtime(
         ("notification", &state_ref.notification_enabled, true),
         ("notif_copy", &state_ref.notif_copy, true),
         ("notif_paste", &state_ref.notif_paste, true),
+        (crate::reminders::OFFER_SETTING, &state_ref.link_reminders, true),
     ] {
         flag.store(bool_setting(settings.as_ref(), key, default), Ordering::Relaxed);
     }
@@ -714,6 +724,7 @@ fn setup_runtime(
                 drop(state.history.lock());
                 drop(state.notes.lock());
                 drop(state.notifications.lock());
+                drop(state.reminders.lock());
             }
             crate::health::beat();
         });
@@ -728,6 +739,7 @@ fn setup_runtime(
         Arc::clone(history),
         Arc::clone(suppress),
     );
+    crate::reminders::start_sweep(app.handle());
     crate::runtime::popup_windows::setup_main_window_focus_handler(app);
     crate::runtime::window_state::restore(app);
     crate::runtime::window_state::setup_tracking(app);
@@ -950,6 +962,9 @@ pub fn run() {
         notifications: Arc::new(parking_lot::Mutex::new(
             crate::notifications::NotificationStore::new(),
         )),
+        reminders: Arc::new(parking_lot::Mutex::new(crate::reminders::ReminderStore::new())),
+        link_reminders: Arc::new(AtomicBool::new(true)),
+        link_popup: Arc::new(parking_lot::Mutex::new(crate::reminders::LinkPopup::default())),
         sync_client: parking_lot::Mutex::new(None),
         ui_view: Arc::new(parking_lot::Mutex::new(
             crate::state::app_state::UiView::default(),
@@ -1083,6 +1098,15 @@ pub fn run() {
             crate::notifications::commands::notifications_mark_all_read,
             crate::notifications::commands::notifications_dismiss,
             crate::notifications::commands::notifications_clear_read,
+            crate::reminders::commands::reminders_list,
+            crate::reminders::commands::reminder_create,
+            crate::reminders::commands::reminder_update,
+            crate::reminders::commands::reminder_finish,
+            crate::reminders::commands::reminder_delete,
+            crate::reminders::commands::reminder_open,
+            crate::reminders::commands::link_popup_content,
+            crate::reminders::commands::present_link_popup,
+            crate::reminders::commands::close_link_popup,
             // Cloud sync commands
             crate::sync::commands::sync_login,
             crate::sync::commands::sync_signup,
