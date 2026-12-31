@@ -44,62 +44,6 @@
   gap: 12px;
 }
 
-.set-nav-search {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 14px;
-  height: var(--control-xlarge);
-  color: var(--text-secondary);
-  background: var(--surface);
-  border-radius: var(--radius-large);
-  transition: box-shadow var(--speed-fast) ease;
-}
-
-.set-nav-search:focus-within {
-  box-shadow: var(--focus-ring);
-}
-
-.set-nav-search svg {
-  flex-shrink: 0;
-}
-
-.set-nav-search input {
-  flex: 1;
-  min-width: 0;
-  font-family: inherit;
-  font-size: var(--font-xlarge);
-  color: var(--text);
-  background: transparent;
-  border: none;
-  outline: none;
-  padding: 0;
-}
-
-.set-nav-search input::placeholder {
-  color: var(--text-secondary);
-}
-
-.set-nav-search input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.set-nav-clear {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-tiny);
-  cursor: pointer;
-}
-
-.set-nav-clear:hover {
-  color: var(--text);
-  background: var(--fill);
-}
-
 .set-nav-list {
   display: flex;
   flex-direction: column;

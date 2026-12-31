@@ -1,0 +1,64 @@
+.content-seg {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--control-regular);
+  box-sizing: border-box;
+  border-radius: var(--radius-regular);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  padding: 2px;
+  box-shadow: var(--shadow-sm);
+}
+
+.content-seg-slider {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: calc((100% - 4px) / 3);
+  height: calc(100% - 4px);
+  border-radius: var(--radius-small);
+  /* Same token as .cs-layout-slider: the two segments sit in one toolbar, so
+     a second orange reads as a mistake rather than a distinction. */
+  background: var(--accent);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+  transition: transform var(--speed-slow) var(--ease-move);
+  pointer-events: none;
+}
+
+.content-seg-btn {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 31px;
+  height: 100%;
+  padding: 0;
+  border-radius: var(--radius-small);
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--speed-regular) ease;
+  user-select: none;
+}
+
+.content-seg-btn:hover {
+  color: var(--text);
+}
+
+.content-seg-btn[aria-pressed="true"] {
+  color: var(--on-color);
+}
+
+.content-seg-btn[aria-pressed="true"]:hover {
+  color: var(--on-color);
+}
+
+/* In a narrow top bar. */
+@container toolbar (max-width: 500px) {
+  .content-seg-btn {
+    width: 28px;
+  }
+}

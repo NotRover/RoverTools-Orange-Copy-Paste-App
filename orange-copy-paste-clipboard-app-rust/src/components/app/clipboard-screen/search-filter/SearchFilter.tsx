@@ -14,6 +14,7 @@ import {
 import { FilterIcon, SearchXIcon, SaveStarIcon, KeyIcon } from "../../../icons";
 import { SECRET_LABEL, secretTitle } from "../../../entry-types/SecretContent";
 import {
+  ALL_DISPLAY_KINDS,
   CardDivider,
   ChipRow,
   CloudSection,
@@ -34,17 +35,6 @@ import type {
   ShareFilter,
 } from "./FilterParts";
 import "./SearchFilter.css";
-
-const ALL_DISPLAY_KINDS: DisplayKind[] = [
-  "text",
-  "url",
-  "html",
-  "image",
-  "video",
-  "document",
-  "file",
-  "folder",
-];
 
 /** The label that backs the Saved quick filter. Shown alongside Pinned rather
  *  than in the label list, because it is a system tag, not one you made. */

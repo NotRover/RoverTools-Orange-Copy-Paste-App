@@ -68,7 +68,7 @@ import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
 } from "../../hooks/useWindowRefocus";
-import { usePrefetch } from "../../reads";
+import { noteOpenedGroup, usePrefetch } from "../../reads";
 import {
   TrashIcon,
   UndoIcon,
@@ -1586,7 +1586,7 @@ const App: React.FC = () => {
           // from storage) and also fire the live event (the screen may already
           // be mounted on another group).
           if (groupId) {
-            localStorage.setItem("groups-selected", groupId);
+            noteOpenedGroup(groupId);
             document.dispatchEvent(
               new CustomEvent("groups:focus", { detail: { groupId } }),
             );

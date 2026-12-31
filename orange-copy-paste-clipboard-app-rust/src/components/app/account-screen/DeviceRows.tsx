@@ -1,11 +1,10 @@
 import React from "react";
 import type { SyncDevice } from "../../../types";
 import { Button } from "../../../design/Button";
-import { RowInfo } from "../../../design/Rows";
+import { IconTile, OpenRow } from "../../../design/Rows";
 import {
   AndroidIcon,
   AppleIcon,
-  ChevronDownIcon,
   DesktopIcon,
   LinuxIcon,
   WindowsIcon,
@@ -46,19 +45,17 @@ export const DeviceRows: React.FC<{
         online ? "online" : seen ? `last seen ${seen}` : "offline",
       ];
       return (
-        <details key={d.id} name="device" className="acct-fold">
-          <summary className="ui-press">
-            <span className="acct-lead">
-              <span className={`acct-tile${online ? " acct-tile--online" : ""}`}>
-                <Icon size="xlarge" />
-              </span>
-              <RowInfo
-                label={d.device_name || "Unknown device"}
-                desc={facts.filter(Boolean).join(" - ")}
-              />
-            </span>
-            <ChevronDownIcon size="large" className="acct-fold-chevron" />
-          </summary>
+        <OpenRow
+          key={d.id}
+          name="device"
+          lead={
+            <IconTile on={online}>
+              <Icon size="xlarge" />
+            </IconTile>
+          }
+          label={d.device_name || "Unknown device"}
+          desc={facts.filter(Boolean).join(" - ")}
+        >
           <div className="acct-device-body">
             <div className="acct-device-line">
               App version
@@ -73,7 +70,7 @@ export const DeviceRows: React.FC<{
               </div>
             )}
           </div>
-        </details>
+        </OpenRow>
       );
     })}
   </>

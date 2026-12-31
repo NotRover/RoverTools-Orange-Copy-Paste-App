@@ -34,7 +34,20 @@ const RECOVERY_RETRY_MS = 5000;
 const LOCAL_DELAY_MS = 300;
 const SERVER_DELAY_MS = 1000;
 
-export const SELECTED_GROUP_KEY = "groups-selected";
+const OPENED_GROUPS_KEY = "groups-selected";
+const OPENED_GROUPS_KEPT = 10;
+
+/** The groups opened last on this device, newest first. Not checked against the
+ *  account: one that was left, or is not read yet, can be among them. */
+export const openedGroups = (): string[] =>
+  (localStorage.getItem(OPENED_GROUPS_KEY) ?? "").split(",").filter(Boolean);
+
+/** Puts a group first and returns the list. */
+export function noteOpenedGroup(id: string): string[] {
+  const ids = [id, ...openedGroups().filter((other) => other !== id)].slice(0, OPENED_GROUPS_KEPT);
+  localStorage.setItem(OPENED_GROUPS_KEY, ids.join(","));
+  return ids;
+}
 
 const command = <T>(key: string, name: string) => (maxAgeMs = 0) =>
   readInto<T>(key, () => invoke<T>(name), maxAgeMs);
@@ -179,7 +192,7 @@ function prefetchServer(): void {
   if (!kept(KEPT.groupsLoaded)) void readStatus().then(readGroupList);
   void readInvites(SERVER_FRESH_MS);
   void readPendingJoins(SERVER_FRESH_MS);
-  const groupId = localStorage.getItem(SELECTED_GROUP_KEY);
+  const [groupId] = openedGroups();
   if (groupId) void prefetchGroup(groupId);
 }
 

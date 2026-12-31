@@ -1,0 +1,199 @@
+/* One group's people and settings, the right column of the Groups screen. */
+
+.gp-head {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 12px 6px 14px;
+}
+
+.gp-head-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gp-name {
+  overflow: hidden;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-sub {
+  overflow: hidden;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp {
+  gap: 20px;
+}
+
+.gp-error {
+  margin: 0 4px;
+  font-size: var(--font-regular);
+  color: var(--danger);
+}
+
+/* Stays in view under the icons, which scroll. */
+.gp-foot {
+  display: grid;
+  flex-shrink: 0;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+
+.gp-look {
+  padding: 14px;
+  background: var(--surface);
+  border-radius: var(--radius-tile);
+}
+
+/* A group that cannot be read yet. An amber title, like the "Waiting for the key" on a
+   person's row, because it is the same fact from the other side. */
+.gp-waiting {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px;
+  font-size: var(--font-regular);
+  line-height: 1.45;
+  color: var(--text-secondary);
+  background: var(--surface);
+  border-radius: var(--radius-tile);
+}
+
+.gp-waiting-title {
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  color: var(--amber-text);
+}
+
+/* ── Rows ── */
+
+.gp .gp-member {
+  justify-content: flex-start;
+  gap: 11px;
+  min-height: 52px;
+  padding: 8px 8px 8px 11px;
+}
+
+.gp-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1px;
+  min-width: 0;
+}
+
+.gp-label {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-status {
+  padding: 0;
+  font-family: inherit;
+  font-size: var(--font-regular);
+  text-align: left;
+  color: var(--text-secondary);
+  background: none;
+  border: none;
+}
+
+.gp-status--warn { color: var(--amber-text); }
+button.gp-status { cursor: pointer; }
+button.gp-status:hover { text-decoration: underline; }
+
+button.gp-status:focus-visible {
+  border-radius: var(--radius-tiny);
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.gp-none {
+  margin: 0;
+  padding: 14px 11px;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+}
+
+/* A person, with a light on the corner while they are online. */
+.gp-face {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.gp-pic {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  overflow: hidden;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
+  color: color-mix(in srgb, var(--group-hue) 75%, var(--text));
+  background: color-mix(in srgb, var(--group-hue) 20%, transparent);
+  border-radius: 50%;
+}
+
+.gp-online {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 9px;
+  height: 9px;
+  background: var(--green);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--surface);
+}
+
+/* In the place of the menu button on the other rows. */
+.gp-crown {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: var(--control-regular);
+  color: var(--yellow);
+}
+
+/* The code under a member's row. */
+.sp-security {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 0 11px 12px 54px;
+}
+
+.sp-security-text {
+  margin: 0;
+  font-size: var(--font-regular);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+/* Four groups of five digits a line, so two people keep their place. */
+.sp-security-code {
+  max-width: 23ch;
+  font-size: var(--font-large);
+  line-height: 1.7;
+  color: var(--text);
+  user-select: text;
+}

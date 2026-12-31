@@ -18,11 +18,13 @@
   overflow: hidden;
 }
 
+.sp-feed-panel[hidden] { display: none; }
+
 /* ── Rules column (right) ── */
 
 .sp-rules {
   position: relative;
-  width: 272px;
+  width: 300px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -121,146 +123,9 @@
   pointer-events: auto;
 }
 
-/* The settings block is the whole column now: no panel chrome of its own, and
-   it splits into a fixed header, a scrolling middle, and a pinned footer
-   instead of the old 52vh drawer. */
-.sp-rules .sp-settings {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  gap: 0;
-  padding: 0;
-  border-bottom: none;
-  background: transparent;
-  overflow: hidden;
-}
-
-.sp-rules-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-shrink: 0;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sp-rules-avatar {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border-radius: var(--radius-regular);
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.4px;
-  color: var(--on-color);
-}
-
-.sp-rules-avatar--ghost {
-  border: 1px dashed var(--border-light);
-  background: transparent;
-}
-
-.sp-rules-head-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sp-rules-close {
-  margin-left: auto;
-}
-
-.sp-rules-name {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sp-rules-sub {
-  font-size: var(--font-note);
-  color: var(--text-muted);
-}
-
-.sp-rules-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px;
-  overflow: hidden auto;
-}
-
-.sp-rules-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-}
-
-/* No group selected: same column shape, nothing to operate. */
-.sp-rules-ghost-row {
-  margin: 0;
-  padding: 9px 11px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-regular);
-  font-size: var(--font-note);
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-/* A member row has no width to spare at 272px, so it wraps rather than
-   clipping the Remove button. */
-.sp-rules .sp-member-row {
-  flex-wrap: wrap;
-}
-
-/* Invite: two rows of equal width, each one field plus its actions. They must
-   not wrap - a full-width input that pushes Send onto its own line is what
-   made this read as four loose controls. */
-.sp-invite-box {
-  container: invite-box / inline-size;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.sp-invite-box .sp-invite-row {
-  flex-wrap: nowrap;
-}
-
-.sp-invite-box .sp-invite-code {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-}
-
 /* The copy a list row just made. */
 .ui-btn.sp-list-action--done {
   color: var(--green);
-}
-
-/* Icon-only until the panel is wide enough to spell the action out. */
-.sp-btn-label {
-  display: none;
-}
-
-@container invite-box (min-width: 312px) {
-  .sp-btn-label {
-    display: inline;
-  }
 }
 
 /* ── Topbar filter tabs (left slot) ── */
@@ -271,77 +136,11 @@
   gap: 5px;
 }
 
-/* ── Segmented feed filter control ── */
-
-.sp-feed-segment {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: var(--tb-h);
-  box-sizing: border-box;
-  border-radius: var(--tb-radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 2px;
-  gap: 0;
-  box-shadow: var(--shadow-sm);
-}
-
-.sp-feed-segment-slider {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc((100% - 4px) / 3);
-  height: calc(100% - 4px);
-  border-radius: var(--radius-small);
-  /* Same token as .cs-layout-slider: the two segments sit in one toolbar, so
-     a second orange reads as a mistake rather than a distinction. */
-  background: var(--accent);
-  z-index: 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-  transition: transform var(--speed-slow) var(--ease-move);
-  pointer-events: none;
-}
-
-.sp-feed-seg-btn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 31px;
-  height: 100%;
-  padding: 0;
-  border-radius: var(--radius-small);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--speed-regular) ease;
-  user-select: none;
-}
-
-.sp-feed-seg-btn:hover {
-  color: var(--text);
-}
-
-.sp-feed-seg-btn--active {
-  color: var(--on-color);
-}
-
-.sp-feed-seg-btn--active:hover {
-  color: var(--on-color);
-}
-
 /* The toolbar's narrow layout; the rest of it is in Topbar.css. */
 
 @container toolbar (max-width: 500px) {
   .sp-filter-tabs {
     gap: 4px;
-  }
-
-  .sp-feed-seg-btn {
-    width: 28px;
   }
 }
 
@@ -690,7 +489,7 @@
   cursor: pointer;
 }
 
-/* ── Empty / no-selection states ── */
+/* ── A group with nothing in it ── */
 
 .sp-feed-empty {
   display: flex;
@@ -704,8 +503,7 @@
 }
 
 /* Icon-chip treatment for empty-state icons (matches acct/set card chips) */
-.sp-feed-empty > svg,
-.sp-no-selection-inner > svg {
+.sp-feed-empty > svg {
   box-sizing: content-box;
   padding: 13px;
   border-radius: var(--radius-tile);
@@ -727,36 +525,6 @@
   line-height: 1.5;
 }
 
-.sp-no-selection {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.sp-no-selection-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  color: var(--text-muted);
-  max-width: 300px;
-}
-
-.sp-no-selection-title {
-  font-size: var(--font-xlarge);
-  font-weight: var(--weight-strong);
-  color: var(--text-secondary);
-}
-
-.sp-no-selection-sub {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-  line-height: 1.6;
-}
-
 /* ── Group list (left) ── */
 
 .sp-panel-right {
@@ -765,7 +533,7 @@
   order: -1;
   position: relative;
   /* Overridden by the dragged width; kept in step with LIST_PANE.def. */
-  width: 252px;
+  width: 272px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   display: flex;
@@ -773,238 +541,28 @@
   overflow: hidden;
 }
 
-/* Scroll area */
+/* No group yet, so nothing beside it. */
+.sp-panel-right--only {
+  flex: 1;
+  width: auto;
+  background: none;
+  border-right: none;
+}
+
+.sp-panel-right--only > .sp-resizer { display: none; }
+
+/* What scrolls in either side column. */
 
 .sp-panel-scroll {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden auto;
-  /* The cards line up with the Create and Join buttons directly under them, at
-     10px. Getting there is fiddlier than it looks, because three insets stack:
-     this element had 8px of margin and 10px of padding on top of a reserved
-     scrollbar gutter, which put the cards 30px in - twice the header above them
-     and three times the buttons below. The margin is gone, and the rest is the
-     gutter plus 2px.
-
-     `both-edges` stays, so a group list long enough to scroll does not shift
-     its cards sideways. That makes the gutter the floor on how tight this can
-     get, which is why the bar is thinner here than elsewhere: 8px of track
-     still leaves the same 4px thumb, since --sb-inset is what sets its width. */
+  /* 12px on each side: the room kept for the scrollbar, so that a list long
+     enough to scroll does not move its rows, and the padding. */
   --sb-size: 8px;
-  padding: 12px 2px;
+  padding: 12px 4px;
   scrollbar-gutter: stable both-edges;
-}
-
-/* ── Label sections ── */
-
-.sp-group-section {
-  margin-bottom: 8px;
-}
-
-.sp-group-section + .sp-group-section {
-  margin-top: 6px;
-}
-
-/* Empty / signed-out state — centered in the scroll area */
-
-.sp-panel-empty {
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 20px;
-  text-align: center;
-}
-
-.sp-panel-empty-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: var(--radius-xlarge);
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.sp-panel-empty-title {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  color: var(--text-secondary);
-}
-
-.sp-panel-empty-sub {
-  font-size: var(--font-note);
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-/* ── Label cards ── */
-
-/* Section header, shown only when the list actually splits. */
-.sp-activity {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 4px 5px;
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.sp-activity-n {
-  font-weight: var(--weight-strong);
-  letter-spacing: 0;
-}
-
-.sp-activity-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.sp-group-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 10px;
-  /* A resting surface, so a row reads as a card sitting on the panel rather
-     than text floating on it. */
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  background: var(--surface);
-  cursor: pointer;
-  transition:
-    background var(--speed-fast) ease,
-    border-color var(--speed-fast) ease;
-  text-align: left;
-  position: relative;
-  margin-bottom: 5px;
-  user-select: none;
-}
-
-.sp-group-card:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-light);
-}
-
-.sp-group-card.active {
-  background: var(--accent-dim);
-  border-color: var(--accent-dim-strong);
-}
-
-/* In light theme the see-through tint took on the grey panel and read pink:
-   mix it over the card's own white instead, with a clearer border. */
-[data-theme="light"] .sp-group-card.active {
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--surface));
-}
-
-.sp-group-card.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 var(--radius-tiny) var(--radius-tiny) 0;
-  background: var(--accent);
-}
-
-/* Member picture — a person, so a circle, against the squircle group avatars.
-   Falls back to initials in the same accent tint the Account screen uses. */
-
-.sp-member-pic {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: var(--font-tiny);
-  font-weight: var(--weight-bold);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-/* Card text body */
-
-.sp-group-card-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.sp-group-card-name {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sp-group-card.active .sp-group-card-name {
-  color: var(--accent);
-}
-
-.sp-group-card-meta {
-  font-size: var(--font-note);
-  color: var(--text-secondary);
-  margin-top: 1px;
-}
-
-/* A group we have asked to join and are still waiting on. Not a membership, so
-   there is nothing to open: no hover, no cursor, no click. Dimmed rather than
-   hidden, because the wait is the information. */
-.sp-group-card--waiting {
-  cursor: default;
-  opacity: 0.62;
-  border-style: dashed;
-}
-
-.sp-group-card--waiting:hover {
-  background: var(--surface);
-  border-color: var(--border);
-}
-
-/* ── Bottom actions ── */
-
-.sp-panel-actions {
-  flex-shrink: 0;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--border);
-}
-
-.sp-panel-btns {
-  display: flex;
-  gap: 6px;
-}
-
-.sp-panel-btns > *,
-.sp-inline-form-actions > .ui-btn--primary {
-  flex: 1;
-}
-
-/* ── Inline form ── */
-
-.sp-inline-form {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sp-inline-form-actions {
-  display: flex;
-  gap: 4px;
 }
 
 /* ── Source type chips (shown in "all" mode) ── */
@@ -1244,294 +802,6 @@
 .sp-timeline-groups .sp-feed-card-list {
   padding-left: 15px;
   padding-right: 14px;
-}
-
-/* ── Group settings panel (in-context, under the feed header) ── */
-
-.sp-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
-  max-height: 52vh;
-  overflow: hidden auto;
-}
-
-.sp-settings-error {
-  font-size: var(--font-note);
-  color: var(--danger);
-}
-
-/* A group that cannot be written to yet. Amber, matching the "waiting for key"
-   badge on the member row, because it is the same fact from the other side. */
-.sp-waiting {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 9px 11px;
-  border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
-  border-radius: var(--radius-regular);
-  background: color-mix(in srgb, var(--amber) 6%, transparent);
-}
-
-.sp-waiting-title {
-  font-size: var(--font-regular);
-  font-weight: var(--weight-medium);
-  color: var(--amber);
-}
-
-.sp-waiting-desc {
-  font-size: var(--font-note);
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.sp-settings-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sp-settings-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.sp-settings-count {
-  padding: 1px 6px;
-  border-radius: var(--radius-small);
-  background: var(--accent-dim);
-  color: var(--accent);
-  font-size: var(--font-tiny);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.2px;
-  text-transform: none;
-}
-
-/* Toggle rows */
-
-/* The rule roams to the user's other devices. Muted: a fact about the rule,
-   not something to act on. */
-.sp-synced {
-  display: inline-flex;
-  vertical-align: middle;
-  margin-left: 4px;
-  color: var(--text-muted);
-  line-height: 1;
-}
-
-/* Send filter body */
-
-/* The rule editor is a filter, so it is built from the filter card's parts
-   (`cs-card-section`, `cs-section-label`, `cs-chip`) and only needs
-   its own frame. Spacing comes from the dividers inside. */
-.sp-filter-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px 12px;
-}
-
-.sp-danger-note {
-  font-size: var(--font-small);
-  font-weight: var(--weight-medium);
-  color: var(--text-muted);
-}
-
-.sp-filter-empty {
-  margin: 0;
-  font-size: var(--font-note);
-  color: var(--text-muted);
-}
-
-/* Content, types and labels here are the filter card's own `Segmented`,
-   `cs-type-grid` and `cs-chip`, so the picker looks the same in group rules
-   as it does on every other screen. */
-
-/* Members inside the settings panel */
-
-.sp-member-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sp-member-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  border-radius: var(--radius-regular);
-  background: var(--surface);
-}
-
-/* Tighter than usual: a name, a badge and two buttons share this line. */
-.sp-member-row > .ui-btn {
-  padding: 0 6px;
-}
-
-/* This member's code is not the one that was checked. */
-.ui-btn.sp-member-code--warn {
-  color: var(--amber);
-}
-
-/* A presence light, not a control: fixed width so the dots line up down the
-   list, and it keeps its own small gap from whatever precedes it. */
-.sp-member-dot {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 8px;
-}
-
-/* The code under a member's row. */
-.sp-security {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 9px 10px;
-}
-
-.sp-security-text {
-  margin: 0;
-  font-size: var(--font-note);
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-/* Four groups of five digits a line, so two people keep their place. */
-.sp-security-code {
-  max-width: 23ch;
-  font-size: var(--font-large);
-  line-height: 1.7;
-  color: var(--text);
-  user-select: text;
-}
-
-.sp-member-name {
-  font-size: var(--font-regular);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sp-badge {
-  padding: 1px 6px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border);
-  font-size: var(--font-tiny);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-/* Ownership as a mark, not a label: a small gold crown, darker on light cards. */
-.sp-owner-crown {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: #e0a526;
-}
-
-[data-theme="light"] .sp-owner-crown {
-  color: #d08f00;
-}
-
-.sp-badge--warn {
-  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
-  color: var(--amber);
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-/* Waiting for the group key: a soft amber pill with a slow pulsing dot, so it
-   reads as "in progress" rather than as an error. */
-.sp-member-waiting {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 0 2px;
-  border: none;
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  line-height: 14px;
-  white-space: nowrap;
-  background: none;
-  color: #f5b041;
-}
-
-[data-theme="light"] .sp-member-waiting {
-  color: #e08e0b;
-}
-
-/* Small buttons shared by the settings panel and the invite strip */
-
-.sp-invite-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sp-invite-code {
-  display: flex;
-  align-items: center;
-  height: var(--control-large);
-  box-sizing: border-box;
-  padding: 0 9px;
-  border: 1px dashed var(--border);
-  border-radius: var(--radius-regular);
-  background: var(--surface);
-  font-family: var(--family-mono);
-  font-size: var(--font-regular);
-  letter-spacing: 1px;
-  color: var(--text);
-}
-
-/* Right rail: group flags */
-
-.sp-group-card-flags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.sp-flag-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Create form: history checkbox */
-
-.sp-inline-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-note);
-  color: var(--text-secondary);
-  cursor: pointer;
 }
 
 /* ── Bulk selection ──

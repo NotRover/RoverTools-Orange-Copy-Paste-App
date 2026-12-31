@@ -76,7 +76,7 @@ import labelImportantData from "@iconify-icons/material-symbols/label-important-
 import lightModeData from "@iconify-icons/material-symbols/light-mode-rounded";
 import linkData from "@iconify-icons/material-symbols/link-rounded";
 import lockData from "@iconify-icons/material-symbols/lock-rounded";
-import loginData from "@iconify-icons/material-symbols/login-rounded";
+import mailData from "@iconify-icons/material-symbols/mail-rounded";
 import moreHorizData from "@iconify-icons/material-symbols/more-horiz-rounded";
 import musicNoteData from "@iconify-icons/material-symbols/music-note-rounded";
 import noteStackData from "@iconify-icons/material-symbols/note-stack-rounded";
@@ -150,7 +150,6 @@ export const MoreIcon = materialIcon(moreHorizData);
 export const GripIcon = materialIcon(dragIndicatorData);
 export const ZoomInIcon = materialIcon(zoomInData);
 export const ZoomOutIcon = materialIcon(zoomOutData);
-export const LoginIcon = materialIcon(loginData, "regular", true);
 
 /* ── Arrows ── */
 
@@ -204,6 +203,7 @@ export const ActivityIcon = materialIcon(vitalSignsData, "regular", true);
 export const HistoryIcon = materialIcon(historyData, "regular", true);
 export const MegaphoneIcon = materialIcon(campaignData);
 export const ChatIcon = materialIcon(chatData);
+export const MailIcon = materialIcon(mailData);
 export const ClockIcon = materialIcon(scheduleData);
 export const SendCancelIcon = materialIcon(cancelScheduleSendData);
 export const PasteOffIcon = materialIcon(contentPasteOffData);

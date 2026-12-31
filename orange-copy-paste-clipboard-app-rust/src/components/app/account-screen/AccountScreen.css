@@ -262,13 +262,6 @@
 }
 
 /* What a row starts with: its icon or color, then its name. */
-.acct-lead {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
 .acct-actions {
   display: flex;
   flex-shrink: 0;
@@ -353,36 +346,6 @@
 .acct-failed-tile:focus-visible { box-shadow: var(--focus-ring); }
 .acct-failed-tile[aria-disabled="true"] { cursor: default; }
 
-/* A row that opens: a device, or the items that failed for one reason. */
-.acct-fold > summary {
-  list-style: none;
-}
-
-.acct-tile {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--radius-large);
-  color: var(--text-secondary);
-  background: var(--fill);
-}
-
-.acct-tile--online { color: var(--text); }
-
-.acct-fold-chevron {
-  flex-shrink: 0;
-  color: var(--text-secondary);
-  transition:
-    transform var(--speed-regular) ease,
-    color var(--speed-fast) ease;
-}
-
-.acct-fold[open] .acct-fold-chevron { transform: rotate(180deg); }
-.acct-fold[open] > summary:hover .acct-fold-chevron { color: var(--text); }
-
 /* Starts under the device's name. */
 .acct-device-body {
   padding: 0 18px 10px 70px;
@@ -425,7 +388,7 @@
   .acct-kinds { flex-direction: column; }
   .acct-kind-list { align-self: stretch; }
 
-  .acct-lead { gap: 10px; }
+  .acct-layout .ui-open-lead { gap: 10px; }
 
   .acct-device-body { padding-left: 66px; }
 }

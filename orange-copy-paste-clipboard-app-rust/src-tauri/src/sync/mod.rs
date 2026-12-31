@@ -6206,7 +6206,7 @@ earlier: Vec::new(),
                             // send whatever was shared into it while we waited.
                             let _ = self.app.emit(
                                 "group:key-received",
-                                serde_json::json!({ "group_id": s.id }),
+                                serde_json::json!({ "group_id": s.id, "is_owner": is_owner }),
                             );
                             newly_keyed = true;
                             let flushed = self.flush_pending_shares(&s.id);
@@ -6372,11 +6372,15 @@ earlier: Vec::new(),
             let _ = self.app.emit("group:list-changed", serde_json::Value::Null);
         }
         for id in &arrived {
-            let _ = self.app.emit("group:key-received", serde_json::json!({ "group_id": id }));
+            let is_owner = out.iter().any(|s| s.is_owner && s.id == *id);
+            let _ = self.app.emit(
+                "group:key-received",
+                serde_json::json!({ "group_id": id, "is_owner": is_owner }),
+            );
             newly_keyed = true;
             let flushed = self.flush_pending_shares(id);
             // The user's own new group is not news. See the v2 key above.
-            if self.sync_state.lock().mark_group_announced(id) && !out.iter().any(|s| s.is_owner && s.id == *id) {
+            if self.sync_state.lock().mark_group_announced(id) && !is_owner {
                 self.note_group_readable(id, flushed);
                 key_arrived = true;
             }

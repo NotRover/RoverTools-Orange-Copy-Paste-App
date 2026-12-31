@@ -1,0 +1,12 @@
+.ui-group--small .invite-email { gap: 6px; }
+
+.invite-buttons {
+  display: flex;
+  flex-shrink: 0;
+}
+
+.invite-code {
+  font-family: var(--family-mono);
+  letter-spacing: 0.8px;
+  user-select: text;
+}

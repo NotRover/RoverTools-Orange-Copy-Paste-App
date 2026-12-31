@@ -1828,7 +1828,7 @@ on that device.
   have to match.
 - From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `group_send_filters`,
   `secret_formats`. A send rule is about the group, not the device, so it applies to new
-  copies on every signed-in device; the Groups screen marks it with a cloud. The server
+  copies on every signed-in device; the Groups screen says so under the switch. The server
   never sees the plaintext label names it references. The token formats roam so a
   secret is labelled the same on every device.
 
@@ -2254,7 +2254,7 @@ summarizes the emitted events; the code is authoritative.
 | `group:presence-changed` | `sync/mod.rs` | A group member's presence changed |
 | `group:list-changed` | `sync/mod.rs` | The cached group list is different from before: the server answered, or it was dropped on sign-out. Screens re-read `groups_cached` |
 | `group:comment-added` / `group:comment-removed` | `sync/ws_listener.rs` | A comment on a shared entry changed |
-| `group:key-received` / `group:key-rejected` | `sync/mod.rs` | A group keyring arrived / failed its fingerprint check |
+| `group:key-received` / `group:key-rejected` | `sync/mod.rs` | A group keyring arrived / failed its fingerprint check. `is_owner` on the first keeps the "is ready" toast to groups the user joined |
 | `groups:join-code` / `sync:password-reset` | `lib.rs` | A deep link routed to a screen (section 4.6) |
 
 Backend WebSocket messages (such as `device:online`, `settings:updated`,
@@ -2513,26 +2513,45 @@ A dedicated sidebar screen (`screen === "groups"`) and the single home for shari
   as the clipboard screen, with its own search, sort and tiles/list layout.
 - Feed membership is server truth only:
   `entryShares["clipboard:{id}"].includes(group.id)`.
-- The left pane lists the user's groups with create and join forms, the
-  received-invite strip (accept/decline), and sent invites with revoke.
+- The left pane (`GroupList.tsx`) lists the user's groups, first those where another
+  member is online. Above them are a search over group and member names, and quick filters.
+  Three rows stay at the end, one open at a time: **Invites**, with the invites and join
+  requests to answer, which is gone when there are none; **Create a group**
+  (`NewGroup.tsx`); and **Join a group**. While a group is being made the list above folds
+  away and the column does not scroll, only the icons in the form do. The new group starts
+  without earlier items for new members, and its row then offers its code, its link and an
+  invite by email (`InviteRows.tsx`, shared with the right column) until it is closed.
+- The screen opens on the group opened last on this device, or on the one before it when
+  that is gone (`openedGroups` in `reads.ts`). A list that cannot be read yet does not
+  make it forget. Until a group was opened, the middle offers the groups to open
+  (`GroupsStart.tsx`), without the search bar and the right column. Without any group the
+  left pane is the whole screen: a line of text and the same rows.
 - Both side panes can be dragged wider and give way when the window is narrow, so that the
   feed keeps `FEED_MIN`. Without room for all three, the right pane folds behind a top bar
   button and opens over the feed. A narrow feed shows one column of cards, and its rows take
   two lines.
 
-The right pane is **Group settings** for the selected group:
+The right pane (`GroupPanel.tsx`) holds the people and settings of the selected group:
 
-- **Incoming** - auto-copy switch (`group_set_autocopy`).
-- **Outgoing** - auto-share master switch plus Content (clipboard / notes / both), Kinds,
-  and Labels selectors that build the `SendFilter` (`group_set_send_filter`). Off by
-  default, so nothing flows without an explicit choice; the header badge shows how many
-  rules are active.
-- **Members** - owner badge, `waiting for key` for members the owner has not wrapped a key
-  for yet, online dot, remove (owner only, which triggers the rekey). With signed sharing on,
-  a **Security code** button opens `MemberSecurity.tsx` under the row. It reads **Verified**
-  after a comparison and **Code changed** when there is something to confirm.
-- **Invite** - invite code with copy code / copy link, and invite by email.
-- **Leave** or **Delete** (armed two-click).
+- **People** - the owner's crown, `Waiting for the key` for members nobody has wrapped a key
+  for yet, and a dot while online. A person's menu has **Remove from group** (owner only, which
+  triggers the rekey). With signed sharing on it also has **Security code**, which opens
+  `MemberSecurity.tsx` under the row. The row reads **Verified** after a comparison and
+  **Security code changed** when there is something to confirm. More than six people get a
+  search.
+- **Invite** - the invite code with copy code and copy link, invite by email, and the invites
+  sent for this group that nobody answered yet, each with a button to withdraw it.
+- **Items** - **Copy new items in** (`group_set_autocopy`) and **Share new items out**, whose
+  rules (`ShareRules.tsx`: content, Types and Labels) build the `SendFilter` (`group_set_send_filter`). Both are
+  off by default, so nothing flows without an explicit choice. **Show removed items** is
+  for this device's view of the feed.
+- **New members** (owner only) - whether they can read earlier items, and whether any member
+  may let people in.
+- **This group** - **Delete** for the owner and **Leave** for anyone else. Both ask first and
+  can be undone for a moment.
+
+A button in its header opens the icon and color picker (owner only). The choice is a draft
+until **Save** sends it with `group_set_appearance`; **Cancel** and Escape drop it.
 
 It owns the live subscriptions `group:presence-changed` and `group:list-changed` (both
 re-read `groups_cached`, no network), `group:membership-changed`, `group:updated`, `group:key-received`, and the

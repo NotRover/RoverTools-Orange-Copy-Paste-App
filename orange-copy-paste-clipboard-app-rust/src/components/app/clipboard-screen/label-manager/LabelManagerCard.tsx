@@ -266,7 +266,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
                 color={labelColorKey(selectedLabel)}
                 hue={selectedGc.fg}
                 dot
-                reset={labelHasLook(selectedLabel) ? "Back to the tag icon and default color" : undefined}
+                reset={labelHasLook(selectedLabel) ? "Use the default look" : undefined}
                 onPick={(change) => {
                   setLabelLook(selectedLabel, change);
                   setLookVersion((v) => v + 1);

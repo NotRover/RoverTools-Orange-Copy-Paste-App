@@ -14,8 +14,13 @@
   box-shadow: var(--shadow);
   z-index: 100;
   animation: gm-slide-in var(--speed-fast) ease-out;
-  overflow-x: hidden;
+  /* A small window is shorter than the card with a label open. */
+  max-height: calc(100vh - 60px);
+  overflow: hidden auto;
 }
+
+/* The card scrolls; its parts keep their height. */
+.gm-card > * { flex-shrink: 0; }
 
 @keyframes gm-slide-in {
   from {
@@ -237,12 +242,12 @@
 }
 
 .gm-look .group-look {
+  gap: 8px;
   padding: 2px 2px 0;
-  border-bottom: none;
 }
 
-/* About 150 icons would make the card taller than the window, so they sit
-   close together and scroll here: up and down only. overflow-y alone turns
+/* One height for every topic, so the card keeps its size. The longest topic
+   and a search can hold more, so they sit close together and scroll here: up and down only. overflow-y alone turns
    sideways scrolling on too, which the scrollbar's width and the tooltips
    then use. */
 .gm-look .group-look-icons {
@@ -250,7 +255,8 @@
   grid-template-columns: repeat(auto-fill, 28px);
   justify-content: space-between;
   gap: 2px 0;
-  max-height: 176px;
+  align-content: start;
+  height: 118px;
   overflow-x: hidden;
   overflow-y: auto;
   scrollbar-gutter: stable;
@@ -261,14 +267,6 @@
   height: 28px;
   border-radius: var(--radius-regular);
   font-size: var(--font-heading);
-}
-
-.gm-look .group-look-colors {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 22px);
-  justify-content: space-between;
-  /* At least 7px apart: fewer fit per row, and the rows still reach both edges. */
-  gap: 9px 7px;
 }
 
 /* Divider */

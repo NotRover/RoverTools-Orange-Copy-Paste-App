@@ -1,4 +1,5 @@
 import React from "react";
+import { ChevronDownIcon } from "../components/icons";
 import "./controls.css";
 
 /* Blocks of joined tiles and the rows in them. A row that is not a switch is a
@@ -7,14 +8,21 @@ import "./controls.css";
 /** Rows that belong together, under an optional heading. */
 export const Block: React.FC<{
   title?: string;
+  /** How many there are, beside the heading. */
+  count?: number;
   /** Words the search also finds these rows by, besides what they show. */
   words?: string;
   /** For a side panel, where a full row does not fit. */
   small?: boolean;
   children: React.ReactNode;
-}> = ({ title, words, small = false, children }) => (
+}> = ({ title, count, words, small = false, children }) => (
   <div className="ui-block" data-words={`${title ?? ""} ${words ?? ""}`}>
-    {title && <h3 className="ui-block-title">{title}</h3>}
+    {title && (
+      <h3 className="ui-block-title">
+        {title}
+        {count !== undefined && <span className="ui-block-count">{count}</span>}
+      </h3>
+    )}
     <div className={`ui-group${small ? " ui-group--small" : ""}`}>{children}</div>
   </div>
 );
@@ -45,6 +53,41 @@ export const RowInfo: React.FC<{
     </span>
     {desc && <span className="ui-row-desc">{desc}</span>}
   </span>
+);
+
+/** The square an icon stands on at the start of a row. */
+export const IconTile: React.FC<{ on?: boolean; children: React.ReactNode }> = ({
+  on = false,
+  children,
+}) => <span className={`ui-icon-tile${on ? " ui-icon-tile--on" : ""}`}>{children}</span>;
+
+/** A row that opens to show more under it. Rows with the same `name` close each
+ *  other. It keeps track of itself unless it is given `open`. */
+export const OpenRow: React.FC<{
+  name: string;
+  /** What it starts with, such as an `IconTile`. */
+  lead?: React.ReactNode;
+  label: React.ReactNode;
+  desc?: React.ReactNode;
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
+  children: React.ReactNode;
+}> = ({ name, lead, label, desc, open, onToggle, children }) => (
+  <details
+    name={name}
+    className="ui-open-row"
+    open={open}
+    onToggle={(e) => onToggle?.(e.currentTarget.open)}
+  >
+    <summary className="ui-press">
+      <span className="ui-open-lead">
+        {lead}
+        <RowInfo label={label} desc={desc} />
+      </span>
+      <ChevronDownIcon size="large" className="ui-open-arrow" />
+    </summary>
+    {children}
+  </details>
 );
 
 /** An on/off setting. The whole row is the switch. */

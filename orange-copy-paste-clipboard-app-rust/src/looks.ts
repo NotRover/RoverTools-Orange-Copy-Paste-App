@@ -1,4 +1,4 @@
-import { LOOK_ICONS } from "./lookIcons";
+import { LOOK_ICONS, LOOK_TOPICS } from "./lookIcons";
 
 /* The icons (lookIcons.tsx) and colours a group or a label can wear.
  *
@@ -10,7 +10,7 @@ import { LOOK_ICONS } from "./lookIcons";
  * restyles everything that uses it, and a key this build does not know falls
  * back to the default. Never rename a key. */
 
-export { LOOK_ICONS };
+export { LOOK_ICONS, LOOK_TOPICS };
 
 /** How many of the first icons and colours the automatic pick draws from.
  *  Fixed at the original sets: growing a list must not restyle every group

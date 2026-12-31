@@ -47,21 +47,11 @@ import {
   ExpandIcon,
   BlockIcon,
   ChevronDownIcon,
-  DotIcon,
   ClipboardIcon,
-  CloudIcon,
   CopyIcon,
-  CrownIcon,
-  LoginIcon,
   FilterIcon,
-  DotGridIcon,
   SearchIcon,
-  ShareIcon,
-  PeopleIcon,
-  CloseIcon,
-  NotesIcon,
   LockIcon,
-  AddPeopleIcon,
   TuneIcon,
 } from "../../icons";
 import {
@@ -87,7 +77,6 @@ import {
 } from "./comments/useCommentCounts";
 import { isKept, KEPT, sameSession, useKept } from "../../../kept";
 import {
-  prefetchGroup,
   readGroups,
   readGroupSettings,
   readInvites,
@@ -96,7 +85,8 @@ import {
   readSendFilters,
   readShares,
   readUser,
-  SELECTED_GROUP_KEY,
+  noteOpenedGroup,
+  openedGroups,
 } from "../../../reads";
 import BulkActionsBar from "../clipboard-screen/bulk-actions/BulkActionsBar";
 import { sanitizeHtml } from "../clipboard-screen/sanitize-html";
@@ -104,13 +94,12 @@ import type { ClipboardLayout } from "../topbar/Topbar";
 import type { SortMode } from "../sort-options";
 import "../clipboard-screen/search-filter/SearchFilter.css";
 import {
+  ALL_DISPLAY_KINDS,
   ActiveFilterStrip,
   CardDivider,
   ChipRow,
   DateSection,
   FilterCardShell,
-  FilterChip,
-  LabelChips,
   OwnerChips,
   SectionLabel,
   TypeGrid,
@@ -122,8 +111,6 @@ import type {
   OwnerFilter,
 } from "../clipboard-screen/search-filter/FilterParts";
 import { LabelIcon } from "../../LabelIcon";
-import { createPortal } from "react-dom";
-import "../card-menu/CardMenu.css";
 import {
   deferDestructive,
   showToast,
@@ -136,9 +123,12 @@ import {
   shouldConfirmGroupRemove,
   disableGroupRemoveConfirm,
 } from "../../../confirmDelete";
-import GroupAvatar, { GroupLookPicker } from "./GroupAvatar";
-import MemberFaces from "./MemberFaces";
-import MemberSecurity from "./MemberSecurity";
+import { ActionMenu, type MenuPos } from "./ActionMenu";
+import { ContentSegment, type ContentKind } from "./ContentSegment";
+import { GroupList, type FootRow } from "./GroupList";
+import type { NewGroupChoice } from "./NewGroup";
+import { GroupPanel } from "./GroupPanel";
+import { GroupsStart, StartHead } from "./GroupsStart";
 import {
   SecretContent,
   SecretPill,
@@ -172,10 +162,8 @@ import {
   useEntryViewKeys,
 } from "./expanded-entry";
 import "../notes-screen/note-editor/note-editor.css";
-import InvitesPopover from "./invites/InvitesPopover";
 import { Button, IconButton } from "../../../design/Button";
-import { CheckMark, Checkbox, Segmented, TextField } from "../../../design/Fields";
-import { Block, ToggleRow } from "../../../design/Rows";
+import { CheckMark } from "../../../design/Fields";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
@@ -186,7 +174,6 @@ import "./GroupsScreen.css";
 
 // ── Types ─────────────────────────────────────────────────────────────
 
-type FeedFilter = "all" | "clipboard" | "notes";
 type FeedItem =
   | { kind: "clipboard"; entry: ClipboardEntry }
   | { kind: "note"; note: Note }
@@ -221,47 +208,12 @@ const feedTimestamp = (item: FeedItem): number =>
       ? item.note.updated_at
       : (item.marker.entry_ts ?? item.marker.deleted_at);
 
-const ALL_DISPLAY_KINDS: DisplayKind[] = [
-  "text",
-  "url",
-  "html",
-  "image",
-  "video",
-  "document",
-  "file",
-  "folder",
-];
-
-const CONTENT_OPTIONS: { value: SendFilter["content"]; label: string }[] = [
-  { value: "clipboard", label: "Clipboard" },
-  { value: "notes", label: "Notes" },
-  { value: "both", label: "Both" },
-];
-
-/** Show an invite code as XXXX-XXXX when it is a plain 8-char code. */
-function formatInviteCode(code: string): string {
-  const c = code.replace(/[^a-zA-Z0-9]/g, "").toUpperCase();
-  return c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : code;
-}
-
 const DEFAULT_FILTER: SendFilter = {
   enabled: false,
   kinds: [],
   labels: [],
   content: "both",
 };
-
-/** How many narrowing rules a filter carries, for the header badge. Being
- *  switched on is not itself a rule: on with nothing set means "share
- *  everything", which is zero narrowing, not one. */
-function filterRuleCount(f: SendFilter | undefined): number {
-  if (!f?.enabled) return 0;
-  let n = 0;
-  if (f.content !== "both") n++;
-  if (f.kinds.length > 0) n++;
-  if (f.labels.length > 0) n++;
-  return n;
-}
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -321,11 +273,6 @@ function matchesSearch(item: ContentFeedItem, q: string): boolean {
 
 // ── Feed context menu ─────────────────────────────────────────────────
 
-interface MenuPos {
-  x: number;
-  y: number;
-}
-
 const FeedCardMenu: React.FC<{
   pos: MenuPos | null;
   onClose: () => void;
@@ -353,56 +300,13 @@ const FeedCardMenu: React.FC<{
   onDeleteForMe,
   alignRight,
 }) => {
-  const ref = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    if (!pos) return;
-    const onDown = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
-    };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    document.addEventListener("mousedown", onDown, true);
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("mousedown", onDown, true);
-      document.removeEventListener("keydown", onEsc);
-    };
-  }, [pos, onClose]);
-
-  // Before paint, not after: the width is only known once the rows are laid
-  // out, and a right-aligned menu measured after paint would flash on the wrong
-  // side of the button first.
-  useLayoutEffect(() => {
-    if (!pos || !ref.current) return;
-    const el = ref.current;
-    el.style.left = `${pos.x}px`;
-    el.style.top = `${pos.y}px`;
-    const r = el.getBoundingClientRect();
-    let x = alignRight ? Math.max(0, pos.x - r.width) : pos.x;
-    let y = pos.y;
-    if (!alignRight && r.right > window.innerWidth)
-      x = Math.max(0, pos.x - r.width);
-    if (r.bottom > window.innerHeight) y = Math.max(0, pos.y - r.height);
-    el.style.left = `${x}px`;
-    el.style.top = `${y}px`;
-  }, [pos, alignRight]);
-
-  if (!pos) return null;
-
   const closeAfter = (fn: () => void) => () => {
     fn();
     onClose();
   };
 
-  return createPortal(
-    <div
-      ref={ref}
-      className="card-menu-dropdown"
-      style={{ position: "fixed", left: pos.x, top: pos.y }}
-      onClick={(e) => e.stopPropagation()}
-    >
+  return (
+    <ActionMenu pos={pos} onClose={onClose} alignRight={alignRight}>
       {onCopy && (
         <button
           className={`card-menu-item card-menu-item--copy${copied ? " card-menu-item--success" : ""}`}
@@ -437,8 +341,7 @@ const FeedCardMenu: React.FC<{
           <span>Delete for me</span>
         </button>
       )}
-    </div>,
-    document.body,
+    </ActionMenu>
   );
 };
 
@@ -545,7 +448,7 @@ interface FeedFilterState {
 
 const FeedFilterDropdown: React.FC<{
   sf: FeedFilterState;
-  feedFilter: FeedFilter;
+  feedFilter: ContentKind;
 }> = ({ sf, feedFilter }) => {
   return (
     <div className="sort-dropdown" ref={sf.filterRef}>
@@ -1463,748 +1366,6 @@ const ReadOnlyNotePanel: React.FC<{
   );
 };
 
-// ── Create / join forms ───────────────────────────────────────────────
-
-const CreateForm: React.FC<{
-  onSubmit: (name: string, shareHistory: boolean) => void;
-  onCancel: () => void;
-  loading: boolean;
-}> = ({ onSubmit, onCancel, loading }) => {
-  const [name, setName] = useState("");
-  const [shareHistory, setShareHistory] = useState(true);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-  const submit = () => {
-    if (name.trim()) onSubmit(name.trim(), shareHistory);
-  };
-  return (
-    <div className="sp-inline-form">
-      <TextField
-        ref={inputRef}
-        placeholder="Group name"
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter") submit();
-          if (e.key === "Escape") onCancel();
-        }}
-      />
-      {/* Fixed per member at join time, so turning it off later never takes
-          history away from someone who already has it. */}
-      <label className="sp-inline-check">
-        <Checkbox
-          checked={shareHistory}
-          onChange={(e) => setShareHistory(e.target.checked)}
-        />
-        <span>New members can read earlier items</span>
-      </label>
-      <div className="sp-inline-form-actions">
-        <Button
-          kind="primary"
-          disabled={!name.trim() || loading}
-          onClick={submit}
-        >
-          {loading ? "Creating..." : "Create"}
-        </Button>
-        <IconButton size="large" label="Cancel" onClick={onCancel}>
-          <CloseIcon />
-        </IconButton>
-      </div>
-    </div>
-  );
-};
-
-const JoinForm: React.FC<{
-  onSubmit: (code: string) => void;
-  onCancel: () => void;
-  loading: boolean;
-  /** Code from an opened invite link; shown for the user to confirm, never sent on its own. */
-  initialCode?: string;
-}> = ({ onSubmit, onCancel, loading, initialCode = "" }) => {
-  const [code, setCode] = useState(initialCode);
-  const inputRef = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-  return (
-    <div className="sp-inline-form">
-      <TextField
-        ref={inputRef}
-        placeholder="Paste an invite code or link"
-        value={code}
-        onChange={(e) => setCode(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && code.trim()) onSubmit(code.trim());
-          if (e.key === "Escape") onCancel();
-        }}
-      />
-      <div className="sp-inline-form-actions">
-        <Button
-          kind="primary"
-          disabled={!code.trim() || loading}
-          onClick={() => code.trim() && onSubmit(code.trim())}
-        >
-          {loading ? "Joining..." : "Join"}
-        </Button>
-        <IconButton size="large" label="Cancel" onClick={onCancel}>
-          <CloseIcon />
-        </IconButton>
-      </div>
-    </div>
-  );
-};
-
-// ── Group settings panel ──────────────────────────────────────────────
-
-const GroupSettings: React.FC<{
-  group: Group;
-  selfUserId: string | null;
-  autocopy: boolean;
-  onAutocopy: (enabled: boolean) => void;
-  showRemoved: boolean;
-  onShowRemoved: (enabled: boolean) => void;
-  onShareHistory: (enabled: boolean) => void;
-  onMembersCanApprove: (allowed: boolean) => void;
-  onAppearance: (change: { icon?: string; color?: string }) => void;
-  filter: SendFilter;
-  onFilter: (next: SendFilter) => void;
-  availableLabels: string[];
-  onInvite: (email: string) => Promise<void>;
-  onRemoveMember: (userId: string) => void;
-  onLeave: () => void;
-  onDelete: () => void;
-  error: string | null;
-  /** Set while the rules lie over the feed, which hides the button that opened them. */
-  onClose?: () => void;
-}> = ({
-  group,
-  selfUserId,
-  autocopy,
-  onAutocopy,
-  showRemoved,
-  onShowRemoved,
-  onShareHistory,
-  onMembersCanApprove,
-  onAppearance,
-  filter,
-  onFilter,
-  availableLabels,
-  onInvite,
-  onRemoveMember,
-  onLeave,
-  onDelete,
-  error,
-  onClose,
-}) => {
-  const [email, setEmail] = useState("");
-  const [lookOpen, setLookOpen] = useState(false);
-  // Another group in this column starts with its picker shut.
-  useEffect(() => setLookOpen(false), [group.id]);
-  /** The member whose security code is open. */
-  const [codeOpen, setCodeOpen] = useState<string | null>(null);
-  const [inviting, setInviting] = useState(false);
-  const [copied, setCopied] = useState<string | null>(null);
-  const [armed, setArmed] = useState(false);
-  const armTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  // Somebody removed a moment ago is off the list while the Undo toast is up,
-  // even though the server has not been told yet and still lists them.
-  const pendingGone = usePendingRemovals();
-  const shownMembers = group.members.filter(
-    (m) => !pendingGone.has(`member:${group.id}:${m.user_id}`),
-  );
-  // Waiting on a key is waiting on a person, not on the service, so say which
-  // person: "a member" gives nobody to go and nudge. Any member who already has
-  // the key can hand it over, so name whoever is online rather than the owner -
-  // and when nobody is, name the owner, since minting a first key is only ever
-  // theirs to do. Presence is live: a `group:presence-changed` event reloads
-  // this list, so the wording flips on its own. A profile that never set a
-  // display name falls back.
-  const owner = group.members.find((m) => m.user_id === group.owner_id);
-  const holderOnline = group.members.find(
-    (m) => m.online && m.has_group_key && m.user_id !== selfUserId,
-  );
-  const nameOf = (m: GroupMember | undefined, fallback: string) =>
-    m?.display_name?.trim() ? `${m.display_name.trim()}'s app` : fallback;
-  const waitingReason = holderOnline
-    ? `${nameOf(holderOnline, "Another member's app")} is online, so the key should land in a moment.`
-    : `${nameOf(owner, "The owner's app")} is not running, and nobody else here has the key yet. It arrives on its own once someone opens the app, even if it only sits in the tray.`;
-
-  useEffect(
-    () => () => {
-      if (armTimer.current) clearTimeout(armTimer.current);
-      if (copyTimer.current) clearTimeout(copyTimer.current);
-    },
-    [],
-  );
-
-  const copy = (key: string, text: string) => {
-    navigator.clipboard.writeText(text).catch(() => {});
-    if (copyTimer.current) clearTimeout(copyTimer.current);
-    setCopied(key);
-    copyTimer.current = setTimeout(() => setCopied(null), 1600);
-  };
-
-  // The https form, built in Rust from the configured server URL: mail and chat
-  // clients strip an orange:// link, and the page it lands on offers the app plus
-  // a download when it is not installed. Falls back to the deep link if the
-  // command fails, which is what shipped before.
-  const copyInviteLink = async (code: string) => {
-    let link = `orange://join?code=${code}`;
-    try {
-      // Dashed, so the URL reads the way the code is shown everywhere else; the
-      // backend normalizes it either way.
-      link = await invoke<string>("group_invite_link", {
-        inviteCode: formatInviteCode(code),
-      });
-    } catch {
-      // keep the deep link
-    }
-    copy("link", link);
-  };
-
-  const sendInvite = async () => {
-    if (!email.trim()) return;
-    setInviting(true);
-    try {
-      await onInvite(email.trim());
-      setEmail("");
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const armDelete = () => {
-    if (!armed) {
-      setArmed(true);
-      if (armTimer.current) clearTimeout(armTimer.current);
-      armTimer.current = setTimeout(() => setArmed(false), 3000);
-      return;
-    }
-    setArmed(false);
-    onDelete();
-  };
-
-  /* A rule with no type ticked used to mean "every type", so the boxes said
-     one thing and the rule did another. The stored empty list still means
-     every type - that is what the sync engine reads - but it now draws as
-     every box ticked, so what you see is what leaves this machine. Untick to
-     narrow; tick the last one back and it collapses to the empty list again.
-     The final tick cannot come off: a rule that shares nothing is a rule that
-     should be switched off instead. */
-  const selectedKinds = useMemo(
-    () =>
-      new Set(
-        filter.kinds.length > 0
-          ? (filter.kinds as DisplayKind[])
-          : ALL_DISPLAY_KINDS,
-      ),
-    [filter.kinds],
-  );
-
-  const lastKind = selectedKinds.size === 1;
-
-  const toggleKind = (k: DisplayKind) => {
-    const next = new Set(selectedKinds);
-    if (next.has(k)) {
-      if (next.size === 1) return; // held by the disabled checkbox
-      next.delete(k);
-    } else {
-      next.add(k);
-    }
-    const kinds =
-      next.size === ALL_DISPLAY_KINDS.length
-        ? []
-        : ALL_DISPLAY_KINDS.filter((x) => next.has(x));
-    onFilter({ ...filter, kinds });
-  };
-
-  const toggleLabel = (g: string) => {
-    const labels = filter.labels.includes(g)
-      ? filter.labels.filter((x) => x !== g)
-      : [...filter.labels, g];
-    onFilter({ ...filter, labels });
-  };
-
-  const selectedLabels = useMemo(() => new Set(filter.labels), [filter.labels]);
-
-  return (
-    <div className="sp-settings">
-      {/* The column used to open on a bare "Incoming" label, so nothing said
-          which group you were editing once the list scrolled. */}
-      <header className="sp-rules-head">
-        {group.is_owner ? (
-          <button
-            type="button"
-            className="group-avatar-button"
-            aria-expanded={lookOpen}
-            aria-label="Change icon and color"
-            data-tooltip={lookOpen ? "Done" : "Change icon and color"}
-            data-tooltip-pos="below"
-            onClick={() => setLookOpen((o) => !o)}
-          >
-            <GroupAvatar
-              id={group.id}
-              icon={group.icon}
-              color={group.color}
-              size="sm"
-            />
-          </button>
-        ) : (
-          <GroupAvatar
-            id={group.id}
-            icon={group.icon}
-            color={group.color}
-            size="sm"
-          />
-        )}
-        <span className="sp-rules-head-text">
-          <span className="sp-rules-name">{group.name}</span>
-          <span className="sp-rules-sub">
-            {group.member_count} member{group.member_count === 1 ? "" : "s"}
-            {group.is_owner ? " - you own it" : ""}
-          </span>
-        </span>
-        {onClose && (
-          <IconButton
-            size="large"
-            label="Close"
-            className="sp-rules-close"
-            onClick={onClose}
-          >
-            <CloseIcon />
-          </IconButton>
-        )}
-      </header>
-      {group.is_owner && lookOpen && (
-        <GroupLookPicker
-          id={group.id}
-          icon={group.icon}
-          color={group.color}
-          onPick={onAppearance}
-        />
-      )}
-
-      <div className="sp-rules-body">
-        {error && <span className="sp-settings-error">{error}</span>}
-
-        {/* Everything in a group is encrypted under its key, so until the key
-            arrives there is nothing here to read. Sharing is not blocked: the
-            choice is held and sent when the key lands. Said once, here, so no
-            control has to explain it. */}
-        {!group.has_key && (
-          <div className="sp-waiting">
-            <span className="sp-waiting-title">Waiting for this group's key</span>
-            <span className="sp-waiting-desc">
-              {waitingReason} The feed stays empty until then. You can still
-              choose to share items here and they go out as soon as the key
-              arrives. You do not need to rejoin.
-            </span>
-          </div>
-        )}
-
-        {/* Rules: what the group does with items, in and out. */}
-        <div className="sp-settings-block">
-          <div className="sp-settings-label">
-            Rules
-            {filter.enabled && <span className="sp-settings-count">auto</span>}
-          </div>
-          <Block small>
-            <ToggleRow
-              label="Copy new items in"
-              desc={
-                autocopy
-                  ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this group, they just do not touch your clipboard."
-              }
-              active={autocopy}
-              onToggle={() => onAutocopy(!autocopy)}
-            />
-            <ToggleRow
-              label={
-                <>
-                  Share new items out
-                  {/* The rule roams with the account, unlike "Copy new items
-                      in": it is about the group, not about this device. */}
-                  <span
-                    className="sp-synced"
-                    data-tooltip="Applies on all your signed-in devices"
-                    data-tooltip-pos="top"
-                    aria-label="Applies on all your signed-in devices"
-                  >
-                    <CloudIcon />
-                  </span>
-                </>
-              }
-              desc={
-                filter.enabled
-                  ? group.has_key
-                    ? "New items from any of your devices that match the rules below are shared here. Older items are untouched."
-                    : "New items from any of your devices that match the rules below are held until this group's key arrives, then sent."
-                  : "Off. Only items you share by hand go into this group."
-              }
-              active={filter.enabled}
-              onToggle={() => onFilter({ ...filter, enabled: !filter.enabled })}
-            />
-
-            {filter.enabled && (
-              /* Same parts as the filter cards on the other screens: section
-                 labels, hairline dividers, the segmented control and the chip.
-                 A share rule is a filter, so it should not look like its own
-                 invention. */
-              <div className="sp-filter-body">
-                <div className="cs-card-section">
-                  <SectionLabel name="Content" />
-                  <Segmented
-                    size="small"
-                    label="Content"
-                    value={filter.content}
-                    options={CONTENT_OPTIONS}
-                    onChange={(content) =>
-                      onFilter({
-                        ...filter,
-                        content,
-                        // Notes have no clipboard type, so the type rule stops
-                        // applying. Drop it rather than hiding a selection
-                        // that quietly comes back on the way out.
-                        kinds: content === "notes" ? [] : filter.kinds,
-                      })
-                    }
-                  />
-                </div>
-
-                {filter.content !== "notes" && (
-                  <>
-                    <CardDivider />
-                    <div className="cs-card-section">
-                      <SectionLabel
-                        name="Clipboard types"
-                        count={selectedKinds.size}
-                      />
-                      <TypeGrid
-                        kinds={ALL_DISPLAY_KINDS}
-                        selected={selectedKinds}
-                        onToggle={toggleKind}
-                        locked={
-                          lastKind
-                            ? {
-                                has: (k) => selectedKinds.has(k),
-                                reason:
-                                  "Keep at least one type, or switch sharing off.",
-                              }
-                            : undefined
-                        }
-                      />
-                    </div>
-                  </>
-                )}
-
-                <CardDivider />
-                <div className="cs-card-section">
-                  <SectionLabel
-                    name="Labels"
-                    count={filter.labels.length}
-                    hint="any label"
-                  />
-                  {availableLabels.length === 0 ? (
-                    <p className="sp-filter-empty">
-                      You have no labels yet. Tag items with a label to filter by
-                      it.
-                    </p>
-                  ) : (
-                    <LabelChips
-                      labels={availableLabels}
-                      selected={selectedLabels}
-                      onToggle={toggleLabel}
-                      /* The neutral state as a chip you can see and click, not
-                         a silent empty list that behaved like "everything". */
-                      leading={
-                        <FilterChip
-                          label="Any label"
-                          on={filter.labels.length === 0}
-                          onToggle={() => onFilter({ ...filter, labels: [] })}
-                        />
-                      }
-                    />
-                  )}
-                  <p className="sp-filter-empty">
-                    An item is checked once, when it is created. A label picked
-                    in the copy popup counts. A label added later does not share
-                    the item.
-                  </p>
-                </div>
-              </div>
-            )}
-
-            {group.is_owner && (
-              <ToggleRow
-                label="Share earlier items"
-                desc={
-                  group.share_history
-                    ? "Everyone here can read what was shared before they joined."
-                    : "Members only see items shared after they joined. Turn this on to open the rest to them."
-                }
-                active={group.share_history}
-                onToggle={() => onShareHistory(!group.share_history)}
-              />
-            )}
-
-            {group.is_owner && (
-              <ToggleRow
-                label="Members can approve requests"
-                desc={
-                  group.members_can_approve
-                    ? "Anyone here can let in someone who used the code or a join link."
-                    : "Only you can let in someone who used the code or a join link. Turn this on so you are not the only way in."
-                }
-                active={group.members_can_approve}
-                onToggle={() => onMembersCanApprove(!group.members_can_approve)}
-              />
-            )}
-
-            <ToggleRow
-              label="Show removed items"
-              desc={
-                showRemoved
-                  ? "Items taken out of this group leave a line saying who removed them and when."
-                  : "Removed items disappear from the feed with no trace."
-              }
-              active={showRemoved}
-              onToggle={() => onShowRemoved(!showRemoved)}
-            />
-          </Block>
-        </div>
-
-        {/* People: who is here, and how to add more. */}
-        <div className="sp-settings-block">
-          <div className="sp-settings-label">
-            People
-            <span className="sp-settings-count">
-              {group.member_count - (group.members.length - shownMembers.length)}
-            </span>
-          </div>
-          <div className="sp-member-list">
-            {shownMembers.length === 0 ? (
-              <p className="sp-filter-empty">Just you so far.</p>
-            ) : (
-              shownMembers.map((m) => (
-                <React.Fragment key={m.user_id}>
-                  <div className="sp-member-row">
-                    <UserAvatar
-                      className="sp-member-pic"
-                      url={m.avatar_url}
-                      label={m.display_name || ""}
-                      glyphSize="small"
-                    />
-                    <span className="sp-member-name">
-                      {m.user_id === selfUserId
-                        ? "You"
-                        : m.display_name || "Member"}
-                    </span>
-                    {m.role === "owner" && (
-                      <span
-                        className="sp-owner-crown"
-                        data-tooltip="Owner"
-                        data-tooltip-pos="above"
-                        aria-label="Owner"
-                      >
-                        <CrownIcon />
-                      </span>
-                    )}
-                    {!m.has_group_key && (
-                      <span
-                        className="sp-member-waiting"
-                        data-tooltip="They cannot read this group yet. The owner's app hands over the key and keeps retrying until it lands."
-                        data-tooltip-pos="below"
-                      >
-                        waiting for key
-                      </span>
-                    )}
-                    {m.security && (
-                      <Button
-                        size="small"
-                        className={
-                          m.security === "changed" || m.security === "disputed"
-                            ? "sp-member-code--warn"
-                            : undefined
-                        }
-                        aria-expanded={codeOpen === m.user_id}
-                        onClick={() =>
-                          setCodeOpen((open) => (open === m.user_id ? null : m.user_id))
-                        }
-                      >
-                        {m.security === "changed" || m.security === "disputed"
-                          ? "Code changed"
-                          : m.security === "verified"
-                            ? "Verified"
-                            : "Security code"}
-                      </Button>
-                    )}
-                    {group.is_owner && m.user_id !== selfUserId && (
-                      <Button
-                        kind="danger"
-                        size="small"
-                        onClick={() => onRemoveMember(m.user_id)}
-                      >
-                        Remove
-                      </Button>
-                    )}
-                    {/* Last in the row, so it sits in the same column on every
-                        line no matter which badges or buttons come before it. */}
-                    <span
-                      className="sp-member-dot"
-                      data-tooltip={m.online ? "Online now" : "Offline"}
-                      data-tooltip-pos="left"
-                    >
-                      <DotIcon
-
-                        color={m.online ? "var(--green)" : "var(--gray)"}
-                      />
-                    </span>
-                  </div>
-                  {m.security && codeOpen === m.user_id && (
-                    <MemberSecurity
-                      userId={m.user_id}
-                      name={m.display_name || "this member"}
-                      state={m.security}
-                    />
-                  )}
-                </React.Fragment>
-              ))
-            )}
-          </div>
-
-          {/* Two rows of the same width, both ending in an action, so the
-            column reads as one block instead of four loose controls. */}
-          <div className="sp-invite-box">
-            {group.invite_code && (
-              <div className="sp-invite-row">
-                <code className="sp-invite-code">
-                  {formatInviteCode(group.invite_code)}
-                </code>
-                <Button
-                  onClick={() =>
-                    copy("code", formatInviteCode(group.invite_code!))
-                  }
-                  data-tooltip="Copy code"
-                  data-tooltip-pos="top"
-                >
-                  {copied === "code" ? <CheckIcon /> : <CopyIcon />}
-                  <span className="sp-btn-label">
-                    {copied === "code" ? "Copied" : "Copy code"}
-                  </span>
-                </Button>
-                <Button
-                  onClick={() =>
-                    void copyInviteLink(group.invite_code!)
-                  }
-                  data-tooltip="Copy invite link"
-                  data-tooltip-pos="top"
-                >
-                  {copied === "link" ? (
-                    <CheckIcon />
-                  ) : (
-                    <ShareIcon />
-                  )}
-                  <span className="sp-btn-label">
-                    {copied === "link" ? "Copied" : "Copy link"}
-                  </span>
-                </Button>
-              </div>
-            )}
-            <div className="sp-invite-row">
-              <TextField
-                type="email"
-                placeholder="Invite by email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") sendInvite();
-                }}
-              />
-              <Button
-                onClick={sendInvite}
-                disabled={inviting || !email.trim()}
-              >
-                {inviting ? "..." : "Send"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Pinned, so the one destructive control sits on the column edge instead
-          of trailing the scroll with empty space under it. */}
-      <footer className="sp-rules-foot">
-        {group.is_owner ? (
-          <Button
-            kind="danger"
-            size="regular"
-            onClick={armDelete}
-            onBlur={() => setArmed(false)}
-          >
-            {armed ? "Confirm delete?" : "Delete group"}
-          </Button>
-        ) : (
-          <Button
-            kind="danger"
-            size="regular"
-            onClick={onLeave}
-          >
-            Leave group
-          </Button>
-        )}
-        <span className="sp-danger-note">
-          {group.is_owner
-            ? "Stops sharing for everyone. Items already on their devices stay."
-            : "Stops new items reaching you. What you already have stays."}
-        </span>
-      </footer>
-    </div>
-  );
-};
-
-// ── Rules column placeholder ──────────────────────────────────────────
-
-/** The column keeps its shape with no group selected: the rules are per group,
- *  so there is nothing to set yet, but showing what lives here beats an empty
- *  gutter that reads as a missing feature. */
-const RulesPlaceholder: React.FC<{ hasGroups: boolean }> = ({ hasGroups }) => (
-  <div className="sp-settings">
-    <header className="sp-rules-head">
-      <span className="sp-rules-avatar sp-rules-avatar--ghost" />
-      <span className="sp-rules-head-text">
-        <span className="sp-rules-name">No group selected</span>
-        <span className="sp-rules-sub">
-          {hasGroups ? "Pick one from the list" : "Create or join one to start"}
-        </span>
-      </span>
-    </header>
-
-    <div className="sp-rules-body">
-      <div className="sp-settings-block">
-        <div className="sp-settings-label">Rules</div>
-        <p className="sp-rules-ghost-row">
-          Copy new items to your clipboard as they arrive, on this device only.
-        </p>
-        <p className="sp-rules-ghost-row">
-          Share new items out automatically from all your devices, narrowed by
-          clipboard type and label. Off by default, so only what you share by
-          hand goes out.
-        </p>
-      </div>
-      <div className="sp-settings-block">
-        <div className="sp-settings-label">People</div>
-        <p className="sp-rules-ghost-row">
-          Who is in the group, who is online, and the invite code.
-        </p>
-      </div>
-    </div>
-  </div>
-);
-
 const NO_INVITES: SyncInviteList = { sent: [], received: [] };
 
 /** What the first drawing needs. With all of it kept, nothing is waited for. */
@@ -2236,17 +1397,15 @@ interface PaneSize {
 
 const LIST_PANE: PaneSize = {
   key: "groups-list-width",
-  // The floor is where "1 member - 1 online" still fits beside the avatar and
-  // the owner badge. Below it the meta line wraps and cards go double height.
   min: 244,
   max: 380,
-  def: 252,
+  def: 272,
 };
 const RULES_PANE: PaneSize = {
   key: "groups-rules-width",
-  min: 240,
+  min: 260,
   max: 420,
-  def: 272,
+  def: 300,
 };
 
 /** The feed never gets narrower than this. Beside the group list at its
@@ -2318,9 +1477,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const [rulesOpen, setRulesOpen] = useState(false);
   const [user] = useKept<SyncUser | null>(KEPT.user, null);
   const selfUserId = user?.user_id ?? null;
-  // Auth, not connectivity: a signed-in device that is offline can still be
-  // shown its groups, but nothing that needs the server should be offered.
-  const signedIn = selfUserId !== null;
   // "clipboard:{id}" / "note:{id}" -> group ids the item is shared into.
   const [entryShares] = useKept<Record<string, string[]>>(KEPT.shares, {});
   // Same keys, for the items another member wrote. Anything absent went out
@@ -2340,10 +1496,17 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // call itself is still pending, and a refresh landing mid-toast cannot put it
   // back - the hint lives outside the maps being refreshed.
   const pendingGone = usePendingRemovals();
-  // Reopens on the group you left, which is usually the one you want again.
-  const [selectedId, setSelectedId] = useState<string | null>(() =>
-    localStorage.getItem(SELECTED_GROUP_KEY),
+  const listedGroups = useMemo(
+    () => groups.filter((s) => !pendingGone.has(`group:${s.id}`)),
+    [groups, pendingGone],
   );
+  // The group opened last, or the one before it when that is gone. A list that
+  // could not be read yet only leaves this empty until it is.
+  const [opened, setOpened] = useState(openedGroups);
+  const selectedId =
+    opened.find((id) => listedGroups.some((g) => g.id === id)) ??
+    (loaded ? null : (opened[0] ?? null));
+  const openGroup = useCallback((id: string) => setOpened(noteOpenedGroup(id)), []);
   const [invites, setInvites] = useKept<SyncInviteList>(KEPT.invites, NO_INVITES);
   // People waiting to be let in, across every group this account may approve
   // for. Not cached: a request answered on another device should not reappear
@@ -2352,16 +1515,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // Our own outstanding knocks. These groups are not memberships, so they are
   // absent from `groups_list` and would otherwise be nothing on screen at all.
   const [pendingJoins] = useKept<PendingJoin[]>(KEPT.pendingJoins, []);
-  const [invitesOpen, setInvitesOpen] = useState(false);
-  const [invitesAnchor, setInvitesAnchor] = useState({ x: 0, y: 0 });
-  // Answering the last one takes the button away with it, so the popover has
-  // to go too rather than hang under a control that is no longer there.
-  const invitesEmpty =
-    invites.received.every((i) => i.status !== "pending") &&
-    invites.sent.every((i) => i.status !== "pending");
-  useEffect(() => {
-    if (invitesEmpty) setInvitesOpen(false);
-  }, [invitesEmpty]);
   const [sendFilters, setSendFilters] = useKept<Record<string, SendFilter>>(
     KEPT.sendFilters,
     {},
@@ -2387,7 +1540,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // Sticky, like the clipboard and notes filters: this screen unmounts on a
   // switch, and coming back to an unfiltered feed with every day expanded
   // undoes work the user did on purpose.
-  const [feedFilter, setFeedFilter] = useSticky<FeedFilter>("sp-f-kind", "all");
+  const [feedFilter, setFeedFilter] = useSticky<ContentKind>("sp-f-kind", "all");
   const [search, setSearch] = useSticky("sp-f-search", "");
   const [sort, setSort] = useState<SortMode>(
     () => (localStorage.getItem("groups-sort") as SortMode) ?? "newest",
@@ -2431,8 +1584,10 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   } = useCommentCounts(selectedId);
 
   const [collapsedDays, setCollapsedDays] = useStickySet("sp-collapsed-days");
-  const [showCreate, setShowCreate] = useState(false);
-  const [showJoin, setShowJoin] = useState(false);
+  const [footRow, setFootRow] = useState<FootRow | null>(null);
+  /** The group made a moment ago. Its row offers to invite people until it is closed. */
+  const [createdId, setCreatedId] = useState<string | null>(null);
+  if (createdId && footRow !== "create") setCreatedId(null);
   const [joinPrefill, setJoinPrefill] = useState("");
   const [formLoading, setFormLoading] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -2562,18 +1717,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       for (const id of ids) counts[id] = (counts[id] ?? 0) + 1;
     return counts;
   }, [entryShares]);
-
-  // Split by whether another member is online. Your own presence does not
-  // count - it is true everywhere. A section with no groups is left out.
-  const activitySections = useMemo(() => {
-    const shown = groups.filter((s) => !pendingGone.has(`group:${s.id}`));
-    const live = (s: Group) =>
-      s.members.some((m) => m.online && m.user_id !== selfUserId);
-    return [
-      { title: "Active now", groups: shown.filter(live) },
-      { title: "Quiet", groups: shown.filter((s) => !live(s)) },
-    ].filter((section) => section.groups.length > 0);
-  }, [groups, selfUserId, pendingGone]);
 
   useLayoutEffect(() => {
     const screen = screenRef.current;
@@ -2916,15 +2059,16 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     track(listen("group:updated", reloadGroups));
     // The key landing is the moment a group becomes readable and anything held
     // for it goes out, so it is worth saying rather than leaving the user to
-    // notice the notice disappear.
+    // notice the notice disappear. Nobody waited for their own group.
     track(
-      listen<{ group_id: string }>("group:key-received", (event) => {
+      listen<{ group_id: string; is_owner: boolean }>("group:key-received", (event) => {
         reloadGroups();
+        if (event.payload.is_owner) return;
         const name = groupsRef.current.find(
           (sp) => sp.id === event.payload.group_id,
         )?.name;
         showToast(
-          name ? `${name} is ready` : "Group key arrived",
+          name ? `${name} is ready` : "Your new group is ready",
           "success",
           { key: `group-key:${event.payload.group_id}` },
         );
@@ -3008,11 +2152,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     setGroupError(null);
   }, [selectedId]);
 
-  useEffect(() => {
-    if (selectedId) localStorage.setItem(SELECTED_GROUP_KEY, selectedId);
-    else localStorage.removeItem(SELECTED_GROUP_KEY);
-  }, [selectedId]);
-
   // Report the open group to Rust so os_notify can tell "you are reading this
   // group" from "you are elsewhere in the app". Cleared on unmount, so leaving
   // the screen stops counting as viewing any group.
@@ -3033,7 +2172,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     const onFocus = (e: Event) => {
       const id = (e as CustomEvent<{ groupId?: string }>).detail?.groupId;
       if (!id) return;
-      setSelectedId(id);
+      openGroup(id);
       setDetailItem(null);
       multiSelect.exitSelectMode();
     };
@@ -3043,13 +2182,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     // re-subscribing on every selection change.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  // The remembered group may have been deleted or left from another device.
-  // Only judge that once the list is real, or a restore would drop itself.
-  useEffect(() => {
-    if (!loaded || !selectedId) return;
-    if (!groups.some((s) => s.id === selectedId)) setSelectedId(null);
-  }, [loaded, groups, selectedId]);
 
   // Membership is server truth: an item is in a group when the share record
   // says so. Local label names are tags, and tagging shares nothing.
@@ -3343,32 +2475,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
 
   // ── Group actions ───────────────────────────────────────────────────
 
-  const handleCreate = useCallback(
-    async (name: string, shareHistory: boolean) => {
-      setFormLoading(true);
-      setListError(null);
-      try {
-        const group = await invoke<Group>("group_create", {
-          name,
-          shareHistory,
-        });
-        // Insert by id, not a blind append: creating a group also lands a
-        // `group:membership-changed` over the socket, whose reloadGroups can
-        // replace the list with one that already holds the new group before this
-        // runs. A plain append then showed it twice until the next reconcile
-        // collapsed it. Replace-or-append keeps the optimistic insert idempotent.
-        setGroups((prev) => [...prev.filter((s) => s.id !== group.id), group]);
-        setSelectedId(group.id);
-        setShowCreate(false);
-      } catch (e) {
-        setListError(errMsg(e, "Could not create the group."));
-      } finally {
-        setFormLoading(false);
-      }
-    },
-    [],
-  );
-
   const handleJoin = useCallback(
     async (inviteCode: string) => {
       setFormLoading(true);
@@ -3380,7 +2486,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           "group_join",
           { inviteCode },
         );
-        setShowJoin(false);
+        setFootRow(null);
         if (out.status === "declined") {
           setListError(
             `Your request to join ${out.group_name} was turned down.`,
@@ -3410,7 +2516,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const handleLeave = useCallback(
     (groupId: string) => {
       setGroupError(null);
-      setSelectedId((cur) => (cur === groupId ? null : cur));
       deferDestructive(
         "Left the group",
         async () => {
@@ -3426,8 +2531,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         {
           key: "group-membership",
           hides: [`group:${groupId}`],
-          // Reopen it, unless another group was picked while the toast was up.
-          onUndo: () => setSelectedId((cur) => cur ?? groupId),
           errorPrefix: "Could not leave the group",
         },
       );
@@ -3438,7 +2541,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const handleDelete = useCallback(
     (groupId: string) => {
       setGroupError(null);
-      setSelectedId((cur) => (cur === groupId ? null : cur));
       deferDestructive(
         "Group deleted",
         async () => {
@@ -3454,7 +2556,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         {
           key: "group-membership",
           hides: [`group:${groupId}`],
-          onUndo: () => setSelectedId((cur) => cur ?? groupId),
           errorPrefix: "Could not delete the group",
         },
       );
@@ -3734,6 +2835,34 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     [reloadGroups],
   );
 
+  const handleCreate = useCallback(
+    async ({ name, icon, color }: NewGroupChoice) => {
+      setFormLoading(true);
+      setListError(null);
+      try {
+        const group = await invoke<Group>("group_create", {
+          name,
+          // Off until the owner turns it on in the group's settings.
+          shareHistory: false,
+        });
+        // Insert by id, not a blind append: creating a group also lands a
+        // `group:membership-changed` over the socket, whose reloadGroups can
+        // replace the list with one that already holds the new group before this
+        // runs. A plain append then showed it twice until the next reconcile
+        // collapsed it. Replace-or-append keeps the optimistic insert idempotent.
+        setGroups((prev) => [...prev.filter((s) => s.id !== group.id), group]);
+        openGroup(group.id);
+        setCreatedId(group.id);
+        void handleSetAppearance(group.id, { icon, color });
+      } catch (e) {
+        setListError(errMsg(e, "Could not create the group."));
+      } finally {
+        setFormLoading(false);
+      }
+    },
+    [handleSetAppearance, openGroup],
+  );
+
   // An invite link the user opened. It prefills the join form rather than
   // joining: any page or message can fire an orange:// link, so the request to
   // join goes out only when the user presses Join.
@@ -3742,10 +2871,19 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     if (!code) return;
     onJoinCodeConsumed?.();
     setJoinPrefill(code);
-    setShowJoin(true);
-    setShowCreate(false);
+    setFootRow("join");
     setListError(null);
   }, [joinCode, onJoinCodeConsumed]);
+
+  // Only once the list was read: said too early, it looks like lost groups.
+  const noGroups = loaded && listedGroups.length === 0;
+
+  const openFootRow = (row: FootRow | null) => {
+    setListError(null);
+    // A code from a link is offered once.
+    if (row !== "join") setJoinPrefill("");
+    setFootRow(row);
+  };
 
   const receivedPending = invites.received.filter(
     (i) => i.status === "pending" && !pendingGone.has(`invite:${i.id}`),
@@ -3755,8 +2893,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   );
 
   const isFiltering = search.trim().length > 0 || activeFilterCount > 0;
-  const feedFilterIndex =
-    feedFilter === "all" ? 0 : feedFilter === "clipboard" ? 1 : 2;
 
   const selectedFilter = selected
     ? (sendFilters[selected.id] ?? DEFAULT_FILTER)
@@ -3764,36 +2900,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
 
   const leftSlot = (
     <div className="sp-filter-tabs">
-      <div className="sp-feed-segment">
-        <div
-          className="sp-feed-segment-slider"
-          style={{ transform: `translateX(${feedFilterIndex * 100}%)` }}
-        />
-        <button
-          className={`sp-feed-seg-btn${feedFilter === "all" ? " sp-feed-seg-btn--active" : ""}`}
-          onClick={() => setFeedFilter("all")}
-          data-tooltip="All items"
-          data-tooltip-pos="below"
-        >
-          <DotGridIcon size="large" />
-        </button>
-        <button
-          className={`sp-feed-seg-btn${feedFilter === "clipboard" ? " sp-feed-seg-btn--active" : ""}`}
-          onClick={() => setFeedFilter("clipboard")}
-          data-tooltip="Clipboard only"
-          data-tooltip-pos="below"
-        >
-          <ClipboardIcon size="large" />
-        </button>
-        <button
-          className={`sp-feed-seg-btn${feedFilter === "notes" ? " sp-feed-seg-btn--active" : ""}`}
-          onClick={() => setFeedFilter("notes")}
-          data-tooltip="Notes only"
-          data-tooltip-pos="below"
-        >
-          <NotesIcon size="large" />
-        </button>
-      </div>
+      <ContentSegment label="Show" value={feedFilter} onChange={setFeedFilter} />
       <div className="cs-toolbar-sep" />
       <SortDropdown
         sort={sort}
@@ -3902,12 +3009,17 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       className={`sp-screen${dragging ? " sp-screen--dragging" : ""}${ready ? "" : " sp-screen--waiting"}`}
       ref={screenRef}
     >
-      <div className="sp-feed-panel" ref={feedPanelRef} style={{ minWidth: FEED_MIN }}>
+      <div
+        className="sp-feed-panel"
+        ref={feedPanelRef}
+        style={{ minWidth: FEED_MIN }}
+        hidden={noGroups}
+      >
         {/* An open item takes the whole panel, so the feed's controls go with
             the feed: searching, sorting and filtering a list that is not on
             screen is chrome nobody can act on. The clipboard and notes screens
             do the same when they open something. */}
-        {!detailItem && (
+        {!detailItem && selected && (
           <Topbar
             leftSlot={leftSlot}
             rightSlot={rightSlot}
@@ -4019,7 +3131,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                           ? "No items match the current filters"
                           : feedFilter !== "all"
                             ? `No ${feedFilter} items in this group`
-                            : "Right-click an item and pick Share to group, or turn on auto-share in group settings."}
+                            : "Right-click an item and pick Share to group, or turn on Share new items out."}
                     </span>
                     {activeFilterCount > 0 && (
                       <Button
@@ -4227,19 +3339,14 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             )}
           </CommentsProvider>
         ) : (
-          <div className="sp-no-selection">
-            <div className="sp-no-selection-inner">
-              <PeopleIcon size="screen" />
-              <span className="sp-no-selection-title">
-                {groups.length === 0 ? "No groups yet" : "Pick a group"}
-              </span>
-              <span className="sp-no-selection-sub">
-                {groups.length === 0
-                  ? "A group shares clipboard items and notes with other people, live and end-to-end encrypted. Create one, or join with an invite code."
-                  : "Choose a group on the left to see what is shared in it."}
-              </span>
-            </div>
-          </div>
+          listedGroups.length > 0 && (
+            <GroupsStart
+              groups={listedGroups}
+              itemCounts={itemCounts}
+              selfUserId={selfUserId}
+              onSelect={openGroup}
+            />
+          )
         )}
       </div>
 
@@ -4247,62 +3354,63 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           rather than collapsible - these are the settings a member checks
           while reading the feed, not a dialog they open once. Only a window
           without room for all three columns folds them away. */}
-      <aside
-        ref={rulesRef}
-        className={`sp-rules${rulesFolded ? " sp-rules--folded" : ""}${rulesOpen ? " sp-rules--open" : ""}`}
-        style={{ width: rulesWidth, minWidth: RULES_PANE.min }}
-        inert={rulesFolded && !rulesOpen}
-      >
-        <button
-          type="button"
-          className={`sp-resizer sp-resizer--left${
-            dragging === "rules" ? " sp-resizer--active" : ""
-          }`}
-          onMouseDown={(e) => {
-            e.preventDefault();
-            setDragging("rules");
-          }}
-          onDoubleClick={() => setRulesWidth(RULES_PANE.def)}
-          aria-label="Resize the rules panel"
-          data-tooltip="Drag to resize"
-          data-tooltip-pos="left"
-        />
-        {selected ? (
-          <GroupSettings
-            group={selected}
-            selfUserId={selfUserId}
-            autocopy={autocopy[selected.id] === true}
-            onAutocopy={(enabled) => handleSetAutocopy(selected.id, enabled)}
-            showRemoved={placeholdersOn}
-            onShowRemoved={(enabled) =>
-              handleSetShowRemoved(selected.id, enabled)
-            }
-            onShareHistory={(enabled) =>
-              handleSetShareHistory(selected.id, enabled)
-            }
-            onMembersCanApprove={(allowed) =>
-              handleMembersCanApprove(selected.id, allowed)
-            }
-            onAppearance={(change) => handleSetAppearance(selected.id, change)}
-            filter={selectedFilter}
-            onFilter={(next) => handleSetFilter(selected.id, next)}
-            availableLabels={availableLabels}
-            onInvite={(email) => handleInvite(selected.id, email)}
-            onRemoveMember={(uid) => handleRemoveMember(selected.id, uid)}
-            onLeave={() => handleLeave(selected.id)}
-            onDelete={() => handleDelete(selected.id)}
-            error={groupError}
-            onClose={rulesFolded ? () => setRulesOpen(false) : undefined}
+      {selected && (
+        <aside
+          ref={rulesRef}
+          className={`sp-rules${rulesFolded ? " sp-rules--folded" : ""}${rulesOpen ? " sp-rules--open" : ""}`}
+          style={{ width: rulesWidth, minWidth: RULES_PANE.min }}
+          inert={rulesFolded && !rulesOpen}
+        >
+          <button
+            type="button"
+            className={`sp-resizer sp-resizer--left${
+              dragging === "rules" ? " sp-resizer--active" : ""
+            }`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              setDragging("rules");
+            }}
+            onDoubleClick={() => setRulesWidth(RULES_PANE.def)}
+            aria-label="Resize the rules panel"
+            data-tooltip="Drag to resize"
+            data-tooltip-pos="left"
           />
-        ) : (
-          <RulesPlaceholder hasGroups={groups.length > 0} />
-        )}
-      </aside>
+            <GroupPanel
+              key={selected.id}
+              group={selected}
+              selfUserId={selfUserId}
+              autocopy={autocopy[selected.id] === true}
+              onAutocopy={(enabled) => handleSetAutocopy(selected.id, enabled)}
+              showRemoved={placeholdersOn}
+              onShowRemoved={(enabled) =>
+                handleSetShowRemoved(selected.id, enabled)
+              }
+              onShareHistory={(enabled) =>
+                handleSetShareHistory(selected.id, enabled)
+              }
+              onMembersCanApprove={(allowed) =>
+                handleMembersCanApprove(selected.id, allowed)
+              }
+              onAppearance={(change) => handleSetAppearance(selected.id, change)}
+              filter={selectedFilter}
+              onFilter={(next) => handleSetFilter(selected.id, next)}
+              availableLabels={availableLabels}
+              sent={sentPending.filter((i) => i.group_id === selected.id)}
+              onRevoke={handleRevokeInvite}
+              onInvite={(email) => handleInvite(selected.id, email)}
+              onRemoveMember={(uid) => handleRemoveMember(selected.id, uid)}
+              onLeave={() => handleLeave(selected.id)}
+              onDelete={() => handleDelete(selected.id)}
+              error={groupError}
+              onClose={rulesFolded ? () => setRulesOpen(false) : undefined}
+            />
+        </aside>
+      )}
 
       {/* Group list */}
       <aside
-        className="sp-panel-right"
-        style={{ width: listWidth, minWidth: LIST_PANE.min }}
+        className={`sp-panel-right${noGroups ? " sp-panel-right--only" : ""}`}
+        style={noGroups ? undefined : { width: listWidth, minWidth: LIST_PANE.min }}
       >
         <button
           type="button"
@@ -4318,247 +3426,54 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           data-tooltip="Drag to resize"
           data-tooltip-pos="right"
         />
-        <div className="sp-panel-scroll">
-          {listError && (
-            <span className="sp-settings-error">{listError}</span>
-          )}
-
-          {/* Nothing until the first read answers: "No groups yet" is a claim,
-              and flashing it at someone who has groups reads as data loss. */}
-          {groups.length === 0 && !loaded ? null : groups.length === 0 ? (
-            <div className="sp-panel-empty">
-              <span className="sp-panel-empty-icon">
-                <PeopleIcon size="xlarge" />
-              </span>
-              <span className="sp-panel-empty-title">
-                {!signedIn
-                  ? "Not signed in"
-                  : syncConnected === false
-                    ? "Offline"
-                    : "No groups yet"}
-              </span>
-              <span className="sp-panel-empty-sub">
-                {!signedIn
-                  ? "Sign in on the Account screen to share."
-                  : syncConnected === false
-                    ? "Reconnecting..."
-                    : pendingJoins.length > 0
-                      ? "Waiting to be let into the group you asked to join."
-                      : "Create a group, or join one with an invite code."}
-              </span>
-            </div>
-          ) : (
-            <div className="sp-group-section">
-              {activitySections.map((section) => (
-                <React.Fragment key={section.title}>
-                  <div className="sp-activity">
-                    {section.title}
-                    <span className="sp-activity-n">
-                      {section.groups.length}
-                    </span>
-                    <span className="sp-activity-rule" />
-                  </div>
-                  {section.groups.map((group) => {
-                    const isActive = group.id === selectedId;
-                    const rules = filterRuleCount(sendFilters[group.id]);
-                    return (
-                      <button
-                        key={group.id}
-                        className={`sp-group-card${isActive ? " active" : ""}`}
-                        onPointerEnter={() => void prefetchGroup(group.id)}
-                        onClick={() => setSelectedId(group.id)}
-                      >
-                        <GroupAvatar
-                          id={group.id}
-                          icon={group.icon}
-                          color={group.color}
-                        />
-                        <span className="sp-group-card-body">
-                          <span className="sp-group-card-name">
-                            {group.name}
-                          </span>
-                          {/* How much is in here; who is here is the faces on
-                          the right. Until members load, their count stands in. */}
-                          <span className="sp-group-card-meta">
-                            {group.members.length === 0 &&
-                              `${group.member_count} member${group.member_count === 1 ? "" : "s"} - `}
-                            {itemCounts[group.id] ?? 0} item
-                            {(itemCounts[group.id] ?? 0) === 1 ? "" : "s"}
-                          </span>
-                        </span>
-                        <span className="sp-group-card-flags">
-                          {group.is_owner && (
-                            <span
-                              className="sp-owner-crown"
-                              data-tooltip="You own this group"
-                              data-tooltip-pos="left"
-                              aria-label="You own this group"
-                            >
-                              <CrownIcon />
-                            </span>
-                          )}
-                          <MemberFaces
-                            members={group.members}
-                            selfUserId={selfUserId}
-                            memberCount={group.member_count}
-                          />
-                          {autocopy[group.id] && (
-                            <span
-                              className="sp-flag-dot"
-                              data-tooltip="Copies new items to your clipboard"
-                              data-tooltip-pos="left"
-                            >
-                              <ClipboardIcon size="small" />
-                            </span>
-                          )}
-                          {rules > 0 && (
-                            <span
-                              className="sp-flag-dot"
-                              data-tooltip="Shares matching new items automatically"
-                              data-tooltip-pos="left"
-                            >
-                              <FilterIcon size="small" />
-                            </span>
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </React.Fragment>
-              ))}
-
-              {pendingJoins.length > 0 && (
-                <>
-                  <div className="sp-activity">
-                    Waiting
-                    <span className="sp-activity-n">
-                      {pendingJoins.length}
-                    </span>
-                    <span className="sp-activity-rule" />
-                  </div>
-                  {pendingJoins.map((p) => (
-                    <div
-                      key={p.group_id}
-                      className="sp-group-card sp-group-card--waiting"
-                    >
-                      <GroupAvatar id={p.group_id} />
-                      <span className="sp-group-card-body">
-                        <span className="sp-group-card-name">
-                          {p.group_name}
-                        </span>
-                        <span className="sp-group-card-meta">
-                          Waiting for someone in this group to let you in
-                        </span>
-                      </span>
-                    </div>
-                  ))}
-                </>
-              )}
-
-            </div>
-          )}
-        </div>
-
-        <div className="sp-panel-actions">
-          {(receivedPending.length > 0 ||
-            sentPending.length > 0 ||
-            joinRequests.length > 0) && (
-            <Button
-              data-invites-trigger
-              className="sp-invites-btn"
-              aria-expanded={invitesOpen}
-              onClick={(e) => {
-                const r = (
-                  e.currentTarget as HTMLElement
-                ).getBoundingClientRect();
-                // Centre and top edge: this sits at the foot of the panel, so
-                // the popover is centred on the button and grows upward.
-                setInvitesAnchor({ x: r.left + r.width / 2, y: r.top });
-                setInvitesOpen((v) => !v);
-              }}
-            >
-              Invites
-              <span className="sp-invites-count">
-                {receivedPending.length +
-                  sentPending.length +
-                  joinRequests.length}
-              </span>
-            </Button>
-          )}
-          {showCreate && (
-            <CreateForm
-              onSubmit={handleCreate}
-              onCancel={() => setShowCreate(false)}
-              loading={formLoading}
-            />
-          )}
-          {showJoin && (
-            <JoinForm
-              key={joinPrefill}
-              initialCode={joinPrefill}
-              onSubmit={handleJoin}
-              onCancel={() => setShowJoin(false)}
-              loading={formLoading}
-            />
-          )}
-          {!showCreate && !showJoin && (
-            <div className="sp-panel-btns">
-              <Button
-                kind="primary"
-                disabled={!signedIn}
-                onClick={() => {
-                  setShowCreate(true);
-                  setShowJoin(false);
-                  setListError(null);
-                }}
-                data-tooltip={
-                  signedIn
-                    ? "Create a new group"
-                    : "Sign in on the Account screen first"
-                }
-                data-tooltip-pos="top"
-              >
-                <AddPeopleIcon />
-                Create
-              </Button>
-              <Button
-                disabled={!signedIn}
-                onClick={() => {
-                  setJoinPrefill("");
-                  setShowJoin(true);
-                  setShowCreate(false);
-                  setListError(null);
-                }}
-                data-tooltip={
-                  signedIn
-                    ? "Join with an invite code"
-                    : "Sign in on the Account screen first"
-                }
-                data-tooltip-pos="top"
-              >
-                <LoginIcon />
-                Join
-              </Button>
-            </div>
-          )}
-        </div>
+        <GroupList
+          groups={listedGroups}
+          start={
+            noGroups &&
+            (!selfUserId ? (
+              <StartHead
+                title="Not signed in"
+                text="Sign in on the Account screen to share with other people."
+              />
+            ) : syncConnected === false ? (
+              <StartHead
+                title="Offline"
+                text="Your groups show up here once the app is connected again."
+              />
+            ) : (
+              <StartHead
+                title="No groups yet"
+                text="A group shares clipboard items and notes with other people as you copy them, end-to-end encrypted."
+              />
+            ))
+          }
+          canAdd={!noGroups || (!!selfUserId && syncConnected !== false)}
+          selectedId={selectedId}
+          onSelect={openGroup}
+          itemCounts={itemCounts}
+          autocopy={autocopy}
+          sendFilters={sendFilters}
+          waiting={pendingJoins}
+          invites={receivedPending}
+          requests={joinRequests}
+          selfUserId={selfUserId}
+          error={listError}
+          open={footRow}
+          onOpen={openFootRow}
+          created={groups.find((g) => g.id === createdId)}
+          sentToCreated={sentPending.filter((i) => i.group_id === createdId)}
+          onInvite={(email) => handleInvite(createdId!, email)}
+          onRevoke={handleRevokeInvite}
+          joinPrefill={joinPrefill}
+          formLoading={formLoading}
+          onCreate={handleCreate}
+          onJoin={handleJoin}
+          onAccept={handleAcceptInvite}
+          onDecline={handleDeclineInvite}
+          onApprove={handleApproveJoin}
+          onTurnDown={handleTurnDownJoin}
+        />
       </aside>
-
-      <InvitesPopover
-        open={invitesOpen}
-        anchorX={invitesAnchor.x}
-        anchorY={invitesAnchor.y}
-        received={receivedPending}
-        sent={sentPending}
-        requests={joinRequests}
-        signedIn={signedIn}
-        onClose={() => setInvitesOpen(false)}
-        onAccept={handleAcceptInvite}
-        onDecline={handleDeclineInvite}
-        onRevoke={handleRevokeInvite}
-        onApprove={handleApproveJoin}
-        onTurnDown={handleTurnDownJoin}
-      />
 
       {/* Same confirmation as a delete, with its own "Don't ask again", so
           taking an item out of a group is not a one-click accident. */}

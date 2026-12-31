@@ -1,0 +1,36 @@
+/* The middle of the Groups screen until a group is opened. */
+
+.gs {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  padding: 24px;
+  overflow: hidden auto;
+}
+
+.gs-in {
+  width: 100%;
+  max-width: 420px;
+  /* Centered, and still reachable from the top in a low window. */
+  margin: auto;
+}
+
+.gs-head {
+  padding-bottom: 24px;
+  text-align: center;
+}
+
+.gs-title {
+  margin: 0 0 6px;
+  font-size: var(--font-title);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.gs-text {
+  max-width: 340px;
+  margin: 0 auto;
+  font-size: var(--font-large);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}

@@ -3,9 +3,9 @@ import ReactDOM from "react-dom/client";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
 import { Button, IconButton } from "./Button";
-import { CheckMark, Checkbox, Segmented, Select, TextField } from "./Fields";
+import { CheckMark, Checkbox, SearchField, Segmented, Select, TextField } from "./Fields";
 import { InfoButton, InfoCard, TilePicture } from "./Info";
-import { Block, RowInfo, SubToggle, ToggleRow } from "./Rows";
+import { Block, IconTile, OpenRow, RowInfo, SubToggle, ToggleRow } from "./Rows";
 import tokensCss from "./tokens.css?raw";
 import "./tokens.css";
 import "./gallery.css";
@@ -61,6 +61,7 @@ const GROUPS: React.ComponentProps<typeof TilePicture>["groups"] = [
 const Controls: React.FC = () => {
   const [on, setOn] = useState(true);
   const [sub, setSub] = useState(false);
+  const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState(true);
   const [count, setCount] = useState(3);
   const [mode, setMode] = useState<"auto" | "manual">("auto");
@@ -107,6 +108,7 @@ const Controls: React.FC = () => {
           <TextField size="regular" placeholder="Regular" aria-label="Regular field" />
           <TextField size="small" placeholder="Small" aria-label="Small field" />
           <TextField size="regular" aria-invalid defaultValue="Taken" aria-label="Refused field" />
+          <SearchField placeholder="Search" value={query} onChange={setQuery} />
         </div>
         <div className="gal-line">
           {(["large", "regular", "small"] as const).map((size) => (
@@ -164,8 +166,22 @@ const Controls: React.FC = () => {
             <RowInfo label="Row with a control" desc="Not at its default." changed />
             <Button>Open</Button>
           </div>
+          <OpenRow
+            name="gallery"
+            lead={
+              <IconTile>
+                <PlusIcon size="xlarge" />
+              </IconTile>
+            }
+            label="Row that opens"
+            desc="With an icon tile."
+          >
+            <p className="ui-row-desc" style={{ margin: 0, padding: "0 18px 14px" }}>
+              What was folded away.
+            </p>
+          </OpenRow>
         </Block>
-        <Block title="Small block" small>
+        <Block title="Small block" count={2} small>
           <ToggleRow
             label="Toggle row"
             desc="For a side panel."

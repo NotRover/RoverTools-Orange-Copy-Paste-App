@@ -12,11 +12,11 @@ import {
   truncateText,
 } from "../../../types";
 import { Button } from "../../../design/Button";
-import { Block, RowInfo } from "../../../design/Rows";
+import { Block, OpenRow, RowInfo } from "../../../design/Rows";
 import { useFileStats, useImagePreviews } from "../../../hooks/useFileMeta";
 import { TYPE_LABELS, TypeIcon, type ItemType } from "../../entry-types/EntryTypePill";
 import { isSecret, secretTitle } from "../../entry-types/SecretContent";
-import { AlertIcon, ChevronDownIcon } from "../../icons";
+import { AlertIcon } from "../../icons";
 
 /** An item on this device, to open. */
 export type ItemRef = { type: "clipboard" | "note"; id: string };
@@ -173,21 +173,16 @@ const Group: React.FC<{
     setOpen(now);
   };
   return (
-    <details
+    <OpenRow
       name="failed"
-      className="acct-fold"
+      lead={<AlertIcon size="xlarge" className="acct-warn-icon" />}
+      label={countOf(items)}
+      desc={reason}
       open={open}
-      onToggle={(e) => toggled(e.currentTarget.open)}
+      onToggle={toggled}
     >
-      <summary className="ui-press">
-        <span className="acct-lead">
-          <AlertIcon size="xlarge" className="acct-warn-icon" />
-          <RowInfo label={countOf(items)} desc={reason} />
-        </span>
-        <ChevronDownIcon size="large" className="acct-fold-chevron" />
-      </summary>
       {open && <Items items={items} onOpen={onOpen} />}
-    </details>
+    </OpenRow>
   );
 };
 

@@ -26,6 +26,17 @@ import { LabelIcon } from "../../../LabelIcon";
  * would catch), and only the numbers are shared shapes. */
 
 /** A count per option value, for the option counts these parts render. */
+export const ALL_DISPLAY_KINDS: DisplayKind[] = [
+  "text",
+  "url",
+  "html",
+  "image",
+  "video",
+  "document",
+  "file",
+  "folder",
+];
+
 export type CountMap = Record<string, number>;
 
 /* ── Chip ─────────────────────────────────────────────────────────────
@@ -64,6 +75,7 @@ export const FilterChip: React.FC<FilterChipProps> = ({
       type="button"
       className={`cs-chip${on ? " cs-chip--on" : ""}${dead ? " cs-chip--dead" : ""}`}
       style={on ? { background: tint.bg, color: tint.fg } : undefined}
+      aria-pressed={on}
       onClick={onToggle}
       title={title}
     >

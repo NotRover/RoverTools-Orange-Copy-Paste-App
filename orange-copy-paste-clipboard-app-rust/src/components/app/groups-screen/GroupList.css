@@ -1,0 +1,246 @@
+/* The group list, the left column of the Groups screen. */
+
+.gl {
+  /* NewGroup.css sizes the form by the height of this. */
+  container-type: size;
+  gap: 18px;
+}
+
+.gl-list > div {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  /* A long name does not widen it. */
+  min-width: 0;
+  /* Room for the outline of a group that has the keyboard. */
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+.gl-list + .gl-add { transition: margin-top var(--speed-slow) ease; }
+
+/* While a group is being made, its row is at the top, where the groups were. */
+.gl--making > .gl-list + .gl-add { margin-top: -18px; }
+
+/* Stays put while the list scrolls. */
+.gl-search {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: 8px;
+  padding: 12px 12px 0;
+}
+
+/* Pressed often, so larger than the chips in a filter card. */
+.gl-search .cs-chip {
+  padding: 5px 10px;
+  font-size: var(--font-regular);
+  background: var(--surface);
+}
+
+.gl-error {
+  margin: 0 4px;
+  font-size: var(--font-regular);
+  color: var(--danger);
+}
+
+.gl-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gl-name {
+  overflow: hidden;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gl-meta {
+  overflow: hidden;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gl-meta--wrap {
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+/* The rows at the end. Lower than a group, with their words in line with its name. */
+.gl-add .ui-group--small .ui-press {
+  min-height: 48px;
+  padding: 7px 13px;
+}
+
+.gl-add .ui-group--small .ui-open-lead { gap: 13px; }
+
+.gl-add .ui-row-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gl-add .ui-group--small .ui-row-label { font-size: var(--font-large); }
+
+.gl-asks-count {
+  min-width: 18px;
+  padding: 0 5px;
+  box-sizing: border-box;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
+  line-height: 18px;
+  color: var(--on-color);
+  text-align: center;
+  background: var(--accent);
+  border-radius: var(--radius-full);
+}
+
+/* About two of them. The rest scroll, so that a queue does not hide the groups. */
+.gl-asks {
+  max-height: min(290px, 42vh);
+  overflow: hidden auto;
+}
+
+/* Somebody waiting for an answer. */
+.gl-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+}
+
+.gl-ask + .gl-ask {
+  border-top: 2px solid var(--bg);
+}
+
+.gl-ask-who {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.gl-ask-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.gl-ask-buttons > * { flex: 1; }
+
+/* A person, so a circle, against the square of a group. */
+.gl-person {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-bold);
+  color: var(--text-secondary);
+  background: var(--fill);
+  border-radius: 50%;
+}
+
+.gl .gl-group {
+  justify-content: flex-start;
+  gap: 11px;
+  min-height: 58px;
+  padding: 10px 11px;
+  background: var(--surface);
+}
+
+.gl button.gl-group:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, var(--surface));
+}
+
+.gl button.gl-group.active,
+.gl button.gl-group.active:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+.gl-group.active .gl-name { color: var(--accent); }
+.gl-group--waiting > :not(.gl-flags) { opacity: 0.6; }
+
+/* The name and its marks, then what is inside and who. */
+.gl-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 18px;
+}
+
+.gl-crown {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--yellow);
+}
+
+/* What the group does by itself. */
+.gl-flags {
+  display: flex;
+  flex-shrink: 0;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.gl-faces {
+  display: flex;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.gl-none {
+  margin: 0 4px;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+}
+
+/* Stays in reach under a long list. */
+.gl-add {
+  position: sticky;
+  bottom: -12px;
+  z-index: 1;
+  margin: -8px 0 -12px;
+  padding: 0 0 12px;
+  background: var(--sidebar-bg);
+}
+
+/* No group yet: all of this in the middle of the screen, on its background. */
+.gl.gl--alone {
+  justify-content: safe center;
+  padding: 12px;
+}
+
+.gl--alone > * {
+  align-self: center;
+  width: 100%;
+  max-width: 420px;
+}
+
+.gl--alone > .gl-add {
+  position: static;
+  margin-bottom: 0;
+  padding: 0;
+  background: none;
+}
+
+.gl--alone .gl-form { padding: 4px 18px 18px; }
+
+.gl-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 12px 12px;
+}
+
+.gl-form p { margin: 0; }

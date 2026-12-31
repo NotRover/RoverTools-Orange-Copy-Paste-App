@@ -1,5 +1,5 @@
 import React from "react";
-import { SearchIcon, CloseIcon } from "../../icons";
+import { SearchField } from "../../../design/Fields";
 import type { IconSize } from "../../../materialIcon";
 
 export interface SettingsSection {
@@ -26,30 +26,12 @@ const SettingsNav: React.FC<{
   const searching = query.trim().length > 0;
   return (
     <nav className="set-nav" aria-label="Settings sections">
-      <label className="set-nav-search">
-        <SearchIcon />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onQuery("");
-          }}
-          placeholder="Search settings"
-          spellCheck={false}
-          aria-label="Search settings"
-        />
-        {searching && (
-          <button
-            type="button"
-            className="set-nav-clear"
-            onClick={() => onQuery("")}
-            aria-label="Clear search"
-          >
-            <CloseIcon />
-          </button>
-        )}
-      </label>
+      <SearchField
+        size="xlarge"
+        placeholder="Search settings"
+        value={query}
+        onChange={onQuery}
+      />
       <div className="set-nav-list">
         {sections.map(({ id, label, Icon }) => (
           <button

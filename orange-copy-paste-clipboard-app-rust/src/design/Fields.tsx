@@ -1,6 +1,6 @@
 import React, { useRef, useState } from "react";
 import { useClickOutside } from "../hooks/useClickOutside";
-import { CheckIcon, ChevronDownIcon } from "../components/icons";
+import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "../components/icons";
 import "./controls.css";
 
 /** A one-line text box. `mono` is for text that is copied exactly, such as a
@@ -15,6 +15,43 @@ export const TextField: React.FC<
     className={`ui-field ui-field--${size}${mono ? " ui-field--mono" : ""}${className ? ` ${className}` : ""}`}
     {...rest}
   />
+);
+
+/** Filters what is under it while the user types. Escape and the cross empty it. */
+export const SearchField: React.FC<{
+  /** Says what is searched. */
+  placeholder: string;
+  value: string;
+  onChange: (value: string) => void;
+  size?: "large" | "xlarge";
+}> = ({ placeholder, value, onChange, size = "large" }) => (
+  <label className={`ui-search ui-search--${size}`}>
+    <SearchIcon />
+    <input
+      type="search"
+      value={value}
+      placeholder={placeholder}
+      aria-label={placeholder}
+      spellCheck={false}
+      onChange={(e) => onChange(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key !== "Escape" || !value) return;
+        // Only the search: what it is in closes on the next Escape.
+        e.stopPropagation();
+        onChange("");
+      }}
+    />
+    {value && (
+      <button
+        type="button"
+        className="ui-search-clear"
+        aria-label="Clear search"
+        onClick={() => onChange("")}
+      >
+        <CloseIcon />
+      </button>
+    )}
+  </label>
 );
 
 /** A box to tick, in a list or a form. A setting takes a `ToggleRow` instead.

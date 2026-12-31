@@ -88,7 +88,7 @@ export const ToolbarCopyButton: React.FC<{
  */
 export function useToolbarMenu() {
   const buttonRef = useRef<HTMLButtonElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  const [pos, setPos] = useState<{ x: number; y: number; above: number } | null>(null);
   const closedAt = useRef(0);
 
   const close = useCallback(() => {
@@ -102,7 +102,7 @@ export function useToolbarMenu() {
   const open = useCallback(() => {
     if (Date.now() - closedAt.current < 250) return;
     const r = buttonRef.current?.getBoundingClientRect();
-    if (r) setPos({ x: r.right, y: r.bottom + 4 });
+    if (r) setPos({ x: r.right, y: r.bottom + 4, above: r.top - 4 });
   }, []);
 
   return { buttonRef, pos, open, close, isOpen: pos !== null };
