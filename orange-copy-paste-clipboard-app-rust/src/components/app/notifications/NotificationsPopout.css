@@ -190,7 +190,7 @@
   cursor: pointer;
 }
 
-/* Sits where the dismiss button appears, and gives way to it. */
+/* Sits where the row's buttons appear, and gives way to them. */
 .ntf-dot {
   position: absolute;
   top: 14px;
@@ -335,7 +335,8 @@
 /* Dismiss - pinned to the row's top right corner, revealed on hover but always
    reachable by keyboard. Out of the flex flow so it stays put whether the row is
    one line or has a body and buttons under it. */
-.ntf-dismiss {
+/* The row's own buttons, side by side in its top corner. */
+.ntf-corner-btn {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -353,9 +354,18 @@
   transition: all 0.12s ease;
 }
 
-.ntf-row:hover .ntf-dismiss,
-.ntf-dismiss:focus-visible {
+.ntf-row:hover .ntf-corner-btn,
+.ntf-corner-btn:focus-visible {
   opacity: 1;
+}
+
+.ntf-mark-read {
+  right: 28px;
+}
+
+.ntf-mark-read:hover {
+  background: var(--accent-dim);
+  color: var(--accent);
 }
 
 .ntf-dismiss:hover {

@@ -8,6 +8,7 @@ import {
   AddPersonIcon,
   BellIcon,
   ChatIcon,
+  CheckIcon,
   ClockIcon,
   CloseIcon,
   CloudAlertIcon,
@@ -129,29 +130,6 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   const [shown, setShown] = useState(PAGE_SIZE);
   // Invite ids with a request in flight, so a double-click cannot send two.
   const [busy, setBusy] = useState<string[]>([]);
-
-  // Rows that were unread when the popout opened. They keep their unread
-  // styling for as long as it is open - marking them read under the cursor
-  // makes the list flicker and loses the user's place - and are flushed when it
-  // closes, which is the point the user has actually seen them.
-  //
-  // Keyed on `open` alone, and on the close edge rather than in the click
-  // handler, so every route out counts once: the bell, a click outside, Escape,
-  // and a parent that closes the popout on its own. Recomputing as items arrive
-  // would mark a notification read that landed while the user was looking away.
-  const seenRef = useRef<string[]>([]);
-  useEffect(() => {
-    if (open) {
-      seenRef.current = items.filter((n) => !n.read).map((n) => n.id);
-      return;
-    }
-    const ids = seenRef.current;
-    seenRef.current = [];
-    if (ids.length > 0) {
-      invoke("notifications_mark_read", { ids }).catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -298,8 +276,15 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   };
 
   const dismiss = (id: string) => {
-    seenRef.current = seenRef.current.filter((x) => x !== id);
     invoke("notifications_dismiss", { id })
+      .then(onRefresh)
+      .catch(() => {});
+  };
+
+  const markRead = (id: string) => {
+    // The button goes away under the pointer, and its tooltip with it.
+    document.dispatchEvent(new Event("tooltip:hide"));
+    invoke("notifications_mark_read", { ids: [id] })
       .then(onRefresh)
       .catch(() => {});
   };
@@ -314,10 +299,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
           {unreadCount > 0 && (
             <button
               className="ntf-head-btn"
-              onClick={() => {
-                seenRef.current = [];
-                invoke("notifications_mark_all_read").then(onRefresh).catch(() => {});
-              }}
+              onClick={() =>
+                void invoke("notifications_mark_all_read").then(onRefresh).catch(() => {})
+              }
             >
               Mark all read
             </button>
@@ -417,6 +401,8 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   onKeyDown={
                     open
                       ? (e) => {
+                          // A key pressed on a button in the row is for that button.
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             open();
@@ -470,8 +456,22 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                       ))}
                   </div>
                   {!n.read && <span className="ntf-dot" aria-hidden />}
+                  {!n.read && (
+                    <button
+                      className="ntf-corner-btn ntf-mark-read"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        markRead(n.id);
+                      }}
+                      aria-label="Mark read"
+                      data-tooltip="Mark read"
+                      data-tooltip-pos="left"
+                    >
+                      <CheckIcon />
+                    </button>
+                  )}
                   <button
-                    className="ntf-dismiss"
+                    className="ntf-corner-btn ntf-dismiss"
                     onClick={(e) => {
                       e.stopPropagation();
                       dismiss(n.id);

@@ -817,9 +817,9 @@ gone after it.
 - A row's icon comes from its kind, then from the prefix of its id (`reminder:storage`,
   `group-comment:`, `security-code:`). An id prefix renamed in Rust falls back to the
   kind's own icon, so change `glyphFor` with it.
-- Unread rows are marked read on the *close* edge, not on click. The list does not
-  reflow under the cursor, and every route out (bell, click-outside, Escape, a
-  parent closing it) counts exactly once.
+- Opening the popout, closing it or clicking a row marks nothing read. A row's **Mark read**
+  button does, as does **Mark all read**. Closing a notice also marks it, or it would show
+  again.
 - The outside-click handler ignores `[data-notif-bell]`. Otherwise the bell would
   close the popout and then reopen it with its own click.
 - A row carrying `group_id` in its `data` opens the Groups screen on click or
