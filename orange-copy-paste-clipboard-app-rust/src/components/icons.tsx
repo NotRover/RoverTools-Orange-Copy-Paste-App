@@ -9,6 +9,7 @@ import assignmentData from "@iconify-icons/material-symbols/assignment-rounded";
 import attachFileData from "@iconify-icons/material-symbols/attach-file-rounded";
 import barChartData from "@iconify-icons/material-symbols/bar-chart-rounded";
 import blockData from "@iconify-icons/material-symbols/block-rounded";
+import boltData from "@iconify-icons/material-symbols/bolt-rounded";
 import campaignData from "@iconify-icons/material-symbols/campaign-rounded";
 import cancelScheduleSendData from "@iconify-icons/material-symbols/cancel-schedule-send-rounded";
 import chatData from "@iconify-icons/material-symbols/chat-rounded";
@@ -116,7 +117,6 @@ import viewColumn2Data from "@iconify-icons/material-symbols/view-column-2-round
 import viewSidebarOutlineData from "@iconify-icons/material-symbols/view-sidebar-outline-rounded";
 import viewSidebarData from "@iconify-icons/material-symbols/view-sidebar-rounded";
 import vitalSignsData from "@iconify-icons/material-symbols/vital-signs-rounded";
-import volumeUpData from "@iconify-icons/material-symbols/volume-up-rounded";
 import warningData from "@iconify-icons/material-symbols/warning-rounded";
 import zoomInData from "@iconify-icons/material-symbols/zoom-in-rounded";
 import zoomOutData from "@iconify-icons/material-symbols/zoom-out-rounded";
@@ -194,6 +194,7 @@ export const ClipboardPasteIcon = materialIcon(contentPasteGoData);
 export const TagIcon = materialIcon(sellData);
 export const SystemLabelsIcon = materialIcon(labelImportantData);
 export const KeyboardIcon = materialIcon(keyboardData);
+export const BoltIcon = materialIcon(boltData);
 export const GearIcon = materialIcon(settingsData);
 export const TuneIcon = materialIcon(tuneData);
 export const SunIcon = materialIcon(lightModeData);
@@ -245,7 +246,6 @@ export const PaperclipIcon = materialIcon(attachFileData);
 /* ── Playback ── */
 
 export const PlayIcon = materialIcon(playArrowData, "small");
-export const SoundIcon = materialIcon(volumeUpData);
 
 /* ── Layouts ── */
 

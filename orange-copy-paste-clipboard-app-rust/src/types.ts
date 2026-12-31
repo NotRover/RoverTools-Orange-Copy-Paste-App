@@ -19,7 +19,7 @@ export interface ClipboardEntry {
   /** Optional display label (e.g. "Image Mar 17, 2:45 PM" for clipboard images). */
   name?: string;
   /**
-   * Whether the row on this PC's disk is encrypted (Settings > Data). Set by
+   * Whether the row on this PC's disk is encrypted (Settings > Privacy and data). Set by
    * Rust from the write that stored it; absent means false.
    */
   encrypted?: boolean;
@@ -331,7 +331,7 @@ interface SkippedEntry {
   at: number;
 }
 
-/** Developer options (Settings > Developer). Mirrors `sync/developer.rs`. */
+/** Developer options (Settings > Updates). Mirrors `sync/developer.rs`. */
 export interface BackendProfile {
   server_url: string;
   supabase_url: string;

@@ -2464,34 +2464,33 @@ Renders a single `ClipboardEntry` with type-specific previews:
 
 #### Settings Screen (`SettingsScreen.tsx`)
 
-Every section is on the screen at once, in one scroll. The list beside the content
-(`SettingsNav.tsx`, with a search box above it) is a table of contents: one entry per
-section, picking one scrolls to it, and a scroll-spy lights the entry for the section
-under the top of the view. A row whose setting is not at
-its default carries a yellow asterisk (`ChangedMark.tsx`, with `data-changed` on the row),
-and the list marks every entry whose section holds one; the defaults are written on the
-rows themselves, nowhere else. Nothing on this screen roams (Settings Sync, section 4.6).
-The content column is centered at
-up to 620px, as on the Account screen, with the 180px list in the right gutter; below a
-760px window the list becomes a row of chips above the content; sections always stack in one column. The chosen page is kept in `localStorage.sc-settings-page`. A query shows every section at once and marks each
-`.set-row` whose text does not contain it with `data-hidden`; the stylesheet hides marked
-rows and any section or heading left without a visible one, so rows keep their state
-(an open select, a running update) instead of being unmounted. The Developer page is
-listed only while `developer_mode` is on.
+Two panes: `SettingsNav.tsx` on the left lists six sections under a search box and stays
+put, and the right side shows the page of the one that is picked. General is open first.
+`SettingRows.tsx` holds the parts of a page: `Section`, `Block` (tiles under a heading) and
+the rows. In a `ToggleRow` the whole row is the switch, and the `SubToggle`s under it fold
+away while it is off. A row whose setting is not at its default carries a yellow asterisk
+(`ChangedMark.tsx`), and the list marks every section that holds one; the defaults are in
+`DEFAULTS`. Nothing on this screen roams except the token formats (Settings Sync, section 4.6).
+
+Every page stays mounted and only the picked one is shown, so a query can look through all
+of them: it marks each `.set-row` that does not match with `data-hidden`, and the stylesheet
+hides those rows and any block or section left without one. A row matches by its text, its
+block's heading, and the block's `words`. The developer tools (`DeveloperTools.tsx`) sit
+under Updates, below their switch, while `developer_mode` is on.
 
 Among its settings (the screen is the full list):
 
-- **`Number-key paste slots`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
+- **`Number keys`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
 - **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or group entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
 - **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
 - **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
-- **`In-app popup`**: master toggle (`notification`) plus checkboxes for the copy and paste notifications (`notif_copy`, `notif_paste`).
+- **`In-app popup`**: master switch (`notification`) plus one each for the copy and paste notifications (`notif_copy`, `notif_paste`).
 - **`Copy popup`** / **`Quick paste popup`** and their shortcut rows: the popup switches and the press-to-record shortcuts (`ShortcutRecorder.tsx`), all written through the `hotkeys_*` commands (section 4.7, `hotkeys.rs`).
-- **`Show sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
-- **`Encrypt history and notes on this PC`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
+- **`Sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
+- **`Encrypt history and notes`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
 
 > Cloud-sync auth (login/logout), the connected-devices list and presence, sync status and the realtime/manual mode control live on the **Account screen** (`AccountScreen.tsx`), not here.
 

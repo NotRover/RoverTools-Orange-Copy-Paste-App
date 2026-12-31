@@ -6,16 +6,13 @@ export interface SettingsSection {
   /** The section element's id. */
   id: string;
   label: string;
-  /** Tabler icon or one of the app's own; both take `size`. */
   Icon: React.ComponentType<{ size?: IconSize }>;
 }
 
 /**
- * The table of contents and search box beside the Settings content. One
- * entry per section; the one under the top of the view is lit, and picking
- * one scrolls to it. Typing a query filters the content to the rows that
- * match, and the list dims until the query is cleared. An entry whose
- * section holds a changed setting carries a small mark.
+ * The left side of Settings: a search box, and one entry per section. Picking
+ * one shows its page. While a search is on, no entry is lit; picking one ends
+ * the search. An entry whose section holds a changed setting has a small mark.
  */
 const SettingsNav: React.FC<{
   sections: SettingsSection[];
@@ -53,7 +50,7 @@ const SettingsNav: React.FC<{
           </button>
         )}
       </label>
-      <div className={`set-nav-list${searching ? " set-nav-list--dim" : ""}`}>
+      <div className="set-nav-list">
         {sections.map(({ id, label, Icon }) => (
           <button
             key={id}
@@ -63,9 +60,9 @@ const SettingsNav: React.FC<{
               onQuery("");
               onSelect(id);
             }}
-            aria-current={!searching && active === id ? "location" : undefined}
+            aria-current={!searching && active === id ? "page" : undefined}
           >
-            <Icon size="large" />
+            <Icon size="xlarge" />
             {label}
             {marked.includes(id) && (
               <span

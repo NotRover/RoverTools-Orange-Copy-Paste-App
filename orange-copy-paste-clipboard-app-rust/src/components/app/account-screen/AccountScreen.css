@@ -399,7 +399,6 @@
 }
 
 /* Centered content column inside the .settings-screen scroll shell. */
-/* Same column metrics as .settings-inner so Account and Settings line up. */
 .acct-inner {
   width: 100%;
   max-width: 620px;
@@ -415,7 +414,6 @@
 
 /* ── Cards ─────────────────────────────────────────────────────────── */
 
-/* Same surface, radius and border as .set-group in Settings. */
 .acct-card {
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -449,9 +447,8 @@
 
 /* ── Zones ─────────────────────────────────────────────────────────── */
 
-/* A zone is the Settings section pattern: accent icon chip + title above one
-   grouped-rows box. Metrics mirror .set-section / .set-section-head so the two
-   screens read as the same system. */
+/* An accent icon chip and a title above one box of rows. The head has the metrics
+   of .set-section-head on the Shortcuts screen. */
 .acct-zone {
   display: flex;
   flex-direction: column;

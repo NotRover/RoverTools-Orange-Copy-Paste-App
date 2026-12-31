@@ -1,22 +1,16 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useClickOutside } from "../../../hooks/useClickOutside";
 import { invoke } from "@tauri-apps/api/core";
 import { readSlots } from "../../../types";
 import {
   BellIcon,
-  TuneIcon,
-  CheckIcon,
-  CodeIcon,
-  ChevronDownIcon,
+  BoltIcon,
   ClipboardIcon,
   DownloadIcon,
   FolderOpenIcon,
-  HistoryIcon,
-  KeyboardIcon,
   PlayIcon,
   RefreshIcon,
   ShieldIcon,
-  SoundIcon,
+  TuneIcon,
 } from "../../icons";
 import { isLinux } from "../../../platform";
 import { useUpdater } from "../../../hooks/useUpdater";
@@ -31,14 +25,13 @@ import {
 } from "../../../hooks/useCardClickAction";
 import { configureSounds, playCue } from "../../../sounds";
 import { parseNotes, hasParsedNotes } from "../update-banner/parseNotes";
-import DeveloperSection from "./DeveloperSection";
-import { ChangedMark } from "./ChangedMark";
+import DeveloperTools from "./DeveloperTools";
 import { SecretFormatsRow } from "./SecretFormats";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
-import ShortcutRecorder from "./ShortcutRecorder";
-import { useHotkeys } from "../../../hooks/useHotkeys";
-import { useKept } from "../../../kept";
+import { Block, NumberSelect, RowInfo, Section, ShortcutRow, SubToggle, ToggleRow } from "./SettingRows";
+import { readHotkeys, useHotkeys } from "../../../hooks/useHotkeys";
+import { KEPT, keep, useKept } from "../../../kept";
 import { readSettings, useSwitch } from "./settingReads";
 import type { HotkeysConfig } from "../../../types";
 import "./SettingsScreen.css";
@@ -46,7 +39,7 @@ import "./SettingsScreen.css";
 const SLOT_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
 
 // The four cues a user cannot trigger on demand from this screen. Copying and
-// pasting are left out: their own checkboxes play them when ticked.
+// pasting are left out: their own switches play them when turned on.
 const CUE_TESTS = [
   { cue: "arrived" as const, label: "Arrived" },
   { cue: "knock" as const, label: "Invite" },
@@ -54,132 +47,18 @@ const CUE_TESTS = [
   { cue: "refused" as const, label: "Refused" },
 ];
 
-// ── Shared sub-components ──────────────────────────────────────────────
-
-interface CustomSelectProps {
-  value: number;
-  options: number[];
-  onChange: (val: number) => void;
-}
-
-const CustomSelect: React.FC<CustomSelectProps> = ({ value, options, onChange }) => {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
-
-  useClickOutside(ref, open, () => setOpen(false));
-
-  return (
-    <div className={`settings-select-wrap${open ? " open" : ""}`} ref={ref}>
-      <button
-        className="settings-select-trigger"
-        onClick={() => setOpen((v) => !v)}
-        type="button"
-      >
-        <span>{value}</span>
-        <ChevronDownIcon className="settings-select-chevron" />
-      </button>
-      {open && (
-        <div className="settings-select-list">
-          {options.map((n) => (
-            <button
-              key={n}
-              type="button"
-              className={`settings-select-option${n === value ? " active" : ""}`}
-              onMouseDown={() => { onChange(n); setOpen(false); }}
-            >
-              {n}
-              {n === value && <CheckIcon size="small" />}
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
-
-// ── Row primitives ─────────────────────────────────────────────────────
-
-const ToggleRow: React.FC<{
-  label: string;
-  desc: string;
-  active: boolean;
-  /** The value a fresh install has; the row is marked while `active` differs. */
-  defaultActive: boolean;
-  onToggle: () => void;
-  disabled?: boolean;
-}> = ({ label, desc, active, defaultActive, onToggle, disabled }) => (
-  <div className="set-row">
-    <div className="set-row-info">
-      <span className="set-row-label">
-        {label}
-        <ChangedMark show={active !== defaultActive} />
-      </span>
-      <span className="set-row-desc">{desc}</span>
-    </div>
-    <button
-      type="button"
-      className={`settings-toggle${active ? " active" : ""}`}
-      onClick={onToggle}
-      aria-pressed={active}
-      disabled={disabled}
-    >
-      <span className="settings-toggle-knob" />
-    </button>
-  </div>
-);
-
-/** A shortcut setting: click the keys to record a new combo. */
-const ShortcutRow: React.FC<{
-  label: string;
-  desc: string;
-  hotkey: { keys: string[]; isDefault: boolean };
-  disabled?: boolean;
-  onRecord: (accelerator: string) => Promise<void>;
-  onReset: () => void;
-}> = ({ label, desc, hotkey, disabled, onRecord, onReset }) => (
-  <div className="set-row">
-    <div className="set-row-info">
-      <span className="set-row-label">
-        {label}
-        <ChangedMark show={!hotkey.isDefault} />
-      </span>
-      <span className="set-row-desc">{desc}</span>
-    </div>
-    <div className="set-shortcut-wrap">
-      {!hotkey.isDefault && (
-        <button
-          type="button"
-          className="settings-action-btn"
-          onClick={onReset}
-          disabled={disabled}
-          data-tooltip="Back to the default shortcut"
-        >
-          Reset
-        </button>
-      )}
-      <ShortcutRecorder keys={hotkey.keys} disabled={disabled} onRecord={onRecord} />
-    </div>
-  </div>
-);
-
 // ── Sections ──────────────────────────────────────────────────────────
 //
-// Every section is on the screen at once, in this order, each under its own
-// header. The list beside the content is a table of contents: picking an
-// entry scrolls to that section, and the entry for the section under the
-// top of the view is lit. A search shows only the rows that match.
+// The list on the left has one entry per section, and the right side shows the
+// one that is picked. A search looks through all of them at once.
 
 const SECTIONS: SettingsSection[] = [
   { id: "set-general", label: "General", Icon: TuneIcon },
-  { id: "set-popups", label: "Popups", Icon: KeyboardIcon },
-  { id: "set-confirmations", label: "Confirmations", Icon: ShieldIcon },
-  { id: "set-notifications", label: "Notifications", Icon: BellIcon },
-  { id: "set-sounds", label: "Sounds", Icon: SoundIcon },
-  { id: "set-quick-paste", label: "Quick Paste", Icon: ClipboardIcon },
-  { id: "set-history", label: "History", Icon: HistoryIcon },
-  { id: "set-data", label: "Data", Icon: FolderOpenIcon },
+  { id: "set-clipboard", label: "Clipboard", Icon: ClipboardIcon },
+  { id: "set-popups", label: "Popups", Icon: BoltIcon },
+  { id: "set-alerts", label: "Alerts", Icon: BellIcon },
+  { id: "set-privacy", label: "Privacy and data", Icon: ShieldIcon },
   { id: "set-updates", label: "Updates", Icon: DownloadIcon },
-  { id: "set-developer", label: "Developer", Icon: CodeIcon },
 ];
 
 // What a fresh install has. The rows compare against these for their
@@ -249,13 +128,11 @@ const SettingsScreen: React.FC = () => {
   // False: click copies, double click views. True: the two swap over.
   const [clickToView, setClickToView] = useKept(CLICK_TO_VIEW, false);
   const [pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy] = useSwitch("paste_keep_open_after_copy");
-  const [notifClosing, setNotifClosing] = useState(false);
 
   // ── Sound and OS notifications ─────────────────────────────────
   const [sound, setSound] = useSwitch("sound");
   const [soundCopy, setSoundCopy] = useSwitch("sound_copy");
   const [soundPaste, setSoundPaste] = useSwitch("sound_paste");
-  const [soundClosing, setSoundClosing] = useState(false);
   const [osNotifications, setOsNotifications] = useSwitch("os_notifications");
   const autostartEnableBlocked = import.meta.env.DEV && !runOnStartup;
 
@@ -309,32 +186,13 @@ const SettingsScreen: React.FC = () => {
   const handleCloseToTrayToggle = () => toggleBoolSetting(closeToTray, setCloseToTray, "close_to_tray");
   const handleStartMinimizedToggle = () => toggleBoolSetting(startMinimized, setStartMinimized, "start_minimized");
 
-  const handleNotificationToggle = () => {
-    if (notificationEnabled) {
-      setNotifClosing(true);
-      setTimeout(() => {
-        toggleBoolSetting(notificationEnabled, setNotificationEnabled, "notification");
-        setNotifClosing(false);
-      }, 180);
-    } else {
-      toggleBoolSetting(notificationEnabled, setNotificationEnabled, "notification");
-    }
-  };
-
   // Sounds live in the frontend, so the module that plays them is told directly
   // as well as written to disk: the setting has to take effect on the next cue,
   // not on the next launch.
   const handleSoundToggle = () => {
-    const next = !sound;
-    if (!next) setSoundClosing(true);
-    const commit = () => {
-      toggleBoolSetting(sound, setSound, "sound");
-      configureSounds({ enabled: next });
-      setSoundClosing(false);
-      if (next) playCue("arrived", true);
-    };
-    if (next) commit();
-    else setTimeout(commit, 180);
+    toggleBoolSetting(sound, setSound, "sound");
+    configureSounds({ enabled: !sound });
+    if (!sound) playCue("arrived", true);
   };
 
   const handleSoundCue = (key: "sound_copy" | "sound_paste") => {
@@ -416,15 +274,18 @@ const SettingsScreen: React.FC = () => {
 
   // ── Popups and their shortcuts ──────────────────────────────────
   // Rust owns these: it registers the shortcuts, so a write can be refused
-  // (a taken combo) and the screen shows what Rust kept, not what was asked.
+  // (a taken combo). A switch moves at once and goes back if Rust refuses; the
+  // keys show what Rust kept, not what was asked.
   const hotkeys = useHotkeys();
-  const [hotkeyError, setHotkeyError] = useState<string | null>(null);
+  const [hotkeyError, setHotkeyError] = useState<{ popup: "copy" | "paste"; text: string } | null>(null);
   const setPopupEnabled = async (popup: "copy" | "paste", enabled: boolean) => {
     setHotkeyError(null);
+    keep<HotkeysConfig>(KEPT.hotkeys, { ...hotkeys, [popup]: { ...hotkeys[popup], enabled } });
     try {
       await invoke<HotkeysConfig>("hotkeys_set_popup_enabled", { popup, enabled });
     } catch (e) {
-      setHotkeyError(String(e));
+      void readHotkeys();
+      setHotkeyError({ popup, text: String(e) });
     }
   };
   const setShortcut = async (popup: "copy" | "paste", shortcut: string | null) => {
@@ -432,11 +293,15 @@ const SettingsScreen: React.FC = () => {
     try {
       await invoke<HotkeysConfig>("hotkeys_set_shortcut", { popup, shortcut });
     } catch (e) {
-      setHotkeyError(String(e));
+      setHotkeyError({ popup, text: String(e) });
     }
   };
   const copyPopup = hotkeys.copy.enabled;
   const pastePopup = hotkeys.paste.enabled;
+  const hotkeyWarning = (popup: "copy" | "paste") =>
+    hotkeyError?.popup === popup && (
+      <p className="set-row-desc set-row-desc--warn">{hotkeyError.text}</p>
+    );
 
   // ── Contents list and search ────────────────────────────────────
   const [query, setQuery] = useState("");
@@ -459,687 +324,472 @@ const SettingsScreen: React.FC = () => {
   const differs = (...keys: (keyof typeof DEFAULTS)[]) =>
     keys.some((k) => !hiddenHere.includes(k) && current[k] !== DEFAULTS[k]);
   const changedSections = [
-    differs("closeToTray", "runOnStartup", "startMinimized", "showSplash", "showSyncBadges") && "set-general",
-    differs("confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove") && "set-confirmations",
-    differs("osNotifications", "notificationEnabled", "notifCopy", "notifPaste") && "set-notifications",
-    differs("sound", "soundCopy", "soundPaste") && "set-sounds",
-    (differs("copyPopup", "pastePopup") || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault)
-      && "set-popups",
-    differs("pasteSlots") && "set-quick-paste",
-    (differs("keepHistory", "clickToView", "autosave", "moveRepeats", "keepPasswordManagerCopies", "pasteKeepOpenAfterCopy")
-      || formatsChanged) && "set-history",
-    differs("encryptAtRest") && "set-data",
-    differs("autoCheckUpdates", "autoInstallUpdates", "betaChannel") && "set-updates",
-    (differs("developerMode") || devChanged) && "set-developer",
+    differs("closeToTray", "runOnStartup", "startMinimized", "showSplash") && "set-general",
+    differs("keepHistory", "autosave", "moveRepeats", "clickToView", "showSyncBadges") && "set-clipboard",
+    (differs("copyPopup", "pastePopup", "pasteSlots", "pasteKeepOpenAfterCopy")
+      || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault) && "set-popups",
+    differs(
+      "osNotifications", "notificationEnabled", "notifCopy", "notifPaste",
+      "sound", "soundCopy", "soundPaste",
+      "confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove",
+    ) && "set-alerts",
+    (differs("encryptAtRest", "keepPasswordManagerCopies") || formatsChanged) && "set-privacy",
+    (differs("autoCheckUpdates", "autoInstallUpdates", "betaChannel", "developerMode") || devChanged)
+      && "set-updates",
   ].filter((id): id is string => typeof id === "string");
   const screenRef = useRef<HTMLDivElement>(null);
 
-  // Scroll-spy for the list: the lit entry is the last section whose top has
-  // passed a line a little below the top of the view, or the last section
-  // once the view is scrolled to the bottom (the short ones at the end would
-  // never reach the line otherwise). Picking an entry scrolls its section to
-  // the top of the view.
   const [activeSection, setActiveSection] = useState(SECTIONS[0].id);
-  useEffect(() => {
-    const root = screenRef.current;
-    if (!root) return;
-    let frame = 0;
-    const spy = () => {
-      frame = 0;
-      const sections = [...root.querySelectorAll<HTMLElement>(".set-section")];
-      if (sections.length === 0) return;
-      const atBottom = root.scrollTop + root.clientHeight >= root.scrollHeight - 2;
-      const line = root.getBoundingClientRect().top + 80;
-      let current = sections[0];
-      if (atBottom) current = sections[sections.length - 1];
-      else for (const el of sections) if (el.getBoundingClientRect().top <= line) current = el;
-      setActiveSection(current.id);
-    };
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(spy);
-    };
-    spy();
-    root.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      root.removeEventListener("scroll", onScroll);
-      if (frame) cancelAnimationFrame(frame);
-    };
-  }, [searching]);
-  const jumpTo = (id: string) => {
-    document.getElementById(id)?.scrollIntoView({ block: "start", behavior: "smooth" });
+  const openSection = (id: string) => {
+    setActiveSection(id);
+    screenRef.current?.scrollTo({ top: 0 });
   };
 
-  // Search filters by what a row says: its label and description, and for
-  // the stacked rows whatever else they show. Rows are marked rather than
-  // unmounted so their state (an open select, a running update) survives;
-  // the stylesheet hides a marked row, and a group or section left with no
-  // visible row along with it.
+  // Search filters by what a row says, plus its block's title and extra words.
+  // Rows are marked rather than unmounted so their state (an open select, a
+  // running update) survives; the stylesheet hides a marked row, and a block or
+  // section left with no visible row along with it.
   useEffect(() => {
     const root = screenRef.current;
     if (!root) return;
     const needle = query.trim().toLowerCase();
     for (const row of root.querySelectorAll<HTMLElement>(".set-row")) {
-      const hide = needle !== "" && !(row.textContent ?? "").toLowerCase().includes(needle);
+      const words = row.closest<HTMLElement>(".set-block")?.dataset.words ?? "";
+      const hide = needle !== "" && !`${row.textContent} ${words}`.toLowerCase().includes(needle);
       if (hide) row.dataset.hidden = "true";
       else delete row.dataset.hidden;
     }
+  });
+
+  const page = (id: string) => ({
+    id,
+    title: SECTIONS.find((s) => s.id === id)?.label ?? "",
+    shown: searching || activeSection === id,
   });
 
   // ── Render ──────────────────────────────────────────────────────
   return (
     <div className="settings-screen" ref={screenRef}>
       <div className={`settings-layout${searching ? " settings-layout--search" : ""}`}>
-      <SettingsNav
-        sections={SECTIONS}
-        active={activeSection}
-        marked={changedSections}
-        onSelect={jumpTo}
-        query={query}
-        onQuery={setQuery}
-      />
-      <div className="settings-inner">
-        <header className="scr-head">
-          <span className="scr-eyebrow">Preferences</span>
-          <h2 className="scr-title">{searching ? "Search" : "Settings"}</h2>
-          <p className="scr-subtitle">
-            {searching
-              ? `Settings matching "${query.trim()}".`
-              : "Tune how Orange Copy Paste behaves on this device."}
-          </p>
-        </header>
-        {searching && <p className="set-search-empty">No setting matches. Try another word.</p>}
-
-        {/* ── General ── */}
-        <section className="set-section" id="set-general">
-          <div className="set-section-head">
-            <span className="set-section-icon"><TuneIcon size="large" /></span>
-            <h3 className="set-section-title">General</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Close to system tray"
-              desc="Closing the window minimizes the app to the system tray instead of quitting."
-              active={closeToTray}
-              defaultActive={DEFAULTS.closeToTray}
-              onToggle={handleCloseToTrayToggle}
-            />
-            <ToggleRow
-              label="Run on startup"
-              desc={`Launch the app when you sign in to this computer.${import.meta.env.DEV ? " Disabled in dev builds." : ""}`}
-              active={runOnStartup}
-              defaultActive={DEFAULTS.runOnStartup}
-              onToggle={handleRunOnStartupToggle}
-              disabled={autostartEnableBlocked}
-            />
-            <ToggleRow
-              label="Start minimized"
-              desc="Start hidden in the system tray instead of showing the main window."
-              active={startMinimized}
-              defaultActive={DEFAULTS.startMinimized}
-              onToggle={handleStartMinimizedToggle}
-            />
-            {!isLinux && (
-              <ToggleRow
-                label="Show splash screen on startup"
-                desc="Display a brief startup screen when the app launches."
-                active={showSplash}
-                defaultActive={DEFAULTS.showSplash}
-                onToggle={() => toggleBoolSetting(showSplash, setShowSplash, "show_splash")}
-              />
-            )}
-            <ToggleRow
-              label="Show sync badges on cards"
-              desc="The cloud icon that marks whether an entry has reached the server. Turning it off changes nothing about what syncs."
-              active={showSyncBadges}
-              defaultActive={DEFAULTS.showSyncBadges}
-              onToggle={() =>
-                toggleBoolSetting(showSyncBadges, setShowSyncBadges, "show_sync_badges")
-              }
-            />
-          </div>
-        </section>
-
-        <section className="set-section" id="set-popups">
-          <div className="set-section-head">
-            <span className="set-section-icon"><KeyboardIcon size="large" /></span>
-            <h3 className="set-section-title">Popups</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Copy popup"
-              desc="Show what the copy shortcut saved, with options to pin or label it. When off, the shortcut still saves to history."
-              active={copyPopup}
-              defaultActive={DEFAULTS.copyPopup}
-              onToggle={() => void setPopupEnabled("copy", !copyPopup)}
-            />
-            <ShortcutRow
-              label="Copy shortcut"
-              desc="Saves the selected text, image or file to history."
-              hotkey={hotkeys.copy}
-              onRecord={(acc) => setShortcut("copy", acc)}
-              onReset={() => void setShortcut("copy", null)}
-            />
-            <ToggleRow
-              label="Quick paste popup"
-              desc="Open your recent and pinned entries with the paste shortcut. When off, the shortcut is free for other apps."
-              active={pastePopup}
-              defaultActive={DEFAULTS.pastePopup}
-              onToggle={() => void setPopupEnabled("paste", !pastePopup)}
-            />
-            <ShortcutRow
-              label="Quick paste shortcut"
-              desc={pastePopup ? "Opens the quick paste popup." : "Turn on the quick paste popup to use this shortcut."}
-              hotkey={hotkeys.paste}
-              disabled={!pastePopup}
-              onRecord={(acc) => setShortcut("paste", acc)}
-              onReset={() => void setShortcut("paste", null)}
-            />
-            {hotkeyError && (
-              <span className="set-row-desc set-row-desc--warn">{hotkeyError}</span>
-            )}
-          </div>
-        </section>
-
-        <section className="set-section" id="set-confirmations">
-          <div className="set-section-head">
-            <span className="set-section-icon"><ShieldIcon size="large" /></span>
-            <h3 className="set-section-title">Confirmations</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Confirm before deleting synced items"
-              desc="Ask first when deleting an item that has a cloud copy, since the delete also removes it from your other devices."
-              active={confirmSyncDelete}
-              defaultActive={DEFAULTS.confirmSyncDelete}
-              onToggle={() =>
-                toggleBoolSetting(
-                  confirmSyncDelete,
-                  setConfirmSyncDelete,
-                  CONFIRM_SYNC_DELETE_KEY,
-                )
-              }
-            />
-            <ToggleRow
-              label="Confirm before removing from a group"
-              desc="Ask first when taking an item out of a group, since it is removed for everyone in that group."
-              active={confirmGroupRemove}
-              defaultActive={DEFAULTS.confirmGroupRemove}
-              onToggle={() =>
-                toggleBoolSetting(
-                  confirmGroupRemove,
-                  setConfirmGroupRemove,
-                  CONFIRM_GROUP_REMOVE_KEY,
-                )
-              }
-            />
-            <ToggleRow
-              label="Confirm before removing everything from the cloud"
-              desc="Ask first when Remove from cloud on the Account screen takes all your items off the server and your other devices."
-              active={confirmCloudRemove}
-              defaultActive={DEFAULTS.confirmCloudRemove}
-              onToggle={() =>
-                toggleBoolSetting(
-                  confirmCloudRemove,
-                  setConfirmCloudRemove,
-                  CONFIRM_CLOUD_REMOVE_KEY,
-                )
-              }
-            />
-          </div>
-        </section>
-
-        {/* ── Confirmations ── */}
-
-        {/* ── Notifications ── */}
-        <section className="set-section" id="set-notifications">
-          <div className="set-section-head">
-            <span className="set-section-icon"><BellIcon size="large" /></span>
-            <h3 className="set-section-title">Notifications</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Desktop notifications"
-              desc="Show system notifications while the app is in the background."
-              active={osNotifications}
-              defaultActive={DEFAULTS.osNotifications}
-              onToggle={() => toggleBoolSetting(osNotifications, setOsNotifications, "os_notifications")}
-            />
-            {!isLinux && (
-            <div className="set-row set-row--stack">
-              <div className="set-row-header">
-                <div className="set-row-info">
-                  <span className="set-row-label">
-                    In-app popup
-                    <ChangedMark show={notificationEnabled !== DEFAULTS.notificationEnabled} />
-                  </span>
-                  <span className="set-row-desc">
-                    A small popup at the bottom-right.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className={`settings-toggle${notificationEnabled ? " active" : ""}`}
-                  onClick={handleNotificationToggle}
-                  aria-pressed={notificationEnabled}
-                >
-                  <span className="settings-toggle-knob" />
-                </button>
-              </div>
-              {(notificationEnabled || notifClosing) && (
-                <div className={`set-child-checks${notifClosing ? " closing" : ""}`}>
-                  <label className="settings-checkbox-row">
-                    <span
-                      className={`settings-checkbox${notifCopy ? " checked" : ""}`}
-                      onClick={() => toggleBoolSetting(notifCopy, setNotifCopy, "notif_copy")}
-                    >
-                      {notifCopy && <CheckIcon size="small" />}
-                    </span>
-                    <div className="settings-checkbox-info">
-                      <span className="settings-checkbox-label">
-                        Copy operations
-                        <ChangedMark show={notifCopy !== DEFAULTS.notifCopy} />
-                      </span>
-                      <span className="settings-checkbox-desc">Show a notification when you copy.</span>
-                    </div>
-                  </label>
-                  <label className="settings-checkbox-row">
-                    <span
-                      className={`settings-checkbox${notifPaste ? " checked" : ""}`}
-                      onClick={() => toggleBoolSetting(notifPaste, setNotifPaste, "notif_paste")}
-                    >
-                      {notifPaste && <CheckIcon size="small" />}
-                    </span>
-                    <div className="settings-checkbox-info">
-                      <span className="settings-checkbox-label">
-                        Paste operations
-                        <ChangedMark show={notifPaste !== DEFAULTS.notifPaste} />
-                      </span>
-                      <span className="settings-checkbox-desc">Show a notification when you paste from the popup.</span>
-                    </div>
-                  </label>
-                </div>
-              )}
-            </div>
-            )}
-          </div>
-        </section>
-
-        {/* ── Sounds ── */}
-        <section className="set-section" id="set-sounds">
-          <div className="set-section-head">
-            <span className="set-section-icon"><SoundIcon size="large" /></span>
-            <h3 className="set-section-title">Sounds</h3>
-          </div>
-          <div className="set-group">
-            <div className="set-row">
-              <div className="set-row-info">
-                <span className="set-row-label">Test sounds</span>
-                <span className="set-row-desc">Hear what each one means.</span>
-              </div>
-              <div className="set-cue-tests">
-                {CUE_TESTS.map(({ cue, label }) => (
-                  <button
-                    key={cue}
-                    type="button"
-                    className="set-cue-test"
-                    onClick={() => playCue(cue, true)}
-                  >
-                    <PlayIcon />
-                    {label}
-                  </button>
-                ))}
-              </div>
-            </div>
-            {/* The expanding row goes last: the panel that slides out rounds off
-                the bottom of the label, so a row underneath would leave it
-                squared and running into the next one. */}
-            <div className="set-row set-row--stack">
-              <div className="set-row-header">
-                <div className="set-row-info">
-                  <span className="set-row-label">
-                    Sounds
-                    <ChangedMark show={sound !== DEFAULTS.sound} />
-                  </span>
-                  <span className="set-row-desc">
-                    Shared items, invites, and groups opening up.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  className={`settings-toggle${sound ? " active" : ""}`}
-                  onClick={handleSoundToggle}
-                  aria-pressed={sound}
-                >
-                  <span className="settings-toggle-knob" />
-                </button>
-              </div>
-              {(sound || soundClosing) && (
-                <div className={`set-child-checks${soundClosing ? " closing" : ""}`}>
-                  <label className="settings-checkbox-row">
-                    <span
-                      className={`settings-checkbox${soundCopy ? " checked" : ""}`}
-                      onClick={() => handleSoundCue("sound_copy")}
-                    >
-                      {soundCopy && <CheckIcon size="small" />}
-                    </span>
-                    <div className="settings-checkbox-info">
-                      <span className="settings-checkbox-label">
-                        Copying
-                        <ChangedMark show={soundCopy !== DEFAULTS.soundCopy} />
-                      </span>
-                      <span className="settings-checkbox-desc">
-                        A click when you copy in the app.
-                      </span>
-                    </div>
-                  </label>
-                  <label className="settings-checkbox-row">
-                    <span
-                      className={`settings-checkbox${soundPaste ? " checked" : ""}`}
-                      onClick={() => handleSoundCue("sound_paste")}
-                    >
-                      {soundPaste && <CheckIcon size="small" />}
-                    </span>
-                    <div className="settings-checkbox-info">
-                      <span className="settings-checkbox-label">
-                        Pasting
-                        <ChangedMark show={soundPaste !== DEFAULTS.soundPaste} />
-                      </span>
-                      <span className="settings-checkbox-desc">
-                        A click when you paste from the popup.
-                      </span>
-                    </div>
-                  </label>
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-
-        <section className="set-section" id="set-quick-paste">
-          <div className="set-section-head">
-            <span className="set-section-icon"><ClipboardIcon size="large" /></span>
-            <h3 className="set-section-title">Quick Paste</h3>
-          </div>
-          <div className="set-group">
-            <div className="set-row">
-              <div className="set-row-info">
-                <span className="set-row-label">
-                  Number-key paste slots
-                  <ChangedMark show={pasteSlots !== DEFAULTS.pasteSlots} />
-                </span>
-                <span className="set-row-desc">
-                  How many entries the quick paste popup numbers for one-key paste (keys 1-9, then 0).
-                </span>
-              </div>
-              <CustomSelect value={pasteSlots} options={SLOT_OPTIONS} onChange={handleSlotsChange} />
-            </div>
-          </div>
-        </section>
-
-
-        {/* ── Quick Paste ── */}
-
-        {/* ── History ── */}
-        <section className="set-section" id="set-history">
-          <div className="set-section-head">
-            <span className="set-section-icon"><HistoryIcon size="large" /></span>
-            <h3 className="set-section-title">History</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Keep history across restarts"
-              desc="Unsaved entries stay when the app or PC restarts. Pinned and Saved entries, and anything in the cloud or a group, are always kept. Applies to this PC only."
-              active={keepHistory}
-              defaultActive={DEFAULTS.keepHistory}
-              onToggle={handleKeepToggle}
-            />
-            <ToggleRow
-              label="Click a card to view it"
-              desc="A double click copies instead. Off, a click copies and a double click opens it too."
-              active={clickToView}
-              defaultActive={DEFAULTS.clickToView}
-              onToggle={() => {
-                const next = !clickToView;
-                setClickToView(next);
-                void invoke("set_setting", {
-                  key: CARD_CLICK_SETTING_KEY,
-                  value: next ? "view" : "copy",
-                });
-              }}
-            />
-            <ToggleRow
-              label="Auto-save copied entries"
-              desc="Automatically add every new clipboard entry to the Saved label. Applies to this PC only."
-              active={autosave}
-              defaultActive={DEFAULTS.autosave}
-              onToggle={() => toggleBoolSetting(autosave, setAutosave, "autosave")}
-            />
-            <ToggleRow
-              label="Move repeat copies to the top"
-              desc="Copying something already in your history moves it to the top instead of adding it again. Turn off to keep every copy. Applies to this PC only."
-              active={moveRepeats}
-              defaultActive={DEFAULTS.moveRepeats}
-              onToggle={() => toggleBoolSetting(moveRepeats, setMoveRepeats, "move_repeats")}
-            />
-            <ToggleRow
-              label="Keep password manager copies"
-              desc="When a password manager marks a copy as private, keep it as a secret, hidden until you choose to see it. Turn off to leave these copies out of your history. Applies to this PC only."
-              active={keepPasswordManagerCopies}
-              defaultActive={DEFAULTS.keepPasswordManagerCopies}
-              onToggle={() =>
-                toggleBoolSetting(
-                  keepPasswordManagerCopies,
-                  setKeepPasswordManagerCopies,
-                  "keep_password_manager_copies",
-                )
-              }
-            />
-            <SecretFormatsRow onChanged={setFormatsChanged} />
-            <ToggleRow
-              label="Keep paste popup open after copying"
-              desc="Copying an entry from the paste popup leaves it open. Pasting still closes it."
-              active={pasteKeepOpenAfterCopy}
-              defaultActive={DEFAULTS.pasteKeepOpenAfterCopy}
-              onToggle={() =>
-                toggleBoolSetting(
-                  pasteKeepOpenAfterCopy,
-                  setPasteKeepOpenAfterCopy,
-                  "paste_keep_open_after_copy",
-                )
-              }
-            />
-          </div>
-        </section>
-
-
-        {/* ── Data ── */}
-        <section className="set-section" id="set-data">
-          <div className="set-section-head">
-            <span className="set-section-icon"><FolderOpenIcon size="large" /></span>
-            <h3 className="set-section-title">Data</h3>
-          </div>
-          <div className="set-group">
-            <ToggleRow
-              label="Encrypt history and notes on this PC"
-              desc="The text of every entry and note in the local database is encrypted with a key kept in this PC's credential store. Images and files on disk are not. Turning this on or off rewrites every entry, which can take a few seconds."
-              active={encryptAtRest}
-              defaultActive={DEFAULTS.encryptAtRest}
-              onToggle={() => void handleEncryptToggle()}
-              disabled={encryptBusy}
-            />
-            {encryptAtRest && !encryptActive && !encryptBusy && !encryptError && (
-              <span className="set-row-desc set-row-desc--warn">
-                The key could not be read from this PC's credential store. New entries are stored in plain text until the app can read it again. Open the log folder for details.
-              </span>
-            )}
-            {encryptError && (
-              <span className="set-row-desc set-row-desc--warn">
-                Could not change encryption: {encryptError}
-              </span>
-            )}
-            <div className="set-row">
-              <div className="set-row-info">
-                <span className="set-row-label">Open data folder</span>
-                <span className="set-row-desc">
-                  Open the folder where your clipboard history, notes, and settings are stored.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="settings-action-btn"
-                onClick={() => invoke("open_data_folder")}
-              >
-                <FolderOpenIcon />
-                Open
-              </button>
-            </div>
-            <div className="set-row">
-              <div className="set-row-info">
-                <span className="set-row-label">Open log folder</span>
-                <span className="set-row-desc">
-                  Open the folder holding the app log. Attach app.log to a bug report.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="settings-action-btn"
-                onClick={() => invoke("open_log_folder")}
-              >
-                <FolderOpenIcon />
-                Open
-              </button>
-            </div>
-          </div>
-        </section>
-
-        {/* ── Updates ── */}
-        <section className="set-section" id="set-updates">
-          <div className="set-section-head">
-            <span className="set-section-icon"><DownloadIcon size="large" /></span>
-            <h3 className="set-section-title">Updates</h3>
-          </div>
-          <div className="set-group">
-            <div className="set-row set-row--stack">
-              <div className="set-row-header">
-                <div className="set-row-info">
-                  <span className="set-row-label">
-                    App version{appVersion && ` ${appVersion}`}
-                  </span>
-                  <span className="set-row-desc">
-                    {updateStatus ?? "Check whether a newer version has been released."}
-                  </span>
-                </div>
-                {/* Once downloaded, the only remaining step is the restart — so the
-                    button becomes that, rather than offering a second download. */}
-                {updater.stage === "ready" ? (
-                  <button
-                    type="button"
-                    className="settings-action-btn"
-                    onClick={updater.install}
-                    disabled={updateBusy}
-                  >
-                    <RefreshIcon />
-                    Restart &amp; install
-                  </button>
-                ) : updater.stage === "available" ? (
-                  <button
-                    type="button"
-                    className="settings-action-btn"
-                    onClick={updater.download}
-                    disabled={updateBusy}
-                  >
-                    <DownloadIcon />
-                    Download
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    className="settings-action-btn"
-                    onClick={handleCheckUpdates}
-                    disabled={updateBusy}
-                  >
-                    <RefreshIcon />
-                    {updater.stage === "checking" ? "Checking..." : "Check now"}
-                  </button>
-                )}
-              </div>
-              {updater.info?.notes &&
-                updater.stage !== "idle" &&
-                (() => {
-                  const notes = parseNotes(updater.info.notes);
-                  if (!hasParsedNotes(notes)) return null;
-                  return (
-                    <div className="set-update-notes">
-                      {notes.lead && (
-                        <p className="set-update-lead">{notes.lead}</p>
-                      )}
-                      {notes.sections.map((section, i) => (
-                        <div className="set-update-group" key={i}>
-                          {section.title && (
-                            <span className="set-update-section">
-                              {section.title}
-                            </span>
-                          )}
-                          <ul className="set-update-list">
-                            {section.items.map((item, j) => (
-                              <li key={j}>{item}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ))}
-                    </div>
-                  );
-                })()}
-            </div>
-            <ToggleRow
-              label="Check for updates automatically"
-              desc="Look for a newer version shortly after the app starts."
-              active={autoCheckUpdates}
-              defaultActive={DEFAULTS.autoCheckUpdates}
-              onToggle={handleAutoCheckToggle}
-            />
-            {/* The startup install runs in the splash, which Linux does not have. */}
-            {!isLinux && (
-              <ToggleRow
-                label="Install updates automatically"
-                desc="When a newer version is found at startup, download and install it on the spot, then reopen. Nothing installs while you are working. Needs automatic checks on."
-                active={autoInstallUpdates}
-                defaultActive={DEFAULTS.autoInstallUpdates}
-                disabled={!autoCheckUpdates}
-                onToggle={() =>
-                  toggleBoolSetting(autoInstallUpdates, setAutoInstallUpdates, "auto_install_updates")
-                }
-              />
-            )}
-            <ToggleRow
-              label="Get beta versions"
-              desc="Receive new features early, alongside every normal release. Betas are tested less, so expect the occasional rough edge. Turning this off stops future betas. It cannot move you back to an older version."
-              active={betaChannel}
-              defaultActive={DEFAULTS.betaChannel}
-              onToggle={handleBetaToggle}
-            />
-          </div>
-        </section>
-
-        <DeveloperSection
-          enabled={developerMode}
-          onChanged={setDevChanged}
-          toggle={
-            <ToggleRow
-              label="Developer options"
-              desc="Use your own server, inspect the sync connection, and read updates from another feed. The settings appear below once this is on."
-              active={developerMode}
-              defaultActive={DEFAULTS.developerMode}
-              onToggle={() => {
-                if (developerMode) {
-                  toggleBoolSetting(developerMode, setDeveloperMode, "developer_mode");
-                } else {
-                  setDevConfirm(true);
-                }
-              }}
-            />
-          }
+        <SettingsNav
+          sections={SECTIONS}
+          active={activeSection}
+          marked={changedSections}
+          onSelect={openSection}
+          query={query}
+          onQuery={setQuery}
         />
+        <div className="settings-inner">
+          <p className="set-search-empty">No setting matches. Try another word.</p>
+
+          <Section {...page("set-general")}>
+            <Block title="Startup">
+              <ToggleRow
+                label="Run on startup"
+                desc={`Opens the app when you sign in to this computer.${import.meta.env.DEV ? " Disabled in dev builds." : ""}`}
+                active={runOnStartup}
+                defaultActive={DEFAULTS.runOnStartup}
+                onToggle={handleRunOnStartupToggle}
+                disabled={autostartEnableBlocked}
+              />
+              <ToggleRow
+                label="Start minimized"
+                desc="Starts in the system tray, with no window."
+                active={startMinimized}
+                defaultActive={DEFAULTS.startMinimized}
+                onToggle={handleStartMinimizedToggle}
+              />
+              {!isLinux && (
+                <ToggleRow
+                  label="Splash screen"
+                  desc="A small notice while the app starts."
+                  active={showSplash}
+                  defaultActive={DEFAULTS.showSplash}
+                  onToggle={() => toggleBoolSetting(showSplash, setShowSplash, "show_splash")}
+                />
+              )}
+            </Block>
+            <Block title="Window">
+              <ToggleRow
+                label="Close to system tray"
+                desc="The app keeps running when you close the window."
+                active={closeToTray}
+                defaultActive={DEFAULTS.closeToTray}
+                onToggle={handleCloseToTrayToggle}
+              />
+            </Block>
+          </Section>
+
+          <Section {...page("set-clipboard")}>
+            <Block title="History">
+              <ToggleRow
+                label="Keep history across restarts"
+                desc="Pinned, Saved, cloud and group items are always kept."
+                active={keepHistory}
+                defaultActive={DEFAULTS.keepHistory}
+                onToggle={handleKeepToggle}
+              />
+              <ToggleRow
+                label="Auto-save copied entries"
+                desc="Adds each new copy to the Saved label."
+                active={autosave}
+                defaultActive={DEFAULTS.autosave}
+                onToggle={() => toggleBoolSetting(autosave, setAutosave, "autosave")}
+              />
+              <ToggleRow
+                label="Move repeat copies to the top"
+                desc="Off, copying something again adds it again."
+                active={moveRepeats}
+                defaultActive={DEFAULTS.moveRepeats}
+                onToggle={() => toggleBoolSetting(moveRepeats, setMoveRepeats, "move_repeats")}
+              />
+            </Block>
+            <Block title="Cards">
+              <ToggleRow
+                label="Click a card to view it"
+                desc={clickToView ? "A double click copies it." : "Off, a click copies it and a double click opens it."}
+                active={clickToView}
+                defaultActive={DEFAULTS.clickToView}
+                onToggle={() => {
+                  const next = !clickToView;
+                  setClickToView(next);
+                  void invoke("set_setting", {
+                    key: CARD_CLICK_SETTING_KEY,
+                    value: next ? "view" : "copy",
+                  });
+                }}
+              />
+              <ToggleRow
+                label="Sync badges on cards"
+                desc="A cloud icon shows which items have synced."
+                active={showSyncBadges}
+                defaultActive={DEFAULTS.showSyncBadges}
+                onToggle={() => toggleBoolSetting(showSyncBadges, setShowSyncBadges, "show_sync_badges")}
+              />
+            </Block>
+          </Section>
+
+          <Section {...page("set-popups")}>
+            <Block title="Copy">
+              <ToggleRow
+                label="Copy popup"
+                desc="Shows what was saved. Off, the shortcut still saves it."
+                active={copyPopup}
+                defaultActive={DEFAULTS.copyPopup}
+                onToggle={() => void setPopupEnabled("copy", !copyPopup)}
+              />
+              <ShortcutRow
+                label="Copy shortcut"
+                hotkey={hotkeys.copy}
+                onRecord={(acc) => setShortcut("copy", acc)}
+                onReset={() => void setShortcut("copy", null)}
+              />
+              {hotkeyWarning("copy")}
+            </Block>
+            <Block title="Quick paste">
+              <ToggleRow
+                label="Quick paste popup"
+                desc="Your recent and pinned items, ready to paste."
+                active={pastePopup}
+                defaultActive={DEFAULTS.pastePopup}
+                onToggle={() => void setPopupEnabled("paste", !pastePopup)}
+              />
+              <ShortcutRow
+                label="Quick paste shortcut"
+                desc={pastePopup ? undefined : "Turn on the quick paste popup to use it."}
+                hotkey={hotkeys.paste}
+                disabled={!pastePopup}
+                onRecord={(acc) => setShortcut("paste", acc)}
+                onReset={() => void setShortcut("paste", null)}
+              />
+              {hotkeyWarning("paste")}
+              <div className="set-row">
+                <RowInfo
+                  label="Number keys"
+                  desc="How many items you can paste with one key."
+                  changed={pasteSlots !== DEFAULTS.pasteSlots}
+                />
+                <NumberSelect
+                  label="Number keys"
+                  value={pasteSlots}
+                  options={SLOT_OPTIONS}
+                  onChange={handleSlotsChange}
+                />
+              </div>
+              <ToggleRow
+                label="Stay open after copying"
+                desc="Pasting still closes the popup."
+                active={pasteKeepOpenAfterCopy}
+                defaultActive={DEFAULTS.pasteKeepOpenAfterCopy}
+                onToggle={() => toggleBoolSetting(pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy, "paste_keep_open_after_copy")}
+              />
+            </Block>
+          </Section>
+
+          <Section {...page("set-alerts")}>
+            <Block title="Notifications">
+              <ToggleRow
+                label="Desktop notifications"
+                desc="While the app is in the background."
+                active={osNotifications}
+                defaultActive={DEFAULTS.osNotifications}
+                onToggle={() => toggleBoolSetting(osNotifications, setOsNotifications, "os_notifications")}
+              />
+              {!isLinux && (
+                <ToggleRow
+                  label="In-app popup"
+                  desc="A small message at the bottom right of the screen."
+                  active={notificationEnabled}
+                  defaultActive={DEFAULTS.notificationEnabled}
+                  onToggle={() => toggleBoolSetting(notificationEnabled, setNotificationEnabled, "notification")}
+                >
+                  <SubToggle
+                    label="When you copy"
+                    active={notifCopy}
+                    defaultActive={DEFAULTS.notifCopy}
+                    onToggle={() => toggleBoolSetting(notifCopy, setNotifCopy, "notif_copy")}
+                  />
+                  <SubToggle
+                    label="When you paste"
+                    active={notifPaste}
+                    defaultActive={DEFAULTS.notifPaste}
+                    onToggle={() => toggleBoolSetting(notifPaste, setNotifPaste, "notif_paste")}
+                  />
+                </ToggleRow>
+              )}
+            </Block>
+            <Block title="Sounds">
+              <ToggleRow
+                label="Sounds"
+                desc="Shared items, invites and groups."
+                active={sound}
+                defaultActive={DEFAULTS.sound}
+                onToggle={handleSoundToggle}
+              >
+                <SubToggle
+                  label="When you copy"
+                  active={soundCopy}
+                  defaultActive={DEFAULTS.soundCopy}
+                  onToggle={() => handleSoundCue("sound_copy")}
+                />
+                <SubToggle
+                  label="When you paste"
+                  active={soundPaste}
+                  defaultActive={DEFAULTS.soundPaste}
+                  onToggle={() => handleSoundCue("sound_paste")}
+                />
+              </ToggleRow>
+              <div className="set-row">
+                <RowInfo label="Test sounds" />
+                <div className="set-tests">
+                  {CUE_TESTS.map(({ cue, label }) => (
+                    <button
+                      key={cue}
+                      type="button"
+                      className="settings-action-btn"
+                      onClick={() => playCue(cue, true)}
+                    >
+                      <PlayIcon />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </Block>
+            <Block title="Ask before" words="confirm confirmation">
+              <ToggleRow
+                label="Deleting synced items"
+                desc="This also removes them from your other devices."
+                active={confirmSyncDelete}
+                defaultActive={DEFAULTS.confirmSyncDelete}
+                onToggle={() => toggleBoolSetting(confirmSyncDelete, setConfirmSyncDelete, CONFIRM_SYNC_DELETE_KEY)}
+              />
+              <ToggleRow
+                label="Removing from a group"
+                desc="This removes it for everyone in the group."
+                active={confirmGroupRemove}
+                defaultActive={DEFAULTS.confirmGroupRemove}
+                onToggle={() => toggleBoolSetting(confirmGroupRemove, setConfirmGroupRemove, CONFIRM_GROUP_REMOVE_KEY)}
+              />
+              <ToggleRow
+                label="Removing everything from the cloud"
+                desc="This also removes it all from your other devices."
+                active={confirmCloudRemove}
+                defaultActive={DEFAULTS.confirmCloudRemove}
+                onToggle={() => toggleBoolSetting(confirmCloudRemove, setConfirmCloudRemove, CONFIRM_CLOUD_REMOVE_KEY)}
+              />
+            </Block>
+          </Section>
+
+          <Section {...page("set-privacy")}>
+            <Block title="Privacy">
+              <ToggleRow
+                label="Encrypt history and notes"
+                desc="Text only, not images or files. Switching can take a few seconds."
+                active={encryptAtRest}
+                defaultActive={DEFAULTS.encryptAtRest}
+                onToggle={() => void handleEncryptToggle()}
+                disabled={encryptBusy}
+              />
+              {encryptAtRest && !encryptActive && !encryptBusy && !encryptError && (
+                <p className="set-row-desc set-row-desc--warn">
+                  The key could not be read from this PC's credential store. New entries are stored in plain text until the app can read it again. Open the log folder for details.
+                </p>
+              )}
+              {encryptError && (
+                <p className="set-row-desc set-row-desc--warn">
+                  Could not change encryption: {encryptError}
+                </p>
+              )}
+              <ToggleRow
+                label="Keep password manager copies"
+                desc="Kept as secrets, hidden until you choose to see them."
+                active={keepPasswordManagerCopies}
+                defaultActive={DEFAULTS.keepPasswordManagerCopies}
+                onToggle={() => toggleBoolSetting(keepPasswordManagerCopies, setKeepPasswordManagerCopies, "keep_password_manager_copies")}
+              />
+              <SecretFormatsRow onChanged={setFormatsChanged} />
+            </Block>
+            <Block title="Files on this PC">
+              <div className="set-row">
+                <RowInfo label="Data folder" desc="Your history, notes and settings." />
+                <button
+                  type="button"
+                  className="settings-action-btn"
+                  onClick={() => invoke("open_data_folder")}
+                >
+                  <FolderOpenIcon />
+                  Open
+                </button>
+              </div>
+              <div className="set-row">
+                <RowInfo label="Log folder" desc="Attach app.log to a bug report." />
+                <button
+                  type="button"
+                  className="settings-action-btn"
+                  onClick={() => invoke("open_log_folder")}
+                >
+                  <FolderOpenIcon />
+                  Open
+                </button>
+              </div>
+            </Block>
+          </Section>
+
+          <Section {...page("set-updates")}>
+            <Block title="App updates">
+              <div className="set-row set-row--stack">
+                <div className="set-row-header">
+                  <RowInfo
+                    label={appVersion ? `Version ${appVersion}` : "Version"}
+                    desc={updateStatus ?? "See if a newer version is out."}
+                  />
+                  {/* Once downloaded, the only remaining step is the restart — so the
+                      button becomes that, rather than offering a second download. */}
+                  {updater.stage === "ready" ? (
+                    <button
+                      type="button"
+                      className="settings-action-btn"
+                      onClick={updater.install}
+                      disabled={updateBusy}
+                    >
+                      <RefreshIcon />
+                      Restart &amp; install
+                    </button>
+                  ) : updater.stage === "available" ? (
+                    <button
+                      type="button"
+                      className="settings-action-btn"
+                      onClick={updater.download}
+                      disabled={updateBusy}
+                    >
+                      <DownloadIcon />
+                      Download
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="settings-action-btn"
+                      onClick={handleCheckUpdates}
+                      disabled={updateBusy}
+                    >
+                      <RefreshIcon />
+                      {updater.stage === "checking" ? "Checking..." : "Check now"}
+                    </button>
+                  )}
+                </div>
+                {updater.info?.notes &&
+                  updater.stage !== "idle" &&
+                  (() => {
+                    const notes = parseNotes(updater.info.notes);
+                    if (!hasParsedNotes(notes)) return null;
+                    return (
+                      <div className="set-update-notes">
+                        {notes.lead && (
+                          <p className="set-update-lead">{notes.lead}</p>
+                        )}
+                        {notes.sections.map((section, i) => (
+                          <div className="set-update-group" key={i}>
+                            {section.title && (
+                              <span className="set-update-section">
+                                {section.title}
+                              </span>
+                            )}
+                            <ul className="set-update-list">
+                              {section.items.map((item, j) => (
+                                <li key={j}>{item}</li>
+                              ))}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
+              </div>
+              <ToggleRow
+                label="Check automatically"
+                desc="Shortly after the app starts."
+                active={autoCheckUpdates}
+                defaultActive={DEFAULTS.autoCheckUpdates}
+                onToggle={handleAutoCheckToggle}
+              />
+              {/* The startup install runs in the splash, which Linux does not have. */}
+              {!isLinux && (
+                <ToggleRow
+                  label="Install automatically"
+                  desc={autoCheckUpdates ? "At startup, never while you are working." : "Turn on automatic checks to use it."}
+                  active={autoInstallUpdates}
+                  defaultActive={DEFAULTS.autoInstallUpdates}
+                  onToggle={() => toggleBoolSetting(autoInstallUpdates, setAutoInstallUpdates, "auto_install_updates")}
+                  disabled={!autoCheckUpdates}
+                />
+              )}
+              <ToggleRow
+                label="Beta versions"
+                desc="New features early, but less tested. Turning this off does not bring back an older version."
+                active={betaChannel}
+                defaultActive={DEFAULTS.betaChannel}
+                onToggle={handleBetaToggle}
+              />
+            </Block>
+            <Block title="Advanced">
+              <ToggleRow
+                label="Developer options"
+                desc="Your own server, the sync connection and another update feed."
+                active={developerMode}
+                defaultActive={DEFAULTS.developerMode}
+                onToggle={() => {
+                  if (developerMode) {
+                    toggleBoolSetting(developerMode, setDeveloperMode, "developer_mode");
+                  } else {
+                    setDevConfirm(true);
+                  }
+                }}
+              />
+              {developerMode && <DeveloperTools onChanged={setDevChanged} />}
+            </Block>
+          </Section>
+
         <ConfirmDeleteDialog
           open={devConfirm}
           title="Turn on Developer options?"
@@ -1152,7 +802,7 @@ const SettingsScreen: React.FC = () => {
             toggleBoolSetting(false, setDeveloperMode, "developer_mode");
           }}
         />
-      </div>
+        </div>
       </div>
     </div>
   );

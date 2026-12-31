@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { ActivityIcon, CodeIcon, RefreshIcon } from "../../icons";
+import { ActivityIcon, RefreshIcon } from "../../icons";
 import { NAVIGATE_EVENT } from "../../../types";
 import type {
   BackendProfile,
@@ -14,7 +14,7 @@ import type {
 } from "../../../types";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { ChangedMark } from "./ChangedMark";
-import "./DeveloperSection.css";
+import "./DeveloperTools.css";
 
 // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -99,33 +99,14 @@ const Stat: React.FC<{
   </div>
 );
 
-// ── Section ───────────────────────────────────────────────────────────
+// ── The rows ───────────────────────────────────────────────────────────
 
-/**
- * The Developer group: the switch first, and the tools under it once it is on.
- * The switch row is rendered by the Settings screen (it owns the setting and
- * the confirmation), and handed in here so it sits inside this section.
- */
-const DeveloperSection: React.FC<{
-  enabled: boolean;
-  toggle: React.ReactNode;
-  /** Whether a custom server or an update feed is set, for the page list's mark. */
+/** The backend profile, the connection panel and the update feed: the rows under
+ *  Developer options once it is on. */
+const DeveloperTools: React.FC<{
+  /** Whether a custom server or an update feed is set, for the section list's mark. */
   onChanged: (changed: boolean) => void;
-}> = ({ enabled, toggle, onChanged }) => (
-  <section className="set-section dev-section" id="set-developer">
-    <div className="set-section-head">
-      <span className="set-section-icon"><CodeIcon size="large" /></span>
-      <h3 className="set-section-title">Developer</h3>
-    </div>
-    <div className="set-group">
-      {toggle}
-      {enabled && <DeveloperTools onChanged={onChanged} />}
-    </div>
-  </section>
-);
-
-/** The backend profile, the connection panel and the update feed. */
-const DeveloperTools: React.FC<{ onChanged: (changed: boolean) => void }> = ({ onChanged }) => {
+}> = ({ onChanged }) => {
   const [config, setConfig] = useState<DevConfig | null>(null);
   const [draft, setDraft] = useState<BackendProfile | null>(null);
   const [busy, setBusy] = useState<"discover" | "test" | "save" | "reset" | null>(null);
@@ -313,7 +294,7 @@ const DeveloperTools: React.FC<{ onChanged: (changed: boolean) => void }> = ({ o
       applyConfig(c);
       setFeedNotice(
         c.update_feed_url
-          ? "Saved. Check now in Updates reads the custom feed."
+          ? "Saved. Check now reads the custom feed."
           : "Saved. Updates come from the default feeds again.",
       );
     } catch (e) {
@@ -695,4 +676,4 @@ const DeveloperTools: React.FC<{ onChanged: (changed: boolean) => void }> = ({ o
   );
 };
 
-export default DeveloperSection;
+export default DeveloperTools;

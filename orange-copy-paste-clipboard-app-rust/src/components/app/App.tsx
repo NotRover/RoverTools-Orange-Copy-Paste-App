@@ -821,7 +821,7 @@ const App: React.FC = () => {
         setScreen("account");
       }),
     );
-    // A screen asking for another one, by window event (Settings > Developer
+    // A screen asking for another one, by window event (Settings > Updates
     // sends the user to Account to sign out).
     const onNavigate = (e: Event) => {
       if (!cancelled) setScreen((e as CustomEvent<AppScreen>).detail);
