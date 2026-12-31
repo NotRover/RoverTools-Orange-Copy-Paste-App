@@ -75,6 +75,8 @@
   --tint: color-mix(in srgb, var(--text) 5%, transparent);
   /* Text and icons on a solid accent tile. */
   --accent-ink: color-mix(in srgb, var(--accent) 14%, #000);
+  /* A warning in words. Plain amber is too pale to read on white. */
+  --amber-text: color-mix(in srgb, var(--amber) 62%, var(--text));
   /* Text and icons on any other solid colour: a red button, a badge, a photo. */
   --on-color: #fff;
   /* Around the control the keyboard is on, and around a field being typed in. */

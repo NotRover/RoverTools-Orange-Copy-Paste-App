@@ -285,7 +285,6 @@
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
-  opacity: 0.65;
 }
 
 .ns-card-sync--synced {
@@ -302,7 +301,6 @@
 
 .ns-card-sync--shared {
   color: var(--accent);
-  opacity: 0.8;
 }
 
 .ns-card-sync-count {

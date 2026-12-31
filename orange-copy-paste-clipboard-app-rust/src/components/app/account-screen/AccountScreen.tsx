@@ -28,34 +28,18 @@ import {
   readStatus,
   readUsage,
 } from "../../../reads";
-import { coalesce, deriveDisplayKind, formatBytes, usagePercent } from "../../../types";
+import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
 import { userError } from "../../../userError";
 import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
 import { showOnlyNotesCloud } from "../notes-screen/notes-filter/NotesFilterDropdown";
 import {
-  AndroidIcon,
-  AppleIcon,
-  ClipboardIcon,
   GoogleIcon,
-  LinuxIcon,
-  NotesIcon,
-  WindowsIcon,
   AlertIcon,
-  BarChartIcon,
   CheckIcon,
-  ChevronDownIcon,
-  ChevronRightIcon,
-  ChevronUpIcon,
-  CloudIcon,
   CloudDoneIcon,
   CloudUploadIcon,
-  DesktopIcon,
   KeyIcon,
-  LogoutIcon,
-  PackageIcon,
-  ServerIcon,
-  LayersIcon,
 } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { haltedText } from "../offline-bar/OfflineBar";
@@ -68,10 +52,10 @@ import {
 } from "../../../hooks/useWindowRefocus";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { disableCloudRemoveConfirm, shouldConfirmCloudRemove } from "../../../confirmDelete";
-import { UserAvatar } from "../../UserAvatar";
-// The scroll container reuses .settings-screen; everything else is acct-*/auth-*.
+// The scroll container and the two columns are the ones Settings uses.
 import { Button } from "../../../design/Button";
 import { Checkbox, Segmented, TextField } from "../../../design/Fields";
+import { Block, RowInfo, ToggleRow } from "../../../design/Rows";
 import "../settings-screen/SettingsScreen.css";
 import "./AccountScreen.css";
 import {
@@ -81,6 +65,11 @@ import {
   trackBulk,
   type BulkState,
 } from "./bulkProgress";
+import { BulkBar } from "./BulkBar";
+import { DeviceRows } from "./DeviceRows";
+import { HeldItems, type HeldRow } from "./HeldItems";
+import { ProfilePanel } from "./ProfilePanel";
+import { SideColumn } from "./SideColumn";
 
 /** How long the sign-in screen waits on the browser before offering a retry. */
 const OAUTH_WAIT_MS = 120_000;
@@ -93,11 +82,6 @@ type UnsyncedPreview = {
   free_bytes: number;
   images_that_fit: number;
 };
-
-const MODE_OPTIONS: { value: SyncMode; label: string }[] = [
-  { value: "realtime", label: "Realtime" },
-  { value: "manual", label: "Manual" },
-];
 
 /** Lets a burst of syncs settle before the server is asked for new counts. */
 const RECOUNT_DELAY_MS = 400;
@@ -127,18 +111,6 @@ function restoreText({ restored, downloading }: RestoreOutcome): string {
   return `Restored ${items(restored)}.${more}`;
 }
 
-/** Pick the OS logo from the reported platform string (Rust's
- *  `std::env::consts::OS`: "windows", "macos", "ios", "android", "linux").
- *  Anything unrecognised shows a plain monitor. */
-function deviceIcon(platform: string) {
-  const p = platform.toLowerCase();
-  if (p.includes("windows") || p.includes("win32")) return WindowsIcon;
-  if (p.includes("mac") || p.includes("darwin") || p.includes("ios")) return AppleIcon;
-  if (p.includes("android")) return AndroidIcon;
-  if (p.includes("linux")) return LinuxIcon;
-  return DesktopIcon;
-}
-
 // ── Account & Cloud Sync screen ───────────────────────────────────────
 // Owns identity and personal backup: sign in/up (email + Google), the
 // account itself, devices and storage, and how this device applies its own
@@ -161,19 +133,13 @@ interface AccountScreenProps {
   onResetCodeConsumed?: () => void;
 }
 
-/** The order kinds are shown in, and the order they stack in the bar. Fixed
- *  rather than sorted by count, so a row does not move under the pointer when
- *  something is copied while the panel is open. */
-const COMPOSITION_ORDER: DisplayKind[] = [
-  "text",
-  "url",
-  "html",
-  "image",
-  "document",
-  "file",
-  "folder",
-  "video",
-];
+/** The order kinds are shown in, on this device and in the cloud. Fixed rather
+ *  than sorted by count, so a row does not move under the pointer when something
+ *  is copied while the screen is open. Kinds with like colors stand apart: the
+ *  ring closes on itself, so text parts images from files. */
+const KIND_ORDER = ["text", "image", "url", "html", "document", "folder", "video", "notes", "file"];
+const inOrder = (a: HeldRow, b: HeldRow) =>
+  KIND_ORDER.indexOf(a.key) - KIND_ORDER.indexOf(b.key);
 
 const AccountScreen: React.FC<AccountScreenProps> = ({
   entries,
@@ -190,7 +156,6 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     KEPT.status,
     null,
   );
-  const [showSkipped, setShowSkipped] = useState(false);
   const [syncMode, setSyncMode] = useKept<SyncMode>(KEPT.mode, "realtime");
   const [devices] = useKept<SyncDevice[]>(KEPT.devices, []);
   // Live presence overrides on top of the server snapshot (device.online):
@@ -289,7 +254,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   const [deviceError, setDeviceError] = useState<string | null>(null);
 
   // Per-entry sync state for this device, already kept fresh by its own
-  // listeners - the stats tiles read it rather than polling for themselves.
+  // listeners - the item counts read it rather than polling for themselves.
   const entryStates = useEntrySyncStates();
 
   // What the account uses on the server: null until the first successful read,
@@ -885,7 +850,10 @@ Keep this. It is the only way back into your synced items if you forget your pas
           label: `${syncStatus.pending_count} waiting`,
         }
       : syncStatus.connected
-      ? { kind: "connected", label: "Synced" }
+      ? {
+          kind: "connected",
+          label: lastSynced ? `Synced ${formatLastSynced(lastSynced)}` : "Synced",
+        }
       : syncStatus.pending_count > 0
         ? { kind: "pending", label: `${syncStatus.pending_count} pending` }
         : { kind: "offline", label: "Offline" };
@@ -903,20 +871,18 @@ Keep this. It is the only way back into your synced items if you forget your pas
       const kind = deriveDisplayKind(entry);
       counts[kind] = (counts[kind] ?? 0) + 1;
     }
-    const rows = COMPOSITION_ORDER.filter((k) => (counts[k] ?? 0) > 0).map(
-      (kind) => ({
-        key: kind as string,
-        tint: kind as string,
-        label: TYPE_LABELS[kind],
-        count: counts[kind],
-        open: () => {
-          showOnlyKinds([kind]);
-          onNavigate("clipboard");
-        },
-      }),
-    );
+    const rows: HeldRow[] = (Object.keys(counts) as DisplayKind[]).map((kind) => ({
+      key: kind,
+      tint: kind,
+      label: TYPE_LABELS[kind],
+      count: counts[kind],
+      open: () => {
+        showOnlyKinds([kind]);
+        onNavigate("clipboard");
+      },
+    }));
     // Notes are not a clipboard kind, but they are half of what the app holds,
-    // so leaving them out would make the bar describe a smaller app than the
+    // so leaving them out would make the ring describe a smaller app than the
     // one on screen.
     if (notes.length > 0) {
       rows.push({
@@ -928,7 +894,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
       });
     }
     const total = rows.reduce((n, r) => n + r.count, 0);
-    return { rows, total };
+    return { rows: rows.sort(inOrder), total };
   }, [entries, notes, onNavigate]);
 
   // An item that synced, or left the server, makes the last count wrong. The
@@ -989,19 +955,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
     [onNavigate],
   );
 
-  // The same bar as "On this device", for what the account holds on the
+  // The same ring as "This device", for what the account holds on the
   // server. Kinds come from the server's plaintext `kind` label, so this is
   // coarser than the local one on purpose - URL, document and folder are read
   // out of content the server never sees.
   const cloudComposition = useMemo(() => {
     if (!cloudCount || cloudCount.total === 0) return null;
-    const rows: {
-      key: string;
-      tint: string;
-      label: string;
-      count: number;
-      open: () => void;
-    }[] = [
+    const kinds: HeldRow[] = [
       {
         key: "text",
         tint: "text",
@@ -1037,8 +997,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
         count: cloudCount.notes,
         open: () => openCloudRow("notes"),
       },
-    ].filter((r) => r.count > 0);
-    return { rows, total: cloudCount.total };
+    ];
+    const rows = kinds.filter((r) => r.count > 0);
+    return { rows: rows.sort(inOrder), total: cloudCount.total };
   }, [cloudCount, openCloudRow]);
 
   // Which bar the panel opens on, remembered across visits and runs: a user who
@@ -1067,46 +1028,31 @@ Keep this. It is the only way back into your synced items if you forget your pas
         ? composition
         : null;
 
-  // How much of each cloud figure this device also holds. The server counts
+  // How much of what the cloud holds this device also has. The server counts
   // only what this account wrote, so an item another member shared stays out:
   // this device has a sync state for those too.
   const remoteKeys = useRemoteEntryKeys();
-  const heldHere = (kind: "clipboard" | "note", items: { id: string }[]) =>
-    items.filter(({ id }) => {
-      const key = `${kind}:${id}`;
-      return entryStates[key] === "synced" && !remoteKeys.has(key);
-    }).length;
-  const heldHint = (held: number, total: number | undefined) => {
-    if (total === undefined) return "Not counted yet";
-    if (total === 0) return "Nothing on the server";
-    if (held >= total) return "All of them are on this device";
-    return `${held.toLocaleString()} of them ${held === 1 ? "is" : "are"} on this device`;
-  };
-
-  // Still queued here, for the "Waiting to upload" row.
-  const deviceTally = Object.entries(entryStates).reduce(
-    (acc, [key, state]) => {
-      if (state !== "pending") return acc;
-      acc.waiting += 1;
-      if (key.startsWith("note:")) acc.waitingNotes += 1;
-      else acc.waitingClipboard += 1;
-      return acc;
-    },
-    { waiting: 0, waitingClipboard: 0, waitingNotes: 0 },
-  );
+  const heldNote = (() => {
+    if (cloudOpening) return "Syncing first...";
+    if (statsView === "device")
+      return composition.total === 0 ? "Nothing here yet." : null;
+    if (cloudCounting) return "Counting...";
+    if (!cloudCount) return "Not counted yet.";
+    if (cloudCount.total === 0) return "Nothing in the cloud yet.";
+    const isHeld = (key: string) => entryStates[key] === "synced" && !remoteKeys.has(key);
+    const here =
+      entries.filter((e) => isHeld(`clipboard:${e.id}`)).length +
+      notes.filter((n) => isHeld(`note:${n.id}`)).length;
+    return here >= cloudCount.total
+      ? "All also on this device"
+      : `${here.toLocaleString()} also on this device`;
+  })();
 
   // Presence resolves from the server snapshot unless a WS event overrode it;
   // the current device is always shown online.
   const isDeviceOnline = (d: SyncDevice) =>
     d.is_current || (presenceOverrides[d.id] ?? d.online);
-  const onlineDevices = shownDevices.filter(isDeviceOnline).length;
 
-  // Queue detail that the old status pill folded into its label — kept as a
-  // second line so nothing is lost when the pill says "Synced".
-  const queueNote =
-    syncStatus && syncStatus.pending_count > 0 && status.kind !== "pending"
-      ? `${syncStatus.pending_count} change${syncStatus.pending_count === 1 ? "" : "s"} waiting to upload`
-      : null;
   // Entries the server would not take. The count alone said nothing about which
   // items or why, so it opens a list carrying the reason for each.
   const skipped = syncStatus?.skipped ?? [];
@@ -1124,6 +1070,26 @@ Keep this. It is the only way back into your synced items if you forget your pas
     return [...byReason.entries()].sort((a, b) => b[1].length - a[1].length);
   }, [skipped]);
 
+  // What the panel says under the status, the most pressing first.
+  const halted = haltedText(syncStatus);
+  const pending = syncStatus?.pending_count ?? 0;
+  const panelNotes: { text: string; warn?: boolean }[] = [];
+  if (halted) panelNotes.push({ text: halted, warn: true });
+  if (accountPlan?.in_grace)
+    panelNotes.push({
+      text: `Your ${accountPlan.name} plan has ended. Its limits still apply for now.`,
+      warn: true,
+    });
+  if (skippedCount > 0)
+    panelNotes.push({ text: `${skippedCount.toLocaleString()} not synced`, warn: true });
+  if (pending > 0 && status.kind !== "pending")
+    panelNotes.push({
+      text: `${pending.toLocaleString()} change${pending === 1 ? "" : "s"} waiting to upload`,
+    });
+  // The last sync matters most while there is no connection.
+  if (lastSynced && status.kind !== "connected")
+    panelNotes.push({ text: `Last sync ${formatLastSynced(lastSynced)}` });
+
   const handleDismissSkipped = async () => {
     try {
       await invoke("sync_clear_skipped");
@@ -1132,7 +1098,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
     } catch {
       /* clearing a local report can't fail in a way the user can act on */
     }
-    setShowSkipped(false);
   };
 
   const [pushingOld, setPushingOld] = useState(false);
@@ -1159,13 +1124,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const progress = bulk.progress;
   const pushResult = bulk.result;
 
-  const pct = progress
-    ? Math.min(
-        100,
-        Math.round((progress.done / Math.max(1, progress.total)) * 100),
-      )
-    : 0;
-
   // Measured before anything is sent, so an upload that cannot fit says so up
   // front instead of failing one image at a time.
   const [plan, setPlan] = useState<UnsyncedPreview | null>(null);
@@ -1173,23 +1131,23 @@ Keep this. It is the only way back into your synced items if you forget your pas
   const startUpload = async () => {
     setPlan(null);
     setPushingOld(true);
-    setBulkResult(null);
+    setBulkResult(null, "upload");
     try {
       const keys = await invoke<string[]>("sync_push_unsynced");
       if (keys.length === 0) {
-        setBulkResult("Everything on this device is already synced.");
+        setBulkResult("Everything on this device is already synced.", "upload");
       } else {
         void trackBulk(keys, "upload");
       }
     } catch (e) {
-      setBulkResult(userError(e, "Could not start the upload."));
+      setBulkResult(userError(e, "Could not start the upload."), "upload");
     }
     setPushingOld(false);
   };
 
   const handlePushUnsynced = async () => {
     setPushingOld(true);
-    setBulkResult(null);
+    setBulkResult(null, "upload");
     let preview: UnsyncedPreview;
     try {
       preview = await invoke<UnsyncedPreview>("sync_preview_unsynced");
@@ -1201,7 +1159,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
     }
     setPushingOld(false);
     if (preview.total === 0) {
-      setBulkResult("Everything on this device is already synced.");
+      setBulkResult("Everything on this device is already synced.", "upload");
       return;
     }
     // Only worth interrupting for when some of it genuinely will not fit.
@@ -1216,19 +1174,20 @@ Keep this. It is the only way back into your synced items if you forget your pas
   // delete on the server, so the other devices lose their copies too.
   const [unpushing, setUnpushing] = useState(false);
   const [unpushConfirm, setUnpushConfirm] = useState(false);
+  const bulkBusy = pushingOld || unpushing || progress !== null;
   const handleUnpushAll = async () => {
     setUnpushConfirm(false);
     setUnpushing(true);
-    setBulkResult(null);
+    setBulkResult(null, "remove");
     try {
       const keys = await invoke<string[]>("sync_unpush_all");
       if (keys.length === 0) {
-        setBulkResult("Nothing on this device is synced right now.");
+        setBulkResult("Nothing on this device is synced right now.", "remove");
       } else {
         void trackBulk(keys, "remove");
       }
     } catch (e) {
-      setBulkResult(userError(e, "Could not remove them."));
+      setBulkResult(userError(e, "Could not remove them."), "remove");
     }
     setUnpushing(false);
   };
@@ -1260,6 +1219,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
   // keep working - a modal that stops the product from working is a worse failure
   // than an unsaved code.
   const recoveryStage = Boolean(syncUser) && !resetStage && recoveryNeeded === true;
+  // Not `recoveryNeeded`: "Not now" clears that one without a code being saved.
+  const hasRecoveryCode = kept<boolean | null>(KEPT.recoveryNeeded) === false;
   const centered = !syncEnabled || !syncUser || resetStage || recoveryStage;
 
   // ── Render ──────────────────────────────────────────────────────
@@ -1267,24 +1228,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
     <div
       className={`settings-screen account-screen${centered ? " account-screen--center" : ""}`}
     >
-      <div className="acct-inner">
-        {!centered && (
-          <header className="scr-head">
-            <span className="scr-eyebrow">Cloud</span>
-            <h2 className="scr-title">Account &amp; Sync</h2>
-            <p className="scr-subtitle">
-              Sign in, keep your devices in sync, and see what this account is
-              storing. End-to-end encrypted.
-            </p>
-          </header>
-        )}
-
+      <div className={centered ? "acct-inner" : "settings-layout acct-layout"}>
         {recoveryStage ? (
           /* ── Save your recovery code ── */
           <div className="auth-card">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <KeyIcon size="xlarge" />
+                <KeyIcon size="panel" />
               </div>
               <h3 className="auth-title">Save your recovery code</h3>
               <p className="auth-subtitle">
@@ -1315,7 +1265,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     </Button>
                   </div>
                   {recoverySavedTo && (
-                    <span className="acct-id-note">
+                    <span className="auth-hint">
                       Saved to {recoverySavedTo}
                     </span>
                   )}
@@ -1387,7 +1337,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           <div className="auth-card">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <CloudDoneIcon size="xlarge" />
+                <CloudDoneIcon size="panel" />
               </div>
               <h3 className="auth-title">
                 {changeOpen ? "Change your password" : "Set a new password"}
@@ -1499,22 +1449,22 @@ Keep this. It is the only way back into your synced items if you forget your pas
           </div>
         ) : !syncEnabled ? (
           /* ── Sync disabled: enable hero ── */
-          <div className="acct-card acct-hero">
-            <div className="acct-hero-badge">
-              <CloudDoneIcon size="panel" />
+          <div className="auth-card">
+            <div className="auth-brand">
+              <div className="auth-brand-badge">
+                <CloudDoneIcon size="panel" />
+              </div>
+              <h3 className="auth-title">Sync across your devices</h3>
+              <p className="auth-subtitle">
+                Keep your clipboard history and notes in sync on every device.
+                End-to-end encrypted, so only you can read them.
+              </p>
             </div>
-            <h3 className="acct-hero-title">Sync across your devices</h3>
-            <p className="acct-hero-desc">
-              Keep your clipboard history and notes in sync on every device.
-              End-to-end encrypted, so only you can read them.
-            </p>
-            <Button
-              kind="primary"
-              className="acct-hero-btn"
-              onClick={handleSyncToggle}
-            >
-              Turn on cloud sync
-            </Button>
+            <div className="auth-form">
+              <Button kind="primary" onClick={handleSyncToggle}>
+                Turn on cloud sync
+              </Button>
+            </div>
           </div>
         ) : !syncUser && restoringSession && !signInAnyway ? (
           /* ── Credentials are fine, the server is not reachable yet ──
@@ -1523,7 +1473,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           <div className="auth-card auth-card--waiting">
             <div className="auth-brand">
               <div className="auth-brand-badge">
-                <CloudUploadIcon size="xlarge" />
+                <CloudUploadIcon size="panel" />
               </div>
               <h3 className="auth-title">
                 {syncStatus?.stopped
@@ -1550,7 +1500,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
             <div className="auth-card">
               <div className="auth-brand">
                 <div className="auth-brand-badge">
-                  <CloudDoneIcon size="xlarge" />
+                  <CloudDoneIcon size="panel" />
                 </div>
                 <h3 className="auth-title">
                   {oauthStage === "password"
@@ -1829,731 +1779,250 @@ Keep this. It is the only way back into your synced items if you forget your pas
         ) : (
           /* ── Signed in ── */
           <>
-            {/* Identity band */}
-            <div className="acct-card acct-idband">
-              {/* Two rows on purpose. The four actions used to sit in one row
-                  beside the address, which is more than the card is wide: they
-                  wrapped into a detached block under the avatar. Now the top row
-                  carries identity and the two buttons people press, and the
-                  facts that change on their own move to a quieter second row
-                  next to the actions you use once. */}
-              <div className="acct-id-main">
-                <UserAvatar
-                  className="acct-avatar"
-                  url={syncUser.avatar_url}
-                  label={syncUser.display_name || syncUser.email || "?"}
-                  glyphSize="xlarge"
-                />
-                <div className="acct-id-text">
-                  <span className="acct-id-email">
-                    {syncUser.email || syncUser.display_name || "Your account"}
-                  </span>
-                  {haltedText(syncStatus) && (
-                    <span className="acct-id-note acct-id-note--warn">
-                      {haltedText(syncStatus)}
-                    </span>
-                  )}
-                  {accountPlan?.in_grace && (
-                    <span className="acct-id-note acct-id-note--warn">
-                      Your {accountPlan.name} plan has ended. Its limits still apply
-                      for now.
-                    </span>
-                  )}
-                  <span
-                    className={`acct-id-status acct-id-status--${status.kind}`}
-                  >
-                    <span className="acct-id-dot" />
-                    {status.label}
-                  </span>
-                  {queueNote && <span className="acct-id-note">{queueNote}</span>}
-                  {changeDone && (
-                    <span className="acct-id-note">
-                      Password changed. Use it on your other devices from now on.
-                    </span>
-                  )}
-                  {skippedCount > 0 && (
-                    <button
-                      type="button"
-                      className="acct-id-note acct-id-note--warn acct-id-note--action"
-                      onClick={() => setShowSkipped((v) => !v)}
-                    >
-                      {skippedCount} not synced
-                      {showSkipped ? (
-                        <ChevronUpIcon />
-                      ) : (
-                        <ChevronDownIcon />
-                      )}
-                    </button>
-                  )}
-                </div>
-                <div className="acct-id-actions">
-                  <Button
-                    onClick={handleSyncNow}
-                    disabled={syncNowLoading || restoring}
-                  >
-                    {syncNowLoading ? "Refreshing..." : "Refresh"}
-                  </Button>
-                  <Button
-                    kind="quiet"
-                    onClick={handleLogout}
-                  >
-                    Sign out
-                  </Button>
-                </div>
-              </div>
+            <SideColumn>
+              <ProfilePanel
+                user={syncUser}
+                status={status}
+                plan={accountPlan && accountPlan.key !== "free" ? accountPlan.name : null}
+                notes={panelNotes}
+                quota={quota}
+                refreshing={syncNowLoading}
+                refreshDisabled={syncNowLoading || restoring}
+                onRefresh={handleSyncNow}
+                onSignOut={handleLogout}
+              />
+              <HeldItems
+                view={statsView}
+                onView={setStatsView}
+                held={shownComp}
+                note={heldNote}
+                action={
+                  statsView === "cloud" && cloudCount === null && !cloudCounting ? (
+                    <Button size="regular" onClick={refreshUsage}>
+                      Count
+                    </Button>
+                  ) : null
+                }
+                opening={cloudOpening !== null}
+              />
+            </SideColumn>
 
-              <div className="acct-id-meta">
-                {/* The last sync matters most while offline. Who is online is
-                    unknown then, so only the number of devices is given. */}
-                {lastSynced && (
-                  <span className="acct-id-fact">
-                    Last sync {formatLastSynced(lastSynced)}
-                  </span>
+            <div className="acct-rows">
+              {skippedCount > 0 && (
+                <Block title="Not synced">
+                  {skippedLabels.map(([reason, items]) => (
+                    <div key={reason} className="ui-row">
+                      <span className="acct-lead">
+                        <AlertIcon size="xlarge" className="acct-warn-icon" />
+                        <RowInfo
+                          label={items.length === 1 ? items[0].label : `${items.length} items`}
+                          desc={
+                            <>
+                              {reason}
+                              {items.length > 1 && (
+                                <span className="acct-skipped-names">
+                                  {items
+                                    .slice(0, 6)
+                                    .map((i) => i.label)
+                                    .join(", ")}
+                                  {items.length > 6 ? ` and ${items.length - 6} more` : ""}
+                                </span>
+                              )}
+                            </>
+                          }
+                        />
+                      </span>
+                    </div>
+                  ))}
+                  <div className="ui-row">
+                    <span className="ui-row-desc">
+                      To send an item again, change it or try again.
+                    </span>
+                    <span className="acct-actions">
+                      <Button kind="quiet" onClick={handleDismissSkipped}>
+                        Dismiss
+                      </Button>
+                      <Button onClick={handleRetrySkipped} disabled={retrying}>
+                        {retrying ? "Retrying..." : "Try again"}
+                      </Button>
+                    </span>
+                  </div>
+                </Block>
+              )}
+
+              <Block title="Sync">
+                <ToggleRow
+                  label="Sync automatically"
+                  desc={
+                    syncMode === "realtime"
+                      ? "Copies upload right away, and items from your other devices arrive here."
+                      : "New items stay here until you upload them. Refresh gets items from your other devices. Groups still share right away."
+                  }
+                  active={syncMode === "realtime"}
+                  onToggle={() =>
+                    void handleModeChange(syncMode === "realtime" ? "manual" : "realtime")
+                  }
+                />
+              </Block>
+
+              <Block title="Devices">
+                {deviceError && (
+                  <p className="ui-row-desc ui-row-desc--warn">{deviceError}</p>
                 )}
-                {accountPlan && accountPlan.key !== "free" && (
-                  <span className="acct-id-fact">{accountPlan.name} plan</span>
+                {shownDevices.length > 0 ? (
+                  <DeviceRows
+                    devices={shownDevices}
+                    isOnline={isDeviceOnline}
+                    ago={formatLastSynced}
+                    onRemove={handleRevokeDevice}
+                  />
+                ) : (
+                  <div className="ui-row">
+                    <span className="ui-row-desc">No devices registered yet.</span>
+                  </div>
                 )}
-                {devices.length > 0 && (
-                  <span className="acct-id-fact">
-                    {syncStatus?.connected
-                      ? `${onlineDevices} device${onlineDevices === 1 ? "" : "s"} online`
-                      : `${devices.length} device${devices.length === 1 ? "" : "s"}`}
-                  </span>
-                )}
-                <div className="acct-id-meta-actions">
+              </Block>
+
+              <Block title="Security">
+                <div className="ui-row">
+                  <RowInfo
+                    label="Password"
+                    desc={
+                      changeDone
+                        ? "Password changed. Use it on your other devices from now on."
+                        : "Your synced items stay readable after a change."
+                    }
+                  />
                   <Button
-                    kind="quiet"
-                    size="regular"
                     onClick={() => {
                       setChangeDone(false);
                       setChangeOpen(true);
                     }}
                   >
-                    Change password
+                    Change
                   </Button>
                 </div>
-              </div>
+                <div className="ui-row">
+                  <RowInfo
+                    label="Recovery code"
+                    desc={
+                      hasRecoveryCode
+                        ? "Saved. It is the only way back in without your password."
+                        : "The only way back in without your password."
+                    }
+                  />
+                  <Button
+                    onClick={() => {
+                      setRecoveryError(null);
+                      setRecoveryCode(null);
+                      setRecoveryNeeded(true);
+                    }}
+                  >
+                    {hasRecoveryCode ? "Replace" : "New code"}
+                  </Button>
+                </div>
+              </Block>
 
-              {/* The recovery code gets its own line rather than a third link.
-                  Replacing one invalidates the copy the user already saved, which
-                  is not the same kind of action as opening a dialog, and the line
-                  is the only place that says what the code is for. */}
-              <div className="acct-id-recovery">
-                <KeyIcon size="large" className="acct-id-recovery-icon" />
-                <span className="acct-id-recovery-text">
-                  {recoveryNeeded === false
-                    ? "Recovery code saved. It is the only way back in without your password."
-                    : "A recovery code is the only way back in without your password."}
-                </span>
-                <Button
-                  kind="quiet"
-                  size="regular"
-                  onClick={() => {
-                    setRecoveryError(null);
-                    setRecoveryCode(null);
-                    setRecoveryNeeded(true);
-                  }}
-                >
-                  {recoveryNeeded === false ? "Replace" : "New code"}
-                </Button>
-              </div>
-            </div>
-
-            {/* What sync refused to send, and why */}
-            {showSkipped && skippedCount > 0 && (
-              <div className="acct-skipped">
-                {skippedLabels.map(([reason, items]) => (
-                    <div key={reason} className="acct-skipped-row">
-                      <AlertIcon className="acct-skipped-icon" />
-                      <span className="acct-skipped-text">
-                        <span className="acct-skipped-label">
-                          {items.length === 1
-                            ? items[0].label
-                            : `${items.length} items`}
-                        </span>
-                        <span className="acct-skipped-reason">{reason}</span>
-                        {items.length > 1 && (
-                          <span className="acct-skipped-names">
-                            {items
-                              .slice(0, 6)
-                              .map((i) => i.label)
-                              .join(", ")}
-                            {items.length > 6
-                              ? ` and ${items.length - 6} more`
-                              : ""}
-                          </span>
-                        )}
+              <Block title="This device and the cloud">
+                {/* Items are only pushed as they are captured, so anything from
+                    before this account signed in stays until it is uploaded. */}
+                <div className="ui-row ui-row--stack">
+                  <div className="ui-row-header">
+                    <RowInfo
+                      label="Upload to cloud"
+                      desc={
+                        (bulk.mode === "upload" && pushResult) ||
+                        "Sends items that are only here, such as those from before you signed in."
+                      }
+                    />
+                    <Button onClick={handlePushUnsynced} disabled={bulkBusy}>
+                      {progress?.mode === "upload" || pushingOld ? "Uploading..." : "Upload"}
+                    </Button>
+                  </div>
+                  {plan && (
+                    <div className="acct-more">
+                      <p className="ui-row-desc ui-row-desc--warn">
+                        {plan.images - plan.images_that_fit} of {plan.images} image
+                        {plan.images === 1 ? "" : "s"} will not fit.{" "}
+                        {formatBytes(plan.image_bytes)} of images, but only{" "}
+                        {formatBytes(plan.free_bytes)} is free. Text and notes still
+                        upload.
+                      </p>
+                      <span className="acct-actions">
+                        <Button kind="quiet" onClick={() => setPlan(null)}>
+                          Cancel
+                        </Button>
+                        <Button onClick={startUpload}>Upload what fits</Button>
                       </span>
                     </div>
-                ))}
-                <div className="acct-skipped-actions">
-                  <Button
-                    onClick={handleRetrySkipped}
-                    disabled={retrying}
-                  >
-                    {retrying ? "Retrying..." : "Try again"}
-                  </Button>
-                  <Button
-                    onClick={handleDismissSkipped}
-                  >
-                    Dismiss
-                  </Button>
+                  )}
+                  {progress?.mode === "upload" && (
+                    <>
+                      <BulkBar done={progress.done} total={progress.total} verb="Uploaded" />
+                      <p className="ui-row-desc">
+                        Large images take a moment. You can leave this screen.
+                      </p>
+                    </>
+                  )}
                 </div>
-              </div>
-            )}
 
-            {/* Cloud sync: this device's own backup, not sharing */}
-            <section className="acct-zone">
-              <div className="acct-zone-head">
-                <span className="acct-zone-icon">
-                  <CloudIcon size="large" />
-                </span>
-                <span className="acct-zone-label">Cloud sync</span>
-              </div>
-
-              {/* One card: the mode, the backlog and the restore are three rows of one subject. */}
-              <div className="acct-card acct-card--rows acct-mode-stack">
-              <div className="acct-mode">
-                <div className="acct-mode-head">
-                  <div className="acct-mode-info">
-                    <span className="acct-row-name">Automatic syncing</span>
-                    <p className="acct-card-desc">
-                      {syncMode === "realtime"
-                        ? "Items from your other devices arrive as they are copied. What you copy here uploads right away."
-                        : "Nothing uploads on its own. Send items with Upload to cloud; Refresh brings down what your other devices sent."}
-                    </p>
-                  </div>
-                  <Segmented
-                    label="Automatic syncing"
-                    value={syncMode}
-                    options={MODE_OPTIONS}
-                    onChange={handleModeChange}
-                  />
-                </div>
-                <p className="acct-mode-note">
-                  Groups are not affected: what you share there still goes out, and
-                  what others share with you still arrives, right away.
-                </p>
-              </div>
-
-              {/* Items are only pushed as they are captured, so anything from
-                  before this account signed in never leaves the device. */}
-              <div className="acct-mode">
-                <div className="acct-mode-head">
-                  <span className="acct-row-name">
-                    Items this account has never seen
-                  </span>
-                  <div className="acct-id-actions">
-                    <Button
-                      onClick={handlePushUnsynced}
-                      disabled={pushingOld || unpushing || progress !== null}
+                <div className="ui-row">
+                  <span className="ui-row-info" role="status">
+                    <span className="ui-row-label">Restore from cloud</span>
+                    <span
+                      className={`ui-row-desc${restoreNote?.warn ? " ui-row-desc--warn" : ""}`}
                     >
-                      {progress?.mode === "upload" || pushingOld
-                        ? "Uploading..."
-                        : "Upload"}
-                    </Button>
+                      {restoreNote?.text ??
+                        "Downloads what is missing here. Deleted items stay deleted."}
+                    </span>
+                  </span>
+                  <Button onClick={handleRestore} disabled={restoring || syncNowLoading}>
+                    {restoring ? "Restoring..." : "Restore"}
+                  </Button>
+                </div>
+
+                <div className="ui-row ui-row--stack">
+                  <div className="ui-row-header">
+                    <RowInfo
+                      label="Remove from cloud"
+                      desc={
+                        (bulk.mode === "remove" && pushResult) ||
+                        "Your items leave the server and other devices, but stay here."
+                      }
+                    />
                     <Button
                       kind="danger"
                       onClick={async () => {
                         if (await shouldConfirmCloudRemove()) setUnpushConfirm(true);
                         else void handleUnpushAll();
                       }}
-                      disabled={pushingOld || unpushing || progress !== null}
+                      disabled={bulkBusy}
                     >
-                      {progress?.mode === "remove" || unpushing
-                        ? "Removing..."
-                        : "Remove from cloud"}
+                      {progress?.mode === "remove" || unpushing ? "Removing..." : "Remove"}
                     </Button>
-                    <ConfirmDeleteDialog
-                      open={unpushConfirm}
-                      title="Remove everything from the cloud?"
-                      message="Your items leave the server and your other devices. Only this device keeps them."
-                      confirmLabel="Remove from cloud"
-                      onCancel={() => setUnpushConfirm(false)}
-                      onConfirm={(dontAsk) => {
-                        if (dontAsk) void disableCloudRemoveConfirm();
-                        void handleUnpushAll();
-                      }}
-                    />
                   </div>
-                </div>
-                {plan ? (
-                  <div className="acct-plan">
-                    <p className="acct-card-desc">
-                      {plan.images - plan.images_that_fit} of {plan.images}{" "}
-                      image
-                      {plan.images === 1 ? "" : "s"} will not fit.{" "}
-                      {formatBytes(plan.image_bytes)} of images, but only{" "}
-                      {formatBytes(plan.free_bytes)} is free.
-                    </p>
-                    <p className="acct-mode-note">
-                      Text and notes still upload. Uploading anyway sends what
-                      fits and skips the rest.
-                    </p>
-                    <div className="acct-skipped-actions">
-                      <Button
-                        onClick={startUpload}
-                      >
-                        Upload anyway
-                      </Button>
-                      <Button
-                        kind="quiet"
-                        onClick={() => setPlan(null)}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                ) : progress ? (
-                  <div
-                    className="acct-progress"
-                    role="progressbar"
-                    aria-valuemin={0}
-                    aria-valuemax={progress.total}
-                    aria-valuenow={progress.done}
-                  >
-                    <div className="acct-progress-track">
-                      <span
-                        className="acct-progress-fill"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                    <span className="acct-progress-label">
-                      {progress.mode === "upload"
-                        ? `Uploaded ${progress.done} of ${progress.total}`
-                        : `Removed ${progress.done} of ${progress.total}`}
-                    </span>
-                  </div>
-                ) : (
-                  <p className="acct-card-desc">
-                    {pushResult ??
-                      "Items copied before you signed in stay on this PC. Upload sends them, encrypted."}
-                  </p>
-                )}
-                {!pushResult && !progress && !plan && (
-                  <p className="acct-mode-note">
-                    Remove from cloud does the opposite: your items leave the server
-                    and your other devices, and only this PC keeps them.
-                  </p>
-                )}
-                {progress?.mode === "upload" && (
-                  <p className="acct-mode-note">
-                    Large images take a moment. You can leave this screen; the
-                    upload keeps going.
-                  </p>
-                )}
-              </div>
-
-              {/* Says what it does, because the button alone reads like it could
-                  bring back deletes, and turns into the result once it has run. */}
-              <div className="acct-mode">
-                <div className="acct-mode-head">
-                  <div className="acct-mode-info">
-                    <span className="acct-row-name">Restore from cloud</span>
-                    <p
-                      className={`acct-card-desc${restoreNote ? ` acct-card-desc--${restoreNote.warn ? "warn" : "ok"}` : ""}`}
-                      role="status"
-                    >
-                      {restoreNote?.text ??
-                        "Downloads what your account holds that is missing on this PC. Deleted items stay deleted."}
-                    </p>
-                  </div>
-                  <Button
-                    onClick={handleRestore}
-                    disabled={restoring || syncNowLoading}
-                  >
-                    {restoring ? "Restoring..." : "Restore"}
-                  </Button>
-                </div>
-              </div>
-              </div>
-            </section>
-
-            {/* This account */}
-            <section className="acct-zone">
-              <div className="acct-zone-head">
-                <span className="acct-zone-icon">
-                  <DesktopIcon size="large" />
-                </span>
-                <span className="acct-zone-label">Devices</span>
-              </div>
-
-              {deviceError && <span className="auth-error">{deviceError}</span>}
-
-              <div className="acct-card acct-card--rows">
-                <div className="acct-list">
-                  {shownDevices.length > 0 ? (
-                    shownDevices.map((d) => {
-                      const online = isDeviceOnline(d);
-                      const DeviceGlyph = deviceIcon(d.platform);
-                      const seen = formatLastSynced(d.last_seen_at);
-                      return (
-                        <details key={d.id} name="device" className="acct-device">
-                          <summary className="acct-row">
-                            <span className="acct-row-icon">
-                              <DeviceGlyph size="xlarge" />
-                            </span>
-                            <div className="acct-row-main">
-                              <span className="acct-row-name">
-                                {d.device_name || "Unknown device"}
-                                {d.is_current && (
-                                  <span className="acct-badge acct-badge--owner">
-                                    this device
-                                  </span>
-                                )}
-                                {d.same_machine && (
-                                  <span className="acct-badge">
-                                    this computer, older sign-in
-                                  </span>
-                                )}
-                              </span>
-                              <span className="acct-row-meta">
-                                {d.platform}
-                                {online
-                                  ? " - online"
-                                  : seen
-                                    ? ` - last seen ${seen}`
-                                    : " - offline"}
-                              </span>
-                            </div>
-                            <span
-                              className={`acct-dot${online ? " online" : ""}`}
-                            />
-                            <ChevronDownIcon
-                              size="large"
-                              className="acct-device-chevron"
-                            />
-                          </summary>
-                          <div className="acct-device-body">
-                            <div className="acct-device-line">
-                              <span className="acct-device-label">
-                                <PackageIcon />
-                                App version
-                              </span>
-                              <span className="acct-device-value">
-                                {d.app_version || "Unknown"}
-                              </span>
-                            </div>
-                            {!d.is_current && (
-                              <div className="acct-device-line">
-                                <span className="acct-device-label">
-                                  <LogoutIcon />
-                                  Removing this device signs it out
-                                </span>
-                                <Button
-                                  kind="danger"
-                                  size="small"
-                                  onClick={() => handleRevokeDevice(d.id)}
-                                >
-                                  Remove device
-                                </Button>
-                              </div>
-                            )}
-                          </div>
-                        </details>
-                      );
-                    })
-                  ) : (
-                    <p className="acct-empty">No devices registered yet.</p>
+                  {progress?.mode === "remove" && (
+                    <BulkBar done={progress.done} total={progress.total} verb="Removed" />
                   )}
                 </div>
-              </div>
-            </section>
+              </Block>
+              <ConfirmDeleteDialog
+                open={unpushConfirm}
+                title="Remove everything from the cloud?"
+                message="Your items leave the server and your other devices. Only this device keeps them."
+                confirmLabel="Remove from cloud"
+                onCancel={() => setUnpushConfirm(false)}
+                onConfirm={(dontAsk) => {
+                  if (dontAsk) void disableCloudRemoveConfirm();
+                  void handleUnpushAll();
+                }}
+              />
 
-            {/* Storage and activity */}
-            <section className="acct-zone">
-              <div className="acct-zone-head">
-                <span className="acct-zone-icon">
-                  <BarChartIcon size="large" />
-                </span>
-                <span className="acct-zone-label">Storage and activity</span>
-              </div>
-
-              {/* One card for everything storage-related: what you hold, what
-                  it costs, and the account totals. They were three cards saying
-                  three parts of one answer, and the gaps between them read as
-                  bigger breaks than the subjects deserved. */}
-              <div className="acct-card acct-card--rows">
-                <div className="acct-list">
-                {/* One bar, two sources. Drawing both at once said the same
-                    thing twice for an account where everything is synced, and the
-                    interesting question is the difference between them - which is
-                    easier to see by switching one bar than by reading two. */}
-                <div className="acct-comp">
-                  <div className="acct-comp-head">
-                    <Segmented
-                      size="regular"
-                      label="Which items to count"
-                      value={statsView}
-                      options={[
-                        { value: "device", label: "This device" },
-                        { value: "cloud", label: "Cloud" },
-                      ]}
-                      onChange={setStatsView}
-                    />
-                    {shownComp && (
-                      <span className="acct-comp-total">
-                        {shownComp.total} item{shownComp.total === 1 ? "" : "s"}
-                      </span>
-                    )}
-                  </div>
-
-                  {!shownComp ? (
-                    <p className="acct-comp-note">
-                      {statsView === "cloud"
-                        ? cloudCounting
-                          ? "Counting what is on the server."
-                          : cloudCount === null
-                            ? "Not counted yet."
-                            : "Nothing of yours is in the cloud yet."
-                        : "Nothing on this device yet."}
-                    </p>
-                  ) : (
-                    <>
-                      {/* Widths are the shares themselves, so the bar and the
-                          percentages below it cannot drift apart. */}
-                      <div className="acct-comp-bar">
-                        {shownComp.rows.map((r) => (
-                          <span
-                            key={r.key}
-                            className={`acct-comp-seg type-tint--${r.tint}`}
-                            style={{
-                              width: `${(r.count / shownComp.total) * 100}%`,
-                            }}
-                            title={`${r.label}: ${r.count}`}
-                          />
-                        ))}
-                      </div>
-
-                      <div className="acct-comp-legend">
-                        {/* Every row leads somewhere now: a device row opens
-                            the local list filtered to that kind, a cloud row
-                            syncs and then opens the same list narrowed to what
-                            has a copy on the server. */}
-                        {shownComp.rows.map((r) => (
-                          <button
-                            key={r.key}
-                            type="button"
-                            className="acct-comp-row"
-                            onClick={r.open}
-                            disabled={cloudOpening !== null}
-                          >
-                            <span
-                              className={`acct-comp-dot type-tint--${r.tint}`}
-                            />
-                            <span className="acct-comp-label">{r.label}</span>
-                            <span className="acct-comp-count">{r.count}</span>
-                            <span className="acct-comp-pct">
-                              {usagePercent(r.count, shownComp.total)}
-                            </span>
-                            <ChevronRightIcon
-                              size="regular"
-                              className="acct-comp-go"
-                            />
-                          </button>
-                        ))}
-                      </div>
-
-                      <p className="acct-comp-note">
-                        {cloudOpening
-                          ? "Syncing first, then opening the filtered list."
-                          : statsView === "device"
-                            ? "Pick a row to open it with that filter already on."
-                            : "Only what you uploaded. Picking a row syncs first, then opens it."}
-                      </p>
-                    </>
-                  )}
-                </div>
-
-                  {/* Storage is a cloud number, so it only stands with the
-                      cloud view. On the device view it was answering a question
-                      the panel was not asking. */}
-                  {statsView === "cloud" &&
-                    quota &&
-                    (() => {
-                      const pct =
-                        quota.quota_bytes > 0
-                          ? Math.min(
-                              100,
-                              (quota.used_bytes / quota.quota_bytes) * 100,
-                            )
-                          : 0;
-                      const free = Math.max(
-                        0,
-                        quota.quota_bytes - quota.used_bytes,
-                      );
-                      return (
-                        <div className="acct-quota">
-                          <div className="acct-quota-head">
-                            <ServerIcon />
-                            <span>Cloud file storage</span>
-                            {/* The share is the part that says whether this
-                                matters; the bytes say by how much. */}
-                            <span className="acct-quota-value">
-                              {usagePercent(quota.used_bytes, quota.quota_bytes)}{" "}
-                              of {formatBytes(quota.quota_bytes)}
-                            </span>
-                          </div>
-                          <div className="acct-quota-track">
-                            <div
-                              className={`acct-quota-fill${pct >= 85 ? " acct-quota-fill--warn" : ""}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          {/* The number only ever moves for images, which is
-                              why clearing a few hundred text entries leaves it
-                              where it was. */}
-                          <p className="acct-quota-note">
-                            {formatBytes(quota.used_bytes)} used,{" "}
-                            {formatBytes(free)} free. Only images and files you
-                            uploaded count here. Text and notes take no storage,
-                            and images and files other people shared with you
-                            count against their account.
-                          </p>
-                        </div>
-                      );
-                    })()}
-
-                  {/* The other ceiling. Storage fills up in megabytes, this one
-                      in rows, and an account of small text entries hits this
-                      long before it hits the bar above - so it gets a bar of
-                      its own rather than a footnote on that one. A server too
-                      old to report a limit sends zero, which draws nothing. */}
-                  {statsView === "cloud" &&
-                    quota &&
-                    quota.entry_limit > 0 &&
-                    (() => {
-                      const pct = Math.min(
-                        100,
-                        (quota.entry_count / quota.entry_limit) * 100,
-                      );
-                      return (
-                        <div className="acct-quota">
-                          <div className="acct-quota-head">
-                            <LayersIcon />
-                            <span>Synced items</span>
-                            <span className="acct-quota-value">
-                              {usagePercent(quota.entry_count, quota.entry_limit)}{" "}
-                              of {quota.entry_limit.toLocaleString()}
-                            </span>
-                          </div>
-                          <div className="acct-quota-track">
-                            <div
-                              className={`acct-quota-fill${pct >= 85 ? " acct-quota-fill--warn" : ""}`}
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                          <p className="acct-quota-note">
-                            {quota.entry_count.toLocaleString()} of{" "}
-                            {quota.entry_limit.toLocaleString()} rows used.
-                            Deleted items stop counting once the delete reaches
-                            the server.
-                            {quota.max_entry_bytes > 0
-                              ? ` A single entry can be up to ${formatBytes(quota.max_entry_bytes)}; anything larger is left on this device.`
-                              : ""}
-                          </p>
-                        </div>
-                      );
-                    })()}
-
-                  {/* All four are cloud figures, so they stand with the cloud
-                      view and are rows rather than a single line of numbers:
-                      each one carries its own scope in the meta line, which
-                      needs the width a row has. A count that has
-                      not run yet is not zero, so the number is withheld and the
-                      action offered in its place. */}
-                  {statsView === "cloud" && (
-                    <>
-                      <div className="acct-row">
-                        <span className="acct-row-icon">
-                          <ClipboardIcon />
-                        </span>
-                        <div className="acct-row-main">
-                          <span className="acct-row-name">Clipboard</span>
-                          <span className="acct-row-meta">
-                            {cloudCounting
-                              ? "Counting what is on the server"
-                              : heldHint(heldHere("clipboard", entries), cloudCount?.clipboard)}
-                          </span>
-                        </div>
-                        <span className="acct-stat-value">
-                          {cloudCounting ? (
-                            "..."
-                          ) : cloudCount === null ? (
-                            <Button
-                              onClick={refreshUsage}
-                            >
-                              Count
-                            </Button>
-                          ) : (
-                            cloudCount.clipboard
-                          )}
-                        </span>
-                      </div>
-
-                      <div className="acct-row">
-                        <span className="acct-row-icon">
-                          <NotesIcon />
-                        </span>
-                        <div className="acct-row-main">
-                          <span className="acct-row-name">Notes</span>
-                          <span className="acct-row-meta">
-                            {cloudCounting
-                              ? "Counting what is on the server"
-                              : heldHint(heldHere("note", notes), cloudCount?.notes)}
-                          </span>
-                        </div>
-                        <span className="acct-stat-value">
-                          {cloudCounting || cloudCount === null
-                            ? "-"
-                            : cloudCount.notes}
-                        </span>
-                      </div>
-
-                      <div className="acct-row">
-                        <span className="acct-row-icon">
-                          <CloudUploadIcon />
-                        </span>
-                        <div className="acct-row-main">
-                          <span className="acct-row-name">
-                            Waiting to upload
-                          </span>
-                          <span className="acct-row-meta">
-                            {deviceTally.waiting === 0
-                              ? "Nothing queued on this device"
-                              : `${deviceTally.waitingClipboard} clipboard, ${deviceTally.waitingNotes} ${deviceTally.waitingNotes === 1 ? "note" : "notes"}, queued on this device`}
-                          </span>
-                        </div>
-                        <span className="acct-stat-value">
-                          {deviceTally.waiting}
-                        </span>
-                      </div>
-
-                      <div className="acct-row">
-                        <span className="acct-row-icon">
-                          <DesktopIcon />
-                        </span>
-                        <div className="acct-row-main">
-                          <span className="acct-row-name">Devices</span>
-                          <span className="acct-row-meta">
-                            {onlineDevices} online
-                            {lastSynced
-                              ? ` - last synced ${formatLastSynced(lastSynced)}`
-                              : ""}
-                          </span>
-                        </div>
-                        <span className="acct-stat-value">{devices.length}</span>
-                      </div>
-                    </>
-                  )}
-                </div>
-              </div>
-            </section>
-
-            <p className="auth-secure acct-secure-foot">
-              <KeyIcon />
-              End-to-end encrypted. Only you can read it, and group members can read what you share with them.
-            </p>
+              <p className="auth-secure">
+                <KeyIcon />
+                End-to-end encrypted. Only you can read it, and group members can read what you share with them.
+              </p>
+            </div>
           </>
         )}
       </div>

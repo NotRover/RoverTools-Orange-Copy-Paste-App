@@ -5324,7 +5324,7 @@ earlier: Vec::new(),
                 crate::notifications::NotificationKind::Reminder,
                 format!("{waiting} {noun} waiting to sync"),
             )
-            .with_body("Syncing is set to manual, so they stay on this device until you sync."),
+            .with_body("Automatic sync is off, so they stay on this device until you sync."),
         );
     }
 

@@ -1,12 +1,12 @@
-import React from "react";
+import React, { useId } from "react";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
 
 /**
- * The line icons on entry cards, note cards and their chips, wherever a chip
- * shows, and the pin everywhere. The rest of the app uses the Material icons in
- * `icons.tsx`.
+ * The icons that show a state on entry and note cards (synced, shared, in the
+ * clipboard), and the pin everywhere. The icon of an item type is `TypeIcon`, and
+ * the rest of the app uses the Material icons in `icons.tsx`.
  *
- * The cloud, share, shield, note, copy, comment, arrow and block shapes are from
+ * The cloud, share, shield, copy, comment, arrow and block shapes are from
  * Tabler Icons 3.59.0, Copyright (c) 2020-2026 Pawel Kuna, MIT License.
  */
 
@@ -43,56 +43,44 @@ function cardIcon(
   );
 }
 
-/* ── Kinds of content ── */
+/** The space between a shape and its mark, in units of the 24-unit box. */
+const MARK_GAP = 2;
 
-export const CardTextIcon = cardIcon(<path d="M17 10H3M21 6H3M21 14H3M17 18H3" />, 2.2);
-export const CardLinkIcon = cardIcon(
-  <>
-    <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" />
-    <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
-  </>,
-  2.2,
-);
-export const CardCodeIcon = cardIcon(<path d="M16 18l6-6-6-6M8 6l-6 6 6 6" />, 2.2);
-export const CardImageIcon = cardIcon(
-  <>
-    <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-    <circle cx="8.5" cy="8.5" r="1.5" />
-    <path d="M21 15l-5-5L5 21" />
-  </>,
-  2.2,
-);
-export const CardVideoIcon = cardIcon(
-  <>
-    <path d="M23 7l-7 5 7 5z" />
-    <rect x="1" y="5" width="15" height="14" rx="2" ry="2" />
-  </>,
-  2.2,
-);
-export const CardDocumentIcon = cardIcon(
-  <>
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-    <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
-  </>,
-  2.2,
-);
-export const CardFileIcon = cardIcon(
-  <>
-    <path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z" />
-    <path d="M13 2v7h7" />
-  </>,
-  2.2,
-);
-export const CardFilesIcon = cardIcon(
-  <>
-    <path d="M15 3H8a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V7z" />
-    <path d="M15 3v4h4M3 8v11a2 2 0 0 0 2 2h9" />
-  </>,
-);
-export const CardFolderIcon = cardIcon(
-  <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />,
-  2.2,
-);
+/**
+ * A filled shape with a mark on its corner or across it. The mark is cut out of the
+ * shape with some space around it, so it shows on any background.
+ */
+/*#__NO_SIDE_EFFECTS__*/
+function markedIcon(
+  shape: string,
+  mark: string,
+  markStroke = 3.4,
+): React.FC<Pick<CardIconProps, "size">> {
+  return ({ size = "small" }) => {
+    const cutOut = useId();
+    return (
+      <svg
+        width={ICON_SIZES[size]}
+        height={ICON_SIZES[size]}
+        viewBox="0 0 24 24"
+        overflow="visible"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={2.5}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        <mask id={cutOut} maskUnits="userSpaceOnUse" x="0" y="0" width="24" height="24">
+          <rect width="24" height="24" fill="white" stroke="none" />
+          <path d={mark} stroke="black" strokeWidth={markStroke + 2 * MARK_GAP} />
+        </mask>
+        <path d={shape} fill="currentColor" mask={`url(#${cutOut})`} />
+        <path d={mark} strokeWidth={markStroke} />
+      </svg>
+    );
+  };
+}
 
 /* ── Marks ── */
 
@@ -105,46 +93,29 @@ export const CardStarIcon = cardIcon(
   1.5,
   true,
 );
-export const CardKeyIcon = cardIcon(
-  <>
-    <circle cx="7.5" cy="15.5" r="5.5" />
-    <path d="M21 2l-9.6 9.6M15.5 7.5l3 3L22 7l-3-3" />
-  </>,
-  2.4,
-);
-export const CardTagIcon = cardIcon(
-  <>
-    <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-    <path d="M7 7h.01" />
-  </>,
-  2.2,
-);
 export const CardClipboardIcon = cardIcon(
   <>
     <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
     <rect x="8" y="2" width="8" height="4" rx="1" ry="1" />
   </>,
 );
-export const CardNoteIcon = cardIcon(
-  <path d="M13 20l7-7M13 20v-6a1 1 0 0 1 1-1h6v-7a2 2 0 0 0-2-2h-12a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7" />,
-);
 
 /* ── Sync and sharing ── */
 
-export const CardSyncedIcon = cardIcon(
-  <path d="M11 18.004h-4.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.388 0 2.585 .82 3.138 2.007M15 19l2 2l4 -4" />,
-);
-export const CardUploadIcon = cardIcon(
-  <path d="M12 18.004h-5.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.38 0 2.57 .811 3.128 1.986M19 22v-6M22 19l-3 -3l-3 3" />,
-);
-export const CardNotSyncedIcon = cardIcon(
-  <path d="M9.58 5.548c.24 -.11 .492 -.207 .752 -.286c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 .957 -.383 1.824 -1.003 2.454m-2.997 1.033h-11.343c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.13 -.582 .37 -1.128 .7 -1.62M3 3l18 18" />,
-);
+const cloudPath =
+  "M6.657 18.004c-2.572 -.004 -4.657 -2.011 -4.657 -4.487c0 -2.475 2.085 -4.482 4.657 -4.482c.393 -1.762 1.794 -3.2 3.675 -3.773c1.88 -.572 3.956 -.193 5.444 1c1.488 1.19 2.162 3.007 1.77 4.769h.99c1.913 0 3.464 1.56 3.464 3.486c0 1.927 -1.551 3.487 -3.465 3.487z";
+const shieldPath =
+  "M12 3a12 12 0 0 0 8.5 3a12 12 0 0 1 -8.5 15a12 12 0 0 1 -8.5 -15a12 12 0 0 0 8.5 -3z";
+const checkMark = "M12.6 18.2l3.2 3.2l6.6 -6.6";
+
+export const CardSyncedIcon = markedIcon(cloudPath, checkMark);
+export const CardUploadIcon = markedIcon(cloudPath, "M18 22.4v-7.8M22 17.8l-4 -4l-4 4");
+export const CardNotSyncedIcon = markedIcon(cloudPath, "M3 3l18 18", 2.5);
+export const CardShieldIcon = markedIcon(shieldPath, checkMark);
 export const CardShareIcon = cardIcon(
   <path d="M3 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 6a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M15 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M8.7 10.7l6.6 -3.4M8.7 13.3l6.6 3.4" />,
-);
-export const CardShieldIcon = cardIcon(
-  <path d="M11.46 20.846a12 12 0 0 1 -7.96 -14.846a12 12 0 0 0 8.5 -3a12 12 0 0 0 8.5 3a12 12 0 0 1 -.09 7.06M15 19l2 2l4 -4" />,
+  2.5,
+  true,
 );
 export const CardIncomingIcon = cardIcon(<path d="M17 7l-10 10M16 17l-9 0l0 -9" />);
 export const CardOutgoingIcon = cardIcon(<path d="M17 7l-10 10M8 7l9 0l0 9" />);

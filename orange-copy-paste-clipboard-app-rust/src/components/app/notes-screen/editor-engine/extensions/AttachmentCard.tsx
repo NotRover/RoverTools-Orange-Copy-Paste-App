@@ -15,19 +15,9 @@ import {
   CopyIcon,
   CheckIcon,
   CloseIcon,
+  TagIcon,
 } from "../../../../icons";
 import type { IconSize } from "../../../../../materialIcon";
-import {
-  CardCodeIcon,
-  CardDocumentIcon,
-  CardFileIcon,
-  CardFolderIcon,
-  CardImageIcon,
-  CardLinkIcon,
-  CardTagIcon,
-  CardTextIcon,
-  CardVideoIcon,
-} from "../../../../cardIcons";
 import {
   classifyFileEntry,
   deriveDisplayKind,
@@ -45,6 +35,7 @@ import { LOOK_ICONS } from "../../../../../looks";
 import { DotMark } from "../../../../LabelIcon";
 import { timeAgoFor } from "../../../../../hooks/useRelativeTime";
 import { stripHtml } from "../../notes-utils";
+import { TypeIcon } from "../../../../entry-types/EntryTypePill";
 import { SecretContent, secretTitle } from "../../../../entry-types/SecretContent";
 
 export type Kind = DisplayKind | "label" | "missing";
@@ -56,17 +47,8 @@ export function entryKind(entry: ClipboardEntry | undefined): Kind {
 }
 
 export function KindIcon({ kind, size = "regular" }: { kind: Kind; size?: IconSize }) {
-  switch (kind) {
-    case "image": return <CardImageIcon size={size} />;
-    case "video": return <CardVideoIcon size={size} />;
-    case "html": return <CardCodeIcon size={size} />;
-    case "url": return <CardLinkIcon size={size} />;
-    case "document": return <CardDocumentIcon size={size} />;
-    case "folder": return <CardFolderIcon size={size} />;
-    case "file": return <CardFileIcon size={size} />;
-    case "label": return <CardTagIcon size={size} />;
-    default: return <CardTextIcon size={size} />;
-  }
+  if (kind === "label") return <TagIcon size={size} />;
+  return <TypeIcon type={kind === "missing" ? "text" : kind} size={size} />;
 }
 
 export function kindLabel(kind: Kind): string {

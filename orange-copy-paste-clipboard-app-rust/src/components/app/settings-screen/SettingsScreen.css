@@ -1,13 +1,9 @@
 /*  Settings screen — shared screen shell, its section list and the page header.
     Rows, buttons and fields come from src/design.
     AccountScreen.tsx imports this file for the .settings-screen scroll shell
-    and the shared scr-* page-header / card variables. */
+    and its two columns. */
 
 .settings-screen {
-  /* Flat theme surfaces — same contrast language as the rest of the app. */
-  --card-bg: var(--surface);
-  --card-shadow: none;
-
   flex: 1;
   display: flex;
   flex-direction: column;

@@ -11,19 +11,17 @@ import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
 import { deriveDisplayKind, labelColor } from "../../../../types";
 import {
-  ImageIcon,
-  FileIcon,
   PinIcon,
   SaveIcon,
-  TYPE_ICONS,
   TYPE_LABELS,
+  TypeIcon,
 } from "../../../entry-types/EntryTypePill";
 import {
   CardCheckIcon,
   CardClipboardIcon,
   CardExpandIcon,
-  CardKeyIcon,
   CardNotSyncedIcon,
+  CardPinIcon,
   CardShareIcon,
   CardShieldIcon,
   CardSyncedIcon,
@@ -283,13 +281,9 @@ const ChipBar: React.FC<ChipBarProps> = ({
               : "View"
         }
       >
-        {secret ? (
-          <CardKeyIcon />
-        ) : isFileGroup ? (
-          allImages ? ImageIcon : FileIcon
-        ) : (
-          TYPE_ICONS[dk]
-        )}
+        <TypeIcon
+          type={secret ? "secret" : isFileGroup ? (allImages ? "image" : "files") : dk}
+        />
         <span className="card-type-label">
           {secret
             ? "Secret"
@@ -426,7 +420,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
                   : `Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`
             }
           >
-            <CardShareIcon size="large" strokeWidth={2.5} />
+            <CardShareIcon size="medium" />
             {sharedGroupNames.length > 1 && (
               <span className="card-share-count">
                 {sharedGroupNames.length}
@@ -439,7 +433,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--synced"
             data-tooltip="Synced"
           >
-            <CardSyncedIcon size="large" strokeWidth={2.5} />
+            <CardSyncedIcon size="medium" />
           </span>
         )}
         {syncState === "pending" && (
@@ -447,7 +441,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--pending"
             data-tooltip="Waiting to upload"
           >
-            <CardUploadIcon size="large" strokeWidth={2.5} />
+            <CardUploadIcon size="medium" />
           </span>
         )}
         {syncState === "refused" && (
@@ -455,7 +449,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--refused"
             data-tooltip={refusalHint}
           >
-            <CardNotSyncedIcon size="large" strokeWidth={2.5} />
+            <CardNotSyncedIcon size="medium" />
           </span>
         )}
         {entry.encrypted && (
@@ -463,12 +457,12 @@ const ChipBar: React.FC<ChipBarProps> = ({
             className="card-sync-icon card-sync-icon--encrypted"
             data-tooltip="Encrypted on this PC"
           >
-            <CardShieldIcon size="large" strokeWidth={2.5} />
+            <CardShieldIcon size="medium" />
           </span>
         )}
         {justPinned ? (
           <span className="card-time card-time--pinned">
-            {PinIcon}
+            <CardPinIcon size="regular" />
             Pinned
           </span>
         ) : copied ? (
@@ -478,7 +472,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
           </span>
         ) : (
           <span className="card-time card-time--pinned">
-            {entry.pinned && PinIcon}
+            {entry.pinned && <CardPinIcon size="regular" />}
             {relTime}
           </span>
         )}

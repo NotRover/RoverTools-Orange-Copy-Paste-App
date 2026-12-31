@@ -15,7 +15,7 @@ import {
   imageDisplayName,
   thumbSrc,
 } from "../../../../types";
-import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
+import { TypeIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
 import { CheckMark } from "../../../../design/Fields";
 import ChipBar from "./ChipBar";
@@ -467,7 +467,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
                   key={f}
                   className={`card-file-preview-item${missingFiles.has(f) ? " card-file-preview-item--missing" : ""}`}
                 >
-                  {isImg ? ImageIcon : FileIcon}
+                  <TypeIcon type={isImg ? "image" : "file"} />
                   <span
                     className="card-file-preview-name"
                     {...(missingFiles.has(f)

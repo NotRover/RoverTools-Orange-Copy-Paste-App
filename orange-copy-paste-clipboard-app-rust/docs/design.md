@@ -36,6 +36,7 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 | `--accent-dim`, `--accent-dim-strong` | A quiet accent background |
 | `--accent-ink` | Text and icons on solid accent |
 | `--on-color` | Text and icons on any other solid color |
+| `--amber-text` | A warning in words, dark enough to read on white |
 | `--danger`, `--danger-dim` | Deleting, and what cannot be undone |
 | `--success`, `--success-dim` | Something worked |
 | `--secret` | Secret entries |
@@ -122,6 +123,8 @@ An animation of 0.3 seconds or more, and one that repeats, sets its own time.
 
 Icon sizes are names too: `ICON_SIZES` in `src/materialIcon.tsx` lists them with what each is for.
 
+The icon of an item type (text, image, secret and so on) comes from `TypeIcon` in `src/components/entry-types/EntryTypePill.tsx`, so a type looks the same on cards, in filters, in the popups and on the Account screen.
+
 ---
 
 ## 4. Controls
@@ -154,8 +157,10 @@ These were tried, compared and decided. A change to one of them is the user's ca
 | Light theme | White raised cards on a light gray page | Tinted pages, colored panels |
 | Top bar | Gently rounded square buttons, one gray for icons at rest, solid orange when selected | Very rounded buttons. A taller bar |
 | Sidebar | Color tiles with filled icons, solid orange when selected, no shadow | One color for all icons |
-| Icons | Rounded Material icons for buttons and menus. Cards and their chips keep the older line icons, and the older pin is used everywhere | A light bulb icon |
+| Icons | Rounded Material icons for buttons, menus and item types. The states at the bottom right of a card, such as synced or shared, keep their own shapes from `cardIcons.tsx`, filled and in full color, with a large tick or arrow on the corner. The older pin is used everywhere, one step larger beside the time | Line icons for item types or card states. The Material cloud, share and shield for card states. A light bulb icon |
+| Hover | A fill under the pointer stays inside the rounded corners around it | A square fill in a rounded tile |
 | Settings | Two panes, one column of rows, a switch close to its label | Two columns of rows. Chips in place of switches or rows |
+| Account | A column that stays in view, with the profile over a ring of the item counts, and one column of rows beside it. The ring is thin with round ends, in one shade per type, and the counts are on its right. One switch for automatic sync, and Remove from cloud last | Two panes like Settings, an overview list, status tiles. A two-shade ring, counts under it |
 | Notifications | Joined tiles with a large soft icon in the corner. Marked read only when the user says so | Blue or mustard icons, borders, badges behind icons, marking read on open |
 
 ---

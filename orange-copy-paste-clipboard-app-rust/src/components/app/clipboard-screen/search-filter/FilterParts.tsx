@@ -2,7 +2,7 @@ import { sharedNow } from "../../../../clock";
 import React from "react";
 import type { DisplayKind, Group } from "../../../../types";
 import { labelColor } from "../../../../types";
-import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
+import { TYPE_LABELS, TypeIcon } from "../../../entry-types/EntryTypePill";
 import {
   CloseIcon,
   FilterIcon,
@@ -223,7 +223,7 @@ export const TypeGrid: React.FC<TypeGridProps> = ({
         >
           <Checkbox checked={on} disabled={held} onChange={() => onToggle(k)} />
           <span className={`cs-type-icon type-pill type-pill--${k}`}>
-            {TYPE_ICONS[k]}
+            <TypeIcon type={k} />
           </span>
           <span className="cs-type-name">{TYPE_LABELS[k]}</span>
           {n !== undefined && <span className="cs-option-count">{n}</span>}

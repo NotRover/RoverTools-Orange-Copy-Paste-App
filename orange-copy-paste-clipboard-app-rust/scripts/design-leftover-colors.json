@@ -1,6 +1,5 @@
 {
   "src/components/app/App.css": 3,
-  "src/components/app/account-screen/AccountScreen.css": 1,
   "src/components/app/clipboard-screen/entry-card/EntryCard.css": 19,
   "src/components/app/groups-screen/GroupsScreen.css": 12,
   "src/components/app/notes-screen/editor-engine/markdown.css": 36,

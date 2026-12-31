@@ -10,7 +10,7 @@ import {
   truncateText,
 } from "../../../../types";
 import { imageStyle, type ImageSize } from "../../../../hooks/useImageSizes";
-import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
+import { TYPE_LABELS, TypeIcon } from "../../../entry-types/EntryTypePill";
 import "./EntryCard.css";
 
 function textOf(entry: ClipboardEntry): string {
@@ -56,7 +56,7 @@ export const MovingCard = React.memo<{
             <span
               className={`card-type-chip card-type-chip--${entry.secret ? "secret" : kind}`}
             >
-              {!entry.secret && TYPE_ICONS[kind]}
+              <TypeIcon type={entry.secret ? "secret" : kind} />
               <span className="card-type-label">
                 {entry.secret ? "Secret" : TYPE_LABELS[kind]}
               </span>

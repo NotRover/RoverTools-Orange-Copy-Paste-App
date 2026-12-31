@@ -407,7 +407,9 @@
   color: inherit;
   background: transparent;
   border: none;
-  border-radius: inherit;
+  /* The corners of its tile, so the hover fill stays inside them. By name, as a
+     `<summary>` does not inherit a radius from its `<details>`. */
+  border-radius: var(--top) var(--top) var(--bottom) var(--bottom);
   cursor: pointer;
   transition: background var(--speed-fast) ease;
 }
@@ -450,7 +452,7 @@
 
 /* A line under a row's description that needs the user's attention. */
 .ui-row-desc--warn {
-  color: var(--amber);
+  color: var(--amber-text);
 }
 
 .ui-group > .ui-row-desc--warn {
@@ -638,7 +640,8 @@
   border-radius: 0;
 }
 
-/* The tiles below continue this one, so its hover fill ends square. */
+/* What it opened continues the tile, so its hover fill ends square. */
+details[open] > .ui-press,
 .ui-row--toggle:has(> .ui-fold.open) > .ui-press {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;

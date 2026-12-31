@@ -15,6 +15,8 @@ export const ICON_SIZES = {
   small: 10,
   /** Buttons and menus. */
   regular: 13,
+  /** The states at the bottom right of a card: synced, shared, encrypted. */
+  medium: 14,
   /** The top bar, section headings, and an icon that stands alone in a row. */
   large: 16,
   /** The sidebar, and an icon that leads a card. */

@@ -544,7 +544,6 @@ button.card-type-chip:hover {
   align-items: center;
   flex-shrink: 0;
   padding-top: 3px;
-  opacity: 0.65;
 }
 
 .card-sync-icon--synced {
@@ -575,7 +574,6 @@ button.card-type-chip:hover {
   flex-shrink: 0;
   padding-top: 3px;
   color: var(--accent);
-  opacity: 0.8;
 }
 
 /* Recorded as shared, but the group's key has not arrived, so it has not gone

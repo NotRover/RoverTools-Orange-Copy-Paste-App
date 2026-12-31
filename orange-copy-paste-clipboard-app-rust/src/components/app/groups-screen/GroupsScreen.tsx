@@ -31,12 +31,13 @@ import {
   thumbSrc,
   filePaths,
   fileNameFromPath,
+  isImageFile,
   deriveDisplayKind,
   fileCount,
   labelColor,
 } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
-import { EntryTypePill, TYPE_LABELS } from "../../entry-types/EntryTypePill";
+import { EntryTypePill, TYPE_LABELS, TypeIcon } from "../../entry-types/EntryTypePill";
 import Topbar, { SortDropdown, LayoutSegment } from "../topbar/Topbar";
 import {
   CheckIcon,
@@ -65,13 +66,10 @@ import {
 } from "../../icons";
 import {
   CardCheckIcon,
-  CardClipboardIcon,
   CardCommentIcon,
   CardCopyIcon,
-  CardFileIcon,
   CardIncomingIcon,
   CardNewCommentIcon,
-  CardNoteIcon,
   CardOutgoingIcon,
   CardPinIcon,
   CardRemovedIcon,
@@ -856,7 +854,7 @@ const RemovedRow: React.FC<{
       <span
         className={`sp-list-source-badge sp-list-source-badge--${isNote ? "note" : "clip"}`}
       >
-        {isNote ? <CardNoteIcon /> : <CardClipboardIcon />}
+        {isNote ? <TypeIcon type="notes" /> : <ClipboardIcon size="small" />}
       </span>
       <span className="sp-removed-text">{removedText(item, byMe, remover, incoming, what)}</span>
       <span
@@ -1018,7 +1016,7 @@ const ClipFeedCard: React.FC<{
           <DirectionBadge incoming={incoming} />
           {showSourceBadge && (
             <span className="sp-list-source-badge sp-list-source-badge--clip">
-              <CardClipboardIcon />
+              <ClipboardIcon size="small" />
             </span>
           )}
           <span className="sp-list-type-wrap">
@@ -1104,7 +1102,7 @@ const ClipFeedCard: React.FC<{
       <div className="card-file-preview">
         {paths.slice(0, 3).map((p) => (
           <div key={p} className="card-file-preview-item">
-            <CardFileIcon strokeWidth={2} />
+            <TypeIcon type={isImageFile(p) ? "image" : "file"} />
             <span className="card-file-preview-name">
               {fileNameFromPath(p)}
             </span>
@@ -1132,7 +1130,7 @@ const ClipFeedCard: React.FC<{
             <div className="card-chips">
               {showSourceBadge && (
                 <span className="card-type-chip sp-source-chip--clip">
-                  <CardClipboardIcon />
+                  <ClipboardIcon size="small" />
                   <span className="card-type-label">Clipboard</span>
                 </span>
               )}
@@ -1247,7 +1245,7 @@ const NoteFeedCard: React.FC<{
           {selecting && <CheckMark className="card-check" checked={!!selected} />}
           <DirectionBadge incoming={incoming} />
           <span className="sp-list-note-badge">
-            <CardNoteIcon size="regular" />
+            <TypeIcon type="notes" size="regular" />
           </span>
           <OwnerBadge owner={owner} incoming={incoming} />
           <div className="sp-list-note-content">
@@ -1302,7 +1300,7 @@ const NoteFeedCard: React.FC<{
             <div className="ns-card-chips">
               {showSourceBadge && (
                 <span className="card-type-chip sp-source-chip--note">
-                  <CardNoteIcon />
+                  <TypeIcon type="notes" />
                   <span className="card-type-label">Note</span>
                 </span>
               )}
@@ -1325,7 +1323,7 @@ const NoteFeedCard: React.FC<{
             <span
               className={`ns-card-time${note.pinned ? " ns-card-time--pinned" : ""}`}
             >
-              {note.pinned && <CardPinIcon />}
+              {note.pinned && <CardPinIcon size="regular" />}
               {timeAgoFor(note.updated_at, `note:${note.id}`)}
             </span>
           </div>

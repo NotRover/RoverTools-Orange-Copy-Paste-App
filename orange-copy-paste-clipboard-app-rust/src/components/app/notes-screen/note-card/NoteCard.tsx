@@ -128,7 +128,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               className="ns-card-sync ns-card-sync--shared"
               data-tooltip={`Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`}
             >
-              <CardShareIcon size="large" />
+              <CardShareIcon size="medium" />
               {sharedGroupNames.length > 1 && (
                 <span className="ns-card-sync-count">
                   {sharedGroupNames.length}
@@ -148,16 +148,16 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               }
             >
               {syncState === "synced" ? (
-                <CardSyncedIcon size="large" />
+                <CardSyncedIcon size="medium" />
               ) : syncState === "refused" ? (
-                <CardNotSyncedIcon size="large" />
+                <CardNotSyncedIcon size="medium" />
               ) : (
-                <CardUploadIcon size="large" />
+                <CardUploadIcon size="medium" />
               )}
             </span>
           )}
           <span className="ns-card-time ns-card-time--pinned">
-            {note.pinned && <CardPinIcon />}
+            {note.pinned && <CardPinIcon size="regular" />}
             {relTime}
           </span>
         </div>

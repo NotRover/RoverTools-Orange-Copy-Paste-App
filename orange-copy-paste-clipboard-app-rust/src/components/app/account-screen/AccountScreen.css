@@ -1,48 +1,455 @@
 /* Account & Sync screen.
-   The .settings-screen scroll shell, scr-* header, and flat --card-bg /
-   --card-shadow variables come from SettingsScreen.css (imported by
-   AccountScreen.tsx). This file holds the auth-card + acct-* styling, kept in
-   the same flat surface language as Settings. */
+   Signed in, it uses the two columns, blocks and rows of Settings; this file adds
+   the left column and what only these rows have. Signed out, or while a
+   password or a recovery code is being set, one card stands in the middle. */
 
-/* Status colors used by presence dots and badges — single source so pills,
-   dots, and meta text can't drift apart. */
-.settings-screen {
-  --acct-ok: var(--green);
-  --acct-warn: var(--amber);
+/* ── Left column: the profile, then what the account holds ─────────── */
+
+/* Wider than the list in Settings, for the ring and its names. */
+.acct-layout {
+  grid-template-columns: 300px minmax(0, 1fr);
+  max-width: 1066px;
 }
 
-/* ── Auth card ─────────────────────────────────────────────────────── */
+/* Stays in view while the rows scroll. SideColumn.tsx sets where it stops. */
+.acct-side {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: var(--radius-tile);
+}
+
+.acct-side-tile {
+  border-radius: var(--radius-tiny);
+  background: var(--surface);
+}
+
+.acct-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 22px 20px 18px;
+  text-align: center;
+}
+
+.acct-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  font-size: var(--font-title);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
+  background: var(--accent-dim-strong);
+}
+
+.acct-name {
+  max-width: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-status,
+.acct-note {
+  margin: 0;
+  font-size: var(--font-large);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.acct-status::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: var(--gray);
+}
+
+.acct-status--connected::before { background: var(--green); }
+.acct-status--offline::before,
+.acct-status--pending::before { background: var(--amber); }
+
+.acct-note--warn { color: var(--amber-text); }
+
+.acct-meter {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 7px 8px;
+  width: 100%;
+  margin-top: 10px;
+  font-size: var(--font-large);
+  color: var(--text-secondary);
+}
+
+.acct-meter-value {
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.acct-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: 100%;
+  margin-top: 14px;
+}
+
+/* Side by side at one width. In a narrow window, one under the other. */
+.acct-panel-actions > * { flex: 1 1 80px; }
+
+.acct-turning { animation: acctTurn 0.9s linear infinite; }
+
+@keyframes acctTurn {
+  to { transform: rotate(360deg); }
+}
+
+/* Each kind in the color its chip has on a card. */
+.acct-held {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px 20px;
+}
+
+.acct-held-note {
+  margin: 0;
+  font-size: var(--font-regular);
+  text-align: center;
+  color: var(--text-secondary);
+}
+
+.acct-donut {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Room around the ring for the kind under the pointer to grow. */
+.acct-ring {
+  position: relative;
+  flex-shrink: 0;
+  width: 150px;
+  height: 150px;
+  animation: acctRingIn var(--speed-slow) var(--ease-out) both;
+}
+
+/* On opening the screen, and on a switch between this device and the cloud. */
+@keyframes acctRingIn {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+}
+
+.acct-ring > svg { display: block; }
+
+.acct-slice {
+  fill: var(--type-color);
+  cursor: pointer;
+  transition: d var(--speed-slow) var(--ease-out);
+}
+
+.acct-ring-icon {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 2px solid var(--type-color);
+  border-radius: 50%;
+  color: var(--type-color);
+  background: color-mix(in srgb, var(--type-color) 16%, var(--surface));
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+  transition:
+    transform var(--speed-slow) var(--ease-spring),
+    left var(--speed-slow) var(--ease-move),
+    top var(--speed-slow) var(--ease-move);
+}
+
+.acct-ring-icon.small {
+  pointer-events: none;
+  transform: translate(-50%, -50%) scale(0);
+}
+
+.acct-ring-icon.over {
+  z-index: 1;
+  transform: translate(-50%, -50%) scale(1.15);
+}
+
+.acct-ring-middle {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--font-regular);
+  line-height: 1.2;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+
+.acct-ring-middle b {
+  font-size: var(--font-heading);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.acct-kinds {
+  flex: 1;
+  min-width: 0;
+}
+
+/* The fill under the pointer reaches past the text, which lines up with the
+   rest of the tile. */
+.acct-kind {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: calc(100% + 10px);
+  height: var(--control-regular);
+  margin: 0 -5px;
+  padding: 0 5px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-regular);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--speed-fast) ease;
+}
+
+.acct-kind:hover:not(:disabled) { background: var(--fill); }
+
+.acct-kind:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.acct-kind:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.acct-kind-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-kind-icon {
+  display: grid;
+  flex-shrink: 0;
+  color: var(--type-color);
+}
+
+/* A bar that fills up: a limit, or a long upload. */
+.acct-track {
+  flex: 1 0 100%;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--fill);
+}
+
+.acct-track > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+  transition: width var(--speed-slow) ease;
+}
+
+.acct-track > .acct-track-fill--warn { background: var(--amber); }
+
+/* ── Rows ──────────────────────────────────────────────────────────── */
+
+.acct-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* What a row starts with: its icon or color, then its name. */
+.acct-lead {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.acct-actions {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.acct-value {
+  flex-shrink: 0;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.acct-warn-icon {
+  flex-shrink: 0;
+  color: var(--amber);
+}
+
+/* Which items a reason is about, when there is more than one. */
+.acct-skipped-names {
+  display: block;
+  margin-top: 3px;
+  font-size: var(--font-regular);
+  overflow-wrap: anywhere;
+}
+
+/* A device: click it for its version and to remove it. */
+.acct-device > summary {
+  list-style: none;
+}
+
+.acct-tile {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  border-radius: var(--radius-large);
+  color: var(--text-secondary);
+  background: var(--fill);
+}
+
+.acct-tile--online { color: var(--text); }
+
+.acct-device-chevron {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition: transform var(--speed-regular) ease;
+}
+
+.acct-device[open] .acct-device-chevron { transform: rotate(180deg); }
+
+/* Starts under the device's name. */
+.acct-device-body {
+  padding: 0 18px 10px 70px;
+  font-size: var(--font-large);
+  color: var(--text-secondary);
+}
+
+.acct-device-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+}
+
+/* Under the row that was pressed: the check before an upload, and progress. */
+.acct-more {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 10px 0 4px;
+}
+
+.acct-more > p { margin: 0; }
+
+.acct-progress {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 10px 0 6px;
+}
+
+.acct-progress > .acct-track { flex: 1; }
+.acct-progress + p { margin: 0 0 4px; }
+
+@media (max-width: 760px) {
+  .acct-layout { grid-template-columns: 200px minmax(0, 1fr); }
+  .acct-panel { padding: 16px 14px 14px; }
+  .acct-held { padding: 14px; }
+  .acct-donut { flex-direction: column; }
+  .acct-kinds { align-self: stretch; }
+
+  .acct-lead { gap: 10px; }
+
+  .acct-device-body { padding-left: 66px; }
+}
+
+/* ── One card in the middle ────────────────────────────────────────── */
+
+.account-screen--center {
+  justify-content: safe center;
+  padding-block: 16px;
+}
+
+.acct-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 420px;
+  margin: 0 auto;
+}
 
 .auth-card {
   width: 100%;
-  max-width: 392px;
-  margin: 0 auto;
-  padding: 26px 24px 22px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xlarge);
-  background: var(--card-bg, var(--surface));
-  box-shadow: var(--card-shadow, none);
-  animation: acctCardIn var(--speed-slow) ease both;
+  padding: 24px 26px 20px;
+  border-radius: var(--radius-tile);
+  background: var(--surface);
+  animation: acctCardIn var(--speed-slow) var(--ease-out) both;
 }
 
-/* Brand / heading */
+@keyframes acctCardIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
 .auth-brand {
   display: flex;
   flex-direction: column;
   align-items: center;
-  text-align: center;
   gap: 5px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
+  text-align: center;
 }
 
 .auth-brand-badge {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   margin-bottom: 6px;
-  border-radius: var(--radius-large);
+  border-radius: var(--radius-tile);
   color: var(--accent);
   background: var(--accent-dim);
 }
@@ -51,37 +458,39 @@
   margin: 0;
   font-size: var(--font-heading);
   font-weight: var(--weight-bold);
-  letter-spacing: -0.2px;
   color: var(--text);
 }
 
 .auth-subtitle {
   margin: 0;
-  font-size: var(--font-regular);
+  font-size: var(--font-large);
   line-height: 1.45;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
-/* End-to-end-encryption footer — the screen's signature reassurance line. */
+/* Who can read what is synced: the last line of the card and of the rows. */
 .auth-secure {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  margin-top: 16px;
-  font-size: var(--font-note);
-  color: var(--text-muted);
+  gap: 8px;
+  margin: 14px 0 0;
+  font-size: var(--font-regular);
+  line-height: 1.4;
+  color: var(--text-secondary);
 }
 
 .auth-secure svg {
+  flex-shrink: 0;
   color: var(--accent);
-  opacity: 0.85;
 }
+
+.acct-rows > .auth-secure { margin: 0; }
 
 /* ── Segmented tabs (Sign In / Sign Up) ────────────────────────────── */
 
 .auth-tabs {
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 
 /* ── Form ──────────────────────────────────────────────────────────── */
@@ -105,7 +514,7 @@
 }
 
 .auth-label {
-  font-size: var(--font-regular);
+  font-size: var(--font-large);
   font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
@@ -137,8 +546,8 @@
   align-items: center;
   gap: 10px;
   margin: 2px 0;
-  color: var(--text-muted);
-  font-size: var(--font-note);
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
 }
 
 .auth-divider::before,
@@ -160,7 +569,7 @@
 .auth-hint {
   font-size: var(--font-regular);
   line-height: 1.45;
-  color: var(--text-muted);
+  color: var(--text-secondary);
 }
 
 /* The recovery code itself. Monospace and wide-tracked because it gets read off
@@ -168,10 +577,9 @@
    click-drag cannot take half of it. */
 .acct-recovery-code {
   margin: 2px 0 0;
-  padding: 11px 12px;
-  border: 1px solid var(--border);
+  padding: 14px 12px;
   border-radius: var(--radius-regular);
-  background: var(--surface);
+  background: var(--fill);
   font-family: var(--family-mono);
   font-size: var(--font-xlarge);
   font-weight: var(--weight-strong);
@@ -194,8 +602,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
+  font-size: var(--font-large);
+  color: var(--text);
   cursor: pointer;
 }
 
@@ -211,12 +619,12 @@
 }
 
 .auth-note {
-  font-size: var(--font-note);
+  font-size: var(--font-regular);
   line-height: 1.5;
-  color: var(--text-muted);
-  padding: 9px 11px;
+  color: var(--text-secondary);
+  padding: 10px 12px;
   border-radius: var(--radius-regular);
-  background: color-mix(in srgb, var(--text) 4%, transparent);
+  background: var(--tint);
   margin: 2px 0 0;
 }
 
@@ -246,817 +654,6 @@
   background: var(--green);
 }
 
-/* Vertically center the short states (enable hero / signed-out auth). */
-.account-screen--center {
-  justify-content: safe center;
-}
-
-/* Centered content column inside the .settings-screen scroll shell. */
-.acct-inner {
-  width: 100%;
-  max-width: 620px;
-  margin: 0 auto;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
-}
-
-.account-screen--center .acct-inner {
-  max-width: 420px;
-}
-
-/* ── Cards ─────────────────────────────────────────────────────────── */
-
-.acct-card {
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xlarge);
-  background: var(--card-bg, var(--surface));
-  padding: 14px;
-  box-shadow: var(--card-shadow, var(--shadow-sm));
-  animation: acctCardIn var(--speed-slow) ease both;
-}
-
-/* Deliberately unstaggered: nth-child delays shift when a conditional block
-   (attention strip, create panel) mounts, which re-runs the animation on
-   everything below it. One quiet fade for the whole column instead. */
-
-@keyframes acctCardIn {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .acct-card,
-  .auth-card {
-    animation: none;
-  }
-}
-
-/* ── Zones ─────────────────────────────────────────────────────────── */
-
-/* An accent icon chip and a title above one box of rows. The head has the metrics
-   of .set-section-head on the Shortcuts screen. */
-.acct-zone {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-}
-
-.acct-zone-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 26px;
-}
-
-.acct-zone-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-small);
-  color: var(--accent);
-  background: var(--accent-dim);
-  flex-shrink: 0;
-}
-
-.acct-zone-label {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  letter-spacing: -0.1px;
-  color: var(--text-secondary);
-}
-
-/* Grouped-rows card: children are divided rows, so padding lives on the rows. */
-.acct-card--rows {
-  padding: 0;
-  overflow: hidden;
-}
-
-.acct-card--rows .acct-row { padding: 10px 14px; }
-.acct-card--rows .acct-empty { padding: 12px 14px; margin: 0; }
-
-.acct-card-desc {
-  margin: -4px 0 10px;
-  font-size: var(--font-regular);
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-/* ── Enable hero ───────────────────────────────────────────────────── */
-
-.acct-hero {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  gap: 8px;
-  padding: 32px 24px;
-}
-
-.acct-hero-badge {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 52px;
-  height: 52px;
-  margin-bottom: 4px;
-  border-radius: var(--radius-tile);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-.acct-hero-title {
-  margin: 0;
-  font-size: var(--font-heading);
-  font-weight: var(--weight-bold);
-  color: var(--text);
-}
-
-.acct-hero-desc {
-  margin: 0;
-  max-width: 340px;
-  font-size: var(--font-large);
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-.acct-hero-btn {
-  margin-top: 8px;
-}
-
-/* ── Identity band ─────────────────────────────────────────────────── */
-
-/* Two stacked rows: identity and the two live actions, then a hairline and a
-   quieter row of facts and one-off actions. Replaces the old profile card and the
-   standalone status pill. */
-.acct-idband {
-  display: flex;
-  flex-direction: column;
-}
-
-/* The top row: avatar - email + status - refresh/sign-out. */
-.acct-id-main {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  row-gap: 10px;
-}
-
-.acct-id-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 7px 10px;
-  margin-top: 12px;
-  padding-top: 11px;
-  border-top: 1px solid var(--border);
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-/* Separated by a rule rather than punctuation in the copy, so a missing fact
-   never leaves a stray divider behind. */
-.acct-id-fact + .acct-id-fact::before {
-  content: "|";
-  margin-right: 10px;
-  color: var(--border-light);
-}
-
-.acct-id-meta-actions {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-left: auto;
-}
-
-/* Third row: what the recovery code is for, and the one action on it. Sits on the
-   same hairline rhythm as the meta row above it. */
-.acct-id-recovery {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 11px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.acct-id-recovery-icon {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-}
-
-.acct-id-recovery-text {
-  flex: 1;
-  min-width: 0;
-  font-size: var(--font-regular);
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-/* The label of a quiet button, not its padding, meets the right edge. */
-.acct-id-meta-actions > .ui-btn,
-.acct-id-recovery > .ui-btn {
-  margin-right: -11px;
-}
-
-/* The Restore from cloud card's result line. */
-.acct-card-desc--ok { color: var(--acct-ok); }
-.acct-card-desc--warn { color: var(--acct-warn); }
-
-/* A basis wide enough for the address and the status word on one row each. With
-   `flex: 1` and no basis the buttons squeezed this column until the address
-   ellipsised in a card with room to spare; below the basis the top row wraps and
-   the two buttons take a line of their own. */
-.acct-id-text {
-  display: flex;
-  flex-direction: column;
-  /* Same label-over-description gap as the Settings rows. */
-  gap: 4px;
-  min-width: 0;
-  flex: 1 1 260px;
-}
-
-.acct-id-email {
-  font-size: var(--font-xlarge);
-  font-weight: var(--weight-medium);
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.acct-id-status {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-.acct-id-dot {
-  flex: 0 0 auto;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--text-muted);
-}
-
-.acct-id-status--connected .acct-id-dot { background: var(--acct-ok); }
-.acct-id-status--offline .acct-id-dot,
-.acct-id-status--pending .acct-id-dot { background: var(--acct-warn); }
-
-/* Queue detail is normal operation, so it stays muted; amber is reserved for
-   entries sync refused to send. */
-.acct-id-note {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-.acct-id-note--warn { color: var(--acct-warn); }
-
-/* The skipped count is a disclosure control, not a label. */
-.acct-id-note--action {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  align-self: flex-start;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: var(--font-regular);
-  cursor: pointer;
-}
-
-.acct-id-note--action:hover { text-decoration: underline; }
-
-.acct-skipped {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border: 1px solid var(--acct-warn);
-  border-radius: var(--radius-regular);
-  background: color-mix(in srgb, var(--amber) 6%, transparent);
-}
-
-.acct-skipped-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.acct-skipped-icon {
-  flex: 0 0 auto;
-  margin-top: 2px;
-  color: var(--acct-warn);
-}
-
-.acct-skipped-text {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  min-width: 0;
-}
-
-.acct-skipped-label {
-  font-size: var(--font-regular);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.acct-skipped-reason {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-/* Which items fell into a group, when there is more than one. */
-.acct-skipped-names {
-  font-size: var(--font-note);
-  line-height: 1.45;
-  color: var(--text-muted);
-  opacity: 0.75;
-}
-
-.acct-skipped-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-}
-
-.acct-id-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-  row-gap: 6px;
-  flex-wrap: wrap;
-  /* Holds the buttons against the right edge once they are on a row of their
-     own, so they stay a label rather than trailing the avatar. */
-  margin-left: auto;
-  flex: 0 0 auto;
-}
-
-.acct-avatar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 42px;
-  height: 42px;
-  border-radius: 50%;
-  font-size: var(--font-heading);
-  font-weight: var(--weight-strong);
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  flex: 0 0 auto;
-}
-
-/* ── Buttons ───────────────────────────────────────────────────────── */
-
-/* ── Lists / rows ──────────────────────────────────────────────────── */
-
-.acct-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.acct-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 0;
-  border-top: 1px solid var(--border);
-}
-
-.acct-list > .acct-row:first-child { border-top: none; }
-
-.acct-row-main {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  flex: 1;
-}
-
-.acct-row-name {
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-}
-
-.acct-row-meta {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-.acct-row-icon {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-  color: var(--text-muted);
-}
-
-.acct-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #9ca3af;
-  flex: 0 0 auto;
-}
-
-.acct-dot.online { background: var(--acct-ok); }
-
-/* A device row, opened by clicking it. */
-.acct-device { border-top: 1px solid var(--border); }
-.acct-list > .acct-device:first-child { border-top: none; }
-.acct-device > summary {
-  border-top: none;
-  list-style: none;
-  cursor: pointer;
-}
-.acct-device > summary:hover {
-  background: color-mix(in srgb, var(--text) 4%, transparent);
-}
-.acct-device > summary:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
-}
-.acct-device-chevron {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  transition: transform var(--speed-fast) ease;
-}
-.acct-device[open] .acct-device-chevron { transform: rotate(180deg); }
-/* Starts under the device name: row padding, 20px icon, gap. */
-.acct-device-body {
-  margin: 0 14px 6px 44px;
-  border-top: 1px solid var(--border);
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-.acct-device-line {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 36px;
-}
-.acct-device-line + .acct-device-line { border-top: 1px solid var(--border); }
-.acct-device-label {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-.acct-device-value { color: var(--text); }
-
-.acct-empty {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-  margin: 2px 0;
-}
-
-/* Small status pills — one shared metric so every badge on the screen lines
-   up (group rows, members, devices, counts). Variants change color only. */
-.acct-badge {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  line-height: 1.5;
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--text) 7%, transparent);
-  padding: 1px 8px;
-  border-radius: var(--radius-regular);
-  white-space: nowrap;
-}
-
-.acct-row-name > .acct-badge { margin-left: 8px; }
-
-.acct-badge--owner {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
-}
-
-/* ── Storage quota ─────────────────────────────────────────────────── */
-
-.acct-quota {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  padding: 11px 14px;
-  border-top: 1px solid var(--border);
-}
-
-.acct-list > .acct-quota:first-child { border-top: none; }
-
-.acct-quota-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-.acct-quota-value { margin-left: auto; }
-
-.acct-quota-track {
-  height: 5px;
-  border-radius: var(--radius-tiny);
-  background: color-mix(in srgb, var(--text) 10%, transparent);
-  overflow: hidden;
-}
-
-.acct-quota-fill {
-  height: 100%;
-  border-radius: var(--radius-tiny);
-  background: var(--accent);
-  transition: width var(--speed-slow) ease;
-}
-
-.acct-quota-note {
-  margin: 6px 0 0;
-  font-size: var(--font-note);
-  line-height: 1.4;
-  color: var(--text-muted);
-  opacity: 0.75;
-}
-
-.acct-quota-fill--warn { background: var(--acct-warn); }
-
-/* ── Storage and activity ── */
-
-/* The quota bar now opens its own card rather than closing the device list,
-   so it drops the rule that separated it from the row above. */
-.acct-card > .acct-quota:first-child { border-top: none; }
-
-/* The count on the right of a stat row. Same metrics as .acct-row-name, so a
-   number reads as the row's own subject rather than as a headline sitting on
-   top of it - the largest text on this screen stays 13px. */
-.acct-stat-value {
-  flex-shrink: 0;
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  color: var(--text);
-  /* These change under the user while the panel is open - lining figures keep
-     them from shifting sideways as digits change width. */
-  font-variant-numeric: tabular-nums;
-}
-
-/* ── Composition ──
-   What this device holds, by kind. The colours come from --type-color, the
-   same token the entry pills use, so a row here and a card in the list read as
-   the same kind without a second palette to keep in step. */
-
-.acct-comp {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding: 11px 14px 10px;
-  border-top: 1px solid var(--border);
-}
-
-.acct-list > .acct-comp:first-child { border-top: none; }
-
-/* Centred rather than baseline-aligned: the switcher is a control with its own
-   box, and a baseline lines its text up while leaving the track sitting low. */
-.acct-comp-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.acct-comp-total {
-  margin-left: auto;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-/* One track, segments sized by share. The gap is drawn by a border rather
-   than flex gap, which would take width away from the shares it separates. */
-.acct-comp-bar {
-  display: flex;
-  height: 6px;
-  border-radius: var(--radius-tiny);
-  overflow: hidden;
-  background: color-mix(in srgb, var(--text) 8%, transparent);
-}
-
-.acct-comp-seg {
-  height: 100%;
-  background: var(--type-color);
-  box-shadow: inset -1px 0 0 var(--card-bg, var(--surface));
-}
-
-.acct-comp-seg:last-child { box-shadow: none; }
-
-.acct-comp-legend {
-  display: flex;
-  flex-direction: column;
-}
-
-.acct-comp-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 5px 6px;
-  margin: 0 -6px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: none;
-  color: var(--text);
-  font: inherit;
-  font-size: var(--font-regular);
-  text-align: left;
-  cursor: pointer;
-}
-
-.acct-comp-row:hover {
-  background: var(--surface-hover);
-}
-
-/* Rows are disabled while a cloud row is mid-sync, so nothing starts a second
-   one. Dimming the whole legend says the wait belongs to the card, not to the
-   one row that was clicked. */
-.acct-comp-row:disabled {
-  cursor: default;
-  opacity: 0.55;
-}
-
-.acct-comp-row:disabled:hover {
-  background: none;
-}
-
-.acct-comp-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-tiny);
-  flex-shrink: 0;
-  background: var(--type-color);
-}
-
-.acct-comp-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.acct-comp-count {
-  font-weight: var(--weight-strong);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Fixed width so the column of percentages lines up however wide the numbers
-   beside it get. */
-.acct-comp-pct {
-  width: 34px;
-  text-align: right;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.acct-comp-go {
-  flex-shrink: 0;
-  color: var(--text-muted);
-  opacity: 0;
-  transition: opacity var(--speed-fast) ease;
-}
-
-.acct-comp-row:hover .acct-comp-go,
-.acct-comp-row:focus-visible .acct-comp-go {
-  opacity: 1;
-}
-
-.acct-comp-note {
-  margin: 0;
-  font-size: var(--font-note);
-  line-height: 1.4;
-  color: var(--text-muted);
-  opacity: 0.75;
-}
-
-/* Trust closer for the signed-in column — the same line the auth card ends on. */
-.acct-secure-foot {
-  margin: -6px 0 0;
-}
-
-/* ── Cloud sync mode ── */
-
-/* The Cloud sync rows share one card, divided by hairlines. */
-.acct-mode-stack .acct-mode + .acct-mode {
-  border-top: 1px solid var(--border);
-}
-
-.acct-mode {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 11px 14px 12px;
-}
-
-/* The shared description carries a -4px/12px margin for cards that stack it
-   against other blocks. Inside a mode card the flex gap already does that
-   job, so the margin only opened a hole under the text. */
-.acct-mode .acct-card-desc {
-  margin: 0;
-}
-
-.acct-mode-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  min-height: 26px;
-}
-
-/* Name over its one-line meaning, as a Settings row does; the control sits
-   beside the pair. */
-.acct-mode-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.acct-mode-head > .acct-id-actions {
-  flex-shrink: 0;
-}
-
-/* Sits a step below the description it follows, not a paragraph apart. */
-/* The "this will not fit" check, shown before an upload starts. */
-.acct-plan {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.acct-plan .acct-card-desc,
-.acct-plan .acct-mode-note {
-  margin: 0;
-}
-
-/* Bulk upload / removal progress. A count alone reads as frozen on a large
-   history, so the bar carries the movement and the label carries the number. */
-.acct-progress {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 2px 0 0;
-}
-
-.acct-progress-track {
-  flex: 1;
-  height: 4px;
-  min-width: 0;
-  border-radius: var(--radius-full);
-  background: color-mix(in srgb, var(--text) 9%, transparent);
-  overflow: hidden;
-}
-
-.acct-progress-fill {
-  display: block;
-  height: 100%;
-  border-radius: var(--radius-full);
-  background: var(--accent);
-  transition: width 0.35s ease;
-}
-
-.acct-progress-label {
-  flex: 0 0 auto;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-strong);
-  color: var(--text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .acct-progress-fill {
-    transition: none;
-  }
-}
-
-.acct-mode-note {
-  margin: 2px 0 0;
-  font-size: var(--font-note);
-  line-height: 1.4;
-  color: var(--text-muted);
-}
 /* ── Backing out of the enable hero ────────────────────────────────── */
 
 /* The way back out of the auth card. Quiet on purpose: signing in is the
@@ -1086,6 +683,14 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .acct-slice,
+  .acct-ring-icon {
+    transition: none;
+  }
+
+  .acct-ring,
+  .acct-turning,
+  .auth-card,
   .auth-card--waiting .auth-brand-badge {
     animation: none;
   }

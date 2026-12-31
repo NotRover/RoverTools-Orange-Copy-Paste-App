@@ -1,45 +1,52 @@
 import React from "react";
+import type { IconProps } from "../../materialIcon";
 import type { DisplayKind } from "../../types";
+import { CardPinIcon, CardStarIcon } from "../cardIcons";
 import {
-  CardCodeIcon,
-  CardDocumentIcon,
-  CardFileIcon,
-  CardFilesIcon,
-  CardFolderIcon,
-  CardImageIcon,
-  CardLinkIcon,
-  CardPinIcon,
-  CardStarIcon,
-  CardTextIcon,
-  CardVideoIcon,
-} from "../cardIcons";
+  CodeIcon,
+  DocumentIcon,
+  FileIcon,
+  FilesIcon,
+  FolderIcon,
+  ImageIcon,
+  KeyIcon,
+  LinkIcon,
+  NotesIcon,
+  TextLinesIcon,
+  VideoIcon,
+} from "../icons";
 import "./entryTypes.css";
 
-/* ── SVG icons (9×9 for pills, but scalable via viewBox) ── */
-
-export const ImageIcon = <CardImageIcon />;
-export const FileIcon = <CardFileIcon />;
-const TextIcon = <CardTextIcon />;
-const VideoIcon = <CardVideoIcon />;
-const LinkIcon = <CardLinkIcon />;
-const DocumentIcon = <CardDocumentIcon />;
-const FolderIcon = <CardFolderIcon />;
-const HtmlIcon = <CardCodeIcon />;
-const FilesStack = <CardFilesIcon />;
 export const PinIcon = <CardPinIcon />;
 export const SaveIcon = <CardStarIcon />;
 
 /* ── Icon + label maps ── */
 
-export const TYPE_ICONS: Record<DisplayKind, React.ReactNode> = {
-  text: TextIcon,
+const TYPE_ICONS = {
+  text: TextLinesIcon,
   url: LinkIcon,
-  html: HtmlIcon,
+  html: CodeIcon,
   image: ImageIcon,
   video: VideoIcon,
   document: DocumentIcon,
   file: FileIcon,
   folder: FolderIcon,
+  /** Several files in one entry. */
+  files: FilesIcon,
+  notes: NotesIcon,
+  secret: KeyIcon,
+} satisfies Record<DisplayKind, React.FC<IconProps>> & Record<string, React.FC<IconProps>>;
+
+export type ItemType = keyof typeof TYPE_ICONS;
+
+/** The icon of an item type, the same one wherever the type is named. */
+export const TypeIcon: React.FC<IconProps & { type: ItemType }> = ({
+  type,
+  size = "small",
+  ...rest
+}) => {
+  const Icon = TYPE_ICONS[type];
+  return <Icon size={size} {...rest} />;
 };
 
 export const TYPE_LABELS: Record<DisplayKind, string> = {
@@ -85,7 +92,7 @@ export const EntryTypePill: React.FC<EntryTypePillProps> = ({
     <span
       className={`type-pill type-pill--${kind}${bundle ? " type-pill--bundle" : ""}`}
     >
-      {bundle ? FilesStack : TYPE_ICONS[kind]}
+      <TypeIcon type={bundle ? "files" : kind} />
       <span className="type-pill-label">
         {bundle ? `${count} ${BUNDLE_LABELS[kind]}` : TYPE_LABELS[kind]}
       </span>

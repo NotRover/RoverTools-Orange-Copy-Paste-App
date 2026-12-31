@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, SecretHint } from "../../types";
-import { CardKeyIcon } from "../cardIcons";
+import { TypeIcon } from "./EntryTypePill";
 import { Button } from "../../design/Button";
 import "./secretContent.css";
 
@@ -144,7 +144,7 @@ export const SecretTitle: React.FC<{
 
 export const SecretPill: React.FC = () => (
   <span className="type-pill type-pill--secret">
-    <CardKeyIcon />
+    <TypeIcon type="secret" />
     <span className="type-pill-label">Secret</span>
   </span>
 );
