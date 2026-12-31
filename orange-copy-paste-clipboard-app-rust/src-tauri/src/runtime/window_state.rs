@@ -88,12 +88,15 @@ fn is_position_on_any_monitor(
 /// during ShowWindow, so the second call is the snap fix.
 /// If the saved position is off-screen (e.g. disconnected monitor), the window
 /// is centered on the primary monitor instead.
-pub fn restore(app: &tauri::App) {
+///
+/// On the first launch it shows whatever "Start minimized" says, or a new user
+/// would open the app and see nothing.
+pub fn restore(app: &tauri::App, first_launch: bool) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
 
-    let start_minimized = app
+    let start_minimized = !first_launch && app
         .state::<crate::AppState>()
         .start_minimized
         .load(Ordering::Relaxed);

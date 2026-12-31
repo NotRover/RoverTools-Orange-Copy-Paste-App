@@ -5,12 +5,6 @@
 
 /* ── Left column: the profile, then what the account holds ─────────── */
 
-/* Wider than the list in Settings, for the profile and the item counts. */
-.acct-layout {
-  grid-template-columns: 300px minmax(0, 1fr);
-  max-width: 1066px;
-}
-
 /* Stays in view while the rows scroll. SideColumn.tsx sets where it stops. */
 .acct-side {
   position: sticky;
@@ -122,11 +116,21 @@
 }
 
 /* Each kind in the color its chip has on a card. */
-.acct-held {
+/* It continues the tile of the profile above it. */
+.acct-side > .acct-held.ui-group > :first-child { --top: var(--radius-tiny); }
+
+.acct-held .ui-press { padding: 13px 20px; }
+
+.acct-held-icon {
+  display: grid;
+  color: var(--text-secondary);
+}
+
+.acct-held-body {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  padding: 18px 20px;
+  padding: 2px 20px 18px;
 }
 
 .acct-held-note {
@@ -382,9 +386,9 @@
 .acct-progress + p { margin: 0 0 4px; }
 
 @media (max-width: 760px) {
-  .acct-layout { grid-template-columns: 200px minmax(0, 1fr); }
   .acct-panel { padding: 16px 14px 14px; }
-  .acct-held { padding: 14px; }
+  .acct-held .ui-press { padding: 12px 14px; }
+  .acct-held-body { padding: 2px 14px 14px; }
   .acct-kinds { flex-direction: column; }
   .acct-kind-list { align-self: stretch; }
 

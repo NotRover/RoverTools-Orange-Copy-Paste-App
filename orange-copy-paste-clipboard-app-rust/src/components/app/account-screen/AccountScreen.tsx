@@ -66,7 +66,7 @@ import {
 } from "./bulkProgress";
 import { BulkBar } from "./BulkBar";
 import { DeviceRows } from "./DeviceRows";
-import { HeldItems, type HeldRow } from "./HeldItems";
+import { HeldItems, type HeldRow, type HeldView } from "./HeldItems";
 import { NotSynced, type ItemRef } from "./NotSynced";
 import { ProfilePanel } from "./ProfilePanel";
 import { SideColumn } from "./SideColumn";
@@ -997,40 +997,31 @@ Keep this. It is the only way back into your synced items if you forget your pas
     return { rows: rows.sort(inKindOrder), total: cloudCount.total };
   }, [cloudCount, openCloudRow]);
 
-  // Which bar the panel opens on, remembered across visits and runs: a user who
-  // lives on the Cloud view should not be dropped back to This device every
+  // Which row of counts is open, remembered across visits and runs: a user who
+  // lives on the Cloud one should not be dropped back to This device every
   // time they reopen the screen.
-  const [statsView, setStatsView] = useState<"device" | "cloud">(() => {
+  const [statsView, setStatsView] = useState<HeldView | null>(() => {
     try {
-      return localStorage.getItem("sc-acct-stats-view") === "cloud"
-        ? "cloud"
-        : "device";
+      const saved = localStorage.getItem("sc-acct-stats-view");
+      return saved === "cloud" ? "cloud" : saved === "none" ? null : "device";
     } catch {
       return "device";
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem("sc-acct-stats-view", statsView);
+      localStorage.setItem("sc-acct-stats-view", statsView ?? "none");
     } catch {
-      /* Storage blocked: the tab just resets to the default next time. */
+      /* Storage blocked: it just resets to the default next time. */
     }
   }, [statsView]);
-  const shownComp =
-    statsView === "cloud"
-      ? cloudComposition
-      : composition.total > 0
-        ? composition
-        : null;
 
   // How much of what the cloud holds this device also has. The server counts
   // only what this account wrote, so an item another member shared stays out:
   // this device has a sync state for those too.
   const remoteKeys = useRemoteEntryKeys();
-  const heldNote = (() => {
+  const cloudNote = (() => {
     if (cloudOpening) return "Syncing first...";
-    if (statsView === "device")
-      return composition.total === 0 ? "Nothing here yet." : null;
     if (cloudCounting) return "Counting...";
     if (!cloudCount) return "Not counted yet.";
     if (cloudCount.total === 0) return "Nothing in the cloud yet.";
@@ -1774,15 +1765,22 @@ Keep this. It is the only way back into your synced items if you forget your pas
               <HeldItems
                 view={statsView}
                 onView={setStatsView}
-                held={shownComp}
-                note={heldNote}
-                action={
-                  statsView === "cloud" && cloudCount === null && !cloudCounting ? (
-                    <Button size="regular" onClick={refreshUsage}>
-                      Count
-                    </Button>
-                  ) : null
-                }
+                held={{
+                  device: {
+                    items: composition.total > 0 ? composition : null,
+                    note: composition.total === 0 ? "Nothing here yet." : null,
+                  },
+                  cloud: {
+                    items: cloudComposition,
+                    note: cloudNote,
+                    action:
+                      cloudCount === null && !cloudCounting ? (
+                        <Button size="regular" onClick={refreshUsage}>
+                          Count
+                        </Button>
+                      ) : null,
+                  },
+                }}
                 opening={cloudOpening !== null}
               />
             </SideColumn>

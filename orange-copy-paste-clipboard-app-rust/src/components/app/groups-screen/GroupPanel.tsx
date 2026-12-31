@@ -326,6 +326,7 @@ export const GroupPanel: React.FC<{
               />
               <ToggleRow
                 label="Share new items out"
+                synced
                 desc={
                   filter.enabled && !group.has_key
                     ? "Held until this group's key arrives"

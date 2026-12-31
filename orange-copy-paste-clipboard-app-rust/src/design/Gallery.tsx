@@ -163,7 +163,7 @@ const Controls: React.FC = () => {
             />
           </ToggleRow>
           <div className="ui-row">
-            <RowInfo label="Row with a control" desc="Not at its default." changed />
+            <RowInfo label="Row with a control" desc="Not at its default, and synced." changed synced />
             <Button>Open</Button>
           </div>
           <OpenRow
@@ -175,6 +175,7 @@ const Controls: React.FC = () => {
             }
             label="Row that opens"
             desc="With an icon tile."
+            value="24"
           >
             <p className="ui-row-desc" style={{ margin: 0, padding: "0 18px 14px" }}>
               What was folded away.

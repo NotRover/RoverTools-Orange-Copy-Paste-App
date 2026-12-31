@@ -165,6 +165,10 @@ pub struct CustomFormat {
 /// switched off. A custom format with a built-in's prefix renames it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FormatSettings {
+    /// Detection is switched off: no copy becomes a secret by its text, and a
+    /// secret shows no kind and no characters.
+    #[serde(default)]
+    pub off: bool,
     #[serde(default)]
     pub custom: Vec<CustomFormat>,
     #[serde(default)]
@@ -177,7 +181,7 @@ impl FormatSettings {
     /// The error is shown to the user as it is.
     pub fn validated(self) -> Result<Self, String> {
         if self.custom.len() > MAX_CUSTOM {
-            return Err(format!("You can add up to {MAX_CUSTOM} formats."));
+            return Err(format!("You can add up to {MAX_CUSTOM} of your own."));
         }
         let mut custom: Vec<CustomFormat> = Vec::with_capacity(self.custom.len());
         for f in self.custom {
@@ -205,7 +209,7 @@ impl FormatSettings {
             .collect();
         disabled.sort();
         disabled.dedup();
-        Ok(Self { custom, disabled })
+        Ok(Self { off: self.off, custom, disabled })
     }
 
     /// Read the stored setting. Anything unreadable counts as the defaults:
@@ -238,13 +242,17 @@ impl FormatSettings {
 }
 
 /// The formats in force on this device, read by every serialisation of a
-/// secret. Replaced whole when the setting changes here or arrives by sync.
-static ACTIVE: LazyLock<RwLock<Vec<(String, String)>>> =
-    LazyLock::new(|| RwLock::new(FormatSettings::default().active()));
+/// secret; none while detection is off. Replaced whole when the setting changes here or arrives by sync.
+static ACTIVE: LazyLock<RwLock<Option<Vec<(String, String)>>>> =
+    LazyLock::new(|| RwLock::new(Some(FormatSettings::default().active())));
+
+fn in_force(settings: &FormatSettings) -> Option<Vec<(String, String)>> {
+    (!settings.off).then(|| settings.active())
+}
 
 /// Put `settings` in force.
 pub fn apply_formats(settings: &FormatSettings) {
-    *ACTIVE.write() = settings.active();
+    *ACTIVE.write() = in_force(settings);
 }
 
 /// Shortest string that may show a prefix and tail.
@@ -269,7 +277,21 @@ pub fn text_matches(entry: &ClipboardEntry, query: &str) -> bool {
 }
 
 pub fn hint_for(entry: &ClipboardEntry) -> SecretHint {
-    hint_with(entry, &ACTIVE.read())
+    ACTIVE.read().as_ref().map_or_else(SecretHint::default, |f| hint_with(entry, f))
+}
+
+/// Whether a fresh copy is a key the app knows, and so is kept as a secret.
+/// Never while detection is off.
+///
+/// Stricter than the hint: something after the prefix has to be a digit. Keys
+/// are long and random, so nearly all have one, and names in code that start
+/// the same, such as `npm_config_registry_url`, do not.
+pub fn is_known_key(entry: &ClipboardEntry) -> bool {
+    let hint = hint_for(entry);
+    hint.token.is_some()
+        && hint.prefix.is_none_or(|p| {
+            plain_text(entry).trim()[p.len()..].contains(|c: char| c.is_ascii_digit())
+        })
 }
 
 /// [`hint_for`] against a given list of formats, longest prefix first.
@@ -464,6 +486,18 @@ mod tests {
     }
 
     #[test]
+    fn a_copied_key_is_known_and_a_name_that_starts_like_one_is_not() {
+        assert!(is_known_key(&text("ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a")));
+        assert!(is_known_key(&text("  ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a\n")));
+        assert!(is_known_key(&text("-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----")));
+        let page = ClipboardEntry::new_html("<b>k</b>".into(), "ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a".into());
+        assert!(is_known_key(&page));
+        assert!(!is_known_key(&text("npm_config_registry_url")));
+        assert!(!is_known_key(&text("my token is ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a")));
+        assert!(!is_known_key(&text("Corr3ct-Horse-Battery-Staple")));
+    }
+
+    #[test]
     fn hidden_text_is_matched_without_case_and_never_by_an_empty_query() {
         let e = text("db password: Corr3ct-Horse-Battery");
         assert!(text_matches(&e, "horse"));
@@ -503,6 +537,15 @@ mod tests {
         let f = formats(serde_json::json!({"disabled": ["eyJ"]}));
         let h = hint_with(&text("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig"), &f);
         assert_eq!(h, SecretHint::default());
+    }
+
+    #[test]
+    fn detection_is_on_unless_it_was_switched_off_and_keeps_the_list() {
+        let read = |j| FormatSettings::from_value(Some(&j));
+        assert!(in_force(&read(serde_json::json!({"disabled": ["eyJ"]}))).is_some());
+        let off = read(serde_json::json!({"off": true, "custom": [{"prefix": "ac_", "name": "Acme"}]}));
+        assert!(in_force(&off).is_none());
+        assert_eq!(off.custom.len(), 1);
     }
 
     #[test]

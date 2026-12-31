@@ -17,15 +17,16 @@
   margin: 0 8px;
 }
 
-/* Two panes: the list of sections, which stays put, and the page beside it. */
+/* Two panes: the list of sections, which stays put, and the page beside it. On Account,
+   the profile and its rows, in the same widths. */
 
 .settings-layout {
   display: grid;
-  grid-template-columns: 224px minmax(0, 1fr);
+  grid-template-columns: 300px minmax(0, 1fr);
   column-gap: 26px;
   width: 100%;
   /* Past this a switch is too far from its label to follow across. */
-  max-width: 990px;
+  max-width: 1066px;
   margin: 0 auto;
   align-items: start;
 }
@@ -109,7 +110,7 @@
 /* The window can be as narrow as 640px. */
 @media (max-width: 760px) {
   .settings-layout {
-    grid-template-columns: 166px minmax(0, 1fr);
+    grid-template-columns: 200px minmax(0, 1fr);
     column-gap: 14px;
   }
 

@@ -248,6 +248,10 @@ src/
 3. **`AppState { .. }`** - `run()` builds `AppState` inline from the shared history and suppress flag.
 4. **`setup_runtime()`** - Called inside `tauri::Builder::setup`:
    - Configures the images directory (`{app_data}/images/`) for on-disk image storage
+   - On the first launch, writes the settings a new install starts with and turns on Run on
+     startup (`first_launch.rs`): Start minimized, Close to system tray and Install
+     automatically are on. They still count as off when unset, so an update changes nothing
+     for an app already in use. The window shows on that launch all the same
    - Opens `{app_data}/app.db` (`storage::Db::open`; when the file will not open, an
      in-memory database stands in for the session and the log says so), imports any
      pre-SQLite files once (section 7.2), then loads history, notes and notifications
@@ -488,8 +492,8 @@ ClipboardEntry {
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
 | `secret_search`            | `(query) -> Result<Vec<String>, String>` | Ids of secrets whose hidden text contains `query`, ignoring case; an empty query matches none. Ids only, never text: `useSecretMatches` feeds them to the clipboard filter and the paste popup |
 | `entry_set_label`          | `(id, label) -> Result<ClipboardEntry, String>` | Name an entry, or clear its name with an empty string (80 characters at most); a secret shows it as its title. Rewrites the row, emits `clipboard:entry-updated`, pushes the update |
-| `secret_formats_get`       | `() -> SecretFormatsView`      | Every built-in token format with whether it is on, and the user's own |
-| `secret_formats_set`       | `(custom, disabled) -> Result<SecretFormatsView, String>` | Validate and store the user's formats and the built-ins switched off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
+| `secret_formats_get`       | `() -> SecretFormatsView`      | Whether detection is off, every built-in token format with whether it is on, and the user's own |
+| `secret_formats_set`       | `(custom, disabled, off) -> Result<SecretFormatsView, String>` | Validate and store the user's formats, the built-ins switched off, and whether detection is off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
 | `purge_label_from_entries` | `(label) -> bool`              | Remove a label from all entries                                                                  |
 | `rename_label_in_entries`  | `(old_name, new_name) -> bool` | Rename a label across all entries                                                                |
 | `bulk_delete_entries`      | `(ids) -> u32`                 | Delete multiple entries, returns count removed                                                       |
@@ -614,8 +618,9 @@ entry's encrypted metadata and the server never learns which entries are secrets
 - **Token formats.** `BUILTIN_FORMATS` (prefixes the issuer fixes and documents: code
   hosts, AI providers, cloud and hosting, payments, messaging, work tools, JWT) plus the
   user's own, from the roaming `secret_formats`
-  setting (`FormatSettings { custom, disabled }`): a custom format adds a prefix or
-  renames a built-in, `disabled` switches built-ins off. The list in force lives in a
+  setting (`FormatSettings { off, custom, disabled }`): a custom format adds a prefix or
+  renames a built-in, `disabled` switches built-ins off, and `off` switches detection off,
+  so every secret goes out with an empty hint and no copy becomes one by its text. The list in force lives in a
   process-wide cache (`ACTIVE`), longest prefix first so the most specific wins, filled
   at startup and replaced by `secret_formats_set` or a settings sync. Either emits
   `clipboard:secret-formats-changed`, and the main window re-reads history so every
@@ -626,6 +631,11 @@ entry's encrypted metadata and the server never learns which entries are secrets
   marked private (`write_private_text`: arboard's `exclude_from_monitoring` on Windows,
   `org.nspasteboard.ConcealedType` on macOS, `x-kde-passwordManagerHint` on Linux), so
   OS clipboard history and other clipboard tools leave it out.
+- **Copied keys.** `ClipboardHistory::capture` tags a new copy Secret when `is_known_key`
+  says so: it would get a token hint, and something after the prefix is a digit, so a name
+  in code such as `npm_config_registry_url` is not taken for a key. Text the history
+  already holds in view is left that way, since the user may have taken the tag off.
+  Entries from before, and those that arrive by sync, are not looked at.
 - **Password-manager copies.** `apply_password_manager_hint` runs on every fresh
   capture, in the watcher after the top-of-history dedupe and in the copy shortcut.
   `clipboard_marked_private` checks the conventions: Windows
@@ -1832,6 +1842,9 @@ on that device.
   never sees the plaintext label names it references. The token formats roam so a
   secret is labelled the same on every device.
 
+The send rules and the token formats have a cloud after their name on screen (`synced` on
+their row), so a new roaming key shown as a row needs one too.
+
 **Per device (never applied from the blob):**
 - `NO_LONGER_ROAMING`: `keep_history`, `autosave`, `theme`, and since 2026-12-16
   `close_to_tray`, `start_minimized`, `notification`, `notif_copy`, `notif_paste`,
@@ -1923,7 +1936,7 @@ Sync adds these keys to the existing `settings.json` store:
 | `sync_mode`         | string | `"realtime"`                        | `realtime` or `manual` - how personal cloud-sync entries move on this device; an old `passive` value reads as `realtime` |
 | `group_autocopy:{group_id}` | bool | false                       | Write entries arriving from that group to the clipboard, on this device only |
 | `group_send_filters` | object | `{}`                              | Per-group `SendFilter`; synced, unlike the two keys above                   |
-| `secret_formats`     | object | absent (built-ins only)           | `{ custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
+| `secret_formats`     | object | absent (built-ins only)           | `{ off, custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
 
 The four `DEFAULT_*` values are compiled in from `src-tauri/src/sync/config.rs`, the single
 source for which deployment a build ships against. A key present and non-empty in
@@ -2487,8 +2500,9 @@ Among its settings (the screen is the full list):
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
-- **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
-- **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
+- **`Detect secrets and keys automatically`**: on by default, synced. Keeps a copied key as a secret and names it by how it starts. Its list folds away while it is off. Setting `secret_formats` (section 4.3, `secret.rs`).
+- **`Close to system tray`**: hide to the system tray on close instead of quitting. On in a new install, off when unset. Setting `close_to_tray`.
+- **`Start minimized`**: launch hidden in the tray, except on the very first launch. On in a new install, off when unset. Setting `start_minimized`.
 - **`In-app popup`**: master switch (`notification`) plus one each for the copy and paste notifications (`notif_copy`, `notif_paste`).
 - **`Copy popup`** / **`Quick paste popup`** and their shortcut rows: the popup switches and the press-to-record shortcuts (`ShortcutRecorder.tsx`), all written through the `hotkeys_*` commands (section 4.7, `hotkeys.rs`).
 - **`Sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.

@@ -2,6 +2,7 @@
 
 pub mod clipboard;
 pub mod clock;
+pub mod first_launch;
 pub mod health;
 pub mod logging;
 pub mod notes;
@@ -545,6 +546,20 @@ fn setup_runtime(
         history.lock().set_received_files_dir(dir.clone());
     }
 
+    // Before anything is written to the data folder.
+    let first_launch = app_data.as_deref().is_some_and(crate::first_launch::is_first);
+    if first_launch {
+        let map = crate::first_launch::settings();
+        let written = settings_file.as_deref().is_some_and(|p| {
+            serde_json::to_string_pretty(&map)
+                .is_ok_and(|json| crate::health::write_atomic(p, json.as_bytes()).is_ok())
+        });
+        if !written {
+            log::warn!(target: "storage", "the settings of a new install were not written");
+        }
+        crate::runtime::commands::set_autostart(app.handle().clone(), true);
+    }
+
     // One read of settings.json for every flag below.
     let settings = settings_file.as_deref().and_then(|p| {
         match crate::settings_file::read_map(p) {
@@ -729,7 +744,7 @@ fn setup_runtime(
         Arc::clone(suppress),
     );
     crate::runtime::popup_windows::setup_main_window_focus_handler(app);
-    crate::runtime::window_state::restore(app);
+    crate::runtime::window_state::restore(app, first_launch);
     crate::runtime::window_state::setup_tracking(app);
 
     // Initialize cloud sync if it was enabled when the app last quit.

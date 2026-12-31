@@ -542,6 +542,12 @@
   line-height: 1;
 }
 
+.ui-synced {
+  display: inline-grid;
+  margin-left: 6px;
+  vertical-align: -3px;
+  color: var(--text-secondary);
+}
 
 /* ── Select ────────────────────────────────────────────────────── */
 
@@ -720,9 +726,16 @@
 
 .ui-open-lead {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 14px;
   min-width: 0;
+}
+
+.ui-open-value {
+  font-size: var(--font-large);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
 }
 
 .ui-icon-tile {

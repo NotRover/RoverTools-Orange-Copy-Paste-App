@@ -756,14 +756,14 @@ impl ClipboardHistory {
     /// entry takes the capture's timestamp and keeps everything else (its id,
     /// pin, labels, name, and for an image the file already on disk), so a
     /// repeat copy does not add a second card. Otherwise the capture is
-    /// prepended as a new entry.
+    /// prepended as a new entry, tagged Secret when it is a key the app knows.
     ///
     /// Images match on `content_hash`, which is only known for entries
     /// captured in this session, so an image copied again after a restart is
     /// added as new.
     pub fn capture(
         &mut self,
-        entry: ClipboardEntry,
+        mut entry: ClipboardEntry,
         move_repeats: bool,
     ) -> (ClipboardEntry, Captured) {
         if let Some(existing) = self.entries.first() {
@@ -788,6 +788,14 @@ impl ClipboardHistory {
                 self.write_rows(std::slice::from_ref(&id));
                 return (self.entries[0].clone(), Captured::Moved);
             }
+        }
+        // A known key is kept as a secret, unless the history already holds the
+        // same text in view: the user may have said it is not one.
+        if !entry.is_secret()
+            && crate::clipboard::secret::is_known_key(&entry)
+            && !self.entries.iter().any(|e| !e.is_secret() && content_matches(e, &entry))
+        {
+            entry.labels.push(crate::clipboard::secret::SECRET_LABEL.to_string());
         }
         (self.push(entry), Captured::Added)
     }
@@ -1672,6 +1680,21 @@ mod tests {
         assert_eq!(moved.labels, vec!["Work".to_string()]);
         let order: Vec<&str> = hist.all().iter().map(|e| e.content.as_str()).collect();
         assert_eq!(order, ["A", "B"]);
+    }
+
+    /// A copied key comes in as a secret. One the user took the tag off stays
+    /// in view when it is copied again, with repeats moved or kept.
+    #[test]
+    fn capture_hides_a_known_key_until_the_user_says_otherwise() {
+        let key = || ClipboardEntry::new_text("ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a".into());
+        for move_repeats in [true, false] {
+            let mut hist = ClipboardHistory::new();
+            assert!(hist.capture(key(), move_repeats).0.is_secret());
+            hist.entries[0].labels.clear();
+            let (plain, _) = hist.capture(ClipboardEntry::new_text("hello".into()), move_repeats);
+            assert!(!plain.is_secret());
+            assert!(!hist.capture(key(), move_repeats).0.is_secret());
+        }
     }
 
     /// With the setting off every copy is kept, but the newest entry is

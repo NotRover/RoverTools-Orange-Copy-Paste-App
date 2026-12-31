@@ -10,7 +10,8 @@ import { readClickToView } from "../../../hooks/useCardClickAction";
 /* What the Settings screen shows, read ahead of time so every switch is drawn
  * in its real position. */
 
-/** The on/off settings, and what each counts as until it is set. */
+/** The on/off settings, and what each counts as until it is set. A new install has some
+ *  of them set from its first launch (`first_launch.rs`). */
 const SWITCHES: Record<string, boolean> = {
   keep_history: true,
   encrypt_at_rest: false,

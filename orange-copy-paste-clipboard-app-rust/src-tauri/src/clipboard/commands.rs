@@ -539,12 +539,14 @@ pub struct BuiltinFormatView {
 /// is on, and the user's own.
 #[derive(serde::Serialize)]
 pub struct SecretFormatsView {
+    off: bool,
     builtin: Vec<BuiltinFormatView>,
     custom: Vec<crate::clipboard::secret::CustomFormat>,
 }
 
 fn secret_formats_view(s: &crate::clipboard::secret::FormatSettings) -> SecretFormatsView {
     SecretFormatsView {
+        off: s.off,
         builtin: crate::clipboard::secret::BUILTIN_FORMATS
             .iter()
             .map(|(prefix, name)| BuiltinFormatView {
@@ -565,22 +567,24 @@ pub fn secret_formats_get(app: tauri::AppHandle) -> SecretFormatsView {
     secret_formats_view(&crate::clipboard::secret::FormatSettings::from_value(stored.as_ref()))
 }
 
-/// Replace the user's token formats and the built-ins switched off. Takes
+/// Replace the user's token formats and the built-ins switched off, and switch
+/// detection itself on or off. Takes
 /// effect at once, and the windows re-read their entries so every secret is
 /// labelled by the new list. Roams with the account.
 #[tauri::command]
 pub fn secret_formats_set(
     custom: Vec<crate::clipboard::secret::CustomFormat>,
     disabled: Vec<String>,
+    off: bool,
     app: tauri::AppHandle,
     state: State<'_, AppState>,
 ) -> Result<SecretFormatsView, String> {
-    let settings = crate::clipboard::secret::FormatSettings { custom, disabled }.validated()?;
+    let settings = crate::clipboard::secret::FormatSettings { off, custom, disabled }.validated()?;
     let value = serde_json::to_value(&settings).map_err(|e| e.to_string())?;
     if !crate::sync::commands::update_settings(&app, |m| {
         m.insert(crate::clipboard::secret::FORMATS_SETTING.to_string(), value);
     }) {
-        return Err("Your formats could not be saved. Try again.".into());
+        return Err("Your changes could not be saved. Try again.".into());
     }
     crate::clipboard::secret::apply_formats(&settings);
     let _ = app.emit("clipboard:secret-formats-changed", ());

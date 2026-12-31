@@ -64,12 +64,14 @@ const SECTIONS: SettingsSection[] = [
   { id: "set-updates", label: "Updates", Icon: DownloadIcon },
 ];
 
-// What a fresh install has. The rows compare against these for their
+// What a new install has; `first_launch.rs` writes the ones that count as off when
+// unset. The rows compare against these for their
 // asterisk, and the list marks a section while any of its settings differs.
 const DEFAULTS = {
-  closeToTray: false,
-  runOnStartup: false,
-  startMinimized: false,
+  closeToTray: true,
+  // Dev builds cannot turn it on.
+  runOnStartup: !import.meta.env.DEV,
+  startMinimized: true,
   showSplash: true,
   showSyncBadges: true,
   confirmSyncDelete: true,
@@ -93,7 +95,7 @@ const DEFAULTS = {
   pasteKeepOpenAfterCopy: true,
   encryptAtRest: false,
   autoCheckUpdates: true,
-  autoInstallUpdates: false,
+  autoInstallUpdates: true,
   betaChannel: false,
   developerMode: false,
 } as const;
@@ -642,6 +644,8 @@ const SettingsScreen: React.FC = () => {
                   Could not change encryption: {encryptError}
                 </p>
               )}
+            </Block>
+            <Block title="Secrets">
               <ToggleRow
                 label="Keep password manager copies"
                 desc="Kept as secrets, hidden until you choose to see them."

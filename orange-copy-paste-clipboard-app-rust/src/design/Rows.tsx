@@ -1,4 +1,5 @@
 import React from "react";
+import { CardSyncedIcon } from "../components/cardIcons";
 import { ChevronDownIcon } from "../components/icons";
 import "./controls.css";
 
@@ -40,16 +41,31 @@ export const ChangedMark: React.FC<{ show: boolean }> = ({ show }) =>
     </span>
   ) : null;
 
+/** The cloud after a label whose setting is the same on all of the user's devices. */
+const SyncedMark: React.FC = () => (
+  <span
+    className="ui-synced"
+    role="img"
+    data-tooltip="Syncs to your signed-in devices"
+    data-tooltip-pos="top"
+    aria-label="Syncs to your signed-in devices"
+  >
+    <CardSyncedIcon size="large" />
+  </span>
+);
+
 /** A row's name and the line under it. */
 export const RowInfo: React.FC<{
   label: React.ReactNode;
   desc?: React.ReactNode;
   changed?: boolean;
-}> = ({ label, desc, changed = false }) => (
+  synced?: boolean;
+}> = ({ label, desc, changed = false, synced = false }) => (
   <span className="ui-row-info">
     <span className="ui-row-label">
       {label}
       <ChangedMark show={changed} />
+      {synced && <SyncedMark />}
     </span>
     {desc && <span className="ui-row-desc">{desc}</span>}
   </span>
@@ -69,10 +85,12 @@ export const OpenRow: React.FC<{
   lead?: React.ReactNode;
   label: React.ReactNode;
   desc?: React.ReactNode;
+  /** Shown at the end, such as a total. */
+  value?: React.ReactNode;
   open?: boolean;
   onToggle?: (open: boolean) => void;
   children: React.ReactNode;
-}> = ({ name, lead, label, desc, open, onToggle, children }) => (
+}> = ({ name, lead, label, desc, value, open, onToggle, children }) => (
   <details
     name={name}
     className="ui-open-row"
@@ -84,6 +102,7 @@ export const OpenRow: React.FC<{
         {lead}
         <RowInfo label={label} desc={desc} />
       </span>
+      {value !== undefined && <span className="ui-open-value">{value}</span>}
       <ChevronDownIcon size="large" className="ui-open-arrow" />
     </summary>
     {children}
@@ -100,9 +119,11 @@ export const ToggleRow: React.FC<{
   defaultActive?: boolean;
   onToggle: () => void;
   disabled?: boolean;
+  /** It is the same on all of the user's devices. */
+  synced?: boolean;
   /** `SubToggle`s for what the switch covers. They fold away while it is off. */
   children?: React.ReactNode;
-}> = ({ label, desc, active, defaultActive = active, onToggle, disabled, children }) => (
+}> = ({ label, desc, active, defaultActive = active, onToggle, disabled, synced, children }) => (
   <div className="ui-row ui-row--toggle">
     <button
       type="button"
@@ -112,7 +133,7 @@ export const ToggleRow: React.FC<{
       onClick={onToggle}
       disabled={disabled}
     >
-      <RowInfo label={label} desc={desc} changed={active !== defaultActive} />
+      <RowInfo label={label} desc={desc} changed={active !== defaultActive} synced={synced} />
       <span className="ui-switch" aria-hidden />
     </button>
     {children && (

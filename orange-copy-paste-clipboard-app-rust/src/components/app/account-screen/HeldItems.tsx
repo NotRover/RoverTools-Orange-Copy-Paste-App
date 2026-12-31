@@ -1,8 +1,18 @@
 import React, { useState } from "react";
-import { Segmented } from "../../../design/Fields";
+import { OpenRow } from "../../../design/Rows";
+import { CloudIcon, DesktopIcon } from "../../icons";
 import { TypeIcon, type ItemType } from "../../entry-types/EntryTypePill";
 
-type HeldView = "device" | "cloud";
+export type HeldView = "device" | "cloud";
+
+/** What one place holds. */
+type Held = {
+  /** Null when there is nothing to show, and `note` says why. */
+  items: { rows: HeldRow[]; total: number } | null;
+  note: string | null;
+  /** Shown while there is no count. */
+  action?: React.ReactNode;
+};
 
 /** One kind of item, how many there are, and the list a click opens. */
 export type HeldRow = {
@@ -49,7 +59,7 @@ const Kinds: React.FC<{ rows: HeldRow[]; total: number; opening: boolean }> = ({
   opening,
 }) => {
   const [over, setOver] = useState<ItemType | null>(null);
-  // The kind may be gone after a switch between this device and the cloud.
+  // The kind may be gone since: its last item was deleted.
   const marked = rows.some((r) => r.key === over) ? over : null;
   const sizes = rows.map((r) => Math.max(LEAST, r.count / total));
   const whole = sizes.reduce((sum, size) => sum + size, 0);
@@ -110,32 +120,46 @@ const Kinds: React.FC<{ rows: HeldRow[]; total: number; opening: boolean }> = ({
   );
 };
 
-/** What this device or the cloud holds, by kind, under the profile. One ring
- *  with a switch rather than two: where everything is synced they say the same. */
+const PLACES = [
+  { key: "device", label: "This device", Icon: DesktopIcon },
+  { key: "cloud", label: "Cloud", Icon: CloudIcon },
+] as const;
+
+/** What this device and the cloud hold, under the profile: a row with the total for
+ *  each, which opens to its kinds. One is open at a time. */
 export const HeldItems: React.FC<{
-  view: HeldView;
-  onView: (view: HeldView) => void;
-  /** Null when there is nothing to show, and `note` says why. */
-  held: { rows: HeldRow[]; total: number } | null;
-  note: string | null;
-  /** Shown while there is no count. */
-  action?: React.ReactNode;
-  /** A row is on its way to opening. */
+  /** The open row, or null when both are closed. */
+  view: HeldView | null;
+  onView: React.Dispatch<React.SetStateAction<HeldView | null>>;
+  held: Record<HeldView, Held>;
+  /** A kind is on its way to opening. */
   opening: boolean;
-}> = ({ view, onView, held, note, action, opening }) => (
-  <section className="acct-side-tile acct-held" aria-label="What you have">
-    <Segmented
-      size="regular"
-      label="Which items to count"
-      value={view}
-      options={[
-        { value: "device", label: "This device" },
-        { value: "cloud", label: "Cloud" },
-      ]}
-      onChange={onView}
-    />
-    {held && <Kinds rows={held.rows} total={held.total} opening={opening} />}
-    {note && <p className="acct-held-note">{note}</p>}
-    {!held && action}
+}> = ({ view, onView, held, opening }) => (
+  <section className="ui-group ui-group--small acct-held" aria-label="What you have">
+    {PLACES.map(({ key, label, Icon }) => {
+      const { items, note, action } = held[key];
+      return (
+        <OpenRow
+          key={key}
+          name="acct-held"
+          lead={
+            <span className="acct-held-icon">
+              <Icon size="xlarge" />
+            </span>
+          }
+          label={label}
+          value={items?.total.toLocaleString()}
+          open={view === key}
+          // Opening one closes the other, which reports that too.
+          onToggle={(open) => onView((was) => (open ? key : was === key ? null : was))}
+        >
+          <div className="acct-held-body">
+            {items && <Kinds rows={items.rows} total={items.total} opening={opening} />}
+            {note && <p className="acct-held-note">{note}</p>}
+            {!items && action}
+          </div>
+        </OpenRow>
+      );
+    })}
   </section>
 );
