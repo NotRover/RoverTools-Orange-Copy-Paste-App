@@ -1,0 +1,616 @@
+/* The shared controls. Every size and colour comes from tokens.css; when to use
+   which control is in docs/design.md, and gallery.html shows them all. */
+
+/* ── Button ────────────────────────────────────────────────────── */
+
+.ui-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius-regular);
+  height: var(--control-large);
+  padding: 0 13px;
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.ui-btn:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.ui-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-btn--fill svg {
+  color: var(--text-secondary);
+}
+
+.ui-btn--regular {
+  height: var(--control-regular);
+  padding: 0 11px;
+  font-size: var(--font-regular);
+}
+
+.ui-btn--small {
+  height: var(--control-small);
+  padding: 0 8px;
+  font-size: var(--font-note);
+  border-radius: var(--radius-small);
+}
+
+.ui-btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ui-btn--primary:disabled {
+  color: var(--text-muted);
+  background: var(--fill);
+  opacity: 1;
+}
+
+.ui-btn--primary:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+.ui-btn--quiet {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.ui-btn--quiet:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--fill);
+}
+
+.ui-btn--danger {
+  color: var(--danger);
+  background: var(--danger-dim);
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger) 20%, transparent);
+}
+
+.ui-btn--icon {
+  padding: 0;
+  aspect-ratio: 1;
+}
+
+/* ── Text field ────────────────────────────────────────────────── */
+
+.ui-field {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: var(--control-large);
+  padding: 0 10px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-regular);
+  outline: none;
+  transition:
+    border-color var(--speed-fast) ease,
+    box-shadow var(--speed-fast) ease;
+}
+
+.ui-field::placeholder {
+  color: var(--text-muted);
+}
+
+.ui-field:focus {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring-soft);
+}
+
+.ui-field:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-field--mono {
+  font-family: var(--family-mono);
+}
+
+/* ── Checkbox ──────────────────────────────────────────────────── */
+
+.ui-check {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-tiny);
+  background: var(--surface-hover);
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--speed-regular) ease,
+    border-color var(--speed-regular) ease;
+}
+
+.ui-check:hover,
+.ui-check:focus-visible {
+  border-color: var(--accent);
+}
+
+.ui-check:focus-visible {
+  box-shadow: var(--focus-ring-soft);
+}
+
+.ui-check:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-check:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* The tick: the bottom and right edges of a box, turned. */
+.ui-check:checked::after {
+  content: "";
+  width: 3px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid var(--on-color);
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+
+/* ── Segmented ─────────────────────────────────────────────────── */
+
+/* Equal columns, so that one fill can slide from choice to choice. `--count`
+   and `--at` come from the component. */
+.ui-seg {
+  position: relative;
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  height: var(--control-large);
+  padding: 3px;
+  border-radius: var(--radius-regular);
+  background: var(--fill);
+}
+
+.ui-seg::before {
+  content: "";
+  position: absolute;
+  inset: 3px auto 3px 3px;
+  width: calc((100% - 6px) / var(--count));
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+  transform: translateX(calc(100% * var(--at)));
+  transition: transform var(--speed-slow) var(--ease-move);
+}
+
+.ui-seg-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 0 12px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-small);
+  cursor: pointer;
+  outline: none;
+  transition: color var(--speed-fast) ease;
+}
+
+.ui-seg-option:hover {
+  color: var(--text);
+}
+
+.ui-seg-option:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-seg-option[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.ui-seg--regular {
+  height: var(--control-regular);
+}
+
+.ui-seg--regular .ui-seg-option {
+  padding: 0 10px;
+  font-size: var(--font-regular);
+}
+
+/* ── Rows ──────────────────────────────────────────────────────── */
+
+.ui-block-title {
+  margin: 0 0 8px 4px;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
+}
+
+
+/* One tile per row, a hair apart. The outer corners are rounder than the inner
+   ones, so a block reads as one piece, as in the notifications panel. */
+
+.ui-group {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ui-group > * {
+  --top: var(--radius-tiny);
+  --bottom: var(--radius-tiny);
+  background: var(--surface);
+  border-radius: var(--top) var(--top) var(--bottom) var(--bottom);
+}
+
+/* The first and last tile showing, which a search can change. */
+.ui-group > :nth-child(1 of :not([data-hidden="true"])) {
+  --top: var(--radius-tile);
+}
+
+.ui-group > :nth-last-child(1 of :not([data-hidden="true"])) {
+  --bottom: var(--radius-tile);
+}
+
+.ui-row,
+.ui-press {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 11px 18px;
+}
+
+.ui-row--stack {
+  display: block;
+}
+
+.ui-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.ui-row--toggle {
+  display: block;
+  padding: 0;
+}
+
+.ui-press {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: inherit;
+  cursor: pointer;
+  transition: background var(--speed-fast) ease;
+}
+
+.ui-press:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.ui-press:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ui-press:disabled {
+  cursor: not-allowed;
+}
+
+.ui-press:disabled > * {
+  opacity: 0.45;
+}
+
+.ui-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ui-row-label {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+
+.ui-row-desc {
+  font-size: var(--font-large);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* A line under a row's description that needs the user's attention. */
+.ui-row-desc--warn {
+  color: var(--amber);
+}
+
+.ui-group > .ui-row-desc--warn {
+  margin: 0;
+  padding: 11px 18px;
+}
+
+/* The asterisk after a label whose setting is not at its default. */
+.ui-mark {
+  margin-left: 3px;
+  color: var(--amber);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+
+/* ── Select ────────────────────────────────────────────────────── */
+
+.ui-select {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ui-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius-regular);
+  height: var(--control-large);
+  padding: 0 12px;
+  cursor: pointer;
+  outline: none;
+  min-width: 62px;
+  justify-content: space-between;
+}
+
+.ui-select-trigger:hover {
+  background: var(--fill-hover);
+}
+
+.ui-select-trigger:focus-visible,
+.ui-select.open .ui-select-trigger {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-select-chevron {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform var(--speed-regular) ease;
+}
+
+.ui-select.open .ui-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.ui-select-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-regular);
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  padding: 3px;
+  gap: 1px;
+  z-index: 100;
+  max-height: 230px;
+  overflow-y: auto;
+  animation: uiSelectIn var(--speed-fast) ease;
+}
+
+@keyframes uiSelectIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.ui-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-small);
+  padding: 6px 10px;
+  cursor: pointer;
+  text-align: left;
+  transition:
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
+  white-space: nowrap;
+}
+
+.ui-select-option:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.ui-select-option.active {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+/* ── Switch, and the ones under it ─────────────────────────────── */
+
+.ui-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-xlarge);
+  background: color-mix(in srgb, var(--text) 20%, var(--surface));
+  transition: background var(--speed-regular) ease;
+}
+
+/* The knob grows as it slides over, and shrinks on the way back. */
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transform: scale(0.75);
+  transition:
+    transform var(--speed-slow) var(--ease-spring),
+    background var(--speed-regular) ease;
+}
+
+.ui-press[aria-checked="true"] .ui-switch {
+  background: var(--accent);
+}
+
+.ui-press[aria-checked="true"] .ui-switch::after {
+  background: #fff;
+  transform: translateX(20px);
+}
+
+.ui-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--speed-slow) ease,
+    opacity var(--speed-slow) ease;
+}
+
+.ui-fold.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ui-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Drawn as a tile of its own, set in under the switch it belongs to. */
+.ui-press--sub {
+  min-height: 48px;
+  padding: 7px 18px 7px 36px;
+  border-top: 2px solid var(--bg);
+  border-radius: 0;
+}
+
+/* The tiles below continue this one, so its hover fill ends square. */
+.ui-row--toggle:has(> .ui-fold.open) > .ui-press {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.ui-press--sub:last-child {
+  border-bottom-left-radius: var(--bottom);
+  border-bottom-right-radius: var(--bottom);
+}
+
+.ui-press--sub .ui-row-label {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-medium);
+}
+
+/* The same tiles in a side panel. The switch is drawn from these numbers. */
+.ui-group--small .ui-row,
+.ui-group--small .ui-press {
+  gap: 12px;
+  min-height: 0;
+  padding: 10px 12px;
+}
+
+.ui-group--small .ui-row--toggle {
+  padding: 0;
+}
+
+.ui-group--small .ui-row-label {
+  font-size: var(--font-regular);
+}
+
+.ui-group--small .ui-row-desc {
+  font-size: var(--font-note);
+}
+
+.ui-group--small .ui-switch {
+  width: 34px;
+  height: 20px;
+}
+
+.ui-group--small .ui-switch::after {
+  width: 14px;
+  height: 14px;
+}
+
+.ui-group--small .ui-press[aria-checked="true"] .ui-switch::after {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-fold,
+  .ui-seg::before,
+  .ui-switch,
+  .ui-switch::after {
+    transition: none;
+  }
+}

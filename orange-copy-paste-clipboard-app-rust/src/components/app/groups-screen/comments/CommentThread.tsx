@@ -14,6 +14,7 @@ import type { GroupComment, GroupMember } from "../../../../types";
 import { timeAgo } from "../../../../types";
 import { userError } from "../../../../userError";
 import { UserAvatar } from "../../../UserAvatar";
+import { IconButton } from "../../../../design/Button";
 import { deferDestructive, toastError } from "../../toast/toastBus";
 import { usePendingRemovals } from "../../../../hooks/pendingRemoval";
 import { commentsKey, kept, useKept } from "../../../../kept";
@@ -388,16 +389,16 @@ const Composer: React.FC<{
             }}
           />
         </div>
-        <button
-          className="cmt-send"
+        <IconButton
+          kind="primary"
+          label="Post comment"
           onClick={() => void send()}
           disabled={!text.trim() || sending}
-          aria-label="Post comment"
           data-tooltip="Post"
           data-tooltip-pos="top"
         >
           <SendIcon />
-        </button>
+        </IconButton>
       </div>
       {/* Silent until the limit is close enough to matter - a counter sitting
           under an empty box only says the box is small. */}
@@ -645,17 +646,17 @@ const CommentThread: React.FC<{
                     <span className="cmt-author">{name}</span>
                     <span className="cmt-time">{timeAgo(c.created_at)}</span>
                     {(c.is_mine || isOwner) && (
-                      <button
+                      <IconButton
                         className="cmt-del"
+                        label="Delete comment"
                         onClick={() => handleDelete(c)}
-                        aria-label="Delete comment"
                         data-tooltip={
                           c.is_mine ? "Delete" : "Delete as group owner"
                         }
                         data-tooltip-pos="left"
                       >
                         <TrashIcon />
-                      </button>
+                      </IconButton>
                     )}
                   </div>
                   <CommentBody body={c.body} selfUserId={selfUserId} />

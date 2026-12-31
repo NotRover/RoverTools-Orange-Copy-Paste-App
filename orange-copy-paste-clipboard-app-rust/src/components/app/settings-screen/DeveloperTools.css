@@ -1,6 +1,5 @@
 /* Developer section: the backend profile form, the connection panel and the
-   update feed override. Inputs follow .auth-input (AccountScreen.css) but are
-   defined here so the section does not depend on that screen being loaded. */
+   update feed override. */
 
 /* Shown in place of the form while signed in: the reason, and the way out. */
 .dev-gate {
@@ -9,10 +8,6 @@
   justify-content: space-between;
   gap: 16px;
   margin-top: 10px;
-}
-
-.dev-gate .settings-action-btn {
-  flex-shrink: 0;
 }
 
 .dev-form {
@@ -29,63 +24,29 @@
 }
 
 .dev-field-label {
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .dev-field-hint {
   display: block;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.4;
   color: var(--text-muted);
-}
-
-.dev-input {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 10px;
-  outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.dev-input::placeholder {
-  color: var(--text-muted);
-}
-
-.dev-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.dev-input:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-.dev-input--mono {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12.5px;
 }
 
 .dev-check {
   display: flex;
   align-items: flex-start;
   gap: 9px;
-  font-size: 13px;
+  font-size: var(--font-large);
   color: var(--text);
   cursor: pointer;
 }
 
 .dev-check input {
-  margin-top: 3px;
-  accent-color: var(--accent);
+  margin-top: 1px;
 }
 
 .dev-check .dev-field-hint {
@@ -103,28 +64,11 @@
   margin-top: 12px;
 }
 
-.dev-primary {
-  color: var(--bg);
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.dev-primary:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  filter: brightness(1.08);
-}
-
-.settings-action-btn:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
 .dev-notice {
   margin-top: 10px;
   padding: 8px 10px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-large);
   line-height: 1.45;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -133,36 +77,36 @@
 }
 
 .dev-notice--ok {
-  border-color: color-mix(in srgb, #22c55e 45%, var(--border));
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
 }
 
 .dev-notice--err {
-  border-color: color-mix(in srgb, #ef4444 55%, var(--border));
-  color: #ef4444;
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--red);
 }
 
 .dev-report {
   margin-top: 10px;
   padding: 10px 12px;
-  border-radius: 7px;
-  border: 1px solid color-mix(in srgb, #ef4444 45%, var(--border));
+  border-radius: var(--radius-regular);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
   background: var(--bg);
-  font-size: 12.5px;
+  font-size: var(--font-large);
 }
 
 .dev-report--ok {
-  border-color: color-mix(in srgb, #22c55e 45%, var(--border));
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
 }
 
 .dev-report-head {
   display: flex;
   justify-content: space-between;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   margin-bottom: 6px;
 }
 
 .dev-report-rtt {
-  font-weight: 500;
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
 }
 
@@ -187,16 +131,16 @@
 }
 
 .dev-report-name {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .dev-report-list li.ok .dev-report-name {
-  color: #22c55e;
+  color: var(--green);
 }
 
 .dev-report-list li.fail .dev-report-name {
-  color: #ef4444;
+  color: var(--red);
 }
 
 .dev-report-detail {
@@ -217,15 +161,15 @@
 }
 
 .dev-report-cert code {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 11.5px;
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
   color: var(--text);
 }
 
 .dev-link-btn {
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: none;
   border: none;
@@ -255,15 +199,15 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   text-transform: uppercase;
   letter-spacing: 0.03em;
 }
 
 .dev-stat-value {
-  font-size: 13px;
+  font-size: var(--font-large);
   color: var(--text);
   word-break: break-word;
 }
@@ -279,13 +223,13 @@
   color: var(--text-muted);
   background: var(--surface-hover);
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   padding: 0;
   cursor: pointer;
   outline: none;
   transition:
-    color 0.12s ease,
-    border-color 0.12s ease;
+    color var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
 }
 
 .dev-stat-btn:hover:not(:disabled) {
@@ -295,7 +239,7 @@
 
 .dev-stat-btn:focus-visible {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .dev-stat-btn:disabled {
@@ -304,6 +248,6 @@
 }
 
 .dev-stat-value--mono {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
 }

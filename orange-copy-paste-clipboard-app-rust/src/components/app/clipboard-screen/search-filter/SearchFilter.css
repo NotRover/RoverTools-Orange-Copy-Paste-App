@@ -9,11 +9,11 @@
   flex-direction: column;
   padding: 10px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: var(--surface);
-  box-shadow: var(--shadow, 0 4px 12px rgba(0,0,0,.15));
+  box-shadow: var(--shadow);
   z-index: 100;
-  animation: sortDropIn 0.12s ease-out;
+  animation: sortDropIn var(--speed-fast) ease-out;
 }
 
 /* Padding moves to the body so the header can sit flush across the card. */
@@ -64,14 +64,14 @@
 }
 
 .cs-card-title {
-  font-size: 11.5px;
-  font-weight: 700;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-bold);
   color: var(--text);
 }
 
 .cs-card-result {
   margin-left: auto;
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -79,24 +79,24 @@
 
 .cs-card-result b {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
 .cs-card-head-clear {
   flex-shrink: 0;
   padding: 2px 6px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   cursor: pointer;
   transition:
-    color 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease;
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
 }
 
 .cs-card-head-clear:hover:not(:disabled) {
@@ -172,19 +172,19 @@
   gap: 5px;
   padding: 3.5px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
+  border-radius: var(--radius-regular);
   background: var(--bg);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition:
-    color 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease;
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
 }
 
 .cs-chip:hover {
@@ -203,8 +203,8 @@
 }
 
 .cs-chip-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   opacity: 0.62;
   font-variant-numeric: tabular-nums;
 }
@@ -227,8 +227,8 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.15px;
   color: var(--text-muted);
   padding: 0 2px;
@@ -241,9 +241,9 @@
   min-width: 13px;
   height: 13px;
   padding: 0 3px;
-  font-size: 8.5px;
-  font-weight: 700;
-  border-radius: 99px;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-full);
   background: var(--accent-dim-strong);
   color: var(--accent);
   line-height: 1;
@@ -272,7 +272,7 @@
   margin: 4px 2px 6px;
   padding: 2px;
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   background: var(--bg);
 }
 
@@ -298,17 +298,17 @@
   min-width: 0;
   padding: 4px 5px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background 0.13s ease,
-    color 0.13s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .cs-seg-btn:hover {
@@ -331,14 +331,14 @@
   align-items: center;
   gap: 6px;
   padding: 4px 6px;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   cursor: pointer;
   user-select: none;
-  transition: background 0.1s ease;
+  transition: background var(--speed-fast) ease;
 }
 
 .cs-type-option:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.04));
+  background: var(--surface-hover);
 }
 
 /* Selection reads from the box, the icon and the weight - not a filled slab.
@@ -346,7 +346,7 @@
    grid into a block of panels, and the fill stops meaning anything. */
 .cs-type-option .cs-type-icon {
   opacity: 0.5;
-  transition: opacity 0.1s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .cs-type-option--on .cs-type-icon {
@@ -377,7 +377,7 @@
   justify-content: center;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   flex-shrink: 0;
   padding: 0;
   gap: 0;
@@ -389,14 +389,14 @@
 }
 
 .cs-type-name {
-  font-size: 11.5px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text-secondary);
 }
 
 .cs-type-option--on .cs-type-name {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 /* How many entries this option would leave you with: every other filter
@@ -404,8 +404,8 @@
 .cs-option-count {
   margin-left: auto;
   padding-left: 4px;
-  font-size: 9.5px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -415,8 +415,8 @@
 }
 
 .cs-seg-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   opacity: 0.6;
   font-variant-numeric: tabular-nums;
 }
@@ -425,8 +425,8 @@
    ("all types", "any time") rather than a count. */
 .cs-section-hint {
   margin-left: auto;
-  font-size: 9.5px;
-  font-weight: 500;
+  font-size: var(--font-small);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
   opacity: 0.8;
 }
@@ -440,7 +440,7 @@
 }
 
 .cs-date-sep {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }
 
@@ -450,13 +450,13 @@
   min-width: 0;
   padding: 4px 6px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: var(--bg);
   color: var(--text);
-  font-size: 10.5px;
+  font-size: var(--font-note);
   font-family: inherit;
   outline: none;
-  transition: border-color 0.14s ease;
+  transition: border-color var(--speed-regular) ease;
   box-sizing: border-box;
 }
 
@@ -486,10 +486,10 @@
   margin: 6px 12px 0;
   padding: 3px 4px 3px 8px;
   border: 0.5px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
+  border-radius: var(--radius-regular);
   background: var(--surface);
   box-shadow: var(--shadow-sm);
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -501,13 +501,13 @@
 
 .cs-filter-strip-count {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 .cs-filter-strip-names {
   color: var(--text-secondary);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -533,17 +533,17 @@
   padding: 2px 7px;
   border: 0;
   border-left: 0.5px solid var(--border);
-  border-radius: 0 calc(var(--radius-xs, 7px) - 0.5px)
-    calc(var(--radius-xs, 7px) - 0.5px) 0;
+  border-radius: 0 calc(var(--radius-regular) - 0.5px)
+    calc(var(--radius-regular) - 0.5px) 0;
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
-  font-size: 9.5px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   cursor: pointer;
   transition:
-    color 0.12s ease,
-    background 0.12s ease;
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 .cs-filter-strip-clear:hover {
@@ -571,14 +571,14 @@
 
 .cs-no-results-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .cs-no-results-subtitle {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   max-width: 280px;
   line-height: 1.5;

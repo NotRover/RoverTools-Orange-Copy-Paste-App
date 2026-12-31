@@ -21,7 +21,7 @@ pub(crate) const PASTE_POPUP_H: f64 = 540.0;
 // be shown at its final content height instead of a fixed size that React then
 // shrinks a frame later (the visible resize flash). These MUST match the JS
 // constants of the same name in `src/components/paste-popup/PastePopup.tsx`.
-const PASTE_CHROME_H: f64 = 138.0; // header + search + hints + padding
+const PASTE_CHROME_H: f64 = 140.0; // header + search + hints + padding
 const PASTE_ITEM_H: f64 = 44.0; // one list row
 const PASTE_LIST_MAX_H: f64 = 10.0 * PASTE_ITEM_H; // list scrolls past this
 const PASTE_MIN_LIST_H: f64 = 84.0;

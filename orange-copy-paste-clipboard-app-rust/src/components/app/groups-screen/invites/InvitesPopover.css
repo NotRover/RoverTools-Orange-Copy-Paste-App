@@ -12,11 +12,11 @@
   flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   box-shadow: var(--shadow);
   overflow: hidden;
   transform-origin: bottom center;
-  animation: inv-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: inv-pop var(--speed-fast) var(--ease-out);
 }
 
 @keyframes inv-pop {
@@ -41,8 +41,8 @@
 }
 
 .inv-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
@@ -54,35 +54,9 @@
   flex-shrink: 0;
 }
 
-.inv-tab {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 10px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.inv-tab:hover {
-  border-color: var(--border-light);
-  color: var(--text);
-}
-
-.inv-tab.active {
-  background: var(--accent-dim-strong);
-  border-color: transparent;
-  color: var(--accent);
-}
-
 .inv-tab-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -97,7 +71,7 @@
   margin: 0;
   padding: 9px 12px;
   border-bottom: 1px solid var(--border);
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
   color: var(--text-secondary);
 }
@@ -105,7 +79,7 @@
 .inv-empty {
   margin: 0;
   padding: 18px 12px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -125,8 +99,8 @@
 
 .inv-row-group {
   margin: 0;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   line-height: 1.45;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -134,7 +108,7 @@
 
 .inv-row-sub {
   margin: 1px 0 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.4;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -143,7 +117,7 @@
 /* Trails the from/to line rather than taking one of its own: three stacked
    lines plus a button row made every invite as tall as a card. */
 .inv-row-meta {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }
 
@@ -153,78 +127,20 @@
   margin-top: 7px;
 }
 
-.inv-btn {
-  padding: 3px 10px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.inv-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.inv-btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.inv-btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: #fff;
-}
-
-.inv-btn--danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
-.inv-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* The trigger, at the foot of the group list. */
 
 .sp-invites-btn {
   width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  margin-bottom: 5px;
-  padding: 6px 9px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: transparent;
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: 11px;
-  font-weight: 550;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
+  margin-bottom: 6px;
 }
 
-.sp-invites-btn:hover,
-.sp-invites-btn.active {
-  border-color: var(--border-light);
-  color: var(--text);
+.ui-btn.sp-invites-btn {
+  justify-content: space-between;
 }
 
 .sp-invites-count {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
   color: var(--accent);
 }

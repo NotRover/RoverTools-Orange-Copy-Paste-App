@@ -1,51 +1,5 @@
 /* Smart Clipboard – Copy Popup */
 
-:root {
-  --bg: #0e0e0e;
-  --surface: #181818;
-  --surface-hover: #202020;
-  --border: #272727;
-  --border-light: #333333;
-  --text: #f0f0f0;
-  --text-secondary: #a0a0a0;
-  --text-muted: #606060;
-  --accent: #ff3e1c;
-  --accent-hover: #ff5535;
-  --accent-dim: rgba(255, 62, 28, 0.1);
-  --accent-dim-strong: rgba(255, 62, 28, 0.18);
-  --danger: #ef4444;
-  --danger-dim: rgba(239, 68, 68, 0.12);
-  --success: #22c55e;
-  --radius: 12px;
-  --radius-sm: 10px;
-  --radius-xs: 7px;
-  /* One height for every metadata chip, so a card's chip row sits level
-     whatever mix of pills, avatars and counts it happens to carry. */
-  --chip-h: 18px;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-}
-
-[data-theme="light"] {
-  --bg: #f0f0f0;
-  --surface: #ffffff;
-  --surface-hover: #f7f7f7;
-  --border: #dcdcdc;
-  --border-light: #c8c8c8;
-  --text: #111111;
-  --text-secondary: #555555;
-  --text-muted: #909090;
-  --accent: #ff3e1c;
-  --accent-hover: #e0300f;
-  --accent-dim: rgba(255, 62, 28, 0.08);
-  --accent-dim-strong: rgba(255, 62, 28, 0.15);
-  --danger: #dc2626;
-  --danger-dim: rgba(220, 38, 38, 0.1);
-  --success: #16a34a;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -64,13 +18,8 @@ html {
 body {
   background: transparent !important;
   overflow: hidden;
-  font-family:
-    "Segoe UI",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    sans-serif;
-  font-size: 13px;
+  font-family: var(--family-ui);
+  font-size: var(--font-large);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-app-region: no-drag;
@@ -88,7 +37,7 @@ body {
 
 .popup-container {
   background: var(--bg);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
   padding: 12px;
@@ -104,7 +53,7 @@ body {
 }
 
 .popup-container.visible {
-  animation: popupFadeIn 0.12s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: popupFadeIn var(--speed-fast) var(--ease-out) forwards;
 }
 
 @keyframes popupFadeIn {
@@ -150,15 +99,15 @@ body {
 }
 
 .popup-title {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   flex-shrink: 0;
 }
 
 .popup-close {
-  width: 22px;
-  height: 22px;
+  width: var(--control-small);
+  height: var(--control-small);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
@@ -166,8 +115,8 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 6px;
-  transition: all 0.12s ease;
+  border-radius: var(--radius-small);
+  transition: all var(--speed-fast) ease;
   padding: 0;
   flex-shrink: 0;
 }
@@ -175,7 +124,7 @@ body {
 .popup-close:hover {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* ── Preview ── */
@@ -183,7 +132,7 @@ body {
 .popup-preview {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   padding: 8px 10px;
   /* Fills the space between the chips and the command row; scrolls if the text
      is longer than that. flex:1 also protects the layout — a slightly-off
@@ -217,7 +166,7 @@ body {
 }
 .popup-preview::-webkit-scrollbar-thumb {
   background: var(--border-light);
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
 }
 
 .popup-preview-media {
@@ -225,7 +174,7 @@ body {
   max-width: 100%;
   max-height: 300px;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   box-shadow: var(--shadow-sm);
 }
 
@@ -236,13 +185,13 @@ body {
 }
 
 .popup-preview-text {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.5;
   color: var(--text-secondary);
   word-break: break-word;
   white-space: pre-wrap;
   margin: 0;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 /* ── Actions (CardMenu-style items) ── */
@@ -276,17 +225,17 @@ body {
   min-width: 0;
   padding: 8px 6px;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   font-family: inherit;
   cursor: pointer;
   text-align: center;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .popup-menu-item > span {
@@ -316,7 +265,7 @@ body {
 
 .popup-menu-item--share:not(:disabled):hover,
 .popup-menu-item--share.popup-menu-item--active {
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   color: var(--success);
 }
 
@@ -340,21 +289,21 @@ body {
   justify-content: center;
   flex: 1;
   gap: 10px;
-  color: #ef4444;
-  font-size: 12px;
-  font-weight: 600;
-  animation: popupFadeIn 0.15s ease forwards;
+  color: var(--red);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  animation: popupFadeIn var(--speed-regular) ease forwards;
 }
 
 /* ── File count badge ── */
 
 .popup-file-count {
-  font-size: 9.5px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   background: var(--surface-hover);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   padding: 1px 5px;
   letter-spacing: 0.2px;
 }
@@ -381,9 +330,9 @@ body {
   align-items: center;
   height: var(--chip-h);
   padding: 0 6px;
-  border-radius: 5px;
-  font-size: 9.5px;
-  font-weight: 700;
+  border-radius: var(--radius-small);
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--border);
@@ -397,9 +346,9 @@ body {
   gap: 3px;
   height: var(--chip-h);
   padding: 0 7px;
-  border-radius: 5px;
-  font-size: 9.5px;
-  font-weight: 600;
+  border-radius: var(--radius-small);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   max-width: 120px;
   overflow: hidden;
@@ -416,7 +365,7 @@ body {
 /* Saved is the one special label: a green star pill, the way the app shows it. */
 .popup-chip--saved {
   color: var(--success);
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   border: 1px solid transparent;
 }
 
@@ -429,7 +378,7 @@ body {
    group's key reads as muted rather than active. */
 .popup-chip--group {
   color: var(--success);
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   border: 1px solid transparent;
 }
 
@@ -449,14 +398,14 @@ body {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface);
   overflow: hidden;
 }
 
 .popup-picker-head {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -480,7 +429,7 @@ body {
 
 .popup-picker-list::-webkit-scrollbar-thumb {
   background: var(--border-light);
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
 }
 
 .popup-picker-item {
@@ -489,14 +438,14 @@ body {
   gap: 7px;
   padding: 5px 6px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   cursor: pointer;
   text-align: left;
-  transition: all 0.1s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .popup-picker-item:hover {
@@ -517,9 +466,9 @@ body {
   width: 13px;
   height: 13px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   flex-shrink: 0;
-  color: #fff;
+  color: var(--on-color);
 }
 
 .popup-picker-item.is-on .popup-picker-check {
@@ -553,7 +502,7 @@ body {
   outline: none;
   color: var(--text);
   font-family: inherit;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   user-select: text;
 }
 
@@ -563,25 +512,25 @@ body {
 
 /* Saved sits at the top of the Labels picker as the one special label. */
 .popup-picker-item--saved {
-  color: #eab308;
+  color: var(--yellow);
 }
 
 .popup-picker-item--saved.is-on {
-  color: #eab308;
+  color: var(--yellow);
 }
 
 .popup-picker-item--saved.is-on .popup-picker-check {
-  border-color: #eab308;
-  background: #eab308;
+  border-color: var(--yellow);
+  background: var(--yellow);
 }
 
 /* A group whose key has not arrived: pickable, but marked as pending. */
 .popup-picker-wait {
-  font-size: 9px;
-  font-weight: 600;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-strong);
   color: #f0d9c0;
   background: #2a2118;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   padding: 1px 5px;
   flex-shrink: 0;
 }
@@ -589,7 +538,7 @@ body {
 /* Shown in the share picker when sharing is not possible yet. */
 .popup-picker-empty {
   padding: 10px 12px 12px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-muted);
 }
@@ -600,14 +549,13 @@ body {
 
 .popup-menu-item--secret:not(:disabled):hover,
 .popup-menu-item--secret.popup-menu-item--active {
-  background: rgba(217, 154, 30, 0.14);
-  color: #d99a1e;
+  background: color-mix(in srgb, var(--secret) 14%, transparent);
+  color: var(--secret);
 }
 
 [data-theme="light"] .popup-menu-item--secret:not(:disabled):hover,
 [data-theme="light"] .popup-menu-item--secret.popup-menu-item--active {
-  background: rgba(168, 111, 5, 0.1);
-  color: #a86f05;
+  background: color-mix(in srgb, var(--secret) 10%, transparent);
 }
 
 .popup-preview-secret {
@@ -621,25 +569,25 @@ body {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text);
 }
 
 .popup-preview-secret-line svg {
-  color: #d99a1e;
+  color: var(--secret);
   flex-shrink: 0;
 }
 
 .popup-preview-secret-hint {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
 }
 
 .popup-picker-note {
   padding: 0 12px 6px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-muted);
 }

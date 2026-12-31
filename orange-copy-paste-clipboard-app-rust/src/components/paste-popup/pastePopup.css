@@ -1,53 +1,5 @@
 /* Smart Clipboard – Paste Popup */
 
-:root {
-  --bg: #0e0e0e;
-  --surface: #181818;
-  --surface-hover: #202020;
-  --border: #272727;
-  --border-light: #333333;
-  --text: #f0f0f0;
-  --text-secondary: #a0a0a0;
-  --text-muted: #606060;
-  --accent: #ff3e1c;
-  --accent-hover: #ff5535;
-  --accent-dim: rgba(255, 62, 28, 0.1);
-  --accent-dim-strong: rgba(255, 62, 28, 0.18);
-  --danger: #ef4444;
-  --danger-dim: rgba(239, 68, 68, 0.12);
-  --success: #22c55e;
-  --success-dim: rgba(34, 197, 94, 0.12);
-  --radius: 12px;
-  --radius-sm: 10px;
-  --radius-xs: 7px;
-  /* One height for every metadata chip, so a card's chip row sits level
-     whatever mix of pills, avatars and counts it happens to carry. */
-  --chip-h: 18px;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-}
-
-[data-theme="light"] {
-  --bg: #f0f0f0;
-  --surface: #ffffff;
-  --surface-hover: #f7f7f7;
-  --border: #dcdcdc;
-  --border-light: #c8c8c8;
-  --text: #111111;
-  --text-secondary: #555555;
-  --text-muted: #909090;
-  --accent: #ff3e1c;
-  --accent-hover: #e0300f;
-  --accent-dim: rgba(255, 62, 28, 0.08);
-  --accent-dim-strong: rgba(255, 62, 28, 0.15);
-  --danger: #dc2626;
-  --danger-dim: rgba(220, 38, 38, 0.1);
-  --success: #16a34a;
-  --success-dim: rgba(22, 163, 74, 0.1);
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-}
-
 * {
   margin: 0;
   padding: 0;
@@ -64,13 +16,8 @@ html {
 body {
   background: transparent !important;
   overflow: hidden;
-  font-family:
-    "Segoe UI",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    sans-serif;
-  font-size: 13px;
+  font-family: var(--family-ui);
+  font-size: var(--font-large);
   -webkit-font-smoothing: antialiased;
   user-select: none;
   -webkit-app-region: no-drag;
@@ -87,7 +34,7 @@ body {
 
 .paste-container {
   background: var(--bg);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   border: 1px solid var(--border);
   box-shadow: var(--shadow);
   padding: 10px 10px 6px;
@@ -148,19 +95,19 @@ body {
 }
 
 .paste-title {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   white-space: nowrap;
 }
 
 .paste-count {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   padding: 3px 8px;
   line-height: 1;
   letter-spacing: 0.2px;
@@ -173,21 +120,21 @@ body {
   gap: 1px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   padding: 2px;
 }
 
 .paste-tab {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   color: var(--text-muted);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   padding: 3px 8px;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
   line-height: 1;
   display: flex;
   align-items: center;
@@ -199,8 +146,8 @@ body {
 }
 
 .paste-tab-count {
-  font-size: 9px;
-  font-weight: 600;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   min-width: 12px;
   text-align: center;
@@ -219,8 +166,8 @@ body {
 
 .paste-preview-toggle,
 .paste-close {
-  width: 22px;
-  height: 22px;
+  width: var(--control-small);
+  height: var(--control-small);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
@@ -228,8 +175,8 @@ body {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  border-radius: 6px;
-  transition: all 0.12s ease;
+  border-radius: var(--radius-small);
+  transition: all var(--speed-fast) ease;
   padding: 0;
   flex-shrink: 0;
 }
@@ -248,7 +195,7 @@ body {
 .paste-close:hover {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* Header icon-button tooltips. In-DOM rather than the native title, which is
@@ -267,20 +214,20 @@ body {
   padding: 4px 7px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   box-shadow: var(--shadow);
   color: var(--text);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
   transform: translateY(-3px);
   transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    visibility 0.12s;
+    opacity var(--speed-fast) ease,
+    transform var(--speed-fast) ease,
+    visibility var(--speed-fast);
 }
 
 .paste-header [data-tip]:hover::after,
@@ -297,8 +244,8 @@ body {
   /* First item of the right-hand cluster (?, tabs, expand, close): the auto
      margin lives here so the whole label sticks to the right. */
   margin-left: auto;
-  width: 22px;
-  height: 22px;
+  width: var(--control-small);
+  height: var(--control-small);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-muted);
@@ -306,8 +253,8 @@ body {
   align-items: center;
   justify-content: center;
   cursor: help;
-  border-radius: 6px;
-  transition: all 0.12s ease;
+  border-radius: var(--radius-small);
+  transition: all var(--speed-fast) ease;
   flex-shrink: 0;
 }
 
@@ -332,16 +279,16 @@ body {
   padding: 9px 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow);
   /* Hidden until the ? is hovered or focused. */
   opacity: 0;
   visibility: hidden;
   margin-top: -3px;
   transition:
-    opacity 0.12s ease,
-    margin-top 0.12s ease,
-    visibility 0.12s;
+    opacity var(--speed-fast) ease,
+    margin-top var(--speed-fast) ease,
+    visibility var(--speed-fast);
   cursor: default;
 }
 
@@ -354,8 +301,8 @@ body {
 
 .paste-help-title {
   display: block;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.4px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -372,14 +319,14 @@ body {
 }
 
 .paste-help-list li {
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.35;
   color: var(--text);
   white-space: normal;
 }
 
 .paste-help-list b {
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   color: var(--accent);
 }
 
@@ -390,14 +337,14 @@ body {
   align-items: center;
   gap: 7px;
   padding: 0 9px;
-  height: 32px;
+  height: var(--control-large);
   margin: 0 2px 7px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   color: var(--text-muted);
   flex-shrink: 0;
-  transition: border-color 0.12s ease;
+  transition: border-color var(--speed-fast) ease;
 }
 
 .paste-search:focus-within {
@@ -412,7 +359,7 @@ body {
   outline: none;
   color: var(--text);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   user-select: text;
 }
 
@@ -427,7 +374,7 @@ body {
   width: 16px;
   height: 16px;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
@@ -467,7 +414,7 @@ body {
 
 .paste-list::-webkit-scrollbar-thumb {
   background: var(--border-light);
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
 }
 
 .paste-list > .paste-item ~ .paste-item {
@@ -483,13 +430,13 @@ body {
   gap: 8px;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface);
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-regular);
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
   text-align: left;
   width: 100%;
   flex-shrink: 0;
@@ -510,18 +457,18 @@ body {
 .paste-key-badge {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 600;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+  font-family: var(--family-mono);
   display: flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .paste-item:hover .paste-key-badge,
@@ -542,7 +489,7 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.4;
 }
 
@@ -551,7 +498,7 @@ body {
 .paste-thumb {
   width: 26px;
   height: 26px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   object-fit: cover;
   flex-shrink: 0;
   border: 1px solid var(--border);
@@ -577,7 +524,7 @@ body {
 }
 
 .paste-item-time {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -607,16 +554,16 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: var(--radius-xs);
+  width: var(--control-small);
+  height: var(--control-small);
+  border-radius: var(--radius-regular);
   color: var(--text-secondary);
   background: transparent;
   border: none;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .paste-ia--pin:hover {
@@ -657,7 +604,7 @@ body {
   gap: 7px;
   padding: 9px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface);
   overflow: hidden;
 }
@@ -665,7 +612,7 @@ body {
 /* Slide + fade in only when the user opens the panel with its toggle. Never on
    a popup open: there it replayed over the freshly shown popup. */
 .paste-preview--enter {
-  animation: pastePreviewIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  animation: pastePreviewIn var(--speed-regular) var(--ease-out);
 }
 
 @keyframes pastePreviewIn {
@@ -680,8 +627,8 @@ body {
 }
 
 .paste-preview-kind {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -699,7 +646,7 @@ body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--bg);
   border: 1px solid var(--border);
 }
@@ -710,8 +657,8 @@ body {
   position: absolute;
   right: 8px;
   bottom: 6px;
-  font-size: 9px;
-  font-weight: 600;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   color: var(--text-secondary);
   text-shadow: 0 1px 3px var(--bg);
@@ -733,7 +680,7 @@ body {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   box-shadow: var(--shadow-sm);
 }
 
@@ -742,13 +689,13 @@ body {
   height: 100%;
   overflow: auto;
   padding: 8px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-secondary);
   white-space: pre-wrap;
   word-break: break-word;
   user-select: text;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 .paste-preview-files {
@@ -762,25 +709,25 @@ body {
 }
 
 .paste-preview-file {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   /* Show the full name; wrap rather than clip with an ellipsis. */
   white-space: normal;
   overflow-wrap: anywhere;
   user-select: text;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 /* Full filename under an image-file preview, where the image fills the box and
    the name would otherwise be hidden. */
 .paste-preview-filename {
   flex-shrink: 0;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   line-height: 1.35;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
   user-select: text;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 .paste-preview-text::-webkit-scrollbar,
@@ -791,7 +738,7 @@ body {
 .paste-preview-text::-webkit-scrollbar-thumb,
 .paste-preview-files::-webkit-scrollbar-thumb {
   background: var(--border-light);
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
 }
 
 .paste-preview-meta {
@@ -814,9 +761,9 @@ body {
   align-items: center;
   height: var(--chip-h);
   padding: 0 6px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 700;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   color: var(--text-secondary);
   background: var(--bg);
   border: 1px solid var(--border);
@@ -825,7 +772,7 @@ body {
 }
 
 .paste-preview-metabit {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }
 
@@ -836,13 +783,13 @@ body {
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 5px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   flex-shrink: 0;
-  background: rgba(34, 197, 94, 0.12);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--green);
 }
 
 /* Custom labels: each in its own colour, the way the app's cards show them. */
@@ -852,9 +799,9 @@ body {
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 6px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   max-width: 120px;
   flex-shrink: 0;
@@ -872,17 +819,17 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: var(--control-regular);
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.12s ease;
+  transition: background var(--speed-fast) ease;
 }
 
 .paste-preview-paste:hover {
@@ -890,11 +837,11 @@ body {
 }
 
 .paste-preview-paste kbd {
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-size: 10px;
-  font-weight: 600;
+  font-family: var(--family-mono);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   background: rgba(255, 255, 255, 0.22);
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   padding: 1px 5px;
 }
 
@@ -922,18 +869,18 @@ body {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 30px;
+  height: var(--control-regular);
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   color: var(--text-secondary);
   background: transparent;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 /* Pin: accent on hover, and lit accent while pinned — same as the app. */
@@ -977,7 +924,7 @@ body {
   flex: 1;
   gap: 8px;
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--font-regular);
   padding: 16px 0;
 }
 
@@ -999,7 +946,7 @@ body {
   display: flex;
   align-items: center;
   gap: 4px;
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }
 
@@ -1008,13 +955,13 @@ body {
   align-items: center;
   justify-content: center;
   gap: 3px;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-size: 10px;
-  font-weight: 600;
+  font-family: var(--family-mono);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   padding: 1px 5px;
   min-width: 16px;
   text-align: center;
@@ -1042,8 +989,8 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-size: var(--font-note);
+  font-family: var(--family-mono);
   color: var(--text);
 }
 
@@ -1056,7 +1003,7 @@ body {
 
 .paste-preview-secret-title {
   margin-bottom: 8px;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text);
 }

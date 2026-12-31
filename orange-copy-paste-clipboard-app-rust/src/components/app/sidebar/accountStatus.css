@@ -19,9 +19,9 @@
    green to orange is a muddy olive. */
 .sbacct-btn .sbacct-pic {
   transition:
-    transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1),
-    border-radius 0.3s cubic-bezier(0.3, 1.3, 0.5, 1),
-    outline-color 0.06s linear;
+    transform 0.3s var(--ease-spring),
+    border-radius 0.3s var(--ease-spring),
+    outline-color var(--speed-fast) linear;
 }
 
 .sbacct-btn:hover .sbacct-pic {
@@ -30,12 +30,12 @@
 
 .sbacct-btn:active .sbacct-pic {
   transform: scale(0.88);
-  transition-duration: 0.08s;
+  transition-duration: var(--speed-fast);
 }
 
-.sbacct-btn--connected { --sbacct-ring: #22c55e; }
-.sbacct-btn--syncing { --sbacct-ring: #3b82f6; }
-.sbacct-btn--offline { --sbacct-ring: #f59e0b; }
+.sbacct-btn--connected { --sbacct-ring: var(--green); }
+.sbacct-btn--syncing { --sbacct-ring: var(--blue); }
+.sbacct-btn--offline { --sbacct-ring: var(--amber); }
 
 .sbacct-pic {
   display: flex;
@@ -44,11 +44,11 @@
   width: 24px;
   height: 24px;
   /* Half the size, in pixels, so it can change evenly to a square's corners. */
-  border-radius: 12px;
+  border-radius: var(--radius-xlarge);
   overflow: hidden;
   flex-shrink: 0;
-  font-size: 9.5px;
-  font-weight: 650;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   background: var(--accent-dim);
 }
@@ -69,12 +69,12 @@
 }
 
 @keyframes sbacct-ring-pulse {
-  50% { outline-color: color-mix(in srgb, #3b82f6 35%, transparent); }
+  50% { outline-color: color-mix(in srgb, var(--blue) 35%, transparent); }
 }
 
 /* Open. */
 .sbacct-btn.active .sbacct-pic {
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   outline-color: var(--accent);
   animation: none;
 }
@@ -89,12 +89,12 @@
   background: var(--sbacct-ring);
   transform: scale(0);
   /* No spring on the way out: below zero the dot would show again. */
-  transition: transform 0.12s ease-out;
+  transition: transform var(--speed-fast) ease-out;
 }
 
 .sbacct-btn.active .nav-sync-dot {
   transform: none;
-  transition: transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1);
+  transition: transform 0.3s var(--ease-spring);
 }
 
 .sbacct-btn--syncing .nav-sync-dot {
@@ -110,7 +110,7 @@
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  font-size: 12px;
+  font-size: var(--font-regular);
 }
 
 /* ── Popover ── */
@@ -125,10 +125,10 @@
   gap: 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow);
   transform-origin: bottom left;
-  animation: sbacct-pop-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: sbacct-pop-in var(--speed-fast) var(--ease-out);
 }
 
 @keyframes sbacct-pop-in {
@@ -158,8 +158,8 @@
 }
 
 .sbacct-pop-name {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -167,7 +167,7 @@
 }
 
 .sbacct-pop-email {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -178,13 +178,13 @@
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-secondary);
 }
 
 .sbacct-pop-heading {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -195,14 +195,14 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
-  --ping: #22c55e;
+  --ping: var(--green);
 }
 
-.sbacct-ping--fair { --ping: #f59e0b; }
-.sbacct-ping--slow { --ping: #ef4444; }
+.sbacct-ping--fair { --ping: var(--amber); }
+.sbacct-ping--slow { --ping: var(--red); }
 
 .sbacct-ping-bars {
   display: inline-flex;
@@ -213,7 +213,7 @@
 
 .sbacct-ping-bars i {
   width: 3px;
-  border-radius: 1px;
+  border-radius: var(--radius-tiny);
   background: var(--ping);
 }
 
@@ -249,14 +249,14 @@
   opacity: 1;
 }
 
-.sbacct-dev-dot--connected { background: #22c55e; }
-.sbacct-dev-dot--syncing { background: #3b82f6; }
-.sbacct-dev-dot--offline { background: #f59e0b; }
+.sbacct-dev-dot--connected { background: var(--green); }
+.sbacct-dev-dot--syncing { background: var(--blue); }
+.sbacct-dev-dot--offline { background: var(--amber); }
 
 /* A line under the devices, indented to the names. */
 .sbacct-dev-sub {
   margin: -2px 0 2px 13px;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
 }
 
@@ -266,13 +266,13 @@
   align-items: center;
   gap: 3px;
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .sbacct-dev-dot.is-online {
-  background: #22c55e;
+  background: var(--green);
   opacity: 1;
 }
 
@@ -286,12 +286,12 @@
 }
 
 .sbacct-dev-name--this {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .sbacct-dev-seen {
   flex-shrink: 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
 }
 
@@ -316,7 +316,7 @@
   grid-column: 3;
   grid-row: 1;
   text-align: right;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -325,19 +325,19 @@
   grid-column: 2;
   grid-row: 1;
   height: 4px;
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 10%, transparent);
 }
 
 .sbacct-usage-fill {
   height: 100%;
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
   background: var(--accent);
   transition: width 0.3s ease;
 }
 
-.sbacct-usage-fill--high { background: #f59e0b; }
+.sbacct-usage-fill--high { background: var(--amber); }
 
 .sbacct-pop-actions {
   display: flex;
@@ -346,15 +346,15 @@
 
 .sbacct-pop-btn {
   flex: 1;
-  height: 28px;
+  height: var(--control-regular);
   padding: 0 10px;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text);
   background: var(--surface-hover);
   border: 1px solid var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   cursor: pointer;
 }
 
@@ -363,7 +363,7 @@
 }
 
 .sbacct-pop-btn--primary {
-  color: #fff;
+  color: var(--on-color);
   background: var(--accent);
   border-color: var(--accent);
 }
@@ -379,6 +379,6 @@
 
 .sbacct-pop-hint {
   margin-top: -2px;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }

@@ -8,8 +8,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "bun run design:check && tsc && vite build",
     "preview": "vite preview",
+    "design:check": "bun scripts/design-check.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

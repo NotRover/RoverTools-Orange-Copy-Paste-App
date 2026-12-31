@@ -8,7 +8,8 @@ what it does with what it receives.
 **Not here:** the wire contract itself. Routes, payloads, DDL, socket-event shapes and the
 crypto envelope live in `orange-copy-paste-clipboard-backend/docs/architecture.md`;
 who-may-do-what in the root `docs/permissions.md`; cross-component invariants in the root
-`docs/architecture.md`. Restating a payload here creates a second contract that nothing
+`docs/architecture.md`; what the app looks like, and the shared controls, in
+[`design.md`](design.md). Restating a payload here creates a second contract that nothing
 keeps true.
 
 **Names:** a **group** is `group` in code and a **label** is `label`; until app 0.7.1 they were `space` and `group`. See
@@ -189,6 +190,7 @@ src-tauri/
 src/
 ├── types.ts                    # Shared types (ClipboardEntry, AppScreen, helpers)
 ├── labelNames.ts               # Rules for a label's name, used wherever one is added
+├── design/                     # Named colors and sizes, shared controls, gallery page (see `design.md`)
 ├── hooks/                      # Shared React hooks (see "Shared Hooks" below)
 ├── components/
 │   ├── app/
@@ -2466,14 +2468,14 @@ Renders a single `ClipboardEntry` with type-specific previews:
 
 Two panes: `SettingsNav.tsx` on the left lists six sections under a search box and stays
 put, and the right side shows the page of the one that is picked. General is open first.
-`SettingRows.tsx` holds the parts of a page: `Section`, `Block` (tiles under a heading) and
-the rows. In a `ToggleRow` the whole row is the switch, and the `SubToggle`s under it fold
+`SettingRows.tsx` holds the parts only this screen has: `Section` and `ShortcutRow`. Blocks,
+rows, buttons and fields are the shared controls in `src/design/` ([`design.md`](design.md)). In a `ToggleRow` the whole row is the switch, and the `SubToggle`s under it fold
 away while it is off. A row whose setting is not at its default carries a yellow asterisk
-(`ChangedMark.tsx`), and the list marks every section that holds one; the defaults are in
+(`ChangedMark`), and the list marks every section that holds one; the defaults are in
 `DEFAULTS`. Nothing on this screen roams except the token formats (Settings Sync, section 4.6).
 
 Every page stays mounted and only the picked one is shown, so a query can look through all
-of them: it marks each `.set-row` that does not match with `data-hidden`, and the stylesheet
+of them: it marks each `.ui-row` that does not match with `data-hidden`, and the stylesheet
 hides those rows and any block or section left without one. A row matches by its text, its
 block's heading, and the block's `words`. The developer tools (`DeveloperTools.tsx`) sit
 under Updates, below their switch, while `developer_mode` is on.
@@ -2507,14 +2509,18 @@ Among its settings (the screen is the full list):
 
 A dedicated sidebar screen (`screen === "groups"`) and the single home for sharing.
 
-- The left pane is the feed of the selected group. It uses the same preview components
+- The middle pane is the feed of the selected group. It uses the same preview components
   as the clipboard screen, with its own search, sort and tiles/list layout.
 - Feed membership is server truth only:
   `entryShares["clipboard:{id}"].includes(group.id)`.
-- The right rail lists the user's groups with create and join forms, the
+- The left pane lists the user's groups with create and join forms, the
   received-invite strip (accept/decline), and sent invites with revoke.
+- Both side panes can be dragged wider and give way when the window is narrow, so that the
+  feed keeps `FEED_MIN`. Without room for all three, the right pane folds behind a top bar
+  button and opens over the feed. A narrow feed shows one column of cards, and its rows take
+  two lines.
 
-The selected group's header opens **Group settings**:
+The right pane is **Group settings** for the selected group:
 
 - **Incoming** - auto-copy switch (`group_set_autocopy`).
 - **Outgoing** - auto-share master switch plus Content (clipboard / notes / both), Kinds,

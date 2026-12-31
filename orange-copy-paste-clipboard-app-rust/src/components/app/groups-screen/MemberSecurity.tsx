@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { MemberSecurityState, PersonSecurity } from "../../../types";
 import { userError } from "../../../userError";
+import { Button } from "../../../design/Button";
 
 interface MemberSecurityProps {
   userId: string;
@@ -62,14 +63,13 @@ const MemberSecurity: React.FC<MemberSecurityProps> = ({ userId, name, state }) 
       {person && <p className="sp-security-text">{text()}</p>}
       {person?.code && <code className="sp-security-code">{person.code}</code>}
       {person?.code && person.state !== "verified" && (
-        <button
-          type="button"
-          className="sp-btn"
+        <Button
+          size="regular"
           disabled={saving}
           onClick={() => void confirm(person.code as string)}
         >
           The codes match
-        </button>
+        </Button>
       )}
       {error && (
         <p className="sp-security-text" role="alert">

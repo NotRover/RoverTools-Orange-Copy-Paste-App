@@ -36,11 +36,11 @@
   min-width: 0;
   border: 1px solid transparent;
   background: transparent;
-  border-radius: 9px;
+  border-radius: var(--radius-regular);
   corner-shape: squircle;
   color: var(--text);
-  font-size: 23px;
-  font-weight: 800;
+  font-size: var(--font-title);
+  font-weight: var(--weight-bold);
   font-family: inherit;
   outline: none;
   line-height: 1.25;
@@ -48,9 +48,9 @@
   padding: 4px 8px;
   margin-left: -8px;
   transition:
-    border-color 0.14s ease,
-    background 0.14s ease,
-    box-shadow 0.14s ease;
+    border-color var(--speed-regular) ease,
+    background var(--speed-regular) ease,
+    box-shadow var(--speed-regular) ease;
 }
 
 /* Nothing at rest, a field once you are in it: on a dark panel a permanently
@@ -62,12 +62,12 @@
 .ns-title-input:focus {
   background: color-mix(in srgb, var(--surface) 90%, var(--bg));
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 18%, transparent);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .ns-title-input::placeholder {
   color: var(--text-muted);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 /* Read-only here. Adding and removing is the popout card off the bar. */
@@ -85,17 +85,17 @@
   align-items: center;
   gap: 4px;
   padding: 3px 9px;
-  border-radius: 6px;
-  font-size: 10.5px;
-  font-weight: 600;
+  border-radius: var(--radius-small);
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   border: none;
   white-space: nowrap;
   user-select: none;
 }
 
 .ns-title-labels-more {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   white-space: nowrap;
 }
@@ -108,9 +108,9 @@
   gap: 6px;
   padding: 6px 12px;
   border-bottom: 1px solid var(--border);
-  background: var(--bg-subtle, rgba(127, 127, 127, 0.08));
+  background: var(--tint);
   color: var(--text-muted);
-  font-size: 11px;
+  font-size: var(--font-note);
   flex-shrink: 0;
 }
 
@@ -157,14 +157,14 @@
   left: 0;
   right: 0;
   text-align: center;
-  font-size: 8.5px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.13em;
   text-transform: uppercase;
   line-height: 1;
   color: var(--text-muted);
   pointer-events: none;
-  transition: color 0.12s ease;
+  transition: color var(--speed-fast) ease;
 }
 
 .ns-fmt-group:hover::before {
@@ -207,11 +207,11 @@
    Accent red-orange stays reserved for the active state, so the red below
    is a cooler crimson that cannot be mistaken for "this format is on". */
 .ns-format-bar {
-  --tone-marks: #ef4444;
+  --tone-marks: var(--red);
   --tone-colour: #a855f7;
-  --tone-blocks: #3b82f6;
-  --tone-layout: #22c55e;
-  --tone-insert: #f59e0b;
+  --tone-blocks: var(--blue);
+  --tone-layout: var(--green);
+  --tone-insert: var(--amber);
 }
 
 /* Deeper on light, where the set above washes out on white. */
@@ -248,17 +248,17 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 24px;
-  border-radius: 6px;
+  width: var(--control-regular);
+  height: var(--control-regular);
+  border-radius: var(--radius-small);
   border: none;
   background: transparent;
   color: var(--fmt-hue, var(--text-muted));
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    color 0.12s ease,
-    background 0.12s ease;
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 .ns-fmt-btn:hover {
@@ -294,8 +294,8 @@
   line-height: 1;
   opacity: 0.82;
   transition:
-    transform 0.14s ease,
-    opacity 0.14s ease;
+    transform var(--speed-regular) ease,
+    opacity var(--speed-regular) ease;
 }
 
 .ns-fmt-btn-caret--open {
@@ -334,7 +334,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow);
-  animation: nsDropIn 0.14s ease-out;
+  animation: nsDropIn var(--speed-regular) ease-out;
 }
 
 .ns-popover--left {
@@ -348,12 +348,12 @@
 .ns-popover--menu {
   min-width: 150px;
   padding: 4px;
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   gap: 2px;
 }
 
 .ns-popover--panel {
-  border-radius: 12px;
+  border-radius: var(--radius-xlarge);
   overflow: hidden;
 }
 
@@ -362,19 +362,19 @@
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   padding: 5px 8px;
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   text-align: left;
   cursor: pointer;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .ns-popover-item > svg {
@@ -402,16 +402,16 @@
   line-height: 1.1;
 }
 .ns-heading-size-text--h1 {
-  font-size: 13.5px;
-  font-weight: 700;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-bold);
 }
 .ns-heading-size-text--h2 {
-  font-size: 12.5px;
-  font-weight: 650;
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
 }
 .ns-heading-size-text--h3 {
-  font-size: 11.75px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
 }
 
 /* Callout-tone rows */
@@ -425,7 +425,7 @@
   border: 1px solid var(--border);
 }
 .ns-callout-swatch--info {
-  background: #3b82f6;
+  background: var(--blue);
 }
 .ns-callout-swatch--success {
   background: #46a758;
@@ -453,16 +453,16 @@
 }
 
 .ns-color-swatch {
-  width: 22px;
-  height: 22px;
-  border-radius: 4px;
+  width: var(--control-small);
+  height: var(--control-small);
+  border-radius: var(--radius-tiny);
   border: 1px solid var(--border);
   cursor: pointer;
   padding: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  transition: transform 0.1s ease;
+  transition: transform var(--speed-fast) ease;
 }
 
 .ns-color-swatch:hover {
@@ -473,7 +473,7 @@
 .ns-color-swatch--none {
   background: transparent;
   border-style: dashed;
-  font-size: 14px;
+  font-size: var(--font-xlarge);
   color: var(--text-muted);
   line-height: 1;
 }
@@ -482,11 +482,11 @@
 
 .ns-picker-input {
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   border: 1px solid var(--border);
   background: var(--bg);
   color: var(--text);
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-family: inherit;
   outline: none;
   flex-shrink: 0;
@@ -495,7 +495,7 @@
 
 .ns-picker-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .ns-picker-input::placeholder {
@@ -523,15 +523,15 @@
 .ns-link-insert-btn {
   flex-shrink: 0;
   padding: 6px 12px;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   border: none;
   background: var(--accent);
-  color: #fff;
-  font-size: 11.5px;
-  font-weight: 600;
+  color: var(--on-color);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .ns-link-insert-btn:disabled {
@@ -597,8 +597,8 @@
   align-items: baseline;
   gap: 6px;
   padding: 8px 8px 4px;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -608,7 +608,7 @@
   margin-left: auto;
   letter-spacing: 0;
   text-transform: none;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -619,13 +619,13 @@
   width: 100%;
   padding: 5px 7px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   background: transparent;
   font-family: inherit;
   text-align: left;
   cursor: pointer;
   min-width: 0;
-  transition: background 0.1s ease;
+  transition: background var(--speed-fast) ease;
 }
 
 .ns-ip-row:hover {
@@ -643,7 +643,7 @@
 .ns-ip-tile {
   width: 19px;
   height: 19px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
@@ -655,7 +655,7 @@
 .ns-ip-row-text {
   flex: 1;
   min-width: 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -681,10 +681,10 @@
   gap: 4px;
   min-width: 0;
   padding: 3px 7px 3px 5px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: var(--surface-hover);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   line-height: 1.3;
 }
 
@@ -696,7 +696,7 @@
 
 .ns-ip-row-meta {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -705,7 +705,7 @@
 .ns-ip-empty {
   padding: 28px 16px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -732,7 +732,7 @@
   display: inline-flex;
   gap: 1px;
   padding: 2px;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   border: 1px solid var(--border);
   background: var(--bg);
   flex-shrink: 0;
@@ -741,17 +741,17 @@
 .ns-ip-form-btn {
   padding: 3px 11px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: transparent;
   font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   line-height: 1.3;
   color: var(--text-secondary);
   cursor: pointer;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .ns-ip-form-btn:hover {
@@ -761,11 +761,11 @@
 .ns-ip-form-btn--on,
 .ns-ip-form-btn--on:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .ns-ip-form-hint {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   line-height: 1.35;
   min-width: 0;
@@ -799,7 +799,7 @@
 }
 
 .ns-ip-stage-empty {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -815,7 +815,7 @@
 .ns-ip-kbd-hint {
   flex: 1;
   min-width: 0;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -823,14 +823,14 @@
   flex-shrink: 0;
   padding: 6px 15px;
   border: none;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
   font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 650;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-bold);
   cursor: pointer;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .ns-ip-insert:disabled {
@@ -845,13 +845,13 @@
 
 .ns-export-menu {
   min-width: 190px;
-  border-radius: 10px;
+  border-radius: var(--radius-large);
 }
 
 .ns-export-menu .ns-popover-item {
   padding: 7px 11px;
-  border-radius: 7px;
-  font-size: 11.5px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-regular);
 }
 
 .ns-export-menu .ns-popover-item svg {
@@ -869,16 +869,16 @@
   top: calc(100% + 6px);
   right: 0;
   padding: 5px 11px;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   background: var(--surface);
   border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
   color: var(--accent);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   box-shadow: var(--shadow);
   pointer-events: none;
-  animation: nsDropIn 0.15s ease-out;
+  animation: nsDropIn var(--speed-regular) ease-out;
   z-index: 250;
 }
 
@@ -907,7 +907,7 @@
 }
 
 .ns-editor-footer-stats {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   letter-spacing: 0.2px;
   font-variant-numeric: tabular-nums;

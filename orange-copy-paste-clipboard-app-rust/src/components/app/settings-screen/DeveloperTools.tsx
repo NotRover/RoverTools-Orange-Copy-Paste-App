@@ -13,7 +13,9 @@ import type {
   SyncQuota,
 } from "../../../types";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
-import { ChangedMark } from "./ChangedMark";
+import { Button } from "../../../design/Button";
+import { Checkbox, TextField } from "../../../design/Fields";
+import { ChangedMark } from "../../../design/Rows";
 import "./DeveloperTools.css";
 
 // ── Helpers ───────────────────────────────────────────────────────────
@@ -69,8 +71,8 @@ const Field: React.FC<{
 }> = ({ label, value, onChange, placeholder, disabled, mono, hint }) => (
   <label className="dev-field">
     <span className="dev-field-label">{label}</span>
-    <input
-      className={`dev-input${mono ? " dev-input--mono" : ""}`}
+    <TextField
+      mono={mono}
       value={value}
       onChange={(e) => onChange(e.target.value)}
       placeholder={placeholder}
@@ -309,14 +311,14 @@ const DeveloperTools: React.FC<{
   return (
     <>
       {/* ── Backend ── */}
-        <div className="set-row set-row--stack">
-          <div className="set-row-header">
-            <div className="set-row-info">
-              <span className="set-row-label">
+        <div className="ui-row ui-row--stack">
+          <div className="ui-row-header">
+            <div className="ui-row-info">
+              <span className="ui-row-label">
                 Backend{config.is_official ? " (default)" : " (custom)"}
                 <ChangedMark show={!config.is_official} />
               </span>
-              <span className="set-row-desc">
+              <span className="ui-row-desc">
                 Point this install at your own server. Enter its URL and press Discover to
                 fetch the rest, then Test connection before you save.
               </span>
@@ -325,17 +327,15 @@ const DeveloperTools: React.FC<{
 
           {locked ? (
             <div className="dev-gate">
-              <span className="set-row-desc set-row-desc--warn">
+              <span className="ui-row-desc ui-row-desc--warn">
                 Sign out before changing the server. Your session, device record and keys
                 belong to the one you are signed in to.
               </span>
-              <button
-                type="button"
-                className="settings-action-btn"
+              <Button
                 onClick={() => window.dispatchEvent(new CustomEvent(NAVIGATE_EVENT, { detail: "account" }))}
               >
                 Open Account
-              </button>
+              </Button>
             </div>
           ) : (
           <>
@@ -348,14 +348,12 @@ const DeveloperTools: React.FC<{
               mono
             />
             <div className="dev-actions">
-              <button
-                type="button"
-                className="settings-action-btn"
+              <Button
                 onClick={discover}
                 disabled={busy !== null || !draft.server_url.trim()}
               >
                 {busy === "discover" ? "Asking..." : "Discover"}
-              </button>
+              </Button>
             </div>
             <Field
               label="Supabase URL"
@@ -381,8 +379,7 @@ const DeveloperTools: React.FC<{
               hint="Where a reset email sends the user. Leave empty to keep the default page."
             />
             <label className="dev-check">
-              <input
-                type="checkbox"
+              <Checkbox
                 checked={draft.allow_private_http}
                 onChange={(e) => update({ allow_private_http: e.target.checked })}
                 />
@@ -442,22 +439,18 @@ const DeveloperTools: React.FC<{
           )}
 
           <div className="dev-actions dev-actions--end">
-            <button
-              type="button"
-              className="settings-action-btn"
+            <Button
               onClick={test}
               disabled={busy !== null}
             >
               {busy === "test" ? "Testing..." : "Test connection"}
-            </button>
-            <button
-              type="button"
-              className="settings-action-btn dev-primary"
+            </Button>
+            <Button kind="primary"
               onClick={save}
               disabled={busy !== null || !dirty}
             >
               {busy === "save" ? "Saving..." : "Save"}
-            </button>
+            </Button>
           </div>
           </>
           )}
@@ -474,23 +467,21 @@ const DeveloperTools: React.FC<{
       />
 
       {/* ── Connection ── */}
-        <div className="set-row set-row--stack">
-          <div className="set-row-header">
-            <div className="set-row-info">
-              <span className="set-row-label">Connection</span>
-              <span className="set-row-desc">
+        <div className="ui-row ui-row--stack">
+          <div className="ui-row-header">
+            <div className="ui-row-info">
+              <span className="ui-row-label">Connection</span>
+              <span className="ui-row-desc">
                 What the sync engine sees right now. Refresh makes one request to the server.
               </span>
             </div>
-            <button
-              type="button"
-              className="settings-action-btn"
+            <Button
               onClick={refreshStatus}
               disabled={statusBusy}
             >
               <RefreshIcon />
               {statusBusy ? "Checking..." : "Refresh"}
-            </button>
+            </Button>
           </div>
           {statusError && <div className="dev-notice dev-notice--err">{statusError}</div>}
           {status && (
@@ -596,18 +587,16 @@ const DeveloperTools: React.FC<{
         </div>
 
       {/* ── Reset ── */}
-        <div className="set-row">
-          <div className="set-row-info">
-            <span className="set-row-label">Reset to default</span>
-            <span className="set-row-desc">
+        <div className="ui-row">
+          <div className="ui-row-info">
+            <span className="ui-row-label">Reset to default</span>
+            <span className="ui-row-desc">
               Forget the custom server, its Supabase settings, the certificate pin and the
               plain-http rule, and connect to the server the app shipped with. The update
               feed is not touched.
             </span>
           </div>
-          <button
-            type="button"
-            className="settings-action-btn"
+          <Button
             onClick={() => setResetConfirm(true)}
             disabled={busy !== null || locked || config.is_official}
             data-tooltip={
@@ -620,18 +609,18 @@ const DeveloperTools: React.FC<{
             data-tooltip-pos="left"
           >
             {busy === "reset" ? "Resetting..." : "Reset to default"}
-          </button>
+          </Button>
         </div>
 
       {/* ── Updates ── */}
-        <div className="set-row set-row--stack">
-          <div className="set-row-header">
-            <div className="set-row-info">
-              <span className="set-row-label">
+        <div className="ui-row ui-row--stack">
+          <div className="ui-row-header">
+            <div className="ui-row-info">
+              <span className="ui-row-label">
                 Update feed
                 <ChangedMark show={config.update_feed_url !== ""} />
               </span>
-              <span className="set-row-desc">
+              <span className="ui-row-desc">
                 Read updates from your own feed instead of the default stable and beta
                 feeds. A fork signs its bundles with its own key; paste that key here. A
                 plain mirror of the default feed can leave it empty.
@@ -662,14 +651,12 @@ const DeveloperTools: React.FC<{
           </div>
           {feedNotice && <div className="dev-notice dev-notice--info">{feedNotice}</div>}
           <div className="dev-actions dev-actions--end">
-            <button
-              type="button"
-              className="settings-action-btn dev-primary"
+            <Button kind="primary"
               onClick={saveFeed}
               disabled={feedBusy || !feedDirty}
             >
               {feedBusy ? "Saving..." : "Save"}
-            </button>
+            </Button>
           </div>
         </div>
     </>

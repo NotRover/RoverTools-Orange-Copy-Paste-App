@@ -48,6 +48,7 @@ import {
   shouldConfirmDelete,
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
+import "../../design/tokens.css";
 import "./copyPopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
@@ -96,9 +97,9 @@ function estimateTextHeight(kind: string, content: string): number {
     const count = content.split("\n").filter((l) => l.trim()).length;
     return Math.min(Math.max(count * 20, MIN_PREVIEW_H), MAX_PREVIEW_H);
   }
-  // Preview text is truncated to ~200 chars; ~43 chars per wrapped line at the
+  // Preview text is truncated to ~200 chars; ~41 chars per wrapped line at the
   // mono size, ~18px per line, plus the box padding.
-  const lines = Math.ceil(Math.min(content.length, 200) / 43);
+  const lines = Math.ceil(Math.min(content.length, 200) / 41);
   return Math.min(Math.max(lines * 18 + 16, MIN_PREVIEW_H), MAX_PREVIEW_H);
 }
 

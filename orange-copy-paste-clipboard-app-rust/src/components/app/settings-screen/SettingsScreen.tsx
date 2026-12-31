@@ -29,7 +29,10 @@ import DeveloperTools from "./DeveloperTools";
 import { SecretFormatsRow } from "./SecretFormats";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
-import { Block, NumberSelect, RowInfo, Section, ShortcutRow, SubToggle, ToggleRow } from "./SettingRows";
+import { Button } from "../../../design/Button";
+import { Select } from "../../../design/Fields";
+import { Block, RowInfo, SubToggle, ToggleRow } from "../../../design/Rows";
+import { Section, ShortcutRow } from "./SettingRows";
 import { readHotkeys, useHotkeys } from "../../../hooks/useHotkeys";
 import { KEPT, keep, useKept } from "../../../kept";
 import { readSettings, useSwitch } from "./settingReads";
@@ -300,7 +303,7 @@ const SettingsScreen: React.FC = () => {
   const pastePopup = hotkeys.paste.enabled;
   const hotkeyWarning = (popup: "copy" | "paste") =>
     hotkeyError?.popup === popup && (
-      <p className="set-row-desc set-row-desc--warn">{hotkeyError.text}</p>
+      <p className="ui-row-desc ui-row-desc--warn">{hotkeyError.text}</p>
     );
 
   // ── Contents list and search ────────────────────────────────────
@@ -353,8 +356,8 @@ const SettingsScreen: React.FC = () => {
     const root = screenRef.current;
     if (!root) return;
     const needle = query.trim().toLowerCase();
-    for (const row of root.querySelectorAll<HTMLElement>(".set-row")) {
-      const words = row.closest<HTMLElement>(".set-block")?.dataset.words ?? "";
+    for (const row of root.querySelectorAll<HTMLElement>(".ui-row")) {
+      const words = row.closest<HTMLElement>(".ui-block")?.dataset.words ?? "";
       const hide = needle !== "" && !`${row.textContent} ${words}`.toLowerCase().includes(needle);
       if (hide) row.dataset.hidden = "true";
       else delete row.dataset.hidden;
@@ -503,13 +506,13 @@ const SettingsScreen: React.FC = () => {
                 onReset={() => void setShortcut("paste", null)}
               />
               {hotkeyWarning("paste")}
-              <div className="set-row">
+              <div className="ui-row">
                 <RowInfo
                   label="Number keys"
                   desc="How many items you can paste with one key."
                   changed={pasteSlots !== DEFAULTS.pasteSlots}
                 />
-                <NumberSelect
+                <Select
                   label="Number keys"
                   value={pasteSlots}
                   options={SLOT_OPTIONS}
@@ -579,19 +582,17 @@ const SettingsScreen: React.FC = () => {
                   onToggle={() => handleSoundCue("sound_paste")}
                 />
               </ToggleRow>
-              <div className="set-row">
+              <div className="ui-row">
                 <RowInfo label="Test sounds" />
                 <div className="set-tests">
                   {CUE_TESTS.map(({ cue, label }) => (
-                    <button
+                    <Button
                       key={cue}
-                      type="button"
-                      className="settings-action-btn"
                       onClick={() => playCue(cue, true)}
                     >
                       <PlayIcon />
                       {label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               </div>
@@ -632,12 +633,12 @@ const SettingsScreen: React.FC = () => {
                 disabled={encryptBusy}
               />
               {encryptAtRest && !encryptActive && !encryptBusy && !encryptError && (
-                <p className="set-row-desc set-row-desc--warn">
+                <p className="ui-row-desc ui-row-desc--warn">
                   The key could not be read from this PC's credential store. New entries are stored in plain text until the app can read it again. Open the log folder for details.
                 </p>
               )}
               {encryptError && (
-                <p className="set-row-desc set-row-desc--warn">
+                <p className="ui-row-desc ui-row-desc--warn">
                   Could not change encryption: {encryptError}
                 </p>
               )}
@@ -651,35 +652,31 @@ const SettingsScreen: React.FC = () => {
               <SecretFormatsRow onChanged={setFormatsChanged} />
             </Block>
             <Block title="Files on this PC">
-              <div className="set-row">
+              <div className="ui-row">
                 <RowInfo label="Data folder" desc="Your history, notes and settings." />
-                <button
-                  type="button"
-                  className="settings-action-btn"
+                <Button
                   onClick={() => invoke("open_data_folder")}
                 >
                   <FolderOpenIcon />
                   Open
-                </button>
+                </Button>
               </div>
-              <div className="set-row">
+              <div className="ui-row">
                 <RowInfo label="Log folder" desc="Attach app.log to a bug report." />
-                <button
-                  type="button"
-                  className="settings-action-btn"
+                <Button
                   onClick={() => invoke("open_log_folder")}
                 >
                   <FolderOpenIcon />
                   Open
-                </button>
+                </Button>
               </div>
             </Block>
           </Section>
 
           <Section {...page("set-updates")}>
             <Block title="App updates">
-              <div className="set-row set-row--stack">
-                <div className="set-row-header">
+              <div className="ui-row ui-row--stack">
+                <div className="ui-row-header">
                   <RowInfo
                     label={appVersion ? `Version ${appVersion}` : "Version"}
                     desc={updateStatus ?? "See if a newer version is out."}
@@ -687,35 +684,29 @@ const SettingsScreen: React.FC = () => {
                   {/* Once downloaded, the only remaining step is the restart — so the
                       button becomes that, rather than offering a second download. */}
                   {updater.stage === "ready" ? (
-                    <button
-                      type="button"
-                      className="settings-action-btn"
+                    <Button
                       onClick={updater.install}
                       disabled={updateBusy}
                     >
                       <RefreshIcon />
                       Restart &amp; install
-                    </button>
+                    </Button>
                   ) : updater.stage === "available" ? (
-                    <button
-                      type="button"
-                      className="settings-action-btn"
+                    <Button
                       onClick={updater.download}
                       disabled={updateBusy}
                     >
                       <DownloadIcon />
                       Download
-                    </button>
+                    </Button>
                   ) : (
-                    <button
-                      type="button"
-                      className="settings-action-btn"
+                    <Button
                       onClick={handleCheckUpdates}
                       disabled={updateBusy}
                     >
                       <RefreshIcon />
                       {updater.stage === "checking" ? "Checking..." : "Check now"}
-                    </button>
+                    </Button>
                   )}
                 </div>
                 {updater.info?.notes &&

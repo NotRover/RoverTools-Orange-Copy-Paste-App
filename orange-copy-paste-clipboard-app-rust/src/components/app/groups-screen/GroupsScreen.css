@@ -1,10 +1,7 @@
 /* ── Groups Screen ── */
 
 .sp-screen {
-  /* Brighter CTA accent, matching the Settings/Account screens. */
-  --cta: #ff5535;
-  --cta-hover: #ff6b4d;
-
+  position: relative;
   display: flex;
   flex-direction: row;
   flex: 1;
@@ -12,16 +9,10 @@
   overflow: hidden;
 }
 
-[data-theme="light"] .sp-screen {
-  --cta: var(--accent);
-  --cta-hover: var(--accent-hover);
-}
-
 /* ── Feed panel (middle, flex-1) ── */
 
 .sp-feed-panel {
   flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -32,12 +23,40 @@
 .sp-rules {
   position: relative;
   width: 272px;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--sidebar-bg);
   border-left: 1px solid var(--border);
+}
+
+/* No room beside the feed: the column lies over it instead, and only while it
+   is open. */
+.sp-rules--folded {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  max-width: calc(100% - 40px);
+  visibility: hidden;
+  transform: translateX(100%);
+  transition:
+    transform var(--speed-slow) var(--ease-move),
+    visibility 0s linear var(--speed-slow);
+}
+
+.sp-rules--open {
+  visibility: visible;
+  transform: none;
+  box-shadow: var(--shadow);
+  transition: transform var(--speed-slow) var(--ease-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-rules--folded {
+    transition: none;
+  }
 }
 
 /* ── Panel resizers ── */
@@ -74,7 +93,7 @@
   width: 1px;
   background: var(--border-light);
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .sp-resizer--left::after {
@@ -131,11 +150,11 @@
   width: 26px;
   height: 26px;
   flex-shrink: 0;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 700;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.4px;
-  color: #fff;
+  color: var(--on-color);
 }
 
 .sp-rules-avatar--ghost {
@@ -150,9 +169,13 @@
   min-width: 0;
 }
 
+.sp-rules-close {
+  margin-left: auto;
+}
+
 .sp-rules-name {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -160,7 +183,7 @@
 }
 
 .sp-rules-sub {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -189,8 +212,8 @@
   margin: 0;
   padding: 9px 11px;
   border: 1px dashed var(--border);
-  border-radius: 9px;
-  font-size: 11px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-muted);
 }
@@ -205,6 +228,7 @@
    not wrap - a full-width input that pushes Send onto its own line is what
    made this read as four loose controls. */
 .sp-invite-box {
+  container: invite-box / inline-size;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -217,29 +241,26 @@
   flex-wrap: nowrap;
 }
 
-.sp-invite-box .sp-invite-code,
-.sp-invite-box .sp-inline-input {
+.sp-invite-box .sp-invite-code {
   flex: 1;
   width: auto;
   min-width: 0;
 }
 
-.sp-btn--icon {
-  flex-shrink: 0;
-  padding: 5px 7px;
+/* The copy a list row just made. */
+.ui-btn.sp-list-action--done {
+  color: var(--green);
 }
 
-/* Icon-only until the panel is dragged wide enough to spell the action out. */
+/* Icon-only until the panel is wide enough to spell the action out. */
 .sp-btn-label {
   display: none;
 }
 
-.sp-rules--wide .sp-btn--icon {
-  padding: 5px 9px;
-}
-
-.sp-rules--wide .sp-btn-label {
-  display: inline;
+@container invite-box (min-width: 312px) {
+  .sp-btn-label {
+    display: inline;
+  }
 }
 
 /* ── Topbar filter tabs (left slot) ── */
@@ -263,7 +284,7 @@
   background: var(--surface);
   padding: 2px;
   gap: 0;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
+  box-shadow: var(--shadow-sm);
 }
 
 .sp-feed-segment-slider {
@@ -272,13 +293,13 @@
   left: 2px;
   width: calc((100% - 4px) / 3);
   height: calc(100% - 4px);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   /* Same token as .cs-layout-slider: the two segments sit in one toolbar, so
      a second orange reads as a mistake rather than a distinction. */
   background: var(--accent);
   z-index: 0;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--speed-slow) var(--ease-move);
   pointer-events: none;
 }
 
@@ -291,12 +312,12 @@
   width: 31px;
   height: 100%;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   border: none;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color 0.18s ease;
+  transition: color var(--speed-regular) ease;
   user-select: none;
 }
 
@@ -305,11 +326,11 @@
 }
 
 .sp-feed-seg-btn--active {
-  color: #fff;
+  color: var(--on-color);
 }
 
 .sp-feed-seg-btn--active:hover {
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* The toolbar's narrow layout; the rest of it is in Topbar.css. */
@@ -382,12 +403,12 @@
   padding: 0 10px;
   height: 38px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface);
   cursor: pointer;
   transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
   overflow: hidden;
 }
 
@@ -416,7 +437,7 @@
   gap: 8px;
   padding: 7px 10px;
   border: 1px dashed var(--border-light);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: transparent;
   color: var(--text-muted);
 }
@@ -432,7 +453,7 @@
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: var(--surface-hover);
 }
 
@@ -442,13 +463,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-style: italic;
 }
 
 .sp-removed-time {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-small);
   font-variant-numeric: tabular-nums;
 }
 
@@ -466,10 +487,10 @@
   border: 1px solid var(--border);
   /* Squircle rather than a pill, so the member chip reads the same here as on
      the clipboard and notes cards. */
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface-hover);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
@@ -482,11 +503,11 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: var(--accent-dim-strong);
   color: var(--accent);
-  font-size: 8.5px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   line-height: 1;
 }
 
@@ -511,7 +532,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   border: 1px solid transparent;
 }
 
@@ -539,7 +560,7 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--accent-dim);
   color: var(--accent);
 }
@@ -553,8 +574,8 @@
 }
 
 .sp-list-title {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -564,7 +585,7 @@
 .sp-list-text {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -572,7 +593,7 @@
 }
 
 .sp-list-preview {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -580,62 +601,67 @@
 }
 
 .sp-list-time {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.sp-list-action {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+/* A narrow feed. The text comes first with the copy button beside it, and who
+   shared it, what it is and when go on a line below. */
+.sp-feed-card-list {
+  container: feed-list / inline-size;
 }
 
-.sp-list-action:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
-}
+@container feed-list (max-width: 399px) {
+  .sp-list-card {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    gap: 6px;
+  }
 
-.sp-list-action--done {
-  border-color: #22c55e;
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.08);
+  .sp-list-card > * {
+    order: 2;
+  }
+
+  .sp-list-card > .entry-card-checkbox {
+    order: 0;
+  }
+
+  .sp-list-text,
+  .sp-list-note-content {
+    order: 0;
+    flex-basis: calc(100% - 32px);
+  }
+
+  /* No copy button on a note, so its text has the line to itself. */
+  .sp-list-card:not(.sp-selectable) .sp-list-note-content {
+    flex-basis: 100%;
+  }
+
+  .sp-list-card > .ui-btn {
+    order: 1;
+  }
+
+  .sp-list-time {
+    margin-left: auto;
+  }
+
+  /* A note has a badge of its own, so a row without one is a clipboard item. */
+  .sp-list-card > .sp-list-source-badge {
+    display: none;
+  }
+
+  /* A long name is cut short before it pushes the time off its line. */
+  .sp-list-card > .sp-owner:not(.sp-owner--self) {
+    flex: 1 1 0;
+    min-width: 40px;
+    max-width: max-content;
+  }
 }
 
 /* ── Clear filters inline button ── */
-
-.sp-clear-filters-btn {
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.sp-clear-filters-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 
 /* The old feed header is gone: the group name, member count and rule flags it
    carried are all on the panel to the right, and what the filters left is the
@@ -682,20 +708,20 @@
 .sp-no-selection-inner > svg {
   box-sizing: content-box;
   padding: 13px;
-  border-radius: 16px;
+  border-radius: var(--radius-tile);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   margin-bottom: 4px;
 }
 
 .sp-feed-empty-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .sp-feed-empty-sub {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   max-width: 280px;
   line-height: 1.5;
@@ -720,13 +746,13 @@
 }
 
 .sp-no-selection-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .sp-no-selection-sub {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   line-height: 1.6;
 }
@@ -740,7 +766,6 @@
   position: relative;
   /* Overridden by the dragged width; kept in step with LIST_PANE.def. */
   width: 252px;
-  flex-shrink: 0;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   display: flex;
@@ -799,19 +824,19 @@
   justify-content: center;
   width: 46px;
   height: 46px;
-  border-radius: 13px;
+  border-radius: var(--radius-xlarge);
   background: var(--accent-dim);
   color: var(--accent);
 }
 
 .sp-panel-empty-title {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .sp-panel-empty-sub {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   line-height: 1.5;
 }
@@ -824,15 +849,15 @@
   align-items: center;
   gap: 6px;
   padding: 6px 4px 5px;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--text-muted);
 }
 
 .sp-activity-n {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   letter-spacing: 0;
 }
 
@@ -851,12 +876,12 @@
   /* A resting surface, so a row reads as a card sitting on the panel rather
      than text floating on it. */
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: var(--surface);
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
   text-align: left;
   position: relative;
   margin-bottom: 5px;
@@ -887,7 +912,7 @@
   top: 9px;
   bottom: 9px;
   width: 3px;
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--radius-tiny) var(--radius-tiny) 0;
   background: var(--accent);
 }
 
@@ -902,8 +927,8 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  font-size: 8px;
-  font-weight: 650;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
@@ -919,8 +944,8 @@
 }
 
 .sp-group-card-name {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -932,7 +957,7 @@
 }
 
 .sp-group-card-meta {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   margin-top: 1px;
 }
@@ -961,55 +986,12 @@
 
 .sp-panel-btns {
   display: flex;
-  gap: 5px;
+  gap: 6px;
 }
 
-.sp-action-btn {
+.sp-panel-btns > *,
+.sp-inline-form-actions > .ui-btn--primary {
   flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
-}
-
-.sp-action-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
-}
-
-/* Signed out: the buttons stay visible so the screen still explains itself,
-   but they do not lead anywhere until there is an account behind them. */
-.sp-action-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.sp-action-btn--primary {
-  /* A deeper shade of the app's orange (--accent, #ff3e1c), so the white
-     label reads clearly and the button does not glare beside Join. */
-  border-color: transparent;
-  background: #d9300f;
-  color: #fff;
-}
-
-.sp-action-btn--primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: #ec3614;
-  color: #fff;
 }
 
 /* ── Inline form ── */
@@ -1017,74 +999,12 @@
 .sp-inline-form {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-}
-
-.sp-inline-input {
-  width: 100%;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.14s ease;
-  box-sizing: border-box;
-}
-
-.sp-inline-input:focus {
-  border-color: var(--accent);
-}
-
-.sp-inline-input::placeholder {
-  color: var(--text-muted);
+  gap: 8px;
 }
 
 .sp-inline-form-actions {
   display: flex;
   gap: 4px;
-}
-
-.sp-inline-btn {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.sp-inline-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.sp-inline-btn--primary {
-  flex: 1;
-  background: var(--cta, var(--accent));
-  border-color: transparent;
-  color: #fff;
-}
-
-.sp-inline-btn--primary:hover {
-  background: var(--cta-hover, var(--accent-hover));
-  border-color: transparent;
-  color: #fff;
-}
-
-.sp-inline-btn--primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 /* ── Source type chips (shown in "all" mode) ── */
@@ -1108,9 +1028,9 @@
   justify-content: center;
   height: var(--chip-h);
   padding: 0 5px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
 }
 
 .sp-list-source-badge--clip {
@@ -1133,14 +1053,14 @@
   width: 18px;
   height: 18px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 .sp-card-copy-btn:hover {
@@ -1224,8 +1144,8 @@
 }
 
 .sp-timeline-end-text {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
   letter-spacing: 0.4px;
   user-select: none;
@@ -1256,7 +1176,7 @@
   border-radius: 50%;
   background: var(--bg);
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
   flex-shrink: 0;
   margin-left: -5px;
   position: relative;
@@ -1264,8 +1184,8 @@
 }
 
 .sp-timeline-day-label {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   letter-spacing: -0.2px;
   user-select: none;
@@ -1278,7 +1198,7 @@
   opacity: 0.5;
   margin-left: auto;
   margin-right: 4px;
-  transition: transform 0.2s ease;
+  transition: transform var(--speed-slow) ease;
 }
 
 .sp-timeline-day-row--collapsed .sp-timeline-day-chevron {
@@ -1286,11 +1206,11 @@
 }
 
 .sp-timeline-day-count {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: var(--accent-dim);
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   padding: 1px 7px;
   flex-shrink: 0;
   opacity: 0.9;
@@ -1308,7 +1228,7 @@
 .sp-timeline-group-body {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: grid-template-rows 0.35s var(--ease-move);
   overflow: hidden;
   overflow: clip;
 }
@@ -1318,14 +1238,15 @@
 }
 
 .sp-timeline-group-body__inner {
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
   overflow: clip;
   opacity: 1;
   transform: translateY(0);
   transition:
-    opacity 0.2s ease 0.25s,
-    transform 0.2s ease 0.25s;
+    opacity var(--speed-slow) ease 0.25s,
+    transform var(--speed-slow) ease 0.25s;
 }
 
 .sp-timeline-group-body--collapsed .sp-timeline-group-body__inner {
@@ -1335,9 +1256,9 @@
   padding: 0 !important;
   margin: 0 !important;
   transition:
-    opacity 0.15s ease 0s,
-    transform 0.15s ease 0s,
-    visibility 0s linear 0.15s;
+    opacity var(--speed-regular) ease 0s,
+    transform var(--speed-regular) ease 0s,
+    visibility 0s linear var(--speed-regular);
 }
 
 /* Left is the rail indent, right matches the clipboard and notes screens, so
@@ -1357,13 +1278,13 @@
   gap: 14px;
   padding: 14px 16px;
   border-bottom: 1px solid var(--border);
-  background: var(--surface-2, var(--surface));
+  background: var(--surface);
   max-height: 52vh;
   overflow: hidden auto;
 }
 
 .sp-settings-error {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--danger);
 }
 
@@ -1374,19 +1295,19 @@
   flex-direction: column;
   gap: 2px;
   padding: 9px 11px;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  border-radius: var(--radius-xs);
-  background: rgba(245, 158, 11, 0.06);
+  border: 1px solid color-mix(in srgb, var(--amber) 40%, transparent);
+  border-radius: var(--radius-regular);
+  background: color-mix(in srgb, var(--amber) 6%, transparent);
 }
 
 .sp-waiting-title {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #f59e0b;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  color: var(--amber);
 }
 
 .sp-waiting-desc {
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -1401,8 +1322,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.6px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1410,41 +1331,16 @@
 
 .sp-settings-count {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: var(--accent-dim);
   color: var(--accent);
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.2px;
   text-transform: none;
 }
 
 /* Toggle rows */
-
-.sp-toggle-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.sp-toggle-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.sp-toggle-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
 
 /* The rule roams to the user's other devices. Muted: a fact about the rule,
    not something to act on. */
@@ -1456,52 +1352,6 @@
   line-height: 1;
 }
 
-.sp-toggle-desc {
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-.sp-switch {
-  appearance: none;
-  position: relative;
-  flex-shrink: 0;
-  width: 30px;
-  height: 17px;
-  margin-top: 1px;
-  border-radius: 99px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.sp-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transition:
-    transform 0.15s ease,
-    background 0.15s ease;
-}
-
-.sp-switch:checked {
-  background: var(--cta, var(--accent));
-  border-color: transparent;
-}
-
-.sp-switch:checked::after {
-  transform: translateX(13px);
-  background: #fff;
-}
-
 /* Send filter body */
 
 /* The rule editor is a filter, so it is built from the filter card's parts
@@ -1511,21 +1361,18 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 10px;
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius-sm, 10px);
-  background: var(--surface);
+  padding: 10px 12px;
 }
 
 .sp-danger-note {
-  font-size: 10px;
-  font-weight: 500;
+  font-size: var(--font-small);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
 }
 
 .sp-filter-empty {
   margin: 0;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -1546,8 +1393,18 @@
   align-items: center;
   gap: 7px;
   padding: 6px 9px;
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   background: var(--surface);
+}
+
+/* Tighter than usual: a name, a badge and two buttons share this line. */
+.sp-member-row > .ui-btn {
+  padding: 0 6px;
+}
+
+/* This member's code is not the one that was checked. */
+.ui-btn.sp-member-code--warn {
+  color: var(--amber);
 }
 
 /* A presence light, not a control: fixed width so the dots line up down the
@@ -1558,24 +1415,6 @@
   align-items: center;
   justify-content: center;
   width: 8px;
-}
-
-/* Removing someone is rare and destructive, so the button stays quiet: a size
-   below the buttons you are meant to press. Written with `.sp-btn` so it wins
-   over that rule, which comes later in the file. */
-.sp-btn.sp-member-remove,
-.sp-btn.sp-member-code {
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 550;
-  line-height: 14px;
-  flex-shrink: 0;
-}
-
-.sp-btn.sp-member-code--warn {
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #f59e0b;
 }
 
 /* The code under a member's row. */
@@ -1589,7 +1428,7 @@
 
 .sp-security-text {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -1597,15 +1436,15 @@
 /* Four groups of five digits a line, so two people keep their place. */
 .sp-security-code {
   max-width: 23ch;
-  font-size: 13px;
+  font-size: var(--font-large);
   line-height: 1.7;
   color: var(--text);
   user-select: text;
 }
 
 .sp-member-name {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text);
   flex: 1;
   min-width: 0;
@@ -1616,10 +1455,10 @@
 
 .sp-badge {
   padding: 1px 6px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   border: 1px solid var(--border);
-  font-size: 8.5px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.3px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -1639,8 +1478,8 @@
 }
 
 .sp-badge--warn {
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #f59e0b;
+  border-color: color-mix(in srgb, var(--amber) 40%, transparent);
+  color: var(--amber);
   text-transform: none;
   letter-spacing: 0;
 }
@@ -1653,8 +1492,8 @@
   flex-shrink: 0;
   padding: 0 2px;
   border: none;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   line-height: 14px;
   white-space: nowrap;
   background: none;
@@ -1667,43 +1506,6 @@
 
 /* Small buttons shared by the settings panel and the invite strip */
 
-.sp-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.sp-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.sp-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.sp-btn--danger {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 34%, transparent);
-}
-
-.sp-btn--danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: var(--danger-dim);
-}
-
 .sp-invite-row {
   display: flex;
   align-items: center;
@@ -1711,18 +1513,20 @@
 }
 
 .sp-invite-code {
-  padding: 4px 9px;
+  display: flex;
+  align-items: center;
+  height: var(--control-large);
+  box-sizing: border-box;
+  padding: 0 9px;
   border: 1px dashed var(--border);
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   background: var(--surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
   letter-spacing: 1px;
   color: var(--text);
 }
 
-/* Neutral until hovered: it does something, rather than sitting in the accent
-   like a live setting would. */
 /* Right rail: group flags */
 
 .sp-group-card-flags {
@@ -1749,10 +1553,11 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   cursor: pointer;
 }
+
 /* ── Bulk selection ──
    The checkbox itself is .entry-card-checkbox from BulkActionsBar.css, so a
    selection looks the same here as on the clipboard screen. These rules are
@@ -1795,9 +1600,9 @@
   height: var(--chip-h);
   padding: 0 6px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-small);
   line-height: 1.5;
 }
 
@@ -1810,7 +1615,7 @@
 }
 
 .sp-cmt-chip-n {
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1821,9 +1626,9 @@
   font-family: inherit;
   cursor: pointer;
   transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    opacity 0.12s ease;
+    border-color var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    opacity var(--speed-fast) ease;
 }
 
 .sp-cmt-chip:hover {

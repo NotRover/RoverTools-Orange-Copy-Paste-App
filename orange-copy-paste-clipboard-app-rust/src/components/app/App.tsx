@@ -81,6 +81,7 @@ import {
   CloudAlertIcon,
 } from "../icons";
 import { switchTheme } from "./switchTheme";
+import "../../design/tokens.css";
 import "./App.css";
 
 /** The screen's name, centred in the title bar. */

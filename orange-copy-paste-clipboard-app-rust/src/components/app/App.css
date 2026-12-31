@@ -1,62 +1,5 @@
 ﻿/*  Smart Clipboard – Global Styles & Root Layout  */
 
-/* Dark theme (default) */
-:root {
-  --bg: #0e0e0e;
-  --surface: #181818;
-  --surface-hover: #202020;
-  --sidebar-bg: #111111;
-  --border: #272727;
-  --border-light: #333333;
-  --sb-rail: #171717;
-  --text: #f0f0f0;
-  --text-secondary: #a0a0a0;
-  --text-muted: #606060;
-  --accent: #ff3e1c;
-  --accent-hover: #ff5535;
-  --accent-dim: #ff3e1c1a;
-  --accent-dim-strong: #ff3e1c2e;
-  /* Edge glow on entries that are on the clipboard. */
-  --clip-glow: rgba(255, 62, 28, 0.12);
-  /* Destructive red, deliberately not the accent: the accent is already a
-     red-orange, so a delete button styled with it read as a normal action. */
-  --danger: #ef4444;
-  --danger-dim: rgba(239, 68, 68, 0.12);
-  --success: #22c55e;
-  --radius: 12px;
-  --radius-sm: 10px;
-  --radius-xs: 7px;
-  /* One height for every metadata chip, so a card's chip row sits level
-     whatever mix of pills, avatars and counts it happens to carry. */
-  --chip-h: 18px;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
-}
-
-/* Light theme */
-[data-theme="light"] {
-  --bg: #f0f0f0;
-  --surface: #ffffff;
-  --surface-hover: #f7f7f7;
-  --sidebar-bg: #e8e8e8;
-  --border: #dcdcdc;
-  --border-light: #c8c8c8;
-  --sb-rail: #dcdcdc;
-  --text: #111111;
-  --text-secondary: #555555;
-  --text-muted: #909090;
-  --accent: #ff3e1c;
-  --accent-hover: #e0300f;
-  --accent-dim: rgba(255, 62, 28, 0.08);
-  --accent-dim-strong: rgba(255, 62, 28, 0.15);
-  --clip-glow: rgba(255, 62, 28, 0.16);
-  --danger: #dc2626;
-  --danger-dim: rgba(220, 38, 38, 0.09);
-  --success: #16a34a;
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
-  --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
-}
-
 /* The theme changes as one picture (switchTheme.ts), not each control at the pace
    of its own hover transition. */
 [data-theme-switching],
@@ -68,7 +11,7 @@
 
 ::view-transition-old(root),
 ::view-transition-new(root) {
-  animation-duration: 0.22s;
+  animation-duration: var(--speed-slow);
 }
 
 * {
@@ -109,7 +52,7 @@
 /* The rail shows only while the bar is in use. Both states count the thumb as
    part of the track, and `:active` lasts for a drag that leaves the bar. */
 *::-webkit-scrollbar-track {
-  border-radius: 999px;
+  border-radius: var(--radius-full);
 }
 
 /* Also keeps the thumb off the ends. scrollPill.ts has the same number. */
@@ -124,7 +67,7 @@
 
 *::-webkit-scrollbar-thumb {
   background-color: var(--border-light);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   border: var(--sb-inset, 2px) solid transparent;
   background-clip: padding-box;
 }
@@ -134,7 +77,7 @@
    transparent border and appears to grow by twice the inset on hover. */
 *::-webkit-scrollbar-thumb:hover,
 *::-webkit-scrollbar-thumb:active {
-  background-color: var(--text-muted, var(--text-secondary));
+  background-color: var(--text-muted);
 }
 
 /* Chromium draws stepper buttons on some platforms; nothing here wants them. */
@@ -148,13 +91,8 @@ body {
   overflow-x: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family:
-    "Segoe UI",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    sans-serif;
-  font-size: 13px;
+  font-family: var(--family-ui);
+  font-size: var(--font-large);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
 }
@@ -175,8 +113,8 @@ textarea {
   background: var(--bg);
   position: relative;
   transition:
-    background 0.22s ease,
-    color 0.22s ease;
+    background var(--speed-slow) ease,
+    color var(--speed-slow) ease;
 }
 
 /*  Slim title bar  */
@@ -194,8 +132,8 @@ textarea {
 
 .titlebar-title {
   padding-left: 12px;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   letter-spacing: 0.3px;
   user-select: none;
@@ -223,8 +161,8 @@ textarea {
 
 /* Set like the app name on the left, one shade stronger. */
 .titlebar-heading {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.3px;
   color: var(--text-secondary);
 }
@@ -255,8 +193,8 @@ textarea {
   justify-content: center;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
   flex-shrink: 0;
 }
 
@@ -272,7 +210,7 @@ textarea {
 }
 .win-btn--close:hover {
   background: var(--danger);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* ── Bottom corner (StatusPill) ── */
@@ -325,13 +263,13 @@ textarea {
   width: 100%;
   padding: 8px 34px 8px 34px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-large);
   font-family: inherit;
   outline: none;
-  transition: all 0.16s ease;
+  transition: all var(--speed-regular) ease;
   box-shadow: var(--shadow-sm);
 }
 
@@ -341,7 +279,7 @@ textarea {
 
 .search-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .search-clear {
@@ -349,8 +287,8 @@ textarea {
   right: 9px;
   top: 50%;
   transform: translateY(-50%);
-  width: 20px;
-  height: 20px;
+  width: var(--control-small);
+  height: var(--control-small);
   border: none;
   border-radius: 50%;
   background: var(--border);
@@ -359,12 +297,12 @@ textarea {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: all var(--speed-regular) ease;
 }
 
 .search-clear:hover {
   background: var(--accent);
-  color: #ffffff;
+  color: var(--on-color);
 }
 
 /*  Degraded mode  */
@@ -382,20 +320,20 @@ textarea {
 .app-degraded-text {
   flex: 1;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.5;
   color: var(--text-secondary);
 }
 
 .app-degraded-text strong {
   color: var(--text);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .app-degraded-reason {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   opacity: 0.75;
   overflow-wrap: anywhere;
@@ -405,10 +343,10 @@ textarea {
   flex-shrink: 0;
   padding: 6px 12px;
   border: 1px solid var(--accent);
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: #fff;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  color: var(--on-color);
   background: var(--accent);
   cursor: pointer;
 }
@@ -435,13 +373,13 @@ textarea {
 
 .app-crash h1 {
   margin: 0;
-  font-size: 17px;
-  font-weight: 600;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-strong);
 }
 
 .app-crash p {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--font-large);
   line-height: 1.5;
   color: var(--text-secondary);
 }
@@ -451,9 +389,9 @@ textarea {
   margin: 0;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   background: var(--surface);
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-secondary);
   white-space: pre-wrap;
   overflow-x: auto;
@@ -462,8 +400,8 @@ textarea {
 .app-crash button {
   padding: 7px 14px;
   border: 1px solid var(--border);
-  border-radius: 8px;
-  font-size: 12.5px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-large);
   color: var(--text);
   background: var(--surface);
   cursor: pointer;
@@ -478,7 +416,7 @@ textarea {
    custom properties of the text it paints. */
 ::highlight(search-hit) {
   background-color: rgba(255, 62, 28, 0.55);
-  color: #fff;
+  color: var(--on-color);
 }
 
 [data-theme="light"] ::highlight(search-hit) {

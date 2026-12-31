@@ -98,6 +98,7 @@ src/                               the interface (React)
 |  |  `- shortcuts-screen/         hotkey reference
 |  |- copy-popup/  paste-popup/    the two popups, each its own window
 |  `- notifications/  splash/      notification and splash windows
+|- design/                         named colors and sizes, shared controls
 |- hooks/                          shared React hooks
 `- types.ts                        shared types that mirror the Rust structs
 
@@ -113,6 +114,7 @@ src-tauri/src/                     the core (Rust)
 `- updater.rs                      signed self-update
 
 docs/architecture.md               how the app works inside
+docs/design.md                     colors, sizes and controls: read before changing how anything looks
 docs/bugfix-history.md             past regressions: read before changing watcher, hotkeys, popups or paste
 ```
 

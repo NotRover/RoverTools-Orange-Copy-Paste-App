@@ -34,7 +34,7 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  animation: setSectionIn 0.26s ease both;
+  animation: setSectionIn var(--speed-slow) ease both;
 }
 
 .shortcuts-section:nth-child(2) { animation-delay: 0.03s; }
@@ -55,7 +55,7 @@
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   overflow: hidden;
 }
 
@@ -73,7 +73,7 @@
 }
 
 .shortcut-desc {
-  font-size: 12.5px;
+  font-size: var(--font-large);
   color: var(--text);
   flex: 1;
   min-width: 0;
@@ -94,10 +94,10 @@
   background: var(--bg);
   border: 1px solid var(--border-light);
   border-bottom-width: 2px;
-  border-radius: 5px;
-  font-size: 11px;
+  border-radius: var(--radius-small);
+  font-size: var(--font-note);
   font-family: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
   white-space: nowrap;
   user-select: none;
@@ -105,6 +105,6 @@
 }
 
 .shortcut-plus {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }

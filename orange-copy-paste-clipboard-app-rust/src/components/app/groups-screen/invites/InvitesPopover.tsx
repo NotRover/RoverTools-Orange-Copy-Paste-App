@@ -2,6 +2,8 @@ import { sharedNow } from "../../../../clock";
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { GroupJoinRequest, SyncInvite } from "../../../../types";
+import { Button } from "../../../../design/Button";
+import { Segmented } from "../../../../design/Fields";
 import "./InvitesPopover.css";
 
 interface InvitesPopoverProps {
@@ -115,6 +117,8 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
 
   if (!open) return null;
 
+  const count = (list: unknown[]) => <span className="inv-tab-count">{list.length}</span>;
+
   return createPortal(
     <div className="inv-pop" ref={panelRef} role="dialog" aria-label="Invites">
       <div className="inv-head">
@@ -122,26 +126,17 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
       </div>
 
       <div className="inv-tabs">
-        {(["requests", "received", "sent"] as const).map((key) => (
-          <button
-            key={key}
-            className={`inv-tab${tab === key ? " active" : ""}`}
-            onClick={() => setTab(key)}
-          >
-            {key === "requests"
-              ? "Requests"
-              : key === "received"
-                ? "Received"
-                : "Sent"}
-            <span className="inv-tab-count">
-              {key === "requests"
-                ? requests.length
-                : key === "received"
-                  ? received.length
-                  : sent.length}
-            </span>
-          </button>
-        ))}
+        <Segmented
+          size="regular"
+          label="Which invites to show"
+          value={tab}
+          options={[
+            { value: "requests", label: <>Requests {count(requests)}</> },
+            { value: "received", label: <>Received {count(received)}</> },
+            { value: "sent", label: <>Sent {count(sent)}</> },
+          ]}
+          onChange={setTab}
+        />
       </div>
 
       {!signedIn && (
@@ -164,20 +159,21 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
                 <span className="inv-row-meta"> {ago(req.created_at)}</span>
               </p>
               <div className="inv-row-actions">
-                <button
-                  className="inv-btn inv-btn--primary"
+                <Button
+                  kind="primary"
+                  size="regular"
                   disabled={!signedIn}
                   onClick={() => onApprove(req)}
                 >
                   Approve
-                </button>
-                <button
-                  className="inv-btn"
+                </Button>
+                <Button
+                  size="regular"
                   disabled={!signedIn}
                   onClick={() => onTurnDown(req)}
                 >
                   Decline
-                </button>
+                </Button>
               </div>
             </div>
           ))}
@@ -205,29 +201,31 @@ const InvitesPopover: React.FC<InvitesPopoverProps> = ({
             <div className="inv-row-actions">
               {tab === "received" ? (
                 <>
-                  <button
-                    className="inv-btn inv-btn--primary"
+                  <Button
+                    kind="primary"
+                    size="regular"
                     disabled={!signedIn}
                     onClick={() => onAccept(inv.id)}
                   >
                     Accept
-                  </button>
-                  <button
-                    className="inv-btn"
+                  </Button>
+                  <Button
+                    size="regular"
                     disabled={!signedIn}
                     onClick={() => onDecline(inv.id)}
                   >
                     Decline
-                  </button>
+                  </Button>
                 </>
               ) : (
-                <button
-                  className="inv-btn inv-btn--danger"
+                <Button
+                  kind="danger"
+                  size="regular"
                   disabled={!signedIn}
                   onClick={() => onRevoke(inv.id)}
                 >
                   Revoke
-                </button>
+                </Button>
               )}
             </div>
           </div>

@@ -9,11 +9,11 @@
   flex-shrink: 0;
   min-height: 30px;
   padding: 4px 8px 4px 12px;
-  border-bottom: 1px solid rgba(245, 158, 11, 0.25);
-  background: rgba(245, 158, 11, 0.1);
-  font-size: 12px;
+  border-bottom: 1px solid color-mix(in srgb, var(--amber) 25%, transparent);
+  background: color-mix(in srgb, var(--amber) 10%, transparent);
+  font-size: var(--font-regular);
   color: var(--text-secondary);
-  animation: offline-bar-in 0.18s ease;
+  animation: offline-bar-in var(--speed-regular) ease;
 }
 
 @keyframes offline-bar-in {
@@ -23,7 +23,7 @@
 
 .offline-bar-icon {
   flex-shrink: 0;
-  color: #f59e0b;
+  color: var(--amber);
 }
 
 .offline-bar-text {
@@ -35,21 +35,21 @@
 }
 
 .offline-bar-text strong {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
 .offline-bar-retry {
   flex-shrink: 0;
-  height: 22px;
+  height: var(--control-small);
   padding: 0 10px;
   font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #f59e0b;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  color: var(--amber);
   background: transparent;
-  border: 1px solid rgba(245, 158, 11, 0.45);
-  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--amber) 45%, transparent);
+  border-radius: var(--radius-small);
   cursor: pointer;
 }
 
@@ -59,7 +59,7 @@
 }
 
 .offline-bar-retry:hover:not(:disabled) {
-  background: rgba(245, 158, 11, 0.14);
+  background: color-mix(in srgb, var(--amber) 14%, transparent);
 }
 
 .offline-bar-retry:disabled {
@@ -69,14 +69,14 @@
 
 .offline-bar-close {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: var(--control-small);
+  height: var(--control-small);
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;

@@ -32,7 +32,7 @@
 /* Counts and the timestamp. Tabular figures so a count that ticks while the
    panel is open does not shuffle the row. */
 .vt-fact {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -79,24 +79,24 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 28px;
+  height: var(--control-regular);
   padding: 0 11px;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   corner-shape: squircle;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
   user-select: none;
   position: relative;
   transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 .vt-back {
@@ -151,20 +151,20 @@
 .vt-btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .vt-btn--primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent) 86%, #000);
   border-color: color-mix(in srgb, var(--accent) 86%, #000);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .vt-btn--done,
 .vt-btn--done:hover {
   background: var(--success);
   border-color: var(--success);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* On: a menu button while its menu is open, a toggle that is engaged, the zoom

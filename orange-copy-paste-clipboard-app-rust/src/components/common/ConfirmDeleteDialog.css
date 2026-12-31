@@ -13,7 +13,7 @@
   background: rgba(0, 0, 0, 0.45);
   backdrop-filter: blur(3px);
   -webkit-backdrop-filter: blur(3px);
-  animation: cddFade 0.14s ease;
+  animation: cddFade var(--speed-regular) ease;
 }
 
 @keyframes cddFade {
@@ -32,11 +32,11 @@
   flex-direction: column;
   gap: 13px;
   padding: 16px 18px;
-  background: var(--surface, #181818);
-  border: 1px solid var(--border, #272727);
-  border-radius: var(--radius, 12px);
-  box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.5));
-  animation: cddPop 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-xlarge);
+  box-shadow: var(--shadow);
+  animation: cddPop var(--speed-regular) var(--ease-out);
 }
 
 @keyframes cddPop {
@@ -60,27 +60,27 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  color: var(--danger, #ef4444);
+  color: var(--danger);
 }
 
 .cdd-title {
-  font-size: 14.5px;
-  font-weight: 650;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-bold);
   line-height: 1.25;
-  color: var(--text, #f0f0f0);
+  color: var(--text);
 }
 
 .cdd-body {
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.5;
-  color: var(--text-secondary, #a0a0a0);
+  color: var(--text-secondary);
 }
 
 /* The specifics - sender, counts, group names - lifted out of the muted prose
    so they read at a glance. */
 .cdd-hi {
-  color: var(--accent, #ff3e1c);
-  font-weight: 600;
+  color: var(--accent);
+  font-weight: var(--weight-strong);
 }
 
 .cdd-footer {
@@ -90,28 +90,28 @@
   gap: 12px;
   margin-top: 1px;
   padding-top: 13px;
-  border-top: 1px solid var(--border, #272727);
+  border-top: 1px solid var(--border);
 }
 
 .cdd-check {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 12px;
-  color: var(--text-secondary, #a0a0a0);
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
-  transition: color 0.12s ease;
+  transition: color var(--speed-fast) ease;
 }
 
 .cdd-check:hover {
-  color: var(--text, #f0f0f0);
+  color: var(--text);
 }
 
 .cdd-check input {
   width: 14px;
   height: 14px;
-  accent-color: var(--accent, #ff3e1c);
+  accent-color: var(--accent);
   cursor: pointer;
 }
 
@@ -122,35 +122,35 @@
 }
 
 .cdd-btn {
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   padding: 7px 15px;
-  border-radius: var(--radius-sm, 10px);
+  border-radius: var(--radius-large);
   border: 1px solid transparent;
   cursor: pointer;
-  transition: background 0.12s ease, filter 0.12s ease, border-color 0.12s ease;
+  transition: background var(--speed-fast) ease, filter var(--speed-fast) ease, border-color var(--speed-fast) ease;
 }
 
 .cdd-btn:focus-visible {
-  outline: 2px solid var(--accent, #ff3e1c);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .cdd-btn--cancel {
   background: transparent;
-  color: var(--text-secondary, #a0a0a0);
-  border-color: var(--border, #272727);
+  color: var(--text-secondary);
+  border-color: var(--border);
 }
 
 .cdd-btn--cancel:hover {
-  background: var(--surface-hover, #202020);
-  color: var(--text, #f0f0f0);
-  border-color: var(--border-light, #333333);
+  background: var(--surface-hover);
+  color: var(--text);
+  border-color: var(--border-light);
 }
 
 .cdd-btn--delete {
-  background: var(--danger, #ef4444);
-  color: #fff;
+  background: var(--danger);
+  color: var(--on-color);
 }
 
 .cdd-btn--delete:hover {

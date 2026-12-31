@@ -2,11 +2,12 @@
 
 .layout-toggle-wrap {
   /* The height of every control in the bar. */
-  --tb-h: 28px;
-  --tb-radius: 8px;
+  --tb-h: var(--control-regular);
+  --tb-radius: var(--radius-regular);
   container: toolbar / inline-size;
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
   padding: 6px 12px 0;
@@ -27,7 +28,7 @@
 /* Slot transition for smooth screen switching */
 
 .cs-toolbar-slot {
-  animation: toolbarSlotIn 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: toolbarSlotIn var(--speed-slow) var(--ease-move);
 }
 
 @keyframes toolbarSlotIn {
@@ -63,13 +64,13 @@
   color: var(--text-secondary);
   font-size: 0;
   cursor: pointer;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
+  box-shadow: var(--shadow-sm);
   transition:
-    color 0.16s ease,
-    background 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.12s ease;
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease,
+    border-color var(--speed-regular) ease,
+    box-shadow var(--speed-regular) ease,
+    transform var(--speed-fast) ease;
   user-select: none;
   position: relative;
 }
@@ -77,7 +78,7 @@
 .cs-tb-btn:hover:not(:disabled) {
   color: var(--text);
   border-color: var(--border-light);
-  background: var(--surface-hover, rgba(255,255,255,.10));
+  background: var(--surface-hover);
   box-shadow: 0 2px 6px rgba(0,0,0,.10);
 }
 
@@ -130,8 +131,8 @@
    own. Distinct from .cs-tb-badge, which is a floating accent pill. */
 
 .cs-tb-n {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -145,11 +146,11 @@
   height: 14px;
   padding: 0 3px;
   box-sizing: border-box;
-  font-size: 8.5px;
-  font-weight: 700;
-  border-radius: 99px;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-full);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -170,7 +171,7 @@
 .sort-chevron {
   margin-left: 1px;
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform var(--speed-regular) ease;
 }
 
 .cs-tb-btn--open .sort-chevron {
@@ -183,7 +184,7 @@
   left: 0;
   min-width: 120px;
   padding: 4px;
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   border: 1px solid var(--border);
   background: var(--surface);
   box-shadow: var(--shadow);
@@ -191,7 +192,7 @@
   display: flex;
   flex-direction: column;
   gap: 1px;
-  animation: sortDropIn 0.12s ease-out;
+  animation: sortDropIn var(--speed-fast) ease-out;
 }
 
 @keyframes sortDropIn {
@@ -210,18 +211,18 @@
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border-radius: 7px;
+  border-radius: var(--radius-regular);
   border: none;
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
   letter-spacing: 0.2px;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
   white-space: nowrap;
   user-select: none;
 }
@@ -254,7 +255,7 @@
   background: var(--surface);
   padding: 2px;
   gap: 0;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
+  box-shadow: var(--shadow-sm);
 }
 
 .cs-layout-slider {
@@ -263,11 +264,11 @@
   left: 2px;
   width: calc(50% - 2px);
   height: calc(100% - 4px);
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: var(--accent);
   z-index: 0;
   box-shadow: 0 1px 4px rgba(0,0,0,.15);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: transform var(--speed-slow) var(--ease-move);
 }
 
 /* Three-option variant (clipboard screen: tiles / single / list) */
@@ -284,12 +285,12 @@
   width: 31px;
   height: 100%;
   padding: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   border: none;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color 0.18s ease;
+  transition: color var(--speed-regular) ease;
   user-select: none;
 }
 
@@ -298,11 +299,11 @@
 }
 
 .cs-layout-seg-btn--active {
-  color: #fff;
+  color: var(--on-color);
 }
 
 .cs-layout-seg-btn--active:hover {
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* Inline compact search */
@@ -338,11 +339,11 @@
   border-radius: var(--tb-radius);
   background: var(--surface);
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--font-large);
   font-family: inherit;
   outline: none;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
-  transition: all 0.16s ease;
+  box-shadow: var(--shadow-sm);
+  transition: all var(--speed-regular) ease;
 }
 
 .cs-inline-search-input::placeholder {
@@ -351,7 +352,7 @@
 
 .cs-inline-search-input:focus {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
 }
 
 /* A query is set: keep the field marked after focus leaves, so a filtered
@@ -360,16 +361,16 @@
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 4%, var(--surface));
   color: var(--text);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 .cs-inline-search--active .cs-inline-search-input:focus {
-  box-shadow: 0 0 0 2px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
 }
 
 .cs-inline-search--active .cs-inline-search-clear {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .cs-inline-search--active .cs-inline-search-clear:hover {
@@ -391,13 +392,13 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: all var(--speed-regular) ease;
   padding: 0;
 }
 
 .cs-inline-search-clear:hover {
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* A narrow bar, such as the Groups feed between its two panels: the controls
@@ -428,5 +429,26 @@
 
   .cs-inline-search-clear {
     right: 5px;
+  }
+}
+
+/* Too narrow for one line: the search gets a line of its own. */
+
+@container toolbar (max-width: 430px) {
+  .cs-inline-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .cs-toolbar-right {
+    margin-left: auto;
+  }
+
+  .cs-tb-btn {
+    padding: 0 6px;
+  }
+
+  .cs-tb-n {
+    display: none;
   }
 }

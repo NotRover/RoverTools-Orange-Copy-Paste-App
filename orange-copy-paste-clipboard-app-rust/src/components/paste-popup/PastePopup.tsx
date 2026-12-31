@@ -54,6 +54,7 @@ import {
   shouldConfirmDelete,
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
+import "../../design/tokens.css";
 import "./pastePopup.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { usePopupDrag } from "../../hooks/usePopupDrag";
@@ -70,7 +71,7 @@ const WIDE_W = 540;
 // list shows as many rows as it has (up to a cap) without leaving dead group.
 // The native side shows the window at this size before React measures it, from
 // a copy of these: change `PASTE_*` in src-tauri/src/state/popup_state.rs too.
-const CHROME_H = 138; // header + search + hints + container/body padding
+const CHROME_H = 140; // header + search + hints + container/body padding
 const ITEM_H = 44; // row min-height (40) + gap (3) + border
 const LIST_MAX_H = 10 * ITEM_H; // cap; fits all ten number-keyed rows, scrolls past
 const MIN_LIST_H = 84;

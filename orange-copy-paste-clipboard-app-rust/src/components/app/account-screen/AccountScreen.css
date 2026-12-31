@@ -7,8 +7,8 @@
 /* Status colors used by presence dots and badges — single source so pills,
    dots, and meta text can't drift apart. */
 .settings-screen {
-  --acct-ok: #22c55e;
-  --acct-warn: #f59e0b;
+  --acct-ok: var(--green);
+  --acct-warn: var(--amber);
 }
 
 /* ── Auth card ─────────────────────────────────────────────────────── */
@@ -19,10 +19,10 @@
   margin: 0 auto;
   padding: 26px 24px 22px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   background: var(--card-bg, var(--surface));
   box-shadow: var(--card-shadow, none);
-  animation: acctCardIn 0.28s ease both;
+  animation: acctCardIn var(--speed-slow) ease both;
 }
 
 /* Brand / heading */
@@ -42,22 +42,22 @@
   width: 40px;
   height: 40px;
   margin-bottom: 6px;
-  border-radius: 11px;
+  border-radius: var(--radius-large);
   color: var(--accent);
   background: var(--accent-dim);
 }
 
 .auth-title {
   margin: 0;
-  font-size: 16.5px;
-  font-weight: 650;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.2px;
   color: var(--text);
 }
 
 .auth-subtitle {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.45;
   color: var(--text-muted);
 }
@@ -69,7 +69,7 @@
   justify-content: center;
   gap: 6px;
   margin-top: 16px;
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
 }
 
@@ -80,63 +80,8 @@
 
 /* ── Segmented tabs (Sign In / Sign Up) ────────────────────────────── */
 
-/* Segmented switcher: a pill glides under the active label inside a bordered
-   track. The active label picks up the accent so the control reads as part of
-   the brand without a heavy filled block competing with the submit button. */
 .auth-tabs {
-  position: relative;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  padding: 3px;
   margin-bottom: 18px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-}
-
-.auth-tab {
-  position: relative;
-  z-index: 1;
-  padding: 7px 0;
-  font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
-  letter-spacing: 0.1px;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  border-radius: 7px;
-  cursor: pointer;
-  transition: color 0.16s ease;
-}
-
-.auth-tab:hover:not(.active) {
-  color: var(--text-secondary);
-}
-
-.auth-tab.active {
-  color: var(--text);
-}
-
-.auth-tabs-slider {
-  position: absolute;
-  z-index: 0;
-  top: 3px;
-  left: 3px;
-  width: calc(50% - 3px);
-  height: calc(100% - 6px);
-  border-radius: 7px;
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  box-sizing: border-box;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .auth-tabs-slider {
-    transition: none;
-  }
 }
 
 /* ── Form ──────────────────────────────────────────────────────────── */
@@ -160,100 +105,17 @@
 }
 
 .auth-label {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
-.auth-input {
-  width: 100%;
-  box-sizing: border-box;
-  font-family: inherit;
-  font-size: 13px;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 11px;
-  outline: none;
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.auth-input::placeholder {
-  color: var(--text-muted);
-}
-
-.auth-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
-}
-
-.auth-input:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Buttons — the brighter --cta / --cta-hover accents are inherited from the
-   shared .settings-screen scope (SettingsScreen.css). */
-
-.auth-submit {
-  width: 100%;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 650;
-  color: #fff;
-  background: var(--cta);
-  border: 1px solid transparent;
-  border-radius: 8px;
-  padding: 10px 14px;
-  margin-top: 2px;
-  cursor: pointer;
-  transition: background 0.12s ease;
-}
-
-.auth-submit:hover:not(:disabled) {
-  background: var(--cta-hover);
-}
-
-.auth-submit:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.auth-google {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  width: 100%;
-  font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 14px;
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
-}
-
-.auth-google:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--text) 26%, transparent);
-  background: color-mix(in srgb, var(--text) 3%, transparent);
-}
-
-.auth-google:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-/* Text link (Forgot?, Back, Cancel) */
+/* Text link (Forgot?) */
 .auth-textlink {
   font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--cta);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
   background: none;
   border: none;
   padding: 0;
@@ -269,19 +131,14 @@
   cursor: not-allowed;
 }
 
-.auth-textlink--center {
-  align-self: center;
-  margin-top: 4px;
-}
-
 /* Divider */
 .auth-divider {
   display: flex;
   align-items: center;
   gap: 10px;
   margin: 2px 0;
-  color: var(--text-muted, #9ca3af);
-  font-size: 11px;
+  color: var(--text-muted);
+  font-size: var(--font-note);
 }
 
 .auth-divider::before,
@@ -294,16 +151,16 @@
 
 /* Messages */
 .auth-error {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.4;
   color: var(--danger);
 }
 
 .auth-notice,
 .auth-hint {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.45;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
 }
 
 /* The recovery code itself. Monospace and wide-tracked because it gets read off
@@ -313,11 +170,11 @@
   margin: 2px 0 0;
   padding: 11px 12px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   background: var(--surface);
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 13.5px;
-  font-weight: 600;
+  font-family: var(--family-mono);
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   letter-spacing: 1.2px;
   text-align: center;
   word-break: break-all;
@@ -329,7 +186,7 @@
   gap: 8px;
 }
 
-.acct-recovery-actions .acct-btn {
+.acct-recovery-actions > * {
   flex: 1;
 }
 
@@ -337,13 +194,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   cursor: pointer;
-}
-
-.acct-recovery-ack input {
-  accent-color: var(--accent);
 }
 
 /* The last resort on the reset panel: only drawn once the plain attempt has
@@ -358,11 +211,11 @@
 }
 
 .auth-note {
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
-  color: var(--text-muted, #9ca3af);
+  color: var(--text-muted);
   padding: 9px 11px;
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   background: color-mix(in srgb, var(--text) 4%, transparent);
   margin: 2px 0 0;
 }
@@ -372,7 +225,7 @@
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.5;
   color: var(--text);
 }
@@ -389,8 +242,8 @@
   width: 26px;
   height: 26px;
   border-radius: 50%;
-  color: #fff;
-  background: #22c55e;
+  color: var(--on-color);
+  background: var(--green);
 }
 
 /* Vertically center the short states (enable hero / signed-out auth). */
@@ -416,11 +269,11 @@
 
 .acct-card {
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   background: var(--card-bg, var(--surface));
   padding: 14px;
   box-shadow: var(--card-shadow, var(--shadow-sm));
-  animation: acctCardIn 0.28s ease both;
+  animation: acctCardIn var(--speed-slow) ease both;
 }
 
 /* Deliberately unstaggered: nth-child delays shift when a conditional block
@@ -468,15 +321,15 @@
   justify-content: center;
   width: 22px;
   height: 22px;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   color: var(--accent);
   background: var(--accent-dim);
   flex-shrink: 0;
 }
 
 .acct-zone-label {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   letter-spacing: -0.1px;
   color: var(--text-secondary);
 }
@@ -492,9 +345,9 @@
 
 .acct-card-desc {
   margin: -4px 0 10px;
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.45;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
 }
 
 /* ── Enable hero ───────────────────────────────────────────────────── */
@@ -515,28 +368,27 @@
   width: 52px;
   height: 52px;
   margin-bottom: 4px;
-  border-radius: 14px;
+  border-radius: var(--radius-tile);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 
 .acct-hero-title {
   margin: 0;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
   color: var(--text);
 }
 
 .acct-hero-desc {
   margin: 0;
   max-width: 340px;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.5;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
 }
 
 .acct-hero-btn {
-  max-width: 220px;
   margin-top: 8px;
 }
 
@@ -567,8 +419,8 @@
   margin-top: 12px;
   padding-top: 11px;
   border-top: 1px solid var(--border);
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 /* Separated by a rule rather than punctuation in the copy, so a missing fact
@@ -599,47 +451,26 @@
 
 .acct-id-recovery-icon {
   flex: 0 0 auto;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
 }
 
 .acct-id-recovery-text {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.4;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
+}
+
+/* The label of a quiet button, not its padding, meets the right edge. */
+.acct-id-meta-actions > .ui-btn,
+.acct-id-recovery > .ui-btn {
+  margin-right: -11px;
 }
 
 /* The Restore from cloud card's result line. */
 .acct-card-desc--ok { color: var(--acct-ok); }
 .acct-card-desc--warn { color: var(--acct-warn); }
-
-/* Text buttons, not chrome: these are used once per account, and two more
-   bordered buttons up here is what made the row unusable in the first place. */
-.acct-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  font-size: 11.5px;
-  /* Warmed towards the accent rather than tinted with it: muted grey read as
-     disabled, and full accent would be a second red competing with Sign out
-     one row up. Colour arrives on hover, where it means something. */
-  color: color-mix(in srgb, var(--accent) 55%, var(--text-secondary));
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.acct-link:hover {
-  color: var(--accent);
-  text-decoration: underline;
-}
-
-.acct-link:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  border-radius: 3px;
-}
 
 /* A basis wide enough for the address and the status word on one row each. With
    `flex: 1` and no basis the buttons squeezed this column until the address
@@ -655,8 +486,8 @@
 }
 
 .acct-id-email {
-  font-size: 14px;
-  font-weight: 500;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-medium);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -667,8 +498,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 .acct-id-dot {
@@ -676,7 +507,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--text-muted, #909090);
+  background: var(--text-muted);
 }
 
 .acct-id-status--connected .acct-id-dot { background: var(--acct-ok); }
@@ -686,8 +517,8 @@
 /* Queue detail is normal operation, so it stays muted; amber is reserved for
    entries sync refused to send. */
 .acct-id-note {
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 .acct-id-note--warn { color: var(--acct-warn); }
@@ -702,7 +533,7 @@
   border: 0;
   background: none;
   font: inherit;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   cursor: pointer;
 }
 
@@ -715,8 +546,8 @@
   margin-top: 8px;
   padding: 10px 12px;
   border: 1px solid var(--acct-warn);
-  border-radius: 8px;
-  background: rgba(245, 158, 11, 0.06);
+  border-radius: var(--radius-regular);
+  background: color-mix(in srgb, var(--amber) 6%, transparent);
 }
 
 .acct-skipped-row {
@@ -739,22 +570,22 @@
 }
 
 .acct-skipped-label {
-  font-size: 12px;
+  font-size: var(--font-regular);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .acct-skipped-reason {
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 /* Which items fell into a group, when there is more than one. */
 .acct-skipped-names {
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
   opacity: 0.75;
 }
 
@@ -785,85 +616,14 @@
   width: 42px;
   height: 42px;
   border-radius: 50%;
-  font-size: 16px;
-  font-weight: 600;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   flex: 0 0 auto;
 }
 
 /* ── Buttons ───────────────────────────────────────────────────────── */
-
-.acct-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 7px 12px;
-  cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease, opacity 0.12s ease;
-}
-
-.acct-btn:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--text) 24%, transparent);
-}
-
-.acct-btn:focus-visible,
-.acct-seg-pill:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.acct-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* Destructive: red at rest, so it reads as different before it is hovered. */
-.acct-btn--danger {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 34%, transparent);
-}
-.acct-btn--danger:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-}
-
-/* Quiet destructive — same red, no border, for actions that sit beside a
-   primary one (Sign out next to Sync now). */
-.acct-btn--quiet.acct-btn--danger {
-  color: color-mix(in srgb, var(--danger) 78%, var(--text-muted));
-  border-color: transparent;
-  background: transparent;
-}
-.acct-btn--quiet.acct-btn--danger:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 40%, transparent);
-  background: var(--danger-dim);
-}
-
-/* Recessive variant — for actions that must stay reachable but not compete
-   (Sign out next to Sync now). */
-.acct-btn--quiet {
-  color: var(--text-muted, #909090);
-  background: transparent;
-  border-color: transparent;
-}
-
-.acct-btn--quiet:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border);
-}
-
-.acct-btn--sm { padding: 5px 10px; font-size: 11.5px; }
 
 /* ── Lists / rows ──────────────────────────────────────────────────── */
 
@@ -890,21 +650,21 @@
 }
 
 .acct-row-name {
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
 .acct-row-meta {
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 .acct-row-icon {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
 }
 
 .acct-dot {
@@ -934,16 +694,16 @@
 }
 .acct-device-chevron {
   flex: 0 0 auto;
-  color: var(--text-muted, #909090);
-  transition: transform 0.12s ease;
+  color: var(--text-muted);
+  transition: transform var(--speed-fast) ease;
 }
 .acct-device[open] .acct-device-chevron { transform: rotate(180deg); }
 /* Starts under the device name: row padding, 20px icon, gap. */
 .acct-device-body {
   margin: 0 14px 6px 44px;
   border-top: 1px solid var(--border);
-  font-size: 12px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 .acct-device-line {
   display: flex;
@@ -959,51 +719,11 @@
   gap: 8px;
 }
 .acct-device-value { color: var(--text); }
-.acct-device-line > .acct-btn {
-  height: 22px;
-  padding: 0 8px;
-  font-size: 11px;
-  line-height: 1;
-  border-radius: 6px;
-  /* The label, not the button's padding, meets the right edge. */
-  margin-right: -9px;
-}
 
 .acct-empty {
-  font-size: 12px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
   margin: 2px 0;
-}
-
-/* Segmented control: one bordered track, the active segment lifted. Picking a
-   mode is a setting, not a call to action, so it doesn't take the CTA fill. */
-.acct-seg {
-  display: flex;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-}
-
-.acct-seg-pill {
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-muted, #909090);
-  background: transparent;
-  border: none;
-  border-radius: 6px;
-  padding: 4px 10px;
-  cursor: pointer;
-  transition: color 0.12s ease, background 0.12s ease;
-}
-
-.acct-seg-pill:hover:not(.active) { color: var(--text); }
-
-.acct-seg-pill.active {
-  color: var(--text);
-  background: var(--surface-hover);
 }
 
 /* Small status pills — one shared metric so every badge on the screen lines
@@ -1012,13 +732,13 @@
   display: inline-flex;
   align-items: center;
   flex: 0 0 auto;
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   line-height: 1.5;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
   background: color-mix(in srgb, var(--text) 7%, transparent);
   padding: 1px 8px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   white-space: nowrap;
 }
 
@@ -1045,31 +765,31 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 12px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
 }
 
 .acct-quota-value { margin-left: auto; }
 
 .acct-quota-track {
   height: 5px;
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   background: color-mix(in srgb, var(--text) 10%, transparent);
   overflow: hidden;
 }
 
 .acct-quota-fill {
   height: 100%;
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   background: var(--accent);
-  transition: width 0.24s ease;
+  transition: width var(--speed-slow) ease;
 }
 
 .acct-quota-note {
   margin: 6px 0 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.4;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
   opacity: 0.75;
 }
 
@@ -1086,8 +806,8 @@
    top of it - the largest text on this screen stays 13px. */
 .acct-stat-value {
   flex-shrink: 0;
-  font-size: 13px;
-  font-weight: 550;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
   /* These change under the user while the panel is open - lining figures keep
      them from shifting sideways as digits change width. */
@@ -1119,8 +839,8 @@
 
 .acct-comp-total {
   margin-left: auto;
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1129,7 +849,7 @@
 .acct-comp-bar {
   display: flex;
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   overflow: hidden;
   background: color-mix(in srgb, var(--text) 8%, transparent);
 }
@@ -1155,11 +875,11 @@
   padding: 5px 6px;
   margin: 0 -6px;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: none;
   color: var(--text);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--font-regular);
   text-align: left;
   cursor: pointer;
 }
@@ -1183,7 +903,7 @@
 .acct-comp-dot {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
   flex-shrink: 0;
   background: var(--type-color);
 }
@@ -1197,7 +917,7 @@
 }
 
 .acct-comp-count {
-  font-weight: 550;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1206,16 +926,16 @@
 .acct-comp-pct {
   width: 34px;
   text-align: right;
-  font-size: 11.5px;
-  color: var(--text-muted, #909090);
+  font-size: var(--font-regular);
+  color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .acct-comp-go {
   flex-shrink: 0;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .acct-comp-row:hover .acct-comp-go,
@@ -1225,9 +945,9 @@
 
 .acct-comp-note {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.4;
-  color: var(--text-muted, #909090);
+  color: var(--text-muted);
   opacity: 0.75;
 }
 
@@ -1274,8 +994,6 @@
   min-width: 0;
 }
 
-.acct-mode-head > .acct-seg,
-.acct-mode-head > .acct-btn,
 .acct-mode-head > .acct-id-actions {
   flex-shrink: 0;
 }
@@ -1306,7 +1024,7 @@
   flex: 1;
   height: 4px;
   min-width: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: color-mix(in srgb, var(--text) 9%, transparent);
   overflow: hidden;
 }
@@ -1314,15 +1032,15 @@
 .acct-progress-fill {
   display: block;
   height: 100%;
-  border-radius: 999px;
-  background: var(--cta, var(--accent));
+  border-radius: var(--radius-full);
+  background: var(--accent);
   transition: width 0.35s ease;
 }
 
 .acct-progress-label {
   flex: 0 0 auto;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }
@@ -1335,7 +1053,7 @@
 
 .acct-mode-note {
   margin: 2px 0 0;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   line-height: 1.4;
   color: var(--text-muted);
 }
@@ -1345,20 +1063,6 @@
    expected path from here, and this is the door for everyone else. */
 .acct-off-link {
   align-self: center;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 6px;
-  background: none;
-  font: inherit;
-  font-size: 12px;
-  color: var(--text-muted, #909090);
-  cursor: pointer;
-  transition: color .12s ease, background .12s ease;
-}
-
-.acct-off-link:hover {
-  color: var(--text, #e8e8e8);
-  background: var(--surface-hover, rgba(255, 255, 255, .06));
 }
 
 /* Waiting on a background session restore. No form, so the badge carries the

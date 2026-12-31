@@ -580,7 +580,7 @@ const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 style={{
                   padding: "14px 18px",
                   color: "var(--text-muted)",
-                  fontSize: 13,
+                  fontSize: "var(--font-large)",
                 }}
               >
                 Editor failed to load. Reopen the note to retry.

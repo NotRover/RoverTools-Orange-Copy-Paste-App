@@ -3,23 +3,18 @@
   border: 1px solid var(--border-light);
   /* Between muted and secondary: readable at 10.5px without shouting. */
   color: color-mix(in srgb, var(--text-secondary) 65%, var(--text-muted));
-  font-size: 10.5px;
-  font-weight: 400;
-  font-family:
-    "Segoe UI",
-    -apple-system,
-    BlinkMacSystemFont,
-    "Inter",
-    sans-serif;
+  font-size: var(--font-note);
+  font-weight: var(--weight-regular);
+  font-family: var(--family-ui);
   width: max-content;
   max-width: 260px;
   padding: 3px 7px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
   letter-spacing: 0.15px;
   line-height: 1.4;
   opacity: 0.88;
-  animation: tooltip-in 0.18s cubic-bezier(0.2, 0, 0.2, 1) forwards;
+  animation: tooltip-in var(--speed-regular) cubic-bezier(0.2, 0, 0.2, 1) forwards;
 }
 
 @keyframes tooltip-in {

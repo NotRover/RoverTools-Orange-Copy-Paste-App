@@ -61,6 +61,7 @@ import {
   NotesIcon,
   LockIcon,
   AddPeopleIcon,
+  TuneIcon,
 } from "../../icons";
 import {
   CardCheckIcon,
@@ -174,6 +175,9 @@ import {
 } from "./expanded-entry";
 import "../notes-screen/note-editor/note-editor.css";
 import InvitesPopover from "./invites/InvitesPopover";
+import { Button, IconButton } from "../../../design/Button";
+import { Checkbox, TextField } from "../../../design/Fields";
+import { Block, ToggleRow } from "../../../design/Rows";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
@@ -1043,12 +1047,13 @@ const ClipFeedCard: React.FC<{
             {timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
           </span>
           {!selecting && (
-            <button
-              className={`sp-list-action${copied ? " sp-list-action--done" : ""}`}
+            <IconButton
+              label={copied ? "Copied" : "Copy"}
+              className={copied ? "sp-list-action--done" : undefined}
               onClick={handleCopy}
             >
               {copied ? <CardCheckIcon strokeWidth={2} /> : <CardCopyIcon />}
-            </button>
+            </IconButton>
           )}
         </div>
         <FeedCardMenu
@@ -1491,9 +1496,8 @@ const CreateForm: React.FC<{
   };
   return (
     <div className="sp-inline-form">
-      <input
+      <TextField
         ref={inputRef}
-        className="sp-inline-input"
         placeholder="Group name"
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -1505,24 +1509,23 @@ const CreateForm: React.FC<{
       {/* Fixed per member at join time, so turning it off later never takes
           history away from someone who already has it. */}
       <label className="sp-inline-check">
-        <input
-          type="checkbox"
+        <Checkbox
           checked={shareHistory}
           onChange={(e) => setShareHistory(e.target.checked)}
         />
         <span>New members can read earlier items</span>
       </label>
       <div className="sp-inline-form-actions">
-        <button
-          className="sp-inline-btn sp-inline-btn--primary"
+        <Button
+          kind="primary"
           disabled={!name.trim() || loading}
           onClick={submit}
         >
           {loading ? "Creating..." : "Create"}
-        </button>
-        <button className="sp-inline-btn" onClick={onCancel}>
-          <CloseIcon size="small" />
-        </button>
+        </Button>
+        <IconButton size="large" label="Cancel" onClick={onCancel}>
+          <CloseIcon />
+        </IconButton>
       </div>
     </div>
   );
@@ -1542,9 +1545,8 @@ const JoinForm: React.FC<{
   }, []);
   return (
     <div className="sp-inline-form">
-      <input
+      <TextField
         ref={inputRef}
-        className="sp-inline-input"
         placeholder="Paste an invite code or link"
         value={code}
         onChange={(e) => setCode(e.target.value)}
@@ -1554,16 +1556,16 @@ const JoinForm: React.FC<{
         }}
       />
       <div className="sp-inline-form-actions">
-        <button
-          className="sp-inline-btn sp-inline-btn--primary"
+        <Button
+          kind="primary"
           disabled={!code.trim() || loading}
           onClick={() => code.trim() && onSubmit(code.trim())}
         >
           {loading ? "Joining..." : "Join"}
-        </button>
-        <button className="sp-inline-btn" onClick={onCancel}>
-          <CloseIcon size="small" />
-        </button>
+        </Button>
+        <IconButton size="large" label="Cancel" onClick={onCancel}>
+          <CloseIcon />
+        </IconButton>
       </div>
     </div>
   );
@@ -1589,6 +1591,8 @@ const GroupSettings: React.FC<{
   onLeave: () => void;
   onDelete: () => void;
   error: string | null;
+  /** Set while the rules lie over the feed, which hides the button that opened them. */
+  onClose?: () => void;
 }> = ({
   group,
   selfUserId,
@@ -1607,6 +1611,7 @@ const GroupSettings: React.FC<{
   onLeave,
   onDelete,
   error,
+  onClose,
 }) => {
   const [email, setEmail] = useState("");
   const [lookOpen, setLookOpen] = useState(false);
@@ -1777,6 +1782,16 @@ const GroupSettings: React.FC<{
             {group.is_owner ? " - you own it" : ""}
           </span>
         </span>
+        {onClose && (
+          <IconButton
+            size="large"
+            label="Close"
+            className="sp-rules-close"
+            onClick={onClose}
+          >
+            <CloseIcon />
+          </IconButton>
+        )}
       </header>
       {group.is_owner && lookOpen && (
         <GroupLookPicker
@@ -1811,205 +1826,175 @@ const GroupSettings: React.FC<{
             Rules
             {filter.enabled && <span className="sp-settings-count">auto</span>}
           </div>
-          <label className="sp-toggle-row">
-            <span className="sp-toggle-text">
-              <span className="sp-toggle-title">Copy new items in</span>
-              <span className="sp-toggle-desc">
-                {autocopy
+          <Block small>
+            <ToggleRow
+              label="Copy new items in"
+              desc={
+                autocopy
                   ? "Anything shared here lands on your clipboard as it arrives."
-                  : "Items still appear in this group, they just do not touch your clipboard."}
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              className="sp-switch"
-              checked={autocopy}
-              onChange={(e) => onAutocopy(e.target.checked)}
+                  : "Items still appear in this group, they just do not touch your clipboard."
+              }
+              active={autocopy}
+              onToggle={() => onAutocopy(!autocopy)}
             />
-          </label>
-          <label className="sp-toggle-row">
-            <span className="sp-toggle-text">
-              <span className="sp-toggle-title">
-                Share new items out
-                {/* The rule roams with the account, unlike "Copy new items
-                    in": it is about the group, not about this device. */}
-                <span
-                  className="sp-synced"
-                  data-tooltip="Applies on all your signed-in devices"
-                  data-tooltip-pos="top"
-                  aria-label="Applies on all your signed-in devices"
-                >
-                  <CloudIcon />
-                </span>
-              </span>
-              <span className="sp-toggle-desc">
-                {filter.enabled
+            <ToggleRow
+              label={
+                <>
+                  Share new items out
+                  {/* The rule roams with the account, unlike "Copy new items
+                      in": it is about the group, not about this device. */}
+                  <span
+                    className="sp-synced"
+                    data-tooltip="Applies on all your signed-in devices"
+                    data-tooltip-pos="top"
+                    aria-label="Applies on all your signed-in devices"
+                  >
+                    <CloudIcon />
+                  </span>
+                </>
+              }
+              desc={
+                filter.enabled
                   ? group.has_key
                     ? "New items from any of your devices that match the rules below are shared here. Older items are untouched."
                     : "New items from any of your devices that match the rules below are held until this group's key arrives, then sent."
-                  : "Off. Only items you share by hand go into this group."}
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              className="sp-switch"
-              checked={filter.enabled}
-              onChange={(e) =>
-                onFilter({ ...filter, enabled: e.target.checked })
+                  : "Off. Only items you share by hand go into this group."
               }
+              active={filter.enabled}
+              onToggle={() => onFilter({ ...filter, enabled: !filter.enabled })}
             />
-          </label>
 
-          {filter.enabled && (
-            /* Same parts as the filter cards on the other screens: section
-               labels, hairline dividers, the segmented control and the chip.
-               A share rule is a filter, so it should not look like its own
-               invention. */
-            <div className="sp-filter-body">
-              <div className="cs-card-section">
-                <SectionLabel name="Content" />
-                <div className="cs-seg">
-                  {CONTENT_OPTIONS.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      className={`cs-seg-btn${filter.content === opt.value ? " cs-seg-btn--on" : ""}`}
-                      onClick={() =>
-                        onFilter({
-                          ...filter,
-                          content: opt.value,
-                          // Notes have no clipboard type, so the type rule stops
-                          // applying. Drop it rather than hiding a selection
-                          // that quietly comes back on the way out.
-                          kinds: opt.value === "notes" ? [] : filter.kinds,
-                        })
+            {filter.enabled && (
+              /* Same parts as the filter cards on the other screens: section
+                 labels, hairline dividers, the segmented control and the chip.
+                 A share rule is a filter, so it should not look like its own
+                 invention. */
+              <div className="sp-filter-body">
+                <div className="cs-card-section">
+                  <SectionLabel name="Content" />
+                  <div className="cs-seg">
+                    {CONTENT_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        className={`cs-seg-btn${filter.content === opt.value ? " cs-seg-btn--on" : ""}`}
+                        onClick={() =>
+                          onFilter({
+                            ...filter,
+                            content: opt.value,
+                            // Notes have no clipboard type, so the type rule stops
+                            // applying. Drop it rather than hiding a selection
+                            // that quietly comes back on the way out.
+                            kinds: opt.value === "notes" ? [] : filter.kinds,
+                          })
+                        }
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {filter.content !== "notes" && (
+                  <>
+                    <CardDivider />
+                    <div className="cs-card-section">
+                      <SectionLabel
+                        name="Clipboard types"
+                        count={selectedKinds.size}
+                      />
+                      <TypeGrid
+                        kinds={ALL_DISPLAY_KINDS}
+                        selected={selectedKinds}
+                        onToggle={toggleKind}
+                        locked={
+                          lastKind
+                            ? {
+                                has: (k) => selectedKinds.has(k),
+                                reason:
+                                  "Keep at least one type, or switch sharing off.",
+                              }
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </>
+                )}
+
+                <CardDivider />
+                <div className="cs-card-section">
+                  <SectionLabel
+                    name="Labels"
+                    count={filter.labels.length}
+                    hint="any label"
+                  />
+                  {availableLabels.length === 0 ? (
+                    <p className="sp-filter-empty">
+                      You have no labels yet. Tag items with a label to filter by
+                      it.
+                    </p>
+                  ) : (
+                    <LabelChips
+                      labels={availableLabels}
+                      selected={selectedLabels}
+                      onToggle={toggleLabel}
+                      /* The neutral state as a chip you can see and click, not
+                         a silent empty list that behaved like "everything". */
+                      leading={
+                        <FilterChip
+                          label="Any label"
+                          on={filter.labels.length === 0}
+                          onToggle={() => onFilter({ ...filter, labels: [] })}
+                        />
                       }
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
+                    />
+                  )}
+                  <p className="sp-filter-empty">
+                    An item is checked once, when it is created. A label picked
+                    in the copy popup counts. A label added later does not share
+                    the item.
+                  </p>
                 </div>
               </div>
+            )}
 
-              {filter.content !== "notes" && (
-                <>
-                  <CardDivider />
-                  <div className="cs-card-section">
-                    <SectionLabel
-                      name="Clipboard types"
-                      count={selectedKinds.size}
-                    />
-                    <TypeGrid
-                      kinds={ALL_DISPLAY_KINDS}
-                      selected={selectedKinds}
-                      onToggle={toggleKind}
-                      locked={
-                        lastKind
-                          ? {
-                              has: (k) => selectedKinds.has(k),
-                              reason:
-                                "Keep at least one type, or switch sharing off.",
-                            }
-                          : undefined
-                      }
-                    />
-                  </div>
-                </>
-              )}
-
-              <CardDivider />
-              <div className="cs-card-section">
-                <SectionLabel
-                  name="Labels"
-                  count={filter.labels.length}
-                  hint="any label"
-                />
-                {availableLabels.length === 0 ? (
-                  <p className="sp-filter-empty">
-                    You have no labels yet. Tag items with a label to filter by
-                    it.
-                  </p>
-                ) : (
-                  <LabelChips
-                    labels={availableLabels}
-                    selected={selectedLabels}
-                    onToggle={toggleLabel}
-                    /* The neutral state as a chip you can see and click, not
-                       a silent empty list that behaved like "everything". */
-                    leading={
-                      <FilterChip
-                        label="Any label"
-                        on={filter.labels.length === 0}
-                        onToggle={() => onFilter({ ...filter, labels: [] })}
-                      />
-                    }
-                  />
-                )}
-                <p className="sp-filter-empty">
-                  An item is checked once, when it is created. A label picked
-                  in the copy popup counts. A label added later does not share
-                  the item.
-                </p>
-              </div>
-            </div>
-          )}
-
-          {group.is_owner && (
-            <label className="sp-toggle-row">
-              <span className="sp-toggle-text">
-                <span className="sp-toggle-title">Share earlier items</span>
-                <span className="sp-toggle-desc">
-                  {group.share_history
+            {group.is_owner && (
+              <ToggleRow
+                label="Share earlier items"
+                desc={
+                  group.share_history
                     ? "Everyone here can read what was shared before they joined."
-                    : "Members only see items shared after they joined. Turn this on to open the rest to them."}
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                className="sp-switch"
-                checked={group.share_history}
-                onChange={(e) => onShareHistory(e.target.checked)}
+                    : "Members only see items shared after they joined. Turn this on to open the rest to them."
+                }
+                active={group.share_history}
+                onToggle={() => onShareHistory(!group.share_history)}
               />
-            </label>
-          )}
+            )}
 
-          {group.is_owner && (
-            <label className="sp-toggle-row">
-              <span className="sp-toggle-text">
-                <span className="sp-toggle-title">
-                  Members can approve requests
-                </span>
-                <span className="sp-toggle-desc">
-                  {group.members_can_approve
+            {group.is_owner && (
+              <ToggleRow
+                label="Members can approve requests"
+                desc={
+                  group.members_can_approve
                     ? "Anyone here can let in someone who used the code or a join link."
-                    : "Only you can let in someone who used the code or a join link. Turn this on so you are not the only way in."}
-                </span>
-              </span>
-              <input
-                type="checkbox"
-                className="sp-switch"
-                checked={group.members_can_approve}
-                onChange={(e) => onMembersCanApprove(e.target.checked)}
+                    : "Only you can let in someone who used the code or a join link. Turn this on so you are not the only way in."
+                }
+                active={group.members_can_approve}
+                onToggle={() => onMembersCanApprove(!group.members_can_approve)}
               />
-            </label>
-          )}
+            )}
 
-          <label className="sp-toggle-row">
-            <span className="sp-toggle-text">
-              <span className="sp-toggle-title">Show removed items</span>
-              <span className="sp-toggle-desc">
-                {showRemoved
+            <ToggleRow
+              label="Show removed items"
+              desc={
+                showRemoved
                   ? "Items taken out of this group leave a line saying who removed them and when."
-                  : "Removed items disappear from the feed with no trace."}
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              className="sp-switch"
-              checked={showRemoved}
-              onChange={(e) => onShowRemoved(e.target.checked)}
+                  : "Removed items disappear from the feed with no trace."
+              }
+              active={showRemoved}
+              onToggle={() => onShowRemoved(!showRemoved)}
             />
-          </label>
+          </Block>
         </div>
 
         {/* People: who is here, and how to add more. */}
@@ -2058,13 +2043,13 @@ const GroupSettings: React.FC<{
                       </span>
                     )}
                     {m.security && (
-                      <button
-                        type="button"
-                        className={`sp-btn sp-member-code${
+                      <Button
+                        size="small"
+                        className={
                           m.security === "changed" || m.security === "disputed"
-                            ? " sp-member-code--warn"
-                            : ""
-                        }`}
+                            ? "sp-member-code--warn"
+                            : undefined
+                        }
                         aria-expanded={codeOpen === m.user_id}
                         onClick={() =>
                           setCodeOpen((open) => (open === m.user_id ? null : m.user_id))
@@ -2075,16 +2060,16 @@ const GroupSettings: React.FC<{
                           : m.security === "verified"
                             ? "Verified"
                             : "Security code"}
-                      </button>
+                      </Button>
                     )}
                     {group.is_owner && m.user_id !== selfUserId && (
-                      <button
-                        type="button"
-                        className="sp-btn sp-btn--danger sp-member-remove"
+                      <Button
+                        kind="danger"
+                        size="small"
                         onClick={() => onRemoveMember(m.user_id)}
                       >
                         Remove
-                      </button>
+                      </Button>
                     )}
                     {/* Last in the row, so it sits in the same column on every
                         line no matter which badges or buttons come before it. */}
@@ -2095,7 +2080,7 @@ const GroupSettings: React.FC<{
                     >
                       <DotIcon
 
-                        color={m.online ? "#22c55e" : "#6b7280"}
+                        color={m.online ? "var(--green)" : "var(--gray)"}
                       />
                     </span>
                   </div>
@@ -2119,9 +2104,7 @@ const GroupSettings: React.FC<{
                 <code className="sp-invite-code">
                   {formatInviteCode(group.invite_code)}
                 </code>
-                <button
-                  type="button"
-                  className="sp-btn sp-btn--icon"
+                <Button
                   onClick={() =>
                     copy("code", formatInviteCode(group.invite_code!))
                   }
@@ -2132,10 +2115,8 @@ const GroupSettings: React.FC<{
                   <span className="sp-btn-label">
                     {copied === "code" ? "Copied" : "Copy code"}
                   </span>
-                </button>
-                <button
-                  type="button"
-                  className="sp-btn sp-btn--icon"
+                </Button>
+                <Button
                   onClick={() =>
                     void copyInviteLink(group.invite_code!)
                   }
@@ -2150,12 +2131,11 @@ const GroupSettings: React.FC<{
                   <span className="sp-btn-label">
                     {copied === "link" ? "Copied" : "Copy link"}
                   </span>
-                </button>
+                </Button>
               </div>
             )}
             <div className="sp-invite-row">
-              <input
-                className="sp-inline-input"
+              <TextField
                 type="email"
                 placeholder="Invite by email"
                 value={email}
@@ -2164,14 +2144,12 @@ const GroupSettings: React.FC<{
                   if (e.key === "Enter") sendInvite();
                 }}
               />
-              <button
-                type="button"
-                className="sp-btn"
+              <Button
                 onClick={sendInvite}
                 disabled={inviting || !email.trim()}
               >
                 {inviting ? "..." : "Send"}
-              </button>
+              </Button>
             </div>
           </div>
         </div>
@@ -2181,22 +2159,22 @@ const GroupSettings: React.FC<{
           of trailing the scroll with empty space under it. */}
       <footer className="sp-rules-foot">
         {group.is_owner ? (
-          <button
-            type="button"
-            className="sp-btn sp-btn--danger"
+          <Button
+            kind="danger"
+            size="regular"
             onClick={armDelete}
             onBlur={() => setArmed(false)}
           >
             {armed ? "Confirm delete?" : "Delete group"}
-          </button>
+          </Button>
         ) : (
-          <button
-            type="button"
-            className="sp-btn sp-btn--danger"
+          <Button
+            kind="danger"
+            size="regular"
             onClick={onLeave}
           >
             Leave group
-          </button>
+          </Button>
         )}
         <span className="sp-danger-note">
           {group.is_owner
@@ -2267,9 +2245,8 @@ const READY_MAX_MS = 400;
 
 // ── Resizable side panels ─────────────────────────────────────────────
 
-/** Both panels resize within a range rather than freely: the feed in the
- *  middle is the point of the screen, and a group card stops being readable
- *  under ~190px. */
+/** Both panels resize within a range rather than freely, and give way in a
+ *  narrow window: the feed in the middle is the point of the screen. */
 interface PaneSize {
   key: string;
   min: number;
@@ -2292,8 +2269,13 @@ const RULES_PANE: PaneSize = {
   def: 272,
 };
 
-/** Below this the invite code needs the whole row, so its actions are icons. */
-const RULES_LABEL_WIDTH = 336;
+/** The feed never gets narrower than this. Beside the group list at its
+ *  smallest, it just fits the smallest window. */
+const FEED_MIN = 330;
+/** The feed's width from which two columns of cards are readable. */
+const TWO_COLUMNS_MIN = 440;
+/** Rows narrower than this take two lines, as `feed-list` in the stylesheet. */
+const ONE_LINE_ROW_MIN = 400;
 
 const clampWidth = (pane: PaneSize, px: number) =>
   Math.min(pane.max, Math.max(pane.min, Math.round(px)));
@@ -2346,6 +2328,14 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const [listWidth, setListWidth] = useState(() => readWidth(LIST_PANE));
   const [rulesWidth, setRulesWidth] = useState(() => readWidth(RULES_PANE));
   const [dragging, setDragging] = useState<"list" | "rules" | null>(null);
+  const feedPanelRef = useRef<HTMLDivElement>(null);
+  const rulesRef = useRef<HTMLElement>(null);
+  // Whether the rules have no room beside the feed, and the cards no room for
+  // a second column.
+  const [rulesFolded, setRulesFolded] = useState(false);
+  const [oneColumn, setOneColumn] = useState(false);
+  // Folded rules lie over the feed while they are open.
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [user] = useKept<SyncUser | null>(KEPT.user, null);
   const selfUserId = user?.user_id ?? null;
   // Auth, not connectivity: a signed-in device that is offline can still be
@@ -2604,6 +2594,42 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       { title: "Quiet", groups: shown.filter((s) => !live(s)) },
     ].filter((section) => section.groups.length > 0);
   }, [groups, selfUserId, pendingGone]);
+
+  useLayoutEffect(() => {
+    const screen = screenRef.current;
+    const feed = feedPanelRef.current;
+    if (!screen || !feed) return;
+    const fit = () => {
+      if (screen.clientWidth === 0) return;
+      setRulesFolded(screen.clientWidth < LIST_PANE.min + FEED_MIN + RULES_PANE.min);
+      setOneColumn(feed.clientWidth < TWO_COLUMNS_MIN);
+    };
+    fit();
+    const sizes = new ResizeObserver(fit);
+    sizes.observe(screen);
+    sizes.observe(feed);
+    return () => sizes.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!rulesFolded) setRulesOpen(false);
+  }, [rulesFolded]);
+
+  useEffect(() => {
+    if (!rulesOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (!rulesRef.current?.contains(e.target as Node)) setRulesOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setRulesOpen(false);
+    };
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [rulesOpen]);
 
   // Panel drag. Widths are measured off the screen box rather than the panel
   // so a fast drag that outruns the pointer still tracks it.
@@ -3312,7 +3338,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   );
   const estimateFeedCard = useCallback(
     (item: FeedItem, width: number) => {
-      if (layout !== "tiles" || item.kind === "removed") return 44;
+      if (item.kind === "removed") return 44;
+      if (layout !== "tiles") return width < ONE_LINE_ROW_MIN ? 70 : 44;
       return item.kind === "clipboard"
         ? estimateCardHeight(item.entry, width, imageSizes.get(item.entry.id))
         : 150;
@@ -3871,6 +3898,22 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           </button>
         </>
       )}
+
+      {rulesFolded && selected && (
+        <button
+          className="cs-tb-btn"
+          onClick={() => {
+            document.dispatchEvent(new Event("tooltip:hide"));
+            setRulesOpen(true);
+          }}
+          aria-expanded={rulesOpen}
+          aria-label="Group settings"
+          data-tooltip="Group settings"
+          data-tooltip-pos="below"
+        >
+          <TuneIcon size="large" />
+        </button>
+      )}
     </>
   );
 
@@ -3879,7 +3922,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       className={`sp-screen${dragging ? " sp-screen--dragging" : ""}${ready ? "" : " sp-screen--waiting"}`}
       ref={screenRef}
     >
-      <div className="sp-feed-panel">
+      <div className="sp-feed-panel" ref={feedPanelRef} style={{ minWidth: FEED_MIN }}>
         {/* An open item takes the whole panel, so the feed's controls go with
             the feed: searching, sorting and filtering a list that is not on
             screen is chrome nobody can act on. The clipboard and notes screens
@@ -3999,12 +4042,12 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                             : "Right-click an item and pick Share to group, or turn on auto-share in group settings."}
                     </span>
                     {activeFilterCount > 0 && (
-                      <button
-                        className="sp-clear-filters-btn"
+                      <Button
+                        size="regular"
                         onClick={clearAllFilters}
                       >
                         Clear filters
-                      </button>
+                      </Button>
                     )}
                   </div>
                 ) : (
@@ -4053,7 +4096,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                                 idOf={feedCardId}
                                 signatureOf={feedSignature}
                                 estimate={estimateFeedCard}
-                                columns={layout === "tiles" ? 2 : 1}
+                                columns={layout === "tiles" && !oneColumn ? 2 : 1}
                                 store={feedColumns}
                                 scroller=".sp-feed-scroll"
                                 collapsed={collapsedDays.has(label)}
@@ -4222,12 +4265,13 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
 
       {/* Rules column: what this group does with items, in and out. Pinned
           rather than collapsible - these are the settings a member checks
-          while reading the feed, not a dialog they open once. */}
-      {/* Past this width the invite actions have room to say what they do, so
-          they stop being icon-only. */}
+          while reading the feed, not a dialog they open once. Only a window
+          without room for all three columns folds them away. */}
       <aside
-        className={`sp-rules${rulesWidth >= RULES_LABEL_WIDTH ? " sp-rules--wide" : ""}`}
-        style={{ width: rulesWidth }}
+        ref={rulesRef}
+        className={`sp-rules${rulesFolded ? " sp-rules--folded" : ""}${rulesOpen ? " sp-rules--open" : ""}`}
+        style={{ width: rulesWidth, minWidth: RULES_PANE.min }}
+        inert={rulesFolded && !rulesOpen}
       >
         <button
           type="button"
@@ -4268,6 +4312,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             onLeave={() => handleLeave(selected.id)}
             onDelete={() => handleDelete(selected.id)}
             error={groupError}
+            onClose={rulesFolded ? () => setRulesOpen(false) : undefined}
           />
         ) : (
           <RulesPlaceholder hasGroups={groups.length > 0} />
@@ -4275,7 +4320,10 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       </aside>
 
       {/* Group list */}
-      <aside className="sp-panel-right" style={{ width: listWidth }}>
+      <aside
+        className="sp-panel-right"
+        style={{ width: listWidth, minWidth: LIST_PANE.min }}
+      >
         <button
           type="button"
           className={`sp-resizer sp-resizer--right${
@@ -4435,10 +4483,10 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           {(receivedPending.length > 0 ||
             sentPending.length > 0 ||
             joinRequests.length > 0) && (
-            <button
-              type="button"
+            <Button
               data-invites-trigger
-              className={`sp-invites-btn${invitesOpen ? " active" : ""}`}
+              className="sp-invites-btn"
+              aria-expanded={invitesOpen}
               onClick={(e) => {
                 const r = (
                   e.currentTarget as HTMLElement
@@ -4455,7 +4503,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                   sentPending.length +
                   joinRequests.length}
               </span>
-            </button>
+            </Button>
           )}
           {showCreate && (
             <CreateForm
@@ -4475,8 +4523,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           )}
           {!showCreate && !showJoin && (
             <div className="sp-panel-btns">
-              <button
-                className="sp-action-btn sp-action-btn--primary"
+              <Button
+                kind="primary"
                 disabled={!signedIn}
                 onClick={() => {
                   setShowCreate(true);
@@ -4492,9 +4540,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
               >
                 <AddPeopleIcon />
                 Create
-              </button>
-              <button
-                className="sp-action-btn"
+              </Button>
+              <Button
                 disabled={!signedIn}
                 onClick={() => {
                   setJoinPrefill("");
@@ -4511,7 +4558,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
               >
                 <LoginIcon />
                 Join
-              </button>
+              </Button>
             </div>
           )}
         </div>

@@ -8,7 +8,7 @@
   min-height: 0;
   overflow: hidden;
   background: var(--bg);
-  animation: cvIn 0.16s ease-out;
+  animation: cvIn var(--speed-regular) ease-out;
 }
 
 @keyframes cvIn {
@@ -40,22 +40,22 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 26px;
+  height: var(--control-regular);
   padding: 0 10px 0 7px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-regular);
   corner-shape: squircle;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 .cv-back:hover {
@@ -79,7 +79,7 @@
 /* Counts and the timestamp. Tabular figures so a count that ticks while the
    panel is open does not shuffle the row. */
 .cv-fact {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -148,27 +148,27 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
-  height: 26px;
+  height: var(--control-regular);
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--radius-regular);
   corner-shape: squircle;
   background: var(--surface);
   color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
   flex-shrink: 0;
   transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 /* Square, for the ones carrying an icon and no label. */
 .cv-btn--icon {
-  width: 26px;
+  width: var(--control-regular);
   padding: 0;
 }
 
@@ -191,20 +191,20 @@
 .cv-btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .cv-btn--primary:hover {
   background: color-mix(in srgb, var(--accent) 86%, #000);
   border-color: color-mix(in srgb, var(--accent) 86%, #000);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .cv-btn--done,
 .cv-btn--done:hover {
   background: var(--success);
   border-color: var(--success);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* The menu button while its menu is open. */
@@ -260,7 +260,7 @@
 .cv-meta .card-owner-chip,
 .cv-meta .type-pill {
   corner-shape: squircle;
-  border-radius: 10px;
+  border-radius: var(--radius-large);
 }
 
 /* Nothing truncates here - the strip wraps instead. On a card the group label
@@ -282,6 +282,7 @@
 }
 
 .cv-meta .mf-pic {
+  /* design-ok: two letters in a 14px circle */
   font-size: 6.5px;
 }
 
@@ -297,14 +298,14 @@
 }
 
 .cv-chip--synced {
-  background: rgba(34, 197, 94, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   color: var(--success);
 }
 
 /* Same amber the card's pending cloud badge uses. */
 .cv-chip--pending {
-  background: rgba(245, 158, 11, 0.12);
-  color: #f59e0b;
+  background: color-mix(in srgb, var(--amber) 12%, transparent);
+  color: var(--amber);
 }
 
 .cv-chip--refused {
@@ -356,8 +357,8 @@
   /* Copied text is usually code, a path, or a token, so it is set in mono and
      given a wide measure. Prose is the exception here, not the rule. */
   max-width: 108ch;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-size: 12.5px;
+  font-family: var(--family-mono);
+  font-size: var(--font-large);
   line-height: 1.75;
   color: var(--text-secondary);
   white-space: pre-wrap;
@@ -381,7 +382,7 @@
 .cv-html {
   margin: 0 auto;
   max-width: 78ch;
-  font-size: 13.5px;
+  font-size: var(--font-xlarge);
   line-height: 1.75;
   color: var(--text-secondary);
   word-break: break-word;
@@ -391,7 +392,7 @@
 .cv-html img {
   max-width: 100%;
   height: auto;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
 }
 
 .cv-html a {
@@ -422,14 +423,14 @@
 
 .cv-html pre,
 .cv-html code {
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-size: 12px;
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
 }
 
 .cv-html pre {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   padding: 10px 12px;
   overflow-x: auto;
 }
@@ -474,13 +475,13 @@
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   border: 1px solid var(--border);
   background: var(--surface);
 }
 
 .cv-media-caption {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   text-align: center;
   word-break: break-all;
@@ -502,7 +503,7 @@
 
 .cv-secret-title {
   margin: 0 0 10px;
-  font-size: 13px;
-  font-weight: 500;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
   color: var(--text);
 }

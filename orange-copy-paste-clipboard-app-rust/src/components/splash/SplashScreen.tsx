@@ -3,6 +3,7 @@ import ReactDOM from "react-dom/client";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import "../../design/tokens.css";
 import "./splash.css";
 import { installWebviewGuards } from "../../webview-guards";
 import { keysLabel, useHotkeys } from "../../hooks/useHotkeys";

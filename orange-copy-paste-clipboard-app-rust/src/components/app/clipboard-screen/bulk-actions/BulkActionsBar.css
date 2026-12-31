@@ -11,11 +11,11 @@
   padding: 4px 6px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow);
   z-index: 200;
   white-space: nowrap;
-  animation: bulk-popup-in 0.13s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bulk-popup-in var(--speed-fast) var(--ease-out);
 }
 
 @keyframes bulk-popup-in {
@@ -32,16 +32,16 @@
 /* ── Count label ── */
 
 .bulk-popup-count {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
   padding: 0 4px;
   white-space: nowrap;
 }
 
 .bulk-popup-count strong {
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   margin-right: 1px;
 }
@@ -49,19 +49,19 @@
 /* ── "Select all / Deselect all" ghost link ── */
 
 .bulk-popup-toggle {
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
   background: none;
   border: none;
   padding: 2px 5px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   cursor: pointer;
   font-family: inherit;
   white-space: nowrap;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .bulk-popup-toggle:hover {
@@ -86,10 +86,10 @@
   align-items: center;
   gap: 4px;
   padding: 3px 8px 3px 6px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   border: none;
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.1px;
   font-family: inherit;
   cursor: pointer;
@@ -98,8 +98,8 @@
   color: var(--text-muted);
   background: transparent;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .bulk-popup-chip:hover {
@@ -133,8 +133,8 @@
 
 /* Save — always hoverable with green tint (matches card-menu-item--save:hover) */
 .bulk-popup-chip--save:hover {
-  background: rgba(34, 197, 94, 0.12);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--green);
 }
 
 /* Pin — active */
@@ -149,12 +149,12 @@
 
 /* Save — active */
 .bulk-popup-chip--save-active {
-  background: rgba(34, 197, 94, 0.1);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--green) 10%, transparent);
+  color: var(--green);
 }
 .bulk-popup-chip--save-active:hover {
-  background: rgba(34, 197, 94, 0.18);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--green) 18%, transparent);
+  color: var(--green);
 }
 
 /* Labels — open */
@@ -175,7 +175,7 @@
 /* Chevron inside Labels chip */
 .bulk-popup-chevron {
   opacity: 0.55;
-  transition: transform 0.15s ease;
+  transition: transform var(--speed-regular) ease;
 }
 .bulk-popup-chevron--open {
   transform: rotate(180deg);
@@ -187,19 +187,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: var(--control-small);
+  height: var(--control-small);
   padding: 0;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
   flex-shrink: 0;
   margin-left: 2px;
   transition:
-    background 0.1s ease,
-    color 0.1s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .bulk-popup-close:hover {
@@ -221,10 +221,10 @@
   padding: 8px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   box-shadow: var(--shadow);
   z-index: 300;
-  animation: bulk-popup-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: bulk-popup-in var(--speed-fast) var(--ease-out);
 }
 
 /* The one consequence a user cannot see from the label alone. */
@@ -236,7 +236,7 @@
   margin: 6px 2px 0;
   padding-top: 6px;
   border-top: 1px solid var(--border);
-  font-size: 10px;
+  font-size: var(--font-small);
   line-height: 1.4;
   color: var(--text-muted);
 }
@@ -246,8 +246,8 @@
   align-items: center;
   gap: 5px;
   padding: 0 2px 6px;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.5px;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -269,16 +269,16 @@
   gap: 4px;
   padding: 3px 7px 3px 5px;
   border: 1.5px solid transparent;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface-hover);
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   font-family: inherit;
   cursor: pointer;
   white-space: nowrap;
   user-select: none;
-  transition: filter 0.1s ease;
+  transition: filter var(--speed-fast) ease;
 }
 
 .bulk-popup-flyout-chip:hover {
@@ -336,7 +336,7 @@
   left: 6px;
   width: 16px;
   height: 16px;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   border: 1.5px solid var(--border-light);
   background: var(--surface);
   display: flex;
@@ -344,8 +344,8 @@
   justify-content: center;
   z-index: 5;
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
   pointer-events: none;
 }
 
@@ -356,8 +356,8 @@
 
 .entry-card-checkbox svg {
   opacity: 0;
-  color: #fff;
-  transition: opacity 0.1s ease;
+  color: var(--on-color);
+  transition: opacity var(--speed-fast) ease;
 }
 
 .entry-card--selected .entry-card-checkbox svg {
@@ -381,11 +381,11 @@
   width: 100%;
   padding: 4px 6px;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   font-family: inherit;
   cursor: pointer;
   text-align: left;
@@ -412,10 +412,10 @@
 .bulk-popup-group-wait {
   flex-shrink: 0;
   margin-left: auto;
-  font-size: 8px;
+  font-size: var(--font-tiny);
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: var(--text-dim);
+  color: var(--text-muted);
   opacity: 0.8;
 }
 
@@ -434,14 +434,14 @@
   width: 12px;
   height: 12px;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   flex-shrink: 0;
 }
 
 .bulk-popup-group-row--active .bulk-popup-group-check {
   border-color: var(--accent);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 /* ── Narrow windows ──

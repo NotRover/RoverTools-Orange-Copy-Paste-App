@@ -55,6 +55,7 @@ server (`min_app_version`). What carries the old names forward:
 |----------|-----|
 | What does the API look like - routes, payloads, DDL, socket events, the crypto envelope? | `orange-copy-paste-clipboard-backend/docs/architecture.md` |
 | How does the app work inside - state, Tauri commands, events, persistence, the sync engine? | `orange-copy-paste-clipboard-app-rust/docs/architecture.md` |
+| What does the app look like - named colors and sizes, shared controls, settled design choices? | `orange-copy-paste-clipboard-app-rust/docs/design.md` |
 | Who may do what to an entry or inside a group, and where is it enforced? | `permissions.md` |
 | Has this broken before, and why? | `orange-copy-paste-clipboard-app-rust/docs/bugfix-history.md` |
 | How does a release get cut? | `releasing.md` |

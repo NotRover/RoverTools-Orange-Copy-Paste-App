@@ -17,23 +17,23 @@
 }
 
 .cmt-head-title {
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-secondary);
 }
 
 .cmt-head-n {
-  font-size: 10.5px;
-  font-weight: 700;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
 
 .cmt-note {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
 }
 
@@ -79,14 +79,14 @@
   justify-content: center;
   background: var(--surface-hover);
   color: var(--text-secondary);
-  font-size: 9px;
-  font-weight: 600;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-strong);
 }
 
 .cmt-avatar--sm {
   width: 18px;
   height: 18px;
-  font-size: 8px;
+  font-size: var(--font-tiny);
 }
 
 .cmt-main {
@@ -105,8 +105,8 @@
 }
 
 .cmt-author {
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -114,7 +114,7 @@
 }
 
 .cmt-time {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   flex-shrink: 0;
 }
@@ -123,52 +123,43 @@
    with the name and the time for the panel's width. Held to that line rather
    than centred on the row, so on a long comment it does not end up parked in
    the middle of the text it would delete. */
-.cmt-del {
+.ui-btn.cmt-del {
   position: absolute;
   top: 0;
   right: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: var(--radius-xs);
   background: var(--surface);
-  color: var(--text-muted);
-  cursor: pointer;
   opacity: 0;
   transform: scale(0.85);
   transition:
-    opacity 0.12s ease,
-    transform 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+    opacity var(--speed-fast) ease,
+    transform var(--speed-fast) ease,
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
 }
 
 /* Focus-within, not just focus: reaching the button by keyboard means tabbing
    through the row, and an invisible target is not reachable. */
-.cmt-row:hover .cmt-del,
-.cmt-row:focus-within .cmt-del {
+.cmt-row:hover .ui-btn.cmt-del,
+.cmt-row:focus-within .ui-btn.cmt-del {
   opacity: 1;
   transform: scale(1);
 }
 
 /* Red only once the pointer is on the button itself. A row that turns
    destructive the moment it is hovered reads as a warning about the comment. */
-.cmt-del:hover,
-.cmt-del:focus-visible {
+.ui-btn.cmt-del:hover:not(:disabled),
+.ui-btn.cmt-del:focus-visible {
   background: var(--danger-dim);
   color: var(--danger);
 }
 
-.cmt-del:active {
+.cmt-row .ui-btn.cmt-del:active {
   transform: scale(0.92);
 }
 
 .cmt-body {
   margin: 2px 0 0;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.5;
   color: var(--text);
   white-space: pre-wrap;
@@ -177,13 +168,13 @@
 
 .cmt-mention {
   color: var(--accent);
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 /* Being named yourself is the one mention worth catching at a glance. */
 .cmt-mention--me {
   background: var(--accent-dim-strong);
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   padding: 0 3px;
 }
 
@@ -201,10 +192,10 @@
   align-items: flex-end;
   gap: 6px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: var(--bg);
   padding: 6px 6px 6px 9px;
-  transition: border-color 0.12s ease;
+  transition: border-color var(--speed-fast) ease;
 }
 
 .cmt-input-row:focus-within {
@@ -226,7 +217,7 @@
   min-width: 0;
   border: none;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.5;
   padding: 2px 0;
   white-space: pre-wrap;
@@ -256,40 +247,13 @@
 /* Padded by a shadow rather than by padding: anything that took up group here
    would push the highlight out of step with the text sitting above it. */
 .cmt-chip {
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   background: var(--accent-dim);
   box-shadow: 0 0 0 1.5px var(--accent-dim);
 }
 
 .cmt-input::placeholder {
   color: var(--text-muted);
-}
-
-.cmt-send {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: var(--accent);
-  color: #fff;
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    opacity 0.12s ease;
-}
-
-.cmt-send:hover:not(:disabled) {
-  background: var(--accent-hover);
-}
-
-.cmt-send:disabled {
-  background: var(--surface-hover);
-  color: var(--text-muted);
-  cursor: default;
 }
 
 /* ── Mention picker ── */
@@ -305,7 +269,7 @@
   max-height: 168px;
   overflow-y: auto;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: var(--surface);
   box-shadow: var(--shadow);
   padding: 3px;
@@ -318,10 +282,10 @@
   gap: 7px;
   padding: 5px 7px;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text);
-  font-size: 12px;
+  font-size: var(--font-regular);
   text-align: left;
   cursor: pointer;
 }
@@ -365,10 +329,10 @@
   margin-bottom: 8px;
   padding: 4px 0;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface-hover);
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-note);
   cursor: pointer;
 }
 
@@ -380,7 +344,7 @@
 .cmt-count {
   align-self: flex-end;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: var(--font-small);
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
@@ -397,7 +361,7 @@
   width: 18px;
   height: 18px;
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;

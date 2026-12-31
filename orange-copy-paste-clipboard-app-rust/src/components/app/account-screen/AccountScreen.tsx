@@ -70,6 +70,8 @@ import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { disableCloudRemoveConfirm, shouldConfirmCloudRemove } from "../../../confirmDelete";
 import { UserAvatar } from "../../UserAvatar";
 // The scroll container reuses .settings-screen; everything else is acct-*/auth-*.
+import { Button } from "../../../design/Button";
+import { Checkbox, Segmented, TextField } from "../../../design/Fields";
 import "../settings-screen/SettingsScreen.css";
 import "./AccountScreen.css";
 import {
@@ -1296,9 +1298,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                 <>
                   <p className="acct-recovery-code">{recoveryCode}</p>
                   <div className="acct-recovery-actions">
-                    <button
-                      type="button"
-                      className="acct-btn"
+                    <Button
                       onClick={() => {
                         navigator.clipboard
                           .writeText(recoveryCode)
@@ -1307,14 +1307,12 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       }}
                     >
                       {recoveryCopied ? "Copied" : "Copy"}
-                    </button>
-                    <button
-                      type="button"
-                      className="acct-btn"
+                    </Button>
+                    <Button
                       onClick={() => void saveRecoveryToFile()}
                     >
                       Save as file
-                    </button>
+                    </Button>
                   </div>
                   {recoverySavedTo && (
                     <span className="acct-id-note">
@@ -1322,8 +1320,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     </span>
                   )}
                   <label className="acct-recovery-ack">
-                    <input
-                      type="checkbox"
+                    <Checkbox
                       checked={recoveryAck}
                       onChange={(e) => setRecoveryAck(e.target.checked)}
                     />
@@ -1333,8 +1330,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               ) : (
                 <label className="auth-field">
                   <span className="auth-label">Your password</span>
-                  <input
-                    className="auth-input"
+                  <TextField
                     type="password"
                     placeholder="Confirm it is you"
                     value={recoveryPassword}
@@ -1353,9 +1349,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
                 <span className="auth-error">{recoveryError}</span>
               )}
               {recoveryCode ? (
-                <button
-                  type="button"
-                  className="auth-submit"
+                <Button
+                  kind="primary"
                   onClick={() => {
                     setRecoveryNeeded(false);
                     setRecoveryCode(null);
@@ -1363,21 +1358,19 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   disabled={!recoveryAck}
                 >
                   Continue
-                </button>
+                </Button>
               ) : (
-                <button
-                  type="button"
-                  className="auth-submit"
+                <Button
+                  kind="primary"
                   onClick={() => void mintRecoveryCode(recoveryPassword)}
                   disabled={recoveryBusy || !recoveryPassword}
                 >
                   {recoveryBusy ? "Creating your code..." : "Create code"}
-                </button>
+                </Button>
               )}
               {!recoveryCode && !recoveryBusy && (
-                <button
-                  type="button"
-                  className="auth-textlink auth-textlink--center"
+                <Button
+                  kind="quiet"
                   onClick={() => {
                     setRecoveryNeeded(false);
                     setRecoveryPassword("");
@@ -1385,7 +1378,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   }}
                 >
                   Not now
-                </button>
+                </Button>
               )}
             </div>
           </div>
@@ -1409,8 +1402,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               {changeOpen && (
                 <label className="auth-field">
                   <span className="auth-label">Current password</span>
-                  <input
-                    className="auth-input"
+                  <TextField
                     type="password"
                     placeholder="The one you sign in with"
                     value={currentPassword}
@@ -1422,8 +1414,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               )}
               <label className="auth-field">
                 <span className="auth-label">New password</span>
-                <input
-                  className="auth-input"
+                <TextField
                   type="password"
                   placeholder="At least 8 characters"
                   value={newPassword}
@@ -1434,8 +1425,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
               </label>
               <label className="auth-field">
                 <span className="auth-label">Confirm password</span>
-                <input
-                  className="auth-input"
+                <TextField
                   type="password"
                   placeholder="Repeat the password"
                   value={newConfirm}
@@ -1449,9 +1439,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
               {resetStageError && (
                 <span className="auth-error">{resetStageError}</span>
               )}
-              <button
-                type="button"
-                className="auth-submit"
+              <Button
+                kind="primary"
                 onClick={() => void submitNewPassword(false)}
                 disabled={
                   resetBusy ||
@@ -1461,12 +1450,11 @@ Keep this. It is the only way back into your synced items if you forget your pas
                 }
               >
                 {resetBusy ? "Saving..." : "Save password"}
-              </button>
+              </Button>
               {offerStartOver && (
                 <label className="auth-field">
                   <span className="auth-label">Recovery code</span>
-                  <input
-                    className="auth-input"
+                  <TextField
                     type="text"
                     placeholder="ABCDE-FGHJK-..."
                     value={recoveryEntry}
@@ -1476,14 +1464,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
                 </label>
               )}
               {offerStartOver && recoveryEntry.trim() && (
-                <button
-                  type="button"
-                  className="auth-submit"
+                <Button
+                  kind="primary"
                   onClick={() => void submitNewPassword(false)}
                   disabled={resetBusy}
                 >
                   {resetBusy ? "Checking the code..." : "Use the recovery code"}
-                </button>
+                </Button>
               )}
               {offerStartOver && (
                 <div className="auth-startover">
@@ -1492,24 +1479,22 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     get back in, but anything synced under the old key can no
                     longer be read on any device.
                   </p>
-                  <button
-                    type="button"
-                    className="acct-btn acct-btn--quiet acct-btn--danger"
+                  <Button
+                    kind="danger"
                     onClick={() => void submitNewPassword(true)}
                     disabled={resetBusy}
                   >
                     Start over with a new key
-                  </button>
+                  </Button>
                 </div>
               )}
-              <button
-                type="button"
-                className="auth-textlink auth-textlink--center"
+              <Button
+                kind="quiet"
                 onClick={closeResetStage}
                 disabled={resetBusy}
               >
                 Cancel
-              </button>
+              </Button>
             </div>
           </div>
         ) : !syncEnabled ? (
@@ -1523,13 +1508,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
               Keep your clipboard history and notes in sync on every device.
               End-to-end encrypted, so only you can read them.
             </p>
-            <button
-              type="button"
-              className="auth-submit acct-hero-btn"
+            <Button
+              kind="primary"
+              className="acct-hero-btn"
               onClick={handleSyncToggle}
             >
               Turn on cloud sync
-            </button>
+            </Button>
           </div>
         ) : !syncUser && restoringSession && !signInAnyway ? (
           /* ── Credentials are fine, the server is not reachable yet ──
@@ -1552,13 +1537,12 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   "You are still signed in. This device is waiting for the server and will pick up where it left off."}
               </p>
             </div>
-            <button
-              type="button"
-              className="auth-textlink auth-textlink--center"
+            <Button
+              kind="quiet"
               onClick={() => setSignInAnyway(true)}
             >
               Sign in with a password instead
-            </button>
+            </Button>
           </div>
         ) : !syncUser ? (
           /* ── Enabled but signed out: auth card + advanced ── */
@@ -1602,8 +1586,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     <span className="auth-label">
                       {oauthIsNew ? "New password" : "Password"}
                     </span>
-                    <input
-                      className="auth-input"
+                    <TextField
                       type="password"
                       placeholder={
                         oauthIsNew ? "At least 8 characters" : "Your password"
@@ -1621,8 +1604,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   {oauthIsNew && (
                     <label className="auth-field">
                       <span className="auth-label">Confirm password</span>
-                      <input
-                        className="auth-input"
+                      <TextField
                         type="password"
                         placeholder="Repeat the password"
                         value={oauthConfirm}
@@ -1637,9 +1619,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   {loginError && (
                     <span className="auth-error">{loginError}</span>
                   )}
-                  <button
-                    type="button"
-                    className="auth-submit"
+                  <Button
+                    kind="primary"
                     onClick={handleOauthComplete}
                     disabled={oauthLoading || !oauthPassword}
                   >
@@ -1648,15 +1629,14 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       : oauthIsNew
                         ? "Set password & continue"
                         : "Continue"}
-                  </button>
-                  <button
-                    type="button"
-                    className="auth-textlink auth-textlink--center"
+                  </Button>
+                  <Button
+                    kind="quiet"
                     onClick={handleOauthCancel}
                     disabled={oauthLoading}
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
               ) : forgotOpen ? (
                 /* Forgot / reset password */
@@ -1675,8 +1655,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     <>
                       <label className="auth-field">
                         <span className="auth-label">Email</span>
-                        <input
-                          className="auth-input"
+                        <TextField
                           type="email"
                           placeholder="you@example.com"
                           value={resetEmail}
@@ -1691,14 +1670,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       {resetError && (
                         <span className="auth-error">{resetError}</span>
                       )}
-                      <button
-                        type="button"
-                        className="auth-submit"
+                      <Button
+                        kind="primary"
                         onClick={handleResetPassword}
                         disabled={resetLoading || !resetEmail.trim()}
                       >
                         {resetLoading ? "Sending..." : "Send reset link"}
-                      </button>
+                      </Button>
                     </>
                   )}
                   <p className="auth-note">
@@ -1708,48 +1686,31 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     in, that key is not there, and the only way in is a new
                     key.
                   </p>
-                  <button
-                    type="button"
-                    className="auth-textlink auth-textlink--center"
+                  <Button
+                    kind="quiet"
                     onClick={closeForgot}
                   >
                     Back to sign in
-                  </button>
+                  </Button>
                 </div>
               ) : (
                 <>
-                  <div className="auth-tabs" role="tablist">
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={authMode === "login"}
-                      className={`auth-tab${authMode === "login" ? " active" : ""}`}
-                      onClick={() => switchAuthMode("login")}
-                    >
-                      Sign in
-                    </button>
-                    <button
-                      type="button"
-                      role="tab"
-                      aria-selected={authMode === "signup"}
-                      className={`auth-tab${authMode === "signup" ? " active" : ""}`}
-                      onClick={() => switchAuthMode("signup")}
-                    >
-                      Sign up
-                    </button>
-                    <span
-                      className="auth-tabs-slider"
-                      style={{
-                        transform: `translateX(${authMode === "signup" ? "100%" : "0"})`,
-                      }}
+                  <div className="auth-tabs">
+                    <Segmented
+                      label="Sign in or sign up"
+                      value={authMode}
+                      options={[
+                        { value: "login", label: "Sign in" },
+                        { value: "signup", label: "Sign up" },
+                      ]}
+                      onChange={switchAuthMode}
                     />
                   </div>
 
                   <div className="auth-form">
                     <label className="auth-field">
                       <span className="auth-label">Email</span>
-                      <input
-                        className="auth-input"
+                      <TextField
                         type="email"
                         placeholder="you@example.com"
                         value={loginEmail}
@@ -1773,8 +1734,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                           </button>
                         )}
                       </div>
-                      <input
-                        className="auth-input"
+                      <TextField
                         type="password"
                         placeholder={
                           authMode === "signup"
@@ -1797,9 +1757,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       <span className="auth-notice">{authNotice}</span>
                     )}
 
-                    <button
-                      type="button"
-                      className="auth-submit"
+                    <Button
+                      kind="primary"
                       onClick={handleLogin}
                       disabled={
                         loginLoading ||
@@ -1816,15 +1775,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         : authMode === "signup"
                           ? "Create account"
                           : "Sign in"}
-                    </button>
+                    </Button>
 
                     <div className="auth-divider">
                       <span>or</span>
                     </div>
 
-                    <button
-                      type="button"
-                      className="auth-google"
+                    <Button
                       onClick={handleGoogleSignIn}
                       disabled={
                         loginLoading ||
@@ -1836,7 +1793,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       {oauthLoading
                         ? "Waiting for browser..."
                         : "Continue with Google"}
-                    </button>
+                    </Button>
                   </div>
                 </>
               )}
@@ -1860,13 +1817,14 @@ Keep this. It is the only way back into your synced items if you forget your pas
             {/* Enabling sync is one click from the hero, so backing out of it
                 has to be one click too - otherwise the only way out of this
                 screen is creating an account. */}
-            <button
-              type="button"
+            <Button
+              kind="quiet"
+              size="regular"
               className="acct-off-link"
               onClick={() => void disableSync()}
             >
               Turn off cloud sync
-            </button>
+            </Button>
           </>
         ) : (
           /* ── Signed in ── */
@@ -1929,21 +1887,18 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   )}
                 </div>
                 <div className="acct-id-actions">
-                  <button
-                    type="button"
-                    className="acct-btn"
+                  <Button
                     onClick={handleSyncNow}
                     disabled={syncNowLoading || restoring}
                   >
                     {syncNowLoading ? "Refreshing..." : "Refresh"}
-                  </button>
-                  <button
-                    type="button"
-                    className="acct-btn acct-btn--quiet acct-btn--danger"
+                  </Button>
+                  <Button
+                    kind="quiet"
                     onClick={handleLogout}
                   >
                     Sign out
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -1966,16 +1921,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   </span>
                 )}
                 <div className="acct-id-meta-actions">
-                  <button
-                    type="button"
-                    className="acct-link"
+                  <Button
+                    kind="quiet"
+                    size="regular"
                     onClick={() => {
                       setChangeDone(false);
                       setChangeOpen(true);
                     }}
                   >
                     Change password
-                  </button>
+                  </Button>
                 </div>
               </div>
 
@@ -1990,9 +1945,9 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     ? "Recovery code saved. It is the only way back in without your password."
                     : "A recovery code is the only way back in without your password."}
                 </span>
-                <button
-                  type="button"
-                  className="acct-btn acct-btn--sm acct-btn--quiet"
+                <Button
+                  kind="quiet"
+                  size="regular"
                   onClick={() => {
                     setRecoveryError(null);
                     setRecoveryCode(null);
@@ -2000,7 +1955,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   }}
                 >
                   {recoveryNeeded === false ? "Replace" : "New code"}
-                </button>
+                </Button>
               </div>
             </div>
 
@@ -2032,21 +1987,17 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     </div>
                 ))}
                 <div className="acct-skipped-actions">
-                  <button
-                    type="button"
-                    className="acct-btn acct-btn--sm"
+                  <Button
                     onClick={handleRetrySkipped}
                     disabled={retrying}
                   >
                     {retrying ? "Retrying..." : "Try again"}
-                  </button>
-                  <button
-                    type="button"
-                    className="acct-btn acct-btn--sm"
+                  </Button>
+                  <Button
                     onClick={handleDismissSkipped}
                   >
                     Dismiss
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -2072,18 +2023,12 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         : "Nothing uploads on its own. Send items with Upload to cloud; Refresh brings down what your other devices sent."}
                     </p>
                   </div>
-                  <div className="acct-seg">
-                    {MODE_OPTIONS.map((opt) => (
-                      <button
-                        key={opt.value}
-                        type="button"
-                        className={`acct-seg-pill${syncMode === opt.value ? " active" : ""}`}
-                        onClick={() => handleModeChange(opt.value)}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
+                  <Segmented
+                    label="Automatic syncing"
+                    value={syncMode}
+                    options={MODE_OPTIONS}
+                    onChange={handleModeChange}
+                  />
                 </div>
                 <p className="acct-mode-note">
                   Groups are not affected: what you share there still goes out, and
@@ -2099,19 +2044,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     Items this account has never seen
                   </span>
                   <div className="acct-id-actions">
-                    <button
-                      type="button"
-                      className="acct-btn acct-btn--sm"
+                    <Button
                       onClick={handlePushUnsynced}
                       disabled={pushingOld || unpushing || progress !== null}
                     >
                       {progress?.mode === "upload" || pushingOld
                         ? "Uploading..."
                         : "Upload"}
-                    </button>
-                    <button
-                      type="button"
-                      className="acct-btn acct-btn--sm acct-btn--quiet acct-btn--danger"
+                    </Button>
+                    <Button
+                      kind="danger"
                       onClick={async () => {
                         if (await shouldConfirmCloudRemove()) setUnpushConfirm(true);
                         else void handleUnpushAll();
@@ -2121,7 +2063,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       {progress?.mode === "remove" || unpushing
                         ? "Removing..."
                         : "Remove from cloud"}
-                    </button>
+                    </Button>
                     <ConfirmDeleteDialog
                       open={unpushConfirm}
                       title="Remove everything from the cloud?"
@@ -2149,20 +2091,17 @@ Keep this. It is the only way back into your synced items if you forget your pas
                       fits and skips the rest.
                     </p>
                     <div className="acct-skipped-actions">
-                      <button
-                        type="button"
-                        className="acct-btn acct-btn--sm"
+                      <Button
                         onClick={startUpload}
                       >
                         Upload anyway
-                      </button>
-                      <button
-                        type="button"
-                        className="acct-btn acct-btn--sm acct-btn--quiet"
+                      </Button>
+                      <Button
+                        kind="quiet"
                         onClick={() => setPlan(null)}
                       >
                         Cancel
-                      </button>
+                      </Button>
                     </div>
                   </div>
                 ) : progress ? (
@@ -2219,14 +2158,12 @@ Keep this. It is the only way back into your synced items if you forget your pas
                         "Downloads what your account holds that is missing on this PC. Deleted items stay deleted."}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    className="acct-btn acct-btn--sm"
+                  <Button
                     onClick={handleRestore}
                     disabled={restoring || syncNowLoading}
                   >
                     {restoring ? "Restoring..." : "Restore"}
-                  </button>
+                  </Button>
                 </div>
               </div>
               </div>
@@ -2303,13 +2240,13 @@ Keep this. It is the only way back into your synced items if you forget your pas
                                   <LogoutIcon />
                                   Removing this device signs it out
                                 </span>
-                                <button
-                                  type="button"
-                                  className="acct-btn acct-btn--sm acct-btn--quiet acct-btn--danger"
+                                <Button
+                                  kind="danger"
+                                  size="small"
                                   onClick={() => handleRevokeDevice(d.id)}
                                 >
                                   Remove device
-                                </button>
+                                </Button>
                               </div>
                             )}
                           </div>
@@ -2344,20 +2281,16 @@ Keep this. It is the only way back into your synced items if you forget your pas
                     easier to see by switching one bar than by reading two. */}
                 <div className="acct-comp">
                   <div className="acct-comp-head">
-                    <div className="acct-seg" role="tablist">
-                      {(["device", "cloud"] as const).map((v) => (
-                        <button
-                          key={v}
-                          type="button"
-                          role="tab"
-                          aria-selected={statsView === v}
-                          className={`acct-seg-pill${statsView === v ? " active" : ""}`}
-                          onClick={() => setStatsView(v)}
-                        >
-                          {v === "device" ? "This device" : "Cloud"}
-                        </button>
-                      ))}
-                    </div>
+                    <Segmented
+                      size="regular"
+                      label="Which items to count"
+                      value={statsView}
+                      options={[
+                        { value: "device", label: "This device" },
+                        { value: "cloud", label: "Cloud" },
+                      ]}
+                      onChange={setStatsView}
+                    />
                     {shownComp && (
                       <span className="acct-comp-total">
                         {shownComp.total} item{shownComp.total === 1 ? "" : "s"}
@@ -2547,13 +2480,11 @@ Keep this. It is the only way back into your synced items if you forget your pas
                           {cloudCounting ? (
                             "..."
                           ) : cloudCount === null ? (
-                            <button
-                              type="button"
-                              className="acct-btn acct-btn--sm"
+                            <Button
                               onClick={refreshUsage}
                             >
                               Count
-                            </button>
+                            </Button>
                           ) : (
                             cloudCount.clipboard
                           )}

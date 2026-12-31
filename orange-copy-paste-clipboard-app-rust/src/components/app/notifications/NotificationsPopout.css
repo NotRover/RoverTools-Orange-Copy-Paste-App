@@ -12,11 +12,11 @@
      part of the screen behind it. Rows lift off this on hover instead. */
   background: var(--bg);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   box-shadow: var(--shadow);
   overflow: hidden;
   transform-origin: bottom left;
-  animation: ntf-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ntf-pop var(--speed-fast) var(--ease-out);
 }
 
 @keyframes ntf-pop {
@@ -43,8 +43,8 @@
 }
 
 .ntf-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
@@ -58,11 +58,11 @@
   border: none;
   background: transparent;
   padding: 0;
-  font-size: 11px;
+  font-size: var(--font-note);
   white-space: nowrap;
   color: var(--text-secondary);
   cursor: pointer;
-  transition: color 0.12s ease;
+  transition: color var(--speed-fast) ease;
 }
 
 .ntf-head-btn:hover {
@@ -88,12 +88,12 @@
   gap: 4px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-small);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .ntf-chip:hover {
@@ -108,8 +108,8 @@
 }
 
 .ntf-chip-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -131,8 +131,8 @@
   /* The panel's own ground, not a tinted band: it reads as bare text while
      still being opaque, which sticky needs - rows scroll underneath it. */
   background: var(--bg);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--accent);
 }
 
@@ -149,10 +149,10 @@
   position: relative;
   display: flex;
   padding: 10px 10px 10px 12px;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   background: var(--tile);
   overflow: hidden;
-  transition: background 0.12s ease;
+  transition: background var(--speed-fast) ease;
 }
 
 /* Unread rows sit on the full card colour; read ones sink towards the panel. */
@@ -165,13 +165,13 @@
 }
 
 .ntf-day + .ntf-row {
-  border-top-left-radius: 14px;
-  border-top-right-radius: 14px;
+  border-top-left-radius: var(--radius-tile);
+  border-top-right-radius: var(--radius-tile);
 }
 
 .ntf-row:last-child {
-  border-bottom-left-radius: 14px;
-  border-bottom-right-radius: 14px;
+  border-bottom-left-radius: var(--radius-tile);
+  border-bottom-right-radius: var(--radius-tile);
 }
 
 /* One hover colour for read and unread, clear of both tiles and of the panel. */
@@ -199,7 +199,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--accent);
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .ntf-row:hover .ntf-dot,
@@ -211,7 +211,7 @@
    too. Read rows stay at the default weight, which is what makes the two
    distinguishable at a glance. */
 .ntf-row.unread .ntf-row-title {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 /* A large icon cut off by the tile's bottom corner. Coloured by topic, read or
@@ -249,7 +249,7 @@
 }
 
 .ntf-row-title {
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.45;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -257,7 +257,7 @@
 
 .ntf-row-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -268,18 +268,18 @@
   align-items: center;
   gap: 6px;
   margin-top: 3px;
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-secondary);
 }
 
 /* Outcome of a notification that can no longer be acted on. */
 .ntf-resolved {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-hover);
   border: 1px solid var(--border);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-small);
 }
 
 .ntf-actions {
@@ -292,9 +292,9 @@
   margin: 8px 0 0;
   padding: 5px 7px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface-hover);
-  font-size: 10.5px;
+  font-size: var(--font-note);
   line-height: 1.4;
   color: var(--text-secondary);
 }
@@ -302,12 +302,12 @@
 .ntf-btn {
   padding: 4px 11px;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-note);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .ntf-btn:hover:not(:disabled) {
@@ -318,13 +318,13 @@
 .ntf-btn--primary {
   background: var(--accent);
   border-color: var(--accent);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .ntf-btn--primary:hover:not(:disabled) {
   background: var(--accent-hover);
   border-color: var(--accent-hover);
-  color: #fff;
+  color: var(--on-color);
 }
 
 .ntf-btn:disabled {
@@ -340,10 +340,10 @@
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 20px;
-  height: 20px;
+  width: var(--control-small);
+  height: var(--control-small);
   border: none;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
   display: flex;
@@ -351,7 +351,7 @@
   justify-content: center;
   cursor: pointer;
   opacity: 0;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .ntf-row:hover .ntf-corner-btn,
@@ -380,12 +380,12 @@
   margin-top: 8px;
   padding: 8px 12px;
   border: none;
-  border-radius: 14px;
+  border-radius: var(--radius-tile);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 11px;
+  font-size: var(--font-note);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .ntf-more:hover {
@@ -403,14 +403,14 @@
 
 .ntf-empty-title {
   margin-top: 10px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .ntf-empty-body {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-muted);
 }

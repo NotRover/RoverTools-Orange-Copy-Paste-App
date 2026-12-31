@@ -50,7 +50,7 @@
   position: fixed;
   width: var(--sb-size, 12px);
   margin-left: calc(var(--sb-size, 12px) / -2);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   transition: background-color 0.3s ease-in-out;
   pointer-events: none;
 }
@@ -61,14 +61,14 @@
 
 .steady-pill {
   margin: 0 var(--sb-inset, 2px);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background-color: var(--border-light);
   transition: background-color 0.3s ease-in-out;
   will-change: transform;
 }
 
 .steady-pill--on {
-  background-color: var(--text-muted, var(--text-secondary));
+  background-color: var(--text-muted);
 }
 
 [data-pill]::-webkit-scrollbar-thumb,

@@ -21,7 +21,7 @@
 .sidebar-logo {
   width: 36px;
   height: 36px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -61,18 +61,17 @@
   --nav-hue: #8f8f8f;
   --nav-ink: color-mix(in srgb, var(--nav-hue) 72%, #fff);
   --nav-ink-hover: color-mix(in srgb, var(--nav-hue) 48%, #fff);
-  --nav-on-accent: color-mix(in srgb, var(--accent) 14%, #000);
   width: 38px;
   height: 38px;
   border: none;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: transparent;
   color: var(--nav-ink);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: color 0.14s ease-out;
+  transition: color var(--speed-regular) ease-out;
   position: relative;
   /* Keeps the tile, drawn behind the icon, inside this button. */
   isolation: isolate;
@@ -85,7 +84,6 @@
 [data-theme="light"] .nav-btn {
   --nav-ink: color-mix(in srgb, var(--nav-hue) 60%, #000);
   --nav-ink-hover: color-mix(in srgb, var(--nav-hue) 48%, #000);
-  --nav-on-accent: #fff;
 }
 
 /* The tile. */
@@ -94,16 +92,16 @@
   position: absolute;
   inset: 3px;
   z-index: -1;
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: color-mix(in srgb, var(--nav-hue) 22%, var(--sidebar-bg));
   transition:
-    background 0.14s ease-out,
-    transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1);
+    background var(--speed-regular) ease-out,
+    transform 0.3s var(--ease-spring);
 }
 
 .nav-icon {
   display: flex;
-  transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
+  transition: transform var(--speed-slow) var(--ease-spring);
 }
 
 .nav-btn:hover {
@@ -120,7 +118,7 @@
 }
 
 .nav-btn.active {
-  color: var(--nav-on-accent);
+  color: var(--accent-ink);
 }
 
 .nav-btn.active::before {
@@ -131,12 +129,12 @@
 /* Pressed: in at once, back out on the spring above. */
 .nav-btn:active::before {
   transform: scale(0.88);
-  transition-duration: 0.08s;
+  transition-duration: var(--speed-fast);
 }
 
 .nav-btn:active .nav-icon {
   transform: scale(0.84);
-  transition-duration: 0.08s;
+  transition-duration: var(--speed-fast);
 }
 
 .nav-btn:not(.active):active::before {
@@ -203,7 +201,7 @@
   inset: 0;
   z-index: 1;
   /* The overshoot in this curve is the spring. */
-  transition: transform 0.45s cubic-bezier(0.34, 1.9, 0.5, 1);
+  transition: transform 0.45s var(--ease-spring);
 }
 
 /* With no groups, a plus on a tile like the other buttons'. */
@@ -212,7 +210,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 10px;
+  border-radius: var(--radius-large);
   background: color-mix(in srgb, var(--nav-hue) 22%, var(--sidebar-bg));
 }
 
@@ -230,7 +228,7 @@
 
 .nav-btn--groups:not(.active):active .nav-group-pile {
   transform: scale(0.86);
-  transition: transform 0.08s ease-out;
+  transition: transform var(--speed-fast) ease-out;
 }
 
 /* GroupStack places and tilts each tile from its group's id; the ring in the
@@ -239,11 +237,11 @@
   position: absolute;
   width: 16px;
   height: 16px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 11px;
+  font-size: var(--font-note);
   box-shadow: 0 0 0 1.5px var(--sidebar-bg);
   /* The group avatar's soft tint, mixed over the sidebar rather than see-through
      so overlapping tiles stay clean. In light theme the icon is darkened so pale
@@ -251,8 +249,8 @@
   background: color-mix(in srgb, var(--group-hue) 24%, var(--sidebar-bg));
   color: color-mix(in srgb, var(--group-hue) 88%, #fff);
   transition:
-    background 0.14s ease-out,
-    color 0.14s ease-out;
+    background var(--speed-regular) ease-out,
+    color var(--speed-regular) ease-out;
 }
 
 [data-theme="light"] .nav-group-tile {
@@ -262,14 +260,14 @@
 
 .nav-btn--groups.active .nav-group-tile {
   background: var(--accent);
-  color: var(--nav-on-accent);
+  color: var(--accent-ink);
 }
 
 .nav-group-tile--one {
   width: 22px;
   height: 22px;
-  border-radius: 6px;
-  font-size: 14px;
+  border-radius: var(--radius-small);
+  font-size: var(--font-xlarge);
 }
 
 /* Unread notifications on the bell. Dark digits in dark theme and a deeper
@@ -285,21 +283,21 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   line-height: 1;
   color: #140300;
   background: var(--accent);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   box-shadow: 0 0 0 2px var(--sidebar-bg);
   pointer-events: none;
   transition:
-    background 0.14s ease-out,
-    color 0.14s ease-out;
+    background var(--speed-regular) ease-out,
+    color var(--speed-regular) ease-out;
 }
 
 [data-theme="light"] .nav-badge {
-  color: #fff;
+  color: var(--on-color);
   background: #d92d0c;
 }
 

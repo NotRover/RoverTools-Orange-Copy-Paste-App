@@ -13,7 +13,7 @@
      to reach past the panel's own edge. The list clips itself instead. */
   overflow: visible;
   border: 1px solid var(--border-light);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: var(--surface);
   box-shadow: var(--shadow);
 }

@@ -3,7 +3,7 @@
 .entry-card {
   break-inside: avoid;
   margin-bottom: 10px;
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   background: var(--surface);
   border: 1px solid var(--border);
   overflow: hidden;
@@ -20,10 +20,10 @@
   top: 0;
   cursor: pointer;
   transition:
-    top 0.15s ease,
-    box-shadow 0.15s ease,
-    border-color 0.15s ease,
-    background 0.15s ease;
+    top var(--speed-regular) ease,
+    box-shadow var(--speed-regular) ease,
+    border-color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
 }
 
 /* MovingCard.tsx: as tall as the card it stands in for, less the gap. */
@@ -85,9 +85,9 @@
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 5px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   flex-shrink: 0;
   user-select: none;
@@ -99,18 +99,17 @@
 }
 
 .card-type-chip--image {
-  background: rgba(59, 130, 246, 0.12);
-  color: #3b82f6;
+  background: color-mix(in srgb, var(--blue) 12%, transparent);
+  color: var(--blue);
 }
 
 .card-type-chip--secret {
-  background: rgba(217, 154, 30, 0.14);
-  color: #d99a1e;
+  background: color-mix(in srgb, var(--secret) 14%, transparent);
+  color: var(--secret);
 }
 
 [data-theme="light"] .card-type-chip--secret {
-  background: rgba(168, 111, 5, 0.1);
-  color: #a86f05;
+  background: color-mix(in srgb, var(--secret) 10%, transparent);
 }
 
 /* A secret card: its name (label or token format) above the mask. */
@@ -118,8 +117,8 @@
    the code face `.card-text` sets further down (hence the doubled class). */
 .card-text.card-text--secret-title {
   font-family: inherit;
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
   margin-bottom: 6px;
   white-space: nowrap;
@@ -133,13 +132,13 @@
 }
 
 .card-type-chip--video {
-  background: rgba(239, 68, 68, 0.12);
-  color: #ef4444;
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+  color: var(--red);
 }
 
 .card-type-chip--url {
-  background: rgba(16, 185, 129, 0.12);
-  color: #10b981;
+  background: color-mix(in srgb, var(--emerald) 12%, transparent);
+  color: var(--emerald);
 }
 
 .card-type-chip--html {
@@ -163,8 +162,8 @@
 }
 
 .card-type-chip--saved {
-  background: rgba(34, 197, 94, 0.12);
-  color: #22c55e;
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  color: var(--green);
 }
 
 .card-type-chip--in-clipboard {
@@ -177,12 +176,12 @@
 }
 
 [data-theme="light"] .card-type-chip--video {
-  background: rgba(239, 68, 68, 0.1);
+  background: color-mix(in srgb, var(--red) 10%, transparent);
   color: #dc2626;
 }
 
 [data-theme="light"] .card-type-chip--url {
-  background: rgba(16, 185, 129, 0.1);
+  background: color-mix(in srgb, var(--emerald) 10%, transparent);
   color: #059669;
 }
 
@@ -197,7 +196,7 @@
 }
 
 [data-theme="light"] .card-type-chip--image {
-  background: rgba(59, 130, 246, 0.1);
+  background: color-mix(in srgb, var(--blue) 10%, transparent);
   color: #2563eb;
 }
 
@@ -225,43 +224,43 @@
 }
 
 .card-text {
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.25;
   color: var(--text);
   word-break: break-word;
   white-space: pre-wrap;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-weight: 400;
+  font-family: var(--family-mono);
+  font-weight: var(--weight-regular);
 }.card-text--file {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-weight: 400;
+  font-family: var(--family-mono);
+  font-weight: var(--weight-regular);
 }
 
 .card-text--image-name {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: 500;
+  font-weight: var(--weight-medium);
 }
 
 /*  HTML (rich text) preview  */
 
 .card-html-preview {
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.35;
   color: var(--text);
   word-break: break-word;
   overflow: hidden;
   max-height: 120px;
   position: relative;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 /* Reset margins/padding on block elements to avoid huge gaps */
@@ -286,7 +285,7 @@
 .card-html-preview img {
   max-width: 100%;
   max-height: 80px;
-  border-radius: 3px;
+  border-radius: var(--radius-tiny);
   vertical-align: middle;
   object-fit: contain;
   display: inline-block;
@@ -296,10 +295,10 @@
   align-items: center;
   justify-content: center;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   background: var(--border);
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: var(--font-small);
   font-style: italic;
   vertical-align: middle;
   min-height: 24px;
@@ -313,7 +312,7 @@
 
 .card-html-preview table {
   border-collapse: collapse;
-  font-size: 11px;
+  font-size: var(--font-note);
 }
 
 .card-html-preview td,
@@ -331,10 +330,10 @@
 
 .card-html-preview pre,
 .card-html-preview code {
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-size: 11px;
-  background: var(--card-hover);
-  border-radius: 3px;
+  font-family: var(--family-mono);
+  font-size: var(--font-note);
+  background: var(--surface-hover);
+  border-radius: var(--radius-tiny);
   padding: 1px 3px;
 }
 
@@ -361,9 +360,9 @@
 }
 
 .card-file-preview-name {
-  font-size: 11.5px;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
-  font-weight: 400;
+  font-size: var(--font-regular);
+  font-family: var(--family-mono);
+  font-weight: var(--weight-regular);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -371,7 +370,7 @@
 }
 
 .card-file-preview-more {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   padding-left: 14px;
 }
@@ -411,12 +410,12 @@
   position: absolute;
   inset: 0;
   background: rgba(0, 0, 0, 0.52);
-  color: #fff;
+  color: var(--on-color);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 12px;
-  font-weight: 700;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-bold);
   letter-spacing: -0.3px;
 }
 
@@ -426,7 +425,7 @@ button.card-type-chip {
   border: none;
   font-family: inherit;
   cursor: pointer;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 button.card-type-chip:hover {
@@ -465,7 +464,7 @@ button.card-type-chip:hover {
 }
 
 .card-time {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   flex-shrink: 0;
   white-space: nowrap;
@@ -488,7 +487,7 @@ button.card-type-chip:hover {
   background: transparent;
   color: var(--text-muted);
   border: 1px dashed var(--border-light);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .card-type-chip--label-overflow-btn {
@@ -497,8 +496,8 @@ button.card-type-chip:hover {
   font-family: inherit;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 
 .card-type-chip--label-overflow-btn:hover {
@@ -529,7 +528,7 @@ button.card-type-chip:hover {
   align-items: center;
   gap: 3px;
   color: var(--success);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .card-time--pinned {
@@ -537,7 +536,7 @@ button.card-type-chip:hover {
   align-items: center;
   gap: 3px;
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 .card-sync-icon {
@@ -549,11 +548,11 @@ button.card-type-chip:hover {
 }
 
 .card-sync-icon--synced {
-  color: #10b981;
+  color: var(--emerald);
 }
 
 .card-sync-icon--pending {
-  color: #f59e0b;
+  color: var(--amber);
 }
 
 .card-sync-icon--refused {
@@ -583,13 +582,13 @@ button.card-type-chip:hover {
    out yet. Dimmed and drained of the accent: the difference from a delivered
    share should read without a tooltip. */
 .card-share-icon--waiting {
-  color: var(--text-dim);
+  color: var(--text-muted);
   opacity: 0.55;
 }
 
 .card-share-count {
-  font-size: 11px;
-  font-weight: 700;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   line-height: 1;
 }
 
@@ -619,7 +618,7 @@ button.card-type-chip:hover {
   left: 0;
   right: 0;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--speed-regular) ease;
 }
 
 .video-player:hover .video-controls {
@@ -630,16 +629,16 @@ button.card-type-chip:hover {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: var(--control-small);
+  height: var(--control-small);
   padding: 0;
   border: none;
-  border-radius: 4px;
+  border-radius: var(--radius-tiny);
   background: transparent;
-  color: #fff;
+  color: var(--on-color);
   cursor: pointer;
   flex-shrink: 0;
-  transition: background 0.1s ease;
+  transition: background var(--speed-fast) ease;
 }
 
 .video-btn:hover {
@@ -651,7 +650,7 @@ button.card-type-chip:hover {
   height: 4px;
   -webkit-appearance: none;
   appearance: none;
-  border-radius: 2px;
+  border-radius: var(--radius-tiny);
   background: linear-gradient(
     to right,
     var(--accent) 0%,
@@ -675,16 +674,16 @@ button.card-type-chip:hover {
 .entry-card[data-kind="folder"] .card-text,
 .entry-card[data-kind="folder"] .card-text--file,
 .entry-card[data-kind="folder"] .card-file-preview-name {
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-family: var(--family-mono);
 }
 
 .card-missing-hint {
   display: inline-flex;
   align-items: center;
   margin-left: 5px;
-  font-size: 12px;
-  font-weight: 600;
-  font-family: "Cascadia Code", "Fira Code", "Consolas", monospace;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  font-family: var(--family-mono);
   color: var(--accent);
   flex-shrink: 0;
   text-decoration: none;
@@ -712,7 +711,7 @@ button.card-type-chip:hover {
 /* Under a secret that matched the search on text the card does not show. */
 .card-hidden-match {
   margin: -2px 0 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   line-height: 1.3;
   color: var(--accent);
 }

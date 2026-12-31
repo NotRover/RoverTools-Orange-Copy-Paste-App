@@ -91,7 +91,7 @@ const TextBody: React.FC<{
 }> = ({ content, wrap, scale }) => (
   <pre
     className={`cv-text${wrap ? "" : " cv-text--nowrap"}`}
-    style={scale === 1 ? undefined : { fontSize: `${12.5 * scale}px` }}
+    style={scale === 1 ? undefined : { fontSize: `calc(var(--font-large) * ${scale})` }}
   >
     {content}
   </pre>
@@ -107,7 +107,7 @@ const HtmlBody: React.FC<{
     return (
       <pre
         className="cv-text"
-        style={scale === 1 ? undefined : { fontSize: `${12.5 * scale}px` }}
+        style={scale === 1 ? undefined : { fontSize: `calc(var(--font-large) * ${scale})` }}
       >
         {htmlFragment(content)}
       </pre>
@@ -117,7 +117,7 @@ const HtmlBody: React.FC<{
     <div
       className="cv-html"
       data-open-links
-      style={scale === 1 ? undefined : { fontSize: `${13.5 * scale}px` }}
+      style={scale === 1 ? undefined : { fontSize: `calc(var(--font-xlarge) * ${scale})` }}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   );

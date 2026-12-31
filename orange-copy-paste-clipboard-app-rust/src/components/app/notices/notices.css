@@ -10,7 +10,7 @@
   border-bottom: 1px solid var(--border);
   box-shadow: inset 3px 0 var(--accent);
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-secondary);
 }
 
@@ -28,16 +28,16 @@
 }
 
 .notice-bar-text strong {
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
 .notice-bar-open,
 .notice-bar-close {
   flex-shrink: 0;
-  height: 22px;
+  height: var(--control-small);
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: transparent;
   font-family: inherit;
   cursor: pointer;
@@ -45,8 +45,8 @@
 
 .notice-bar-open {
   padding: 0 8px;
-  font-size: 11.5px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--accent);
 }
 
@@ -54,7 +54,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  width: var(--control-small);
   padding: 0;
   color: var(--text-muted);
 }
@@ -73,14 +73,14 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius, 12px);
+  border-radius: var(--radius-xlarge);
   box-shadow: var(--shadow);
 }
 
 .notice-scroll {
   overflow-y: auto;
   padding: 18px 20px;
-  font-size: 13px;
+  font-size: var(--font-large);
   line-height: 1.55;
   color: var(--text-secondary);
   user-select: text;
@@ -96,8 +96,8 @@
 
 .notice-title {
   margin: 0;
-  font-size: 17px;
-  font-weight: 650;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
   line-height: 1.3;
   color: var(--text);
 }
@@ -108,8 +108,8 @@
 
 .notice-details h3 {
   margin: 16px 0 0;
-  font-size: 13.5px;
-  font-weight: 650;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-bold);
   color: var(--text);
 }
 
@@ -140,12 +140,12 @@
 .notice-ok {
   padding: 7px 16px;
   border: none;
-  border-radius: var(--radius-sm, 10px);
+  border-radius: var(--radius-large);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
   font-family: inherit;
-  font-size: 12.5px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   cursor: pointer;
 }
 

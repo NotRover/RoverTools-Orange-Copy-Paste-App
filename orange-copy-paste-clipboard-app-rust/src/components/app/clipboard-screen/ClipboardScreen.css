@@ -16,7 +16,7 @@
   flex-direction: column;
   min-height: 0;
   opacity: 1;
-  transition: opacity 0.16s ease;
+  transition: opacity var(--speed-regular) ease;
   overflow-x: hidden;
   overflow: hidden auto;
   /* Reserve a matching gutter on both edges so the scrollbar doesn't make the
@@ -102,8 +102,8 @@
 }
 
 .timeline-end-text {
-  font-size: 11px;
-  font-weight: 500;
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
   color: var(--text-muted);
   letter-spacing: 0.4px;
   user-select: none;
@@ -136,7 +136,7 @@
   border-radius: 50%;
   background: var(--bg);
   border: 2px solid var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  box-shadow: var(--focus-ring-soft);
   flex-shrink: 0;
   margin-left: -5px;
   position: relative;
@@ -145,8 +145,8 @@
 
 /* Bold primary label: "Today" / "Yesterday" / "Mar 4" */
 .timeline-day-label {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   letter-spacing: -0.2px;
   user-select: none;
@@ -155,8 +155,8 @@
 
 /* Lighter secondary date: "Mar 5, 2026" */
 .timeline-day-subtitle {
-  font-size: 11.5px;
-  font-weight: 400;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-regular);
   color: var(--text-muted);
   user-select: none;
   white-space: nowrap;
@@ -169,7 +169,7 @@
   opacity: 0.5;
   margin-left: auto;
   margin-right: 4px;
-  transition: transform 0.2s ease;
+  transition: transform var(--speed-slow) ease;
 }
 
 .timeline-day-row--collapsed .timeline-day-chevron {
@@ -178,11 +178,11 @@
 
 /* Entry count badge shown when collapsed */
 .timeline-day-count {
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--accent);
   background: var(--accent-dim);
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   padding: 1px 7px;
   flex-shrink: 0;
   opacity: 0.9;
@@ -202,7 +202,7 @@
 .timeline-group-body {
   display: grid;
   grid-template-rows: 1fr;
-  transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: grid-template-rows 0.35s var(--ease-move);
   overflow: hidden;
   /* Not a scroll container, so the browser can hold the view steady against a
      card inside it. */
@@ -224,8 +224,8 @@
   transform: translateY(0);
   /* Fade + slide in after height is mostly open */
   transition:
-    opacity 0.2s ease 0.25s,
-    transform 0.2s ease 0.25s;
+    opacity var(--speed-slow) ease 0.25s,
+    transform var(--speed-slow) ease 0.25s;
 }
 
 .timeline-group-body--collapsed .timeline-group-body__inner {
@@ -236,9 +236,9 @@
   margin: 0 !important;
   /* Fade + slide out immediately before height collapses */
   transition:
-    opacity 0.15s ease 0s,
-    transform 0.15s ease 0s,
-    visibility 0s linear 0.15s;
+    opacity var(--speed-regular) ease 0s,
+    transform var(--speed-regular) ease 0s,
+    visibility 0s linear var(--speed-regular);
 }
 
 /* Masonry tiles keep the rail indent and span the pane. */
@@ -296,13 +296,13 @@
 }
 
 .empty-title {
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .empty-subtitle {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   max-width: 240px;
   line-height: 1.6;

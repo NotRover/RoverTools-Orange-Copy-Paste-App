@@ -3,7 +3,9 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { CheckIcon, ChevronRightIcon, CloseIcon, EditIcon } from "../../icons";
 import { useKept } from "../../../kept";
-import { RowInfo } from "./SettingRows";
+import { Button, IconButton } from "../../../design/Button";
+import { Checkbox, TextField } from "../../../design/Fields";
+import { RowInfo } from "../../../design/Rows";
 import { readSecretFormats } from "./settingReads";
 import "./secretFormats.css";
 
@@ -111,22 +113,20 @@ export const SecretFormatsRow: React.FC<{
     );
 
   return (
-    <div className="set-row set-row--stack">
-      <div className="set-row-header">
+    <div className="ui-row ui-row--stack">
+      <div className="ui-row-header">
         <RowInfo
           label="Token formats"
           desc="Names a secret by how it starts, such as sk-. Syncs to your devices."
           changed={changed}
         />
-        <button
-          type="button"
-          className="settings-action-btn"
+        <Button
           aria-expanded={open}
           onClick={() => setOpen((o) => !o)}
         >
           {open ? <CheckIcon /> : <EditIcon />}
           {open ? "Done" : "Edit"}
-        </button>
+        </Button>
       </div>
 
       {!open && (shown.length > 0 || more > 0) && (
@@ -163,24 +163,22 @@ export const SecretFormatsRow: React.FC<{
                 <li key={f.prefix} className="sf-item">
                   <code className="sf-prefix">{f.prefix}</code>
                   <span className="sf-name">{f.name}</span>
-                  <button
-                    type="button"
-                    className="sf-remove"
-                    aria-label={`Remove ${f.prefix}`}
-                    data-tooltip="Remove"
+                  <IconButton
+                    label={`Remove ${f.prefix}`}
                     data-tooltip-pos="left"
                     onClick={() => remove(i)}
                   >
                     <CloseIcon />
-                  </button>
+                  </IconButton>
                 </li>
               ))}
             </ul>
           )}
 
           <form className="sf-add" onSubmit={add}>
-            <input
-              className="sf-input sf-input--prefix"
+            <TextField
+              mono
+              className="sf-field--prefix"
               value={prefix}
               onChange={(e) => setPrefix(e.target.value)}
               placeholder="sk-"
@@ -188,19 +186,18 @@ export const SecretFormatsRow: React.FC<{
               spellCheck={false}
               autoComplete="off"
             />
-            <input
-              className="sf-input"
+            <TextField
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="OpenAI key"
               aria-label="Name"
               autoComplete="off"
             />
-            <button type="submit" className="settings-action-btn">
+            <Button type="submit">
               Add
-            </button>
+            </Button>
           </form>
-          {error && <span className="set-row-desc set-row-desc--warn">{error}</span>}
+          {error && <span className="ui-row-desc ui-row-desc--warn">{error}</span>}
 
           <button
             type="button"
@@ -215,22 +212,12 @@ export const SecretFormatsRow: React.FC<{
             <ul className="sf-list sf-list--builtin">
               {view.builtin.map((b) => (
                 <li key={b.prefix}>
-                  <label className="sf-item sf-item--builtin" onClick={() => toggle(b)}>
-                    <span
-                      className={`settings-checkbox${b.enabled ? " checked" : ""}`}
-                      role="checkbox"
-                      aria-checked={b.enabled}
+                  <label className="sf-item sf-item--builtin">
+                    <Checkbox
+                      checked={b.enabled}
+                      onChange={() => toggle(b)}
                       aria-label={`${b.name} (${b.prefix})`}
-                      tabIndex={0}
-                      onKeyDown={(e) => {
-                        if (e.key === " " || e.key === "Enter") {
-                          e.preventDefault();
-                          toggle(b);
-                        }
-                      }}
-                    >
-                      {b.enabled && <CheckIcon size="small" />}
-                    </span>
+                    />
                     <code className="sf-prefix">{b.prefix}</code>
                     <span className="sf-name">{b.name}</span>
                   </label>

@@ -6,9 +6,9 @@
   gap: 4px;
   height: var(--chip-h);
   padding: 0 7px 0 5px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.2px;
   flex-shrink: 0;
   user-select: none;
@@ -34,17 +34,17 @@
    its own tint from it, so a kind is one line here, not two. */
 
 .type-pill--text, .type-tint--text { --type-color: var(--accent); }
-.type-pill--image, .type-tint--image { --type-color: #3b82f6; }
+.type-pill--image, .type-tint--image { --type-color: var(--blue); }
 .type-pill--file, .type-tint--file { --type-color: #8b5cf6; }
-.type-pill--video, .type-tint--video { --type-color: #ef4444; }
-.type-pill--url, .type-tint--url { --type-color: #10b981; }
+.type-pill--video, .type-tint--video { --type-color: var(--red); }
+.type-pill--url, .type-tint--url { --type-color: var(--emerald); }
 .type-pill--document, .type-tint--document { --type-color: #f97316; }
 .type-pill--folder, .type-tint--folder { --type-color: #0ea5e9; }
 .type-pill--html, .type-tint--html { --type-color: #a855f7; }
 
 /* Not a clipboard kind - notes only ever appear as a tint, on the account
    screen's composition bar. */
-.type-tint--notes { --type-color: #eab308; }
+.type-tint--notes { --type-color: var(--yellow); }
 
 /* Light theme darkens each hue to hold its contrast on a pale ground. Text
    keeps the accent, which the theme already re-tunes for itself. */

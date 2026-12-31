@@ -38,10 +38,10 @@ const Sidebar: React.FC<SidebarProps> = ({
   // The dot on the Groups icon carries the sync status. Signed out is a muted
   // grey rather than no dot: no dot would read as "no status", and this is one.
   const syncColor =
-    syncState === "connected" ? "#22c55e" :
-    syncState === "syncing"   ? "#3b82f6" :
-    syncState === "offline"   ? "#f59e0b" :
-                                "#6b7280";
+    syncState === "connected" ? "var(--green)" :
+    syncState === "syncing"   ? "var(--blue)" :
+    syncState === "offline"   ? "var(--amber)" :
+                                "var(--gray)";
 
   const syncTooltip =
     syncState === "connected" ? "Groups - Synced" :

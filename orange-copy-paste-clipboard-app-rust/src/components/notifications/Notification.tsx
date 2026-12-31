@@ -6,6 +6,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { AppTheme } from "../../types";
 import { readTheme } from "../../types";
 import { ClipboardIcon, ClipboardPasteIcon, WarningIcon } from "../icons";
+import "../../design/tokens.css";
 import "./notification.css";
 import { installWebviewGuards } from "../../webview-guards";
 

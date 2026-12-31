@@ -689,7 +689,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                 on={sf.selectedFilterLabels.has(SAVED_LABEL)}
                 onToggle={() => sf.toggleFilterLabel(SAVED_LABEL)}
                 count={sf.optionCounts.saved}
-                color={{ bg: "rgba(34, 197, 94, 0.16)", fg: "#22c55e" }}
+                color={{ bg: "color-mix(in srgb, var(--green) 16%, transparent)", fg: "var(--green)" }}
                 icon={<SaveStarIcon filled />}
               />
               <FilterChip
@@ -697,7 +697,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                 on={sf.selectedFilterLabels.has(SECRET_LABEL)}
                 onToggle={() => sf.toggleFilterLabel(SECRET_LABEL)}
                 count={sf.optionCounts.secret}
-                color={{ bg: "rgba(217, 154, 30, 0.16)", fg: "#d99a1e" }}
+                color={{ bg: "color-mix(in srgb, var(--secret) 16%, transparent)", fg: "var(--secret)" }}
                 icon={<KeyIcon />}
               />
               {sf.cloud?.signedIn && (

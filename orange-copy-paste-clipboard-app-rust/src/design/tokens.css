@@ -1,0 +1,154 @@
+/* The app's colours, sizes and timings: change one here and it changes in every
+   window. Each window imports this file before its own styles.
+
+   What each one is for, and how to pick one: docs/design.md. `bun run design:check`
+   refuses a size or colour written out by hand anywhere else. */
+
+/* ── Colours: dark (the default) ──────────────────────────────── */
+
+:root {
+  --bg: #0e0e0e;
+  --surface: #181818;
+  --surface-hover: #202020;
+  --sidebar-bg: #111111;
+  --border: #272727;
+  --border-light: #333333;
+  --sb-rail: #171717;
+  --text: #f0f0f0;
+  --text-secondary: #a0a0a0;
+  --text-muted: #606060;
+  --accent: #ff3e1c;
+  --accent-hover: #ff5535;
+  --accent-dim: #ff3e1c1a;
+  --accent-dim-strong: #ff3e1c2e;
+  /* Edge glow on entries that are on the clipboard. */
+  --clip-glow: rgba(255, 62, 28, 0.12);
+  /* Destructive red, deliberately not the accent: the accent is already a
+     red-orange, so a delete button styled with it read as a normal action. */
+  --danger: #ef4444;
+  --danger-dim: rgba(239, 68, 68, 0.12);
+  --success: #22c55e;
+  --success-dim: rgba(34, 197, 94, 0.12);
+  /* Entries kept hidden. */
+  --secret: #d99a1e;
+  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+}
+
+/* ── Colours: light ───────────────────────────────────────────── */
+
+[data-theme="light"] {
+  --bg: #f0f0f0;
+  --surface: #ffffff;
+  --surface-hover: #f7f7f7;
+  --sidebar-bg: #e8e8e8;
+  --border: #dcdcdc;
+  --border-light: #c8c8c8;
+  --sb-rail: #dcdcdc;
+  --text: #111111;
+  --text-secondary: #555555;
+  --text-muted: #909090;
+  --accent: #ff3e1c;
+  --accent-hover: #e0300f;
+  --accent-dim: rgba(255, 62, 28, 0.08);
+  --accent-dim-strong: rgba(255, 62, 28, 0.15);
+  --clip-glow: rgba(255, 62, 28, 0.16);
+  --danger: #dc2626;
+  --danger-dim: rgba(220, 38, 38, 0.09);
+  --success: #16a34a;
+  --success-dim: rgba(22, 163, 74, 0.1);
+  --secret: #a86f05;
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
+  --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+}
+
+/* ── Colours made from the ones above ─────────────────────────── */
+
+/* On every element that sets a theme, not only the root: a popup window sets it
+   further in, and a mix takes the colours of the element it is written on. */
+:root,
+[data-theme] {
+  /* Quiet fill of a control. See-through, so it shows on any background. */
+  --fill: color-mix(in srgb, var(--text) 8%, transparent);
+  --fill-hover: color-mix(in srgb, var(--text) 13%, transparent);
+  /* A block of code or a quote inside text. */
+  --tint: color-mix(in srgb, var(--text) 5%, transparent);
+  /* Text and icons on a solid accent tile. */
+  --accent-ink: color-mix(in srgb, var(--accent) 14%, #000);
+  /* Text and icons on any other solid colour: a red button, a badge, a photo. */
+  --on-color: #fff;
+  /* Around the control the keyboard is on, and around a field being typed in. */
+  --focus-ring: 0 0 0 2px var(--accent);
+  --focus-ring-soft: 0 0 0 3px var(--accent-dim);
+}
+
+[data-theme="light"] {
+  --accent-ink: #fff;
+}
+
+:root {
+  /* ── Hues that mean something, the same in both themes ──────── */
+  /* Online, synced. */
+  --green: #22c55e;
+  /* Offline, waiting, changed from the default. */
+  --amber: #f59e0b;
+  --red: #ef4444;
+  /* Signed out, not online. */
+  --gray: #6b7280;
+  /* Links. */
+  --emerald: #10b981;
+  --blue: #3b82f6;
+  /* The Saved label. */
+  --yellow: #eab308;
+
+  /* ── Text ───────────────────────────────────────────────────── */
+  --family-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  /* Code, tokens, and the text of an entry. */
+  --family-mono: "Cascadia Code", "Fira Code", "Consolas", monospace;
+
+  --font-tiny: 9px;
+  --font-small: 10px;
+  --font-note: 11px;
+  --font-regular: 12px;
+  --font-large: 13px;
+  --font-xlarge: 14px;
+  --font-heading: 17px;
+  --font-title: 23px;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-strong: 600;
+  --weight-bold: 700;
+
+  /* ── Corners ────────────────────────────────────────────────── */
+  --radius-tiny: 4px;
+  --radius-small: 6px;
+  --radius-regular: 8px;
+  --radius-large: 10px;
+  --radius-xlarge: 12px;
+  --radius-tile: 14px;
+  --radius-full: 999px;
+
+  /* ── Heights of buttons, fields and lists of choices ────────── */
+  --control-small: 22px;
+  --control-regular: 28px;
+  --control-large: 34px;
+  --control-xlarge: 44px;
+  /* One height for every metadata chip, so a card's chip row sits level
+     whatever mix of pills, avatars and counts it happens to carry. */
+  --chip-h: 18px;
+
+  /* ── Motion ─────────────────────────────────────────────────── */
+  /* A colour under the pointer. */
+  --speed-fast: 0.12s;
+  /* Something small that appears or moves. */
+  --speed-regular: 0.16s;
+  /* Something that slides or unfolds. */
+  --speed-slow: 0.22s;
+  /* Arriving. */
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  /* Sliding from one place to another. */
+  --ease-move: cubic-bezier(0.4, 0, 0.2, 1);
+  /* A small bounce, for a switch or an icon that was pressed. */
+  --ease-spring: cubic-bezier(0.34, 1.6, 0.5, 1);
+}

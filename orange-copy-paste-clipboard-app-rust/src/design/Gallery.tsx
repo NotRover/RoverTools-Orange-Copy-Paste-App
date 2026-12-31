@@ -1,0 +1,249 @@
+import React, { useState } from "react";
+import ReactDOM from "react-dom/client";
+import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
+import { ICON_SIZES, type IconSize } from "../materialIcon";
+import { Button, IconButton } from "./Button";
+import { Checkbox, Segmented, Select, TextField } from "./Fields";
+import { Block, RowInfo, SubToggle, ToggleRow } from "./Rows";
+import tokensCss from "./tokens.css?raw";
+import "./tokens.css";
+import "./gallery.css";
+
+/* Every named colour and size and every shared control, in both themes. Open it
+ * from the dev server at /src/design/gallery.html; it is not part of the app.
+ * The names are read out of tokens.css, so a new one shows up by itself. */
+
+const NAMES = [
+  ...new Set(
+    [...tokensCss.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/^\s*(--[\w-]+):/gm)].map((m) => m[1]),
+  ),
+];
+const starting = (...prefixes: string[]) =>
+  NAMES.filter((n) => prefixes.some((p) => n.startsWith(p)));
+
+const FONTS = starting("--font-");
+const WEIGHTS = starting("--weight-");
+const FAMILIES = starting("--family-");
+const CORNERS = starting("--radius-");
+const HEIGHTS = starting("--control-", "--chip-h");
+const SPEEDS = starting("--speed-");
+const EASES = starting("--ease-");
+const SHADOWS = starting("--shadow", "--focus-ring");
+const sizes = new Set([
+  ...FONTS, ...WEIGHTS, ...FAMILIES, ...CORNERS, ...HEIGHTS, ...SPEEDS, ...EASES, ...SHADOWS,
+]);
+const COLOURS = NAMES.filter((n) => !sizes.has(n));
+
+/** What a size is set to. Sizes are the same in both themes. */
+const value = (name: string) =>
+  getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+
+const Part: React.FC<{ title: string; children: React.ReactNode }> = ({ title, children }) => (
+  <section className="gal-part">
+    <h2>{title}</h2>
+    {children}
+  </section>
+);
+
+const Name: React.FC<{ name: string; plain?: boolean }> = ({ name, plain = false }) => (
+  <code className="gal-name">
+    {name}
+    {!plain && <span>{value(name)}</span>}
+  </code>
+);
+
+const Controls: React.FC = () => {
+  const [on, setOn] = useState(true);
+  const [sub, setSub] = useState(false);
+  const [ticked, setTicked] = useState(true);
+  const [count, setCount] = useState(3);
+  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  return (
+    <>
+      <Part title="Buttons">
+        {(["large", "regular", "small"] as const).map((size) => (
+          <div className="gal-line" key={size}>
+            <Button size={size} kind="primary">
+              <PlusIcon /> Create
+            </Button>
+            <Button size={size}>
+              <EditIcon /> Edit
+            </Button>
+            <Button size={size} kind="quiet">
+              Cancel
+            </Button>
+            <Button size={size} kind="danger">
+              <TrashIcon /> Delete
+            </Button>
+            <Button size={size} disabled>
+              Disabled
+            </Button>
+            <IconButton size={size} label="Close">
+              <CloseIcon />
+            </IconButton>
+          </div>
+        ))}
+      </Part>
+      <Part title="Fields">
+        <div className="gal-line">
+          <TextField placeholder="Name" aria-label="Name" />
+          <TextField mono defaultValue="sk-live" aria-label="Prefix" />
+          <TextField disabled defaultValue="Disabled" aria-label="Disabled field" />
+          <Select label="Count" value={count} options={[1, 2, 3]} onChange={setCount} />
+        </div>
+        <div className="gal-line">
+          {(["large", "regular"] as const).map((size) => (
+            <Segmented
+              key={size}
+              size={size}
+              label="Mode"
+              value={mode}
+              options={[
+                { value: "auto", label: "Auto" },
+                { value: "manual", label: "Manual" },
+              ]}
+              onChange={setMode}
+            />
+          ))}
+        </div>
+        <label className="gal-line">
+          <Checkbox checked={ticked} onChange={() => setTicked((t) => !t)} />
+          Checkbox
+        </label>
+      </Part>
+      <Part title="Rows">
+        <Block title="Block title">
+          <ToggleRow
+            label="Toggle row"
+            desc="The whole row is the switch."
+            active={on}
+            defaultActive
+            onToggle={() => setOn((o) => !o)}
+          >
+            <SubToggle
+              label="Sub toggle"
+              active={sub}
+              defaultActive={false}
+              onToggle={() => setSub((s) => !s)}
+            />
+          </ToggleRow>
+          <div className="ui-row">
+            <RowInfo label="Row with a control" desc="Not at its default." changed />
+            <Button>Open</Button>
+          </div>
+        </Block>
+        <Block title="Small block" small>
+          <ToggleRow
+            label="Toggle row"
+            desc="For a side panel."
+            active={on}
+            onToggle={() => setOn((o) => !o)}
+          />
+          <div className="ui-row">
+            <RowInfo label="Row with a control" />
+            <Button size="regular">Open</Button>
+          </div>
+        </Block>
+      </Part>
+    </>
+  );
+};
+
+const Theme: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => (
+  <main className="gal-theme" data-theme={theme}>
+    <h1>{theme === "dark" ? "Dark" : "Light"}</h1>
+    <Part title="Colors">
+      <div className="gal-grid">
+        {COLOURS.map((n) => (
+          <div key={n} className="gal-swatch">
+            <i style={{ background: `var(${n})` }} />
+            <Name name={n} plain />
+          </div>
+        ))}
+      </div>
+    </Part>
+    <Part title="Text">
+      {FONTS.map((n) => (
+        <div className="gal-row" key={n}>
+          <Name name={n} />
+          <span style={{ fontSize: `var(${n})` }}>Copied to Studio</span>
+        </div>
+      ))}
+      {WEIGHTS.map((n) => (
+        <div className="gal-row" key={n}>
+          <Name name={n} />
+          <span style={{ fontWeight: `var(${n})` }}>Copied to Studio</span>
+        </div>
+      ))}
+      {FAMILIES.map((n) => (
+        <div className="gal-row" key={n}>
+          <Name name={n} plain />
+          <span style={{ fontFamily: `var(${n})` }}>Copied to Studio</span>
+        </div>
+      ))}
+    </Part>
+    <Part title="Icons">
+      <div className="gal-line">
+        {(Object.keys(ICON_SIZES) as IconSize[]).map((size) => (
+          <span className="gal-shape" key={size}>
+            <EditIcon size={size} />
+            <code className="gal-name">
+              {size}
+              <span>{ICON_SIZES[size]}px</span>
+            </code>
+          </span>
+        ))}
+      </div>
+    </Part>
+    <Part title="Corners and shadows">
+      <div className="gal-line">
+        {CORNERS.map((n) => (
+          <span className="gal-shape" key={n}>
+            <i style={{ borderRadius: `var(${n})` }} />
+            <Name name={n} />
+          </span>
+        ))}
+        {SHADOWS.map((n) => (
+          <span className="gal-shape" key={n}>
+            <i style={{ borderRadius: "var(--radius-regular)", boxShadow: `var(${n})` }} />
+            <Name name={n} plain />
+          </span>
+        ))}
+      </div>
+    </Part>
+    <Part title="Heights">
+      <div className="gal-line">
+        {HEIGHTS.map((n) => (
+          <span className="gal-height" key={n} style={{ height: `var(${n})` }}>
+            <Name name={n} />
+          </span>
+        ))}
+      </div>
+    </Part>
+    <Part title="Motion">
+      {/* Every pair shows itself when the pointer is on this part. */}
+      <div className="gal-motion">
+        {SPEEDS.map((n) => (
+          <div className="gal-row" key={n}>
+            <Name name={n} />
+            <i style={{ transition: `transform var(${n}) var(--ease-move)` }} />
+          </div>
+        ))}
+        {EASES.map((n) => (
+          <div className="gal-row" key={n}>
+            <Name name={n} plain />
+            <i style={{ transition: `transform var(--speed-slow) var(${n})` }} />
+          </div>
+        ))}
+      </div>
+    </Part>
+    <Controls />
+  </main>
+);
+
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <div className="gal">
+    <Theme theme="dark" />
+    <Theme theme="light" />
+  </div>,
+);
