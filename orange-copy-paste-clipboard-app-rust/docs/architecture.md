@@ -211,6 +211,7 @@ src/
 │   │   ├── card-menu/          # Right-click context menu (portal)
 │   │   ├── notifications/      # Notification centre popout (bell)
 │   │   ├── status-pill/        # Entry count summary bar
+│   │   ├── tour/               # First-launch walkthrough
 │   │   ├── update-banner/      # In-app update prompt (check/download/install)
 │   │   ├── toast/              # In-app toasts (undo clear, sync notices); the close timer is armed once per mount
 │   │   └── tooltip/            # Tooltip portal
@@ -246,6 +247,7 @@ src/
 3. **`AppState { .. }`** - `run()` builds `AppState` inline from the shared history and suppress flag.
 4. **`setup_runtime()`** - Called inside `tauri::Builder::setup`:
    - Configures the images directory (`{app_data}/images/`) for on-disk image storage
+   - Marks a new install for the walkthrough (`tour_pending`, section 5.4)
    - Opens `{app_data}/app.db` (`storage::Db::open`; when the file will not open, an
      in-memory database stands in for the session and the log says so), imports any
      pre-SQLite files once (section 7.2), then loads history, notes and notifications
@@ -2350,6 +2352,9 @@ rejection string.
 
 **Focus resync:**
 Listens to `tauri://focus` on the main window. On focus, it re-fetches the full history from Rust to catch up on events missed while the app was in the background. This re-read and the one after `sync:history-merged` keep the current list when they fail, and take down the `history-load` toast when they succeed. Until one succeeds, a failed focus re-read raises that toast again, because the app shows one toast at a time and a later one may have replaced it.
+
+**Walkthrough** (`tour/Tour.tsx`, steps in `tour/tourSteps.ts`):
+A card that steps through the window, switches the screen behind it, and lights up the part it describes, found by `data-tour` attribute. It opens by itself on a new install and from **App walkthrough** in Settings (the `app:start-tour` window event). A new install is one where app data holds none of the stores (`is_new_install` in `lib.rs`, read before `app.db` is made). Rust then writes `tour_pending: true` to `settings.json`, and finishing or skipping writes `false`. An update never sets it, so existing users are not shown it, and a walkthrough cut short by a quit comes back at the next launch. A renamed control needs its step text renamed too.
 
 ### 5.5 Screens
 

@@ -71,6 +71,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn ${screen === "clipboard" ? "active" : ""}`}
         onClick={() => onNavigate("clipboard")}
+        data-tour="clipboard"
         data-tooltip="Clipboard"
         data-tooltip-pos="right"
       >
@@ -79,6 +80,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn ${screen === "notes" ? "active" : ""}`}
         onClick={() => onNavigate("notes")}
+        data-tour="notes"
         data-tooltip="Notes"
         data-tooltip-pos="right"
       >
@@ -87,6 +89,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn nav-btn--groups ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
         onClick={() => onNavigate("groups")}
+        data-tour="groups"
         data-tooltip={syncTooltip}
         data-tooltip-pos="right"
       >
@@ -95,6 +98,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}
         onClick={() => onNavigate("shortcuts")}
+        data-tour="shortcuts"
         data-tooltip="Shortcuts"
         data-tooltip-pos="right"
       >
@@ -123,6 +127,7 @@ const Sidebar: React.FC<SidebarProps> = ({
         }
         data-tooltip="Notifications"
         data-tooltip-pos="right"
+        data-tour="notifications"
         data-notif-bell=""
         aria-expanded={notificationsOpen}
       >
@@ -144,6 +149,7 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn ${screen === "settings" ? "active" : ""}`}
         onClick={() => onNavigate("settings")}
+        data-tour="settings"
         data-tooltip="Settings"
         data-tooltip-pos="right"
       >

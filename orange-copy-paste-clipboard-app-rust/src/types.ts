@@ -59,6 +59,10 @@ export interface Note {
 export type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
+/** Window event that opens the walkthrough again. */
+export const TOUR_START_EVENT = "app:start-tour";
+/** Setting Rust writes on a new install, until the walkthrough is closed. */
+export const TOUR_PENDING_SETTING = "tour_pending";
 export type AppTheme = "dark" | "light";
 
 /** Sync connection state surfaced by the sidebar status indicator. */

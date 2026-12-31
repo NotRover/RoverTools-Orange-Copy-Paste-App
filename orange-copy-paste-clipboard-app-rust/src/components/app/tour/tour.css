@@ -1,0 +1,181 @@
+/* The first-launch walkthrough. Under the toasts (1300), over everything else. */
+
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 1250;
+  pointer-events: none;
+}
+
+/* Takes the clicks meant for the screen behind. Starts below the title bar
+   (30px) so the window can still be moved, minimized and closed. */
+.tour-block {
+  position: absolute;
+  inset: 30px 0 0;
+  pointer-events: auto;
+}
+
+/* The dimming is this element's shadow, which leaves the lit part clear. */
+.tour-light {
+  position: absolute;
+  border-radius: 12px;
+  outline: 2px solid var(--accent);
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.55);
+}
+
+.tour-light--none {
+  left: 50%;
+  top: 50%;
+  width: 0;
+  height: 0;
+  outline: none;
+}
+
+.tour-card {
+  position: absolute;
+  width: min(380px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow-y: auto;
+  padding: 18px 20px 14px;
+  pointer-events: auto;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+
+.tour-count {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.tour-title {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.3;
+  color: var(--text);
+}
+
+.tour-body p {
+  margin-top: 8px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.tour-keys {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 10px 12px;
+  list-style: none;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.tour-keys li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.tour-combo {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+}
+
+.tour-combo kbd {
+  padding: 2px 6px;
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+  border-radius: 5px;
+}
+
+.tour-try {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.tour-try--done {
+  color: var(--success);
+}
+
+.tour-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.tour-spacer {
+  flex: 1;
+}
+
+.tour-btn,
+.tour-skip {
+  padding: 7px 14px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+  background: transparent;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-xs);
+  cursor: pointer;
+}
+
+.tour-skip {
+  margin-left: -10px;
+  padding-inline: 10px;
+  color: var(--text-secondary);
+  border-color: transparent;
+}
+
+.tour-btn:hover,
+.tour-skip:hover {
+  background: var(--surface-hover);
+}
+
+.tour-btn--primary {
+  color: #fff;
+  background: var(--accent);
+  border-color: transparent;
+}
+
+.tour-btn--primary:hover {
+  background: var(--accent-hover);
+}
+
+.tour-btn:focus-visible,
+.tour-skip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tour-light {
+    transition:
+      left 0.2s ease,
+      top 0.2s ease,
+      width 0.2s ease,
+      height 0.2s ease;
+  }
+}

@@ -28,6 +28,8 @@ import {
   renameLabelLook,
   scheduleSettingsSync,
   NAVIGATE_EVENT,
+  TOUR_PENDING_SETTING,
+  TOUR_START_EVENT,
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
 import OfflineBar from "./offline-bar/OfflineBar";
@@ -40,6 +42,7 @@ import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
+import Tour from "./tour/Tour";
 import NoticeBar from "./notices/NoticeBar";
 import NoticeDialog from "./notices/NoticeDialog";
 import { waitingNotice } from "./notices/notice";
@@ -360,6 +363,24 @@ const App: React.FC = () => {
   const [restoringSession, setRestoringSession] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifAnchor, setNotifAnchor] = useState({ x: 0, y: 0 });
+
+  // The walkthrough: by itself on a new install, or from Settings.
+  const [tourOpen, setTourOpen] = useState(false);
+  useEffect(() => {
+    const start = () => setTourOpen(true);
+    invoke<boolean | null>("get_setting", { key: TOUR_PENDING_SETTING })
+      .then((pending) => {
+        if (pending === true) start();
+      })
+      .catch(() => {});
+    window.addEventListener(TOUR_START_EVENT, start);
+    return () => window.removeEventListener(TOUR_START_EVENT, start);
+  }, []);
+  const closeTour = useCallback(() => {
+    setTourOpen(false);
+    setScreen("clipboard");
+    invoke("set_setting", { key: TOUR_PENDING_SETTING, value: false }).catch(() => {});
+  }, []);
 
   // Labels state — persisted to localStorage
   const [availableLabels, setAvailableLabels] = useState<string[]>(() => {
@@ -1524,6 +1545,9 @@ const App: React.FC = () => {
   return (
     <div className="app" data-theme={theme}>
       <TooltipPortal />
+      {tourOpen && (
+        <Tour entryCount={entries.length} onScreen={setScreen} onClose={closeTour} />
+      )}
       <Sidebar
         screen={screen}
         theme={theme}

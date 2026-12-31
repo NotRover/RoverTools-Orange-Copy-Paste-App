@@ -522,6 +522,26 @@ fn create_shared_history() -> SharedHistory {
     Arc::new(Mutex::new(ClipboardHistory::new()))
 }
 
+/// Set on a new install, cleared by the walkthrough (`tour/Tour.tsx`).
+const TOUR_PENDING_SETTING: &str = "tour_pending";
+
+/// Whether no build of the app has kept anything in this folder yet. Names the
+/// stores rather than asking for an empty folder, because the log directory is
+/// already there by now. The `.bin` files are what a build from before `app.db`
+/// left, so an update from one is not taken for a new install.
+fn is_new_install(app_data: &std::path::Path) -> bool {
+    [
+        "settings.json",
+        crate::storage::DB_FILE,
+        "history.bin",
+        "notes.bin",
+        "pinned_entries.bin",
+        "notifications.bin",
+    ]
+    .iter()
+    .all(|name| !app_data.join(name).exists())
+}
+
 fn setup_runtime(
     app: &mut tauri::App,
     history: &SharedHistory,
@@ -571,6 +591,15 @@ fn setup_runtime(
         }
     });
     let keep_enabled = bool_setting(settings.as_ref(), "keep_history", true);
+
+    // Read before the database is made, which is what stops this being true. The
+    // key stays until the walkthrough is finished or skipped, so one cut short
+    // by a quit is offered again at the next launch.
+    if app_data.as_deref().is_some_and(is_new_install) {
+        crate::sync::commands::update_settings(app.handle(), |m| {
+            m.insert(TOUR_PENDING_SETTING.into(), true.into());
+        });
+    }
 
     // The database, before any store loads. A file that will not open leaves
     // the app on a private in-memory database for the session - everything
@@ -1385,6 +1414,21 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_folder_with_no_stores_is_a_new_install() {
+        let dir = std::env::temp_dir().join(format!("rovertools-new-{}", uuid::Uuid::new_v4()));
+        assert!(super::is_new_install(&dir), "no folder at all");
+        std::fs::create_dir_all(dir.join("logs")).unwrap();
+        assert!(super::is_new_install(&dir), "the log directory alone");
+        for name in ["settings.json", "app.db", "history.bin", "notes.bin"] {
+            let file = dir.join(name);
+            std::fs::write(&file, b"x").unwrap();
+            assert!(!super::is_new_install(&dir), "{name} means the app has run here");
+            std::fs::remove_file(&file).unwrap();
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     use super::{parse_deep_link, DeepLink};
 
     #[test]

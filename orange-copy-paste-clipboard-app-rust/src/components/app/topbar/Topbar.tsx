@@ -43,7 +43,7 @@ const Topbar: React.FC<TopbarProps> = ({
   const inputRef = externalRef ?? internalRef;
 
   return (
-    <div className="layout-toggle-wrap">
+    <div className="layout-toggle-wrap" data-tour="toolbar">
       <div className="cs-toolbar-left cs-toolbar-slot">
         {leftSlot}
       </div>

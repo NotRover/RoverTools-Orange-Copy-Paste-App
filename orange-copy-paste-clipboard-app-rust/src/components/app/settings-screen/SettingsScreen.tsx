@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useClickOutside } from "../../../hooks/useClickOutside";
 import { invoke } from "@tauri-apps/api/core";
-import { readSlots } from "../../../types";
+import { readSlots, TOUR_START_EVENT } from "../../../types";
 import {
   IconAdjustmentsHorizontal,
   IconCheck,
@@ -14,6 +14,7 @@ import {
   IconKeyboard,
   IconPlayerPlayFilled,
   IconRefresh,
+  IconRoute,
   IconShieldCheck,
   IconVolume,
 } from "@tabler/icons-react";
@@ -641,6 +642,20 @@ const SettingsScreen: React.FC = () => {
                 );
               }}
             />
+            <div className="set-row">
+              <div className="set-row-info">
+                <span className="set-row-label">App walkthrough</span>
+                <span className="set-row-desc">Go through each part of the app again, one step at a time.</span>
+              </div>
+              <button
+                type="button"
+                className="settings-action-btn"
+                onClick={() => window.dispatchEvent(new CustomEvent(TOUR_START_EVENT))}
+              >
+                <IconRoute size={14} />
+                Start
+              </button>
+            </div>
           </div>
         </section>
 

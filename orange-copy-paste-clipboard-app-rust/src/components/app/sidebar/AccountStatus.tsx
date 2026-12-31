@@ -216,6 +216,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
       <button
         className={`nav-btn ${active ? "active" : ""}`}
         onClick={onOpenAccount}
+        data-tour="account"
         data-tooltip="Account and sync - Not signed in"
         data-tooltip-pos="right"
       >
@@ -251,6 +252,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
     <>
       <button
         ref={buttonRef}
+        data-tour="account"
         className={`nav-btn sbacct-btn sbacct-btn--${syncState}${active ? " active" : ""}`}
         onClick={() => {
           if (timer.current) clearTimeout(timer.current);

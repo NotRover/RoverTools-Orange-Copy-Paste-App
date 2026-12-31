@@ -26,6 +26,8 @@
 
 ### New
 
+- The app shows a walkthrough the first time it opens. It goes through the clipboard, both popups, notes, groups, sync, secrets and shortcuts, and points at each one in the window. You can skip it, and start it again from **App walkthrough** in Settings, under General.
+
 ### Improved
 
 ### Fixed
