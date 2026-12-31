@@ -37,7 +37,13 @@ import {
   labelColor,
 } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
-import { EntryTypePill, TYPE_LABELS, TypeIcon } from "../../entry-types/EntryTypePill";
+import {
+  EntryTypePill,
+  TYPE_LABELS,
+  TypeIcon,
+  type ItemType,
+} from "../../entry-types/EntryTypePill";
+import type { TypeCount } from "./GroupHead";
 import Topbar, { SortDropdown, LayoutSegment } from "../topbar/Topbar";
 import {
   CheckIcon,
@@ -2185,11 +2191,26 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
 
   // Membership is server truth: an item is in a group when the share record
   // says so. Local label names are tags, and tagging shares nothing.
+  const inGroup = useCallback(
+    (shareKey: string) =>
+      !!selected &&
+      !!entryShares[shareKey]?.includes(selected.id) &&
+      !pendingGone.has(`share:${shareKey}:${selected.id}`),
+    [selected, entryShares, pendingGone],
+  );
+
+  // Of the whole group, whatever the feed is filtered to.
+  const groupKinds = useMemo((): TypeCount[] => {
+    const counts = new Map<ItemType, number>();
+    const add = (kind: ItemType) => counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    for (const entry of entries)
+      if (inGroup(`clipboard:${entry.id}`)) add(deriveDisplayKind(entry));
+    for (const note of notes) if (inGroup(`note:${note.id}`)) add("notes");
+    return [...counts].map(([key, count]) => ({ key, count }));
+  }, [inGroup, entries, notes]);
+
   const allFeedItems = useMemo((): FeedItem[] => {
     if (!selected) return [];
-    const inGroup = (shareKey: string) =>
-      !!entryShares[shareKey]?.includes(selected.id) &&
-      !pendingGone.has(`share:${shareKey}:${selected.id}`);
     const items: FeedItem[] = [];
     if (feedFilter !== "notes")
       for (const entry of entries)
@@ -2216,8 +2237,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     feedFilter,
     entries,
     notes,
-    entryShares,
-    pendingGone,
+    inGroup,
     deletedMarkers,
     placeholdersOn,
   ]);
@@ -3378,6 +3398,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             <GroupPanel
               key={selected.id}
               group={selected}
+              kinds={groupKinds}
               selfUserId={selfUserId}
               autocopy={autocopy[selected.id] === true}
               onAutocopy={(enabled) => handleSetAutocopy(selected.id, enabled)}

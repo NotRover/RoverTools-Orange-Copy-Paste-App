@@ -2531,7 +2531,9 @@ A dedicated sidebar screen (`screen === "groups"`) and the single home for shari
   button and opens over the feed. A narrow feed shows one column of cards, and its rows take
   two lines.
 
-The right pane (`GroupPanel.tsx`) holds the people and settings of the selected group:
+The right pane (`GroupPanel.tsx`) holds the people and settings of the selected group. Its
+header (`GroupHead.tsx`) counts by type the items of the group that are on this device,
+whatever the feed is filtered to. Below it:
 
 - **People** - the owner's crown, `Waiting for the key` for members nobody has wrapped a key
   for yet, and a dot while online. A person's menu has **Remove from group** (owner only, which

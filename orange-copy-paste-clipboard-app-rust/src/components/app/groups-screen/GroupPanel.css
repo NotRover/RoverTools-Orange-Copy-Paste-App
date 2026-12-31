@@ -1,38 +1,5 @@
 /* One group's people and settings, the right column of the Groups screen. */
 
-.gp-head {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 11px;
-  padding: 14px 12px 6px 14px;
-}
-
-.gp-head-text {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.gp-name {
-  overflow: hidden;
-  font-size: var(--font-heading);
-  font-weight: var(--weight-bold);
-  color: var(--text);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gp-sub {
-  overflow: hidden;
-  font-size: var(--font-regular);
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .gp {
   gap: 20px;
 }

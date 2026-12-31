@@ -1,0 +1,125 @@
+/* The top of the right column of the Groups screen. */
+
+.gp-head {
+  flex-shrink: 0;
+  margin: 12px 12px 0;
+  padding: 12px;
+  background: var(--surface);
+  border-radius: var(--radius-tile);
+}
+
+/* Notes in the color they have on the cards beside this. */
+.gp-head .type-tint--notes { --type-color: var(--note-color); }
+
+.gp-head-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.gp-head .group-avatar {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+}
+
+.gp-head .group-avatar svg {
+  width: 30px;
+  height: 30px;
+}
+
+/* What is in the group, by kind: a piece each, as long as its part of the whole. */
+.gp-bar {
+  display: flex;
+  gap: 2px;
+  margin-top: 8px;
+}
+
+/* The room above and below makes a thin piece easy to point at. */
+.gp-bar > span {
+  flex-basis: 0;
+  min-width: 8px;
+  padding: 4px 0;
+  transition: opacity var(--speed-fast) ease;
+}
+
+.gp-bar > span::before {
+  content: "";
+  display: block;
+  height: 8px;
+  background: var(--type-color);
+  border-radius: var(--radius-tiny);
+}
+
+.gp-bar > .faded { opacity: 0.25; }
+
+.gp-head-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.gp-head-line {
+  display: flex;
+  align-items: center;
+}
+
+/* No taller than the name, so that the line is the same height without them. */
+.gp-head-line > button {
+  flex-shrink: 0;
+  margin: -4px 0;
+}
+
+.gp-name {
+  flex: 1;
+  overflow: hidden;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-sub {
+  overflow: hidden;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gp-kinds {
+  display: flex;
+  position: relative;
+  gap: 14px;
+  overflow: hidden;
+  margin-top: 5px;
+}
+
+.gp-kind {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  transition: opacity var(--speed-fast) ease;
+}
+
+.gp-kind.faded { opacity: 0.4; }
+
+.gp-kind--out {
+  position: absolute;
+  visibility: hidden;
+}
+
+.gp-kind[data-kind="rest"] { color: var(--text-secondary); }
+
+.gp-kind-icon {
+  display: grid;
+  color: var(--type-color);
+}

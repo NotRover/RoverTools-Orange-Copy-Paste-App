@@ -163,10 +163,32 @@
 
 .gl button.gl-group.active,
 .gl button.gl-group.active:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
 }
 
 .gl-group.active .gl-name { color: var(--accent); }
+
+/* Not see-through here, so that the tint does not change its color. */
+.gl-group.active .group-avatar {
+  background: color-mix(in srgb, var(--group-hue) 18%, var(--surface));
+}
+
+[data-theme="light"] .gl-group.active .group-avatar {
+  background: color-mix(in srgb, var(--group-hue) 16%, var(--surface));
+}
+
+/* Pressed: in at once, back out on a spring, like the sidebar. */
+.gl button.gl-group {
+  transition:
+    background var(--speed-regular) ease,
+    transform 0.3s var(--ease-spring);
+}
+
+.gl button.gl-group:active {
+  transform: scale(0.965);
+  transition-duration: var(--speed-fast);
+}
+
 .gl-group--waiting > :not(.gl-flags) { opacity: 0.6; }
 
 /* The name and its marks, then what is inside and who. */

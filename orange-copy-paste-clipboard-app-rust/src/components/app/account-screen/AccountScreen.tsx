@@ -30,7 +30,7 @@ import {
 } from "../../../reads";
 import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
 import { userError } from "../../../userError";
-import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
+import { inKindOrder, TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
 import { showOnlyNotesCloud } from "../notes-screen/notes-filter/NotesFilterDropdown";
 import {
@@ -134,14 +134,6 @@ interface AccountScreenProps {
   resetCode?: string | null;
   onResetCodeConsumed?: () => void;
 }
-
-/** The order kinds are shown in, on this device and in the cloud. Fixed rather
- *  than sorted by count, so a row does not move under the pointer when something
- *  is copied while the screen is open. Kinds with like colors stand apart in
- *  the ring. */
-const KIND_ORDER = ["text", "image", "url", "html", "document", "folder", "video", "notes", "file"];
-const inOrder = (a: HeldRow, b: HeldRow) =>
-  KIND_ORDER.indexOf(a.key) - KIND_ORDER.indexOf(b.key);
 
 const AccountScreen: React.FC<AccountScreenProps> = ({
   entries,
@@ -897,7 +889,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
       });
     }
     const total = rows.reduce((n, r) => n + r.count, 0);
-    return { rows: rows.sort(inOrder), total };
+    return { rows: rows.sort(inKindOrder), total };
   }, [entries, notes, onNavigate]);
 
   // An item that synced, or left the server, makes the last count wrong. The
@@ -1002,7 +994,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
       },
     ];
     const rows = kinds.filter((r) => r.count > 0);
-    return { rows: rows.sort(inOrder), total: cloudCount.total };
+    return { rows: rows.sort(inKindOrder), total: cloudCount.total };
   }, [cloudCount, openCloudRow]);
 
   // Which bar the panel opens on, remembered across visits and runs: a user who

@@ -1,6 +1,7 @@
 /* ── Groups Screen ── */
 
 .sp-screen {
+  --note-color: #f43f5e;
   position: relative;
   display: flex;
   flex-direction: row;
@@ -575,7 +576,7 @@
 
 .sp-source-chip--note {
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--note-color);
 }
 
 /* List-mode source indicator for clipboard cards (icon-only pill) */
@@ -598,7 +599,7 @@
 
 .sp-list-source-badge--note {
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--note-color);
 }
 
 /* ── Minimal card copy button (tiles mode) ── */

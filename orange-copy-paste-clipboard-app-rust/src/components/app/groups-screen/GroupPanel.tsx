@@ -6,21 +6,20 @@ import type {
   SyncInvite,
 } from "../../../types";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
-import { Button, IconButton } from "../../../design/Button";
+import { Button } from "../../../design/Button";
 import { SearchField } from "../../../design/Fields";
 import { Block, OpenRow, RowInfo, ToggleRow } from "../../../design/Rows";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { UserAvatar } from "../../UserAvatar";
 import {
   BlockIcon,
-  CloseIcon,
   CrownIcon,
-  PaletteIcon,
   ShieldIcon,
 } from "../../icons";
 import { personHue } from "../../../looks";
 import { MoreMenu } from "./ActionMenu";
-import GroupAvatar, { GroupLookPicker } from "./GroupAvatar";
+import { GroupLookPicker } from "./GroupAvatar";
+import { GroupHead, type TypeCount } from "./GroupHead";
 import MemberSecurity from "./MemberSecurity";
 import { ShareRules } from "./ShareRules";
 import { InviteRows } from "./InviteRows";
@@ -123,6 +122,8 @@ const Member: React.FC<{
  *  with nothing typed and no picker open. */
 export const GroupPanel: React.FC<{
   group: Group;
+  /** What is in it, by kind. */
+  kinds: TypeCount[];
   selfUserId: string | null;
   autocopy: boolean;
   onAutocopy: (enabled: boolean) => void;
@@ -146,6 +147,7 @@ export const GroupPanel: React.FC<{
   onClose?: () => void;
 }> = ({
   group,
+  kinds,
   selfUserId,
   autocopy,
   onAutocopy,
@@ -246,27 +248,19 @@ export const GroupPanel: React.FC<{
 
   return (
     <>
-      <header className="gp-head">
-        <GroupAvatar id={group.id} icon={icon} color={color} />
-        <span className="gp-head-text">
-          <span className="gp-name">{group.name}</span>
-          <span className="gp-sub">
-            {choosing
-              ? "Everyone here sees it"
-              : `${memberCount} member${memberCount === 1 ? "" : "s"}, ${onlineCount} online`}
-          </span>
-        </span>
-        {group.is_owner && !choosing && (
-          <IconButton size="regular" label="Change icon and color" onClick={() => setDraft({})}>
-            <PaletteIcon size="large" />
-          </IconButton>
-        )}
-        {onClose && !choosing && (
-          <IconButton size="regular" label="Close" onClick={onClose}>
-            <CloseIcon size="large" />
-          </IconButton>
-        )}
-      </header>
+      <GroupHead
+        group={group}
+        icon={icon}
+        color={color}
+        text={
+          choosing
+            ? "Everyone here sees it"
+            : `${memberCount} member${memberCount === 1 ? "" : "s"}, ${onlineCount} online`
+        }
+        kinds={kinds}
+        onLook={group.is_owner && !choosing ? () => setDraft({}) : undefined}
+        onClose={choosing ? undefined : onClose}
+      />
 
       <div className="sp-panel-scroll gp">
         {error && (

@@ -1,7 +1,7 @@
 {
   "src/components/app/App.css": 3,
   "src/components/app/clipboard-screen/entry-card/EntryCard.css": 19,
-  "src/components/app/groups-screen/GroupsScreen.css": 12,
+  "src/components/app/groups-screen/GroupsScreen.css": 7,
   "src/components/app/notes-screen/editor-engine/markdown.css": 36,
   "src/components/app/notes-screen/note-editor/note-editor.css": 9,
   "src/components/app/notifications/NotificationsPopout.css": 10,

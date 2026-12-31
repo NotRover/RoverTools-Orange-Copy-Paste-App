@@ -39,6 +39,13 @@ const TYPE_ICONS = {
 
 export type ItemType = keyof typeof TYPE_ICONS;
 
+/** The order kinds are shown in where they are counted. Fixed rather than by count, so
+ *  that nothing moves under the pointer when something is copied, and kinds with like
+ *  colors stand apart. */
+const KIND_ORDER = ["text", "image", "url", "html", "document", "folder", "video", "notes", "file"];
+export const inKindOrder = (a: { key: ItemType }, b: { key: ItemType }) =>
+  KIND_ORDER.indexOf(a.key) - KIND_ORDER.indexOf(b.key);
+
 /** The icon of an item type, the same one wherever the type is named. */
 export const TypeIcon: React.FC<IconProps & { type: ItemType }> = ({
   type,
