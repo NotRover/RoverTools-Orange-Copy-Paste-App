@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconPlus } from "@tabler/icons-react";
 import type { Group } from "../../../types";
 import { groupLook, hash } from "../../../looks";
+import NavIcon from "./NavIcon";
 
 /** How many group tiles the sidebar button piles up. */
 const SHOWN = 3;
@@ -62,7 +62,7 @@ const GroupStack: React.FC<{ signedIn: boolean; dotColor: string }> = ({ signedI
     return (
       <>
         <span className="nav-group-pile nav-group-pile--plus">
-          <IconPlus size={20} />
+          <NavIcon name="add" />
         </span>
         {dot}
       </>

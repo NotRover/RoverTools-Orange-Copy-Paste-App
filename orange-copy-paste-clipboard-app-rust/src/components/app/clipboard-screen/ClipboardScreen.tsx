@@ -15,7 +15,6 @@ import {
   NoResults,
 } from "./search-filter/SearchFilter";
 import { ActiveFilterStrip } from "./search-filter/FilterParts";
-import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   isInCloud,
   useEntrySyncStates,
@@ -211,7 +210,6 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const [collapsed, setCollapsed] = useStickySet("sc-collapsed-days");
 
   const viewportRef = useRef<HTMLDivElement>(null);
-  useCardCorners(viewportRef);
 
   // The entry being read in full, if any. Held as an id rather than the entry
   // so a live update (a label change, a sync badge) reaches the open panel.

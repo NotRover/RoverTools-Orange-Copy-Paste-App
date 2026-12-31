@@ -12,6 +12,12 @@
   gap: 0;
 }
 
+/* Light theme: one step lighter than the page, as in dark theme. Set here and
+   not on the theme, since the Groups side panels share --sidebar-bg. */
+[data-theme="light"] .sidebar {
+  --sidebar-bg: #f5f5f5;
+}
+
 .sidebar-logo {
   width: 36px;
   height: 36px;
@@ -26,9 +32,8 @@
 .sidebar-divider {
   width: 28px;
   border: none;
-  border-top: 1px solid var(--accent);
+  border-top: 1px solid var(--border-light);
   margin: 0 0 10px;
-  opacity: 0.6;
 }
 
 .sidebar-nav {
@@ -46,47 +51,151 @@
   gap: 4px;
 }
 
+/* ── Buttons ──
+   A filled icon on a soft tile of the button's own hue, as the group tiles
+   are drawn. Open, the tile turns the app's orange, whichever button
+   it is. The three states differ in strength
+   and size, so hovering never looks like the open screen. */
+
 .nav-btn {
+  --nav-hue: #8f8f8f;
+  --nav-ink: color-mix(in srgb, var(--nav-hue) 72%, #fff);
+  --nav-ink-hover: color-mix(in srgb, var(--nav-hue) 48%, #fff);
+  --nav-on-accent: color-mix(in srgb, var(--accent) 14%, #000);
   width: 38px;
   height: 38px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-muted);
+  color: var(--nav-ink);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.14s ease;
+  transition: color 0.14s ease-out;
   position: relative;
+  /* Keeps the tile, drawn behind the icon, inside this button. */
+  isolation: isolate;
 }
 
-/* The colour behind a button's face, opaque, for the rings that cut the group
-   tiles and the sync dot out of whatever they overlap. */
-.nav-btn {
-  --nav-ground: var(--sidebar-bg);
+.nav-btn--clipboard { --nav-hue: var(--accent); }
+.nav-btn--notes { --nav-hue: #ec407a; }
+.nav-btn--shortcuts { --nav-hue: #4caf50; }
+
+/* On the light ground the hues are darkened, so they still read. */
+[data-theme="light"] .nav-btn {
+  --nav-ink: color-mix(in srgb, var(--nav-hue) 60%, #000);
+  --nav-ink-hover: color-mix(in srgb, var(--nav-hue) 48%, #000);
+  --nav-on-accent: #fff;
+}
+
+/* The tile. */
+.nav-btn::before {
+  content: "";
+  position: absolute;
+  inset: 3px;
+  z-index: -1;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--nav-hue) 22%, var(--sidebar-bg));
+  transition:
+    background 0.14s ease-out,
+    transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+.nav-icon {
+  display: flex;
+  transition: transform 0.22s cubic-bezier(0.3, 1.5, 0.5, 1);
 }
 
 .nav-btn:hover {
-  --nav-ground: color-mix(in srgb, var(--accent) 8%, var(--sidebar-bg));
+  color: var(--nav-ink-hover);
+}
+
+.nav-btn:hover::before {
+  background: color-mix(in srgb, var(--nav-hue) 40%, var(--sidebar-bg));
+  transform: scale(1.1);
+}
+
+.nav-btn:hover .nav-icon {
+  transform: scale(1.08);
 }
 
 .nav-btn.active {
-  --nav-ground: color-mix(in srgb, var(--accent) 17%, var(--sidebar-bg));
+  color: var(--nav-on-accent);
 }
 
-/* The Groups button has no square or bar, like the account avatar: its face
-   is the pile itself. Open, the pile grows a little; hovering grows it a
-   little less. A click that opens it springs it: it presses in while held,
-   then overshoots and settles. Clicked while open, it stays still. */
-.nav-btn.nav-btn--groups,
-.nav-btn.nav-btn--groups:hover,
-.nav-btn.nav-btn--groups.active {
-  --nav-ground: var(--sidebar-bg);
-  background: transparent;
+.nav-btn.active::before {
+  background: var(--accent);
+  transform: scale(1.1);
 }
 
-.nav-btn.nav-btn--groups.active::before {
+/* Pressed: in at once, back out on the spring above. */
+.nav-btn:active::before {
+  transform: scale(0.88);
+  transition-duration: 0.08s;
+}
+
+.nav-btn:active .nav-icon {
+  transform: scale(0.84);
+  transition-duration: 0.08s;
+}
+
+.nav-btn:not(.active):active::before {
+  background: color-mix(in srgb, var(--nav-hue) 52%, var(--sidebar-bg));
+}
+
+.nav-btn:focus {
+  outline: none;
+}
+
+.nav-btn:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* Each icon moves once as its screen opens, in its own way. */
+.nav-btn.active .nav-icon--clipboard { animation: nav-squash 0.34s ease-out; }
+.nav-btn.active .nav-icon--notes { animation: nav-tilt 0.36s ease-out; }
+.nav-btn.active .nav-icon--shortcuts { animation: nav-tap 0.3s ease-out; }
+.nav-btn.active .nav-icon--settings { animation: nav-turn 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.nav-btn.active .nav-icon--bell {
+  animation: nav-ring 0.5s ease-out;
+  transform-origin: 50% 10%;
+}
+.nav-icon--turn { animation: nav-turn 0.4s cubic-bezier(0.2, 0.8, 0.3, 1); }
+
+@keyframes nav-squash {
+  40% { transform: scale(1.12, 0.86) translateY(1px); }
+  70% { transform: scale(0.96, 1.08); }
+}
+
+@keyframes nav-tilt {
+  35% { transform: rotate(-13deg); }
+  70% { transform: rotate(6deg); }
+}
+
+@keyframes nav-tap {
+  40% { transform: translateY(3px); }
+  75% { transform: translateY(-1px); }
+}
+
+@keyframes nav-ring {
+  20% { transform: rotate(18deg); }
+  45% { transform: rotate(-13deg); }
+  70% { transform: rotate(6deg); }
+}
+
+@keyframes nav-turn {
+  from { transform: rotate(-90deg); }
+}
+
+/* ── Groups ──
+   No tile of its own, like the account avatar: its face is the pile of the
+   first groups' tiles, and open, those turn orange. Hovering grows the pile and
+   opening grows it more. A click that opens it springs it: it presses in while
+   held, then overshoots and settles. Clicked while open, it stays still. */
+
+.nav-btn.nav-btn--groups::before {
   content: none;
 }
 
@@ -98,10 +207,18 @@
   transition: transform 0.45s cubic-bezier(0.34, 1.9, 0.5, 1);
 }
 
+/* With no groups, a plus on a tile like the other buttons'. */
 .nav-group-pile--plus {
+  inset: 3px;
   display: flex;
   align-items: center;
   justify-content: center;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--nav-hue) 22%, var(--sidebar-bg));
+}
+
+.nav-btn--groups.active .nav-group-pile--plus {
+  background: var(--accent);
 }
 
 .nav-btn--groups:hover .nav-group-pile {
@@ -117,19 +234,8 @@
   transition: transform 0.08s ease-out;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .nav-group-pile,
-  .nav-btn--groups:not(.active):active .nav-group-pile {
-    transition: none;
-  }
-}
-
-.nav-btn--groups .nav-sync-dot {
-  z-index: 2;
-}
-
-/* Groups: the first groups' tiles, piled like stickers. GroupStack places and tilts each one from its group's id; the
-   ring in the button's own colour keeps overlapping tiles apart. */
+/* GroupStack places and tilts each tile from its group's id; the ring in the
+   sidebar's own colour keeps overlapping tiles apart. */
 .nav-group-tile {
   position: absolute;
   width: 16px;
@@ -139,17 +245,25 @@
   align-items: center;
   justify-content: center;
   font-size: 11px;
-  box-shadow: 0 0 0 1.5px var(--nav-ground);
+  box-shadow: 0 0 0 1.5px var(--sidebar-bg);
   /* The group avatar's soft tint, mixed over the sidebar rather than see-through
      so overlapping tiles stay clean. In light theme the icon is darkened so pale
      hues (amber, lime) still read. */
   background: color-mix(in srgb, var(--group-hue) 24%, var(--sidebar-bg));
   color: color-mix(in srgb, var(--group-hue) 88%, #fff);
+  transition:
+    background 0.14s ease-out,
+    color 0.14s ease-out;
 }
 
 [data-theme="light"] .nav-group-tile {
   background: color-mix(in srgb, var(--group-hue) 22%, var(--sidebar-bg));
-  color: color-mix(in srgb, var(--group-hue) 68%, #000);
+  color: color-mix(in srgb, var(--group-hue) 60%, #000);
+}
+
+.nav-btn--groups.active .nav-group-tile {
+  background: var(--accent);
+  color: var(--nav-on-accent);
 }
 
 .nav-group-tile--one {
@@ -159,78 +273,45 @@
   font-size: 14px;
 }
 
-.nav-btn:focus {
-  outline: none;
-}
-
-.nav-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
-.nav-btn:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.nav-btn.active {
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-}
-
-.nav-btn.active::before {
-  content: "";
-  z-index: 1;
-  position: absolute;
-  left: 0;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 3px;
-  height: 20px;
-  border-radius: 0 2px 2px 0;
-  background: var(--accent);
-}
-
-
-/* Pending-invite count on the Account nav item. */
+/* Unread notifications on the bell. Dark digits in dark theme and a deeper
+   orange in light, since white on the accent is too faint at this size. */
 .nav-badge {
   position: absolute;
-  top: 3px;
-  right: 3px;
-  min-width: 14px;
-  height: 14px;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
   padding: 0 3px;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
-  color: #fff;
+  color: #140300;
   background: var(--accent);
   border-radius: 999px;
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
   pointer-events: none;
 }
 
-/* With the popout open the bell fills with --accent-dim-strong, and a solid
-   accent badge on that tint loses its edge. Inverting it - the sidebar ground
-   behind accent digits - keeps the count legible against the fill. */
-.nav-btn.active[data-notif-bell] .nav-badge {
-  background: var(--sidebar-bg);
-  color: var(--accent);
+[data-theme="light"] .nav-badge {
+  color: #fff;
+  background: #d92d0c;
 }
 
 /* Sync status on the Groups icon. The ring in the sidebar's own colour keeps
-   the dot apart from the icon strokes under it. */
+   the dot apart from the tiles under it. */
 .nav-sync-dot {
   position: absolute;
+  z-index: 2;
   right: 4px;
   bottom: 4px;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--nav-ground);
+  box-shadow: 0 0 0 2px var(--sidebar-bg);
   pointer-events: none;
 }
 
@@ -242,4 +323,13 @@
 @keyframes sidebar-sync-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-btn,
+  .nav-btn *,
+  .nav-btn::before {
+    animation: none !important;
+    transition: none !important;
+  }
 }

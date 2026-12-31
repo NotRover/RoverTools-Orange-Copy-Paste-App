@@ -1,8 +1,10 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { IconCheck, IconChevronRight, IconX } from "@tabler/icons-react";
+import { useKept } from "../../../kept";
 import { ChangedMark } from "./ChangedMark";
+import { readSecretFormats } from "./settingReads";
 import "./secretFormats.css";
 
 /* The token formats a secret is labelled by. Rust owns the list and the
@@ -33,26 +35,20 @@ export const SecretFormatsRow: React.FC<{
    *  changed mark in the Settings nav. */
   onChanged?: (changed: boolean) => void;
 }> = ({ onChanged }) => {
-  const [view, setView] = useState<FormatsView | null>(null);
+  const [view, setView] = useKept<FormatsView | null>("local:secret_formats", null);
   const [prefix, setPrefix] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [showBuiltin, setShowBuiltin] = useState(false);
 
-  const reload = useCallback(() => {
-    invoke<FormatsView>("secret_formats_get")
-      .then(setView)
-      .catch(() => {});
-  }, []);
-
   useEffect(() => {
-    reload();
+    void readSecretFormats();
     // The list can also change from another device, through settings sync.
-    const un = listen("clipboard:secret-formats-changed", reload);
+    const un = listen("clipboard:secret-formats-changed", () => void readSecretFormats());
     return () => {
       void un.then((f) => f());
     };
-  }, [reload]);
+  }, []);
 
   const changed =
     !!view && (view.custom.length > 0 || view.builtin.some((b) => !b.enabled));

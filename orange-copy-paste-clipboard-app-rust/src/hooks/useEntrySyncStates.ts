@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { usePendingRemovals } from "./pendingRemoval";
+import { KEPT, readInto, useKept } from "../kept";
 import { coalesce } from "../types";
 
 /** `refused`: the server would not take the item's last change. It stays that
@@ -36,10 +37,6 @@ const REFRESH_ON = [
  * entry. The entry model carries no sync-state field of its own, so the card's
  * cloud badge derives its state here rather than from the entry.
  */
-/** Fired on the document when the Settings screen flips the badge preference,
- *  so open screens drop or restore their badges without a remount. */
-export const SYNC_BADGE_SETTING_EVENT = "settings:sync-badges-changed";
-
 /**
  * Whether the card badges are switched on.
  *
@@ -49,41 +46,27 @@ export const SYNC_BADGE_SETTING_EVENT = "settings:sync-badges-changed";
  * unavailable to anything but the badge.
  */
 export function useSyncBadgesVisible(): boolean {
-  const [show, setShow] = useState(true);
-
+  const [show] = useKept("local:show_sync_badges", true);
   useEffect(() => {
-    invoke<boolean | null>("get_setting", { key: "show_sync_badges" })
-      .then((v) => setShow(v !== false))
-      .catch(() => setShow(true));
-    // Settings hands us the new value on the event, so a toggle takes effect
-    // without waiting on the write it just started.
-    const onChange = (e: Event) => {
-      const next = (e as CustomEvent<boolean>).detail;
-      if (typeof next === "boolean") setShow(next);
-    };
-    document.addEventListener(SYNC_BADGE_SETTING_EVENT, onChange);
-    return () => document.removeEventListener(SYNC_BADGE_SETTING_EVENT, onChange);
+    void readInto(
+      "local:show_sync_badges",
+      async () => (await invoke<boolean | null>("get_setting", { key: "show_sync_badges" })) !== false,
+    );
   }, []);
-
   return show;
 }
 
 export function useEntrySyncStates(): Record<string, EntrySyncState> {
-  const [states, setStates] = useState<Record<string, EntrySyncState>>({});
+  const [states] = useKept<Record<string, EntrySyncState>>(KEPT.entryStates, {});
   // Items whose server copy is waiting out an Undo toast read as not on the
   // account, so the badge clears on the click rather than five seconds later.
   const pendingGone = usePendingRemovals();
 
-  const refresh = useCallback(() => {
-    invoke<Record<string, EntrySyncState>>("sync_get_entry_states")
-      .then(setStates)
-      .catch(() => {
-        // Sync disabled or not signed in: no badges, which is correct.
-        setStates({});
-      });
-  }, []);
-
   useEffect(() => {
+    const refresh = () =>
+      void readInto(KEPT.entryStates, () =>
+        invoke<Record<string, EntrySyncState>>("sync_get_entry_states"),
+      );
     refresh();
     // One read per burst: a large Clear all queues one entry-queued event per
     // item, and a restore merges once per page and per blob.
@@ -100,7 +83,7 @@ export function useEntrySyncStates(): Record<string, EntrySyncState> {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [refresh]);
+  }, []);
 
   return useMemo(() => {
     if (pendingGone.size === 0) return states;

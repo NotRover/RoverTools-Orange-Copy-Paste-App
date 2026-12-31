@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { showToast, toastError } from "../components/app/toast/toastBus";
 import { listen } from "@tauri-apps/api/event";
-import { coalesce, type Group } from "../types";
+import { coalesce, type Group, type SyncUser } from "../types";
+import { KEPT, useKept } from "../kept";
+import { pendingShares, readGroups, readRemote, readShareMap, readUser } from "../reads";
 
 type ShareKind = "clipboard" | "note";
 
@@ -53,18 +55,12 @@ const REFRESH_ON = [
  * screens want one or the other, not both.
  */
 export function useRemoteEntryKeys(): Set<string> {
-  const [keys, setKeys] = useState<Set<string>>(() => new Set());
-
-  const refresh = useCallback(() => {
-    invoke<string[]>("sync_get_remote_entries")
-      .then((list) => setKeys(new Set(list)))
-      .catch(() => setKeys(new Set()));
-  }, []);
+  const [keys] = useKept<Set<string>>(KEPT.remote, new Set());
 
   useEffect(() => {
-    refresh();
+    void readRemote();
     // One read per burst: a restore merges once per page and per blob.
-    const refreshSoon = coalesce(refresh);
+    const refreshSoon = coalesce(() => void readRemote());
     const unlisteners: Array<() => void> = [];
     let cancelled = false;
     for (const event of REFRESH_ON) {
@@ -77,7 +73,7 @@ export function useRemoteEntryKeys(): Set<string> {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [refresh]);
+  }, []);
 
   return keys;
 }
@@ -89,39 +85,17 @@ export function useRemoteEntryKeys(): Set<string> {
  * events that can change it.
  */
 export function useGroupShares(): GroupShares {
-  const [groups, setGroups] = useState<Group[]>([]);
-  const [shares, setShares] = useState<Record<string, string[]>>({});
-  const [signedIn, setSignedIn] = useState(false);
-
-  // Items whose share command has not come back yet. A push emits merge events
-  // of its own, so a refresh can land on a snapshot taken before the click and
-  // uncheck what the user just checked; these values stay on top until the
-  // command settles.
-  const pending = useRef(new Map<string, string[]>());
-
-  const overlayPending = useCallback((map: Record<string, string[]>) => {
-    if (pending.current.size === 0) return map;
-    const next = { ...map };
-    for (const [key, ids] of pending.current) {
-      if (ids.length === 0) delete next[key];
-      else next[key] = ids;
-    }
-    return next;
-  }, []);
-
-  const refresh = useCallback(() => {
-    invoke<Record<string, string[]>>("sync_get_entry_shares")
-      .then((map) => setShares(overlayPending(map)))
-      .catch(() => setShares({}));
-    invoke<Group[]>("groups_cached")
-      .then(setGroups)
-      .catch(() => setGroups([]));
-    invoke<{ user_id: string } | null>("sync_get_user")
-      .then((u) => setSignedIn(!!u))
-      .catch(() => setSignedIn(false));
-  }, [overlayPending]);
+  const [groups] = useKept<Group[]>(KEPT.groups, []);
+  const [shares, setShares] = useKept<Record<string, string[]>>(KEPT.shares, {});
+  const [user] = useKept<SyncUser | null>(KEPT.user, null);
+  const signedIn = user !== null;
 
   useEffect(() => {
+    const refresh = () => {
+      void readShareMap();
+      void readGroups();
+      void readUser();
+    };
     refresh();
     // One read per burst: a restore merges once per page and per blob.
     const refreshSoon = coalesce(refresh);
@@ -137,7 +111,7 @@ export function useGroupShares(): GroupShares {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [refresh]);
+  }, []);
 
   // Applied locally first so the chip and the checkmark move with the click;
   // a failed command puts the old set back and says so.
@@ -145,7 +119,7 @@ export function useGroupShares(): GroupShares {
     (kind: ShareKind, id: string, groupIds: string[]) => {
       const key = `${kind}:${id}`;
       const previous = shares[key];
-      pending.current.set(key, groupIds);
+      pendingShares.set(key, groupIds);
       setShares((prev) => {
         const next = { ...prev };
         if (groupIds.length === 0) delete next[key];
@@ -167,10 +141,10 @@ export function useGroupShares(): GroupShares {
           toastError("Could not change sharing", e);
         })
         .finally(() => {
-          pending.current.delete(key);
+          pendingShares.delete(key);
         });
     },
-    [shares],
+    [shares, setShares],
   );
 
   const groupName = useCallback(

@@ -1,15 +1,13 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
-import {
-  IconCloudUp,
-  IconHistory,
-  IconUserCircle,
-} from "@tabler/icons-react";
+import { IconCloudUp, IconHistory } from "@tabler/icons-react";
 import { formatBytes, timeAgo } from "../../../types";
 import type { SyncDevice, SyncIndicator, SyncQuota, SyncStatusInfo, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
+import { KEPT, useKept } from "../../../kept";
+import { prefetchAccount, readStatus, readUser } from "../../../reads";
+import NavIcon from "./NavIcon";
 import "./accountStatus.css";
 
 /* The account at the foot of the sidebar: the ring round the avatar is the
@@ -20,8 +18,6 @@ import "./accountStatus.css";
 const OPEN_DELAY_MS = 250;
 /** Grace to move from the avatar onto the card (for Retry). */
 const CLOSE_DELAY_MS = 200;
-/** Devices and usage ask the server; one read serves hovers this close. */
-const SERVER_FRESH_MS = 60_000;
 /** Other devices listed by name before "and N more". */
 const MAX_DEVICES = 3;
 
@@ -125,22 +121,25 @@ interface Props {
 }
 
 export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, onOpenAccount }) => {
-  const [user, setUser] = useState<SyncUser | null>(null);
+  const [user] = useKept<SyncUser | null>(KEPT.user, null);
   const [open, setOpen] = useState(false);
-  const [status, setStatus] = useState<SyncStatusInfo | null>(null);
-  const [devices, setDevices] = useState<SyncDevice[] | null>(null);
-  const [quota, setQuota] = useState<SyncQuota | null>(null);
+  const [status] = useKept<SyncStatusInfo | null>(KEPT.status, null);
+  const [devices] = useKept<SyncDevice[] | null>(KEPT.devices, null);
+  const [quota] = useKept<SyncQuota | null>(KEPT.quota, null);
   const [retrying, setRetrying] = useState(false);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const serverAt = useRef(0);
 
   const later = (fn: () => void, ms: number) => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(fn, ms);
   };
-  const hoverIn = () => later(() => setOpen(true), open ? 0 : OPEN_DELAY_MS);
+  // Reads as the pointer arrives, so the delay before opening is not wasted.
+  const hoverIn = () => {
+    if (!open) prefetchAccount();
+    later(() => setOpen(true), open ? 0 : OPEN_DELAY_MS);
+  };
   const hoverOut = () => later(() => setOpen(false), CLOSE_DELAY_MS);
   useEffect(
     () => () => {
@@ -150,51 +149,21 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   );
 
   useEffect(() => {
-    if (!signedIn) {
-      setUser(null);
-      setOpen(false);
-      return;
-    }
-    invoke<SyncUser | null>("sync_get_user")
-      .then(setUser)
-      .catch(() => {});
+    if (signedIn) void readUser();
+    else setOpen(false);
   }, [signedIn]);
 
   useEffect(() => {
-    const un = listen<SyncUser>("sync:session-restored", (e) => setUser(e.payload));
-    return () => {
-      void un.then((f) => f());
-    };
-  }, []);
-
-  // The details are read when the card opens and while it stays open; what
-  // asks the server (devices, usage) reuses a recent read.
-  const refresh = useCallback(() => {
-    invoke<SyncStatusInfo>("sync_get_status")
-      .then(setStatus)
-      .catch(() => {});
-  }, []);
-
-  useEffect(() => {
     if (!open) return;
-    refresh();
-    if (Date.now() - serverAt.current > SERVER_FRESH_MS) {
-      serverAt.current = Date.now();
-      const retryNext = () => {
-        serverAt.current = 0;
-      };
-      invoke<SyncDevice[]>("sync_list_devices").then(setDevices).catch(retryNext);
-      invoke<SyncQuota>("sync_get_quota").then(setQuota).catch(retryNext);
-    }
-    const t = setInterval(refresh, 5000);
+    const t = setInterval(() => void readStatus(), 5000);
     return () => clearInterval(t);
-  }, [open, refresh]);
+  }, [open]);
 
   // A state change while open (back online, say) is reflected at once.
   useEffect(() => {
-    if (open) refresh();
+    if (open) void readStatus();
     if (syncState !== "offline") setRetrying(false);
-  }, [syncState, open, refresh]);
+  }, [syncState, open]);
 
   useLayoutEffect(() => {
     if (!open || !buttonRef.current) return;
@@ -216,10 +185,12 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
       <button
         className={`nav-btn ${active ? "active" : ""}`}
         onClick={onOpenAccount}
+        aria-label="Account and sync - Not signed in"
+        aria-current={active ? "page" : undefined}
         data-tooltip="Account and sync - Not signed in"
         data-tooltip-pos="right"
       >
-        <IconUserCircle size={22} />
+        <NavIcon name="account" />
       </button>
     );
   }
@@ -262,6 +233,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
         onFocus={hoverIn}
         onBlur={hoverOut}
         aria-label={`Account and sync: ${label}`}
+        aria-current={active ? "page" : undefined}
       >
         <UserAvatar
           className="sbacct-pic"
@@ -269,6 +241,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
           label={user?.display_name || user?.email || ""}
           glyphSize={13}
         />
+        <span className="nav-sync-dot" aria-hidden />
       </button>
 
       {open &&

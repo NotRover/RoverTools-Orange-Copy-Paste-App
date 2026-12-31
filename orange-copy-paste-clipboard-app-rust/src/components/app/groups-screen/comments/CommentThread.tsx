@@ -17,6 +17,7 @@ import { userError } from "../../../../userError";
 import { UserAvatar } from "../../../UserAvatar";
 import { deferDestructive, toastError } from "../../toast/toastBus";
 import { usePendingRemovals } from "../../../../hooks/pendingRemoval";
+import { commentsKey, kept, useKept } from "../../../../kept";
 import "./CommentThread.css";
 
 /** A mention as it is written into the body: `@[Ada Lovelace](uuid)`.
@@ -32,20 +33,7 @@ const MAX_LEN = 500;
 /** Comments are read a page at a time, newest last, the way a chat reads. */
 const PAGE = 20;
 
-/** Threads already read, kept for as long as the app runs.
- *
- *  Reopening a thread showed a spinner and then the same comments it showed a
- *  second ago. The cache is what the panel draws immediately; the request
- *  still goes out behind it, so a thread another device changed while this one
- *  had it closed corrects itself without anyone waiting. Live events keep
- *  entries current while a thread is shut, which is why this can be trusted
- *  enough to show first.
- *
- *  Plaintext, so it is memory only - nothing here reaches disk. */
-const cache = new Map<string, GroupComment[]>();
-
-const cacheKey = (groupId: string, entryType: string, clientId: string) =>
-  `${groupId}:${entryType}:${clientId}`;
+const NONE: GroupComment[] = [];
 
 type Segment =
   | { kind: "text"; text: string }
@@ -452,14 +440,21 @@ const CommentThread: React.FC<{
   onCountChange,
   onClose,
 }) => {
-  const key = cacheKey(groupId, entryType, clientId);
-  const [comments, setComments] = useState<GroupComment[]>(
-    () => cache.get(key) ?? [],
+  // Null until the first read. After that the panel opens on what it already
+  // has and refreshes underneath. Plaintext, so it is kept in memory only.
+  const [known, setKnown] = useKept<GroupComment[] | null>(
+    commentsKey(groupId, entryType, clientId),
+    null,
   );
-  // Only the first read of a thread is a wait. After that the panel opens on
-  // what it already has and refreshes underneath.
-  const [loading, setLoading] = useState(!cache.has(key));
+  const comments = known ?? NONE;
+  const setComments = useCallback(
+    (next: (prev: GroupComment[]) => GroupComment[]) =>
+      // Until the first read lands there is no list to change.
+      setKnown((prev) => prev && next(prev)),
+    [setKnown],
+  );
   const [error, setError] = useState<string | null>(null);
+  const loading = known === null;
   // How many of the newest comments are on screen. Older ones are fetched
   // already - the thread arrives whole - so a page here is about how much a
   // reader is asked to take in at once, not about what the network carries.
@@ -472,15 +467,8 @@ const CommentThread: React.FC<{
     [members],
   );
 
-  // Whatever is on screen is what the next open should start from, including
-  // comments that arrived over the socket while this thread was open.
-  useEffect(() => {
-    cache.set(key, comments);
-  }, [key, comments]);
-
   useEffect(() => {
     let live = true;
-    setLoading(!cache.has(key));
     setError(null);
     invoke<GroupComment[]>("group_comments_list", {
       groupId,
@@ -488,20 +476,18 @@ const CommentThread: React.FC<{
       entryType,
     })
       .then((rows) => {
-        if (live) setComments(rows);
+        if (live) setKnown(rows);
       })
       .catch((e) => {
         // A failed refresh of a thread already on screen is not worth
         // replacing that thread with an error.
-        if (live && !cache.has(key)) setError(userError(e, "Could not load the comments. Try again."));
-      })
-      .finally(() => {
-        if (live) setLoading(false);
+        if (live && !kept(commentsKey(groupId, entryType, clientId)))
+          setError(userError(e, "Could not load the comments. Try again."));
       });
     return () => {
       live = false;
     };
-  }, [groupId, clientId, entryType, key]);
+  }, [groupId, clientId, entryType, setKnown]);
 
   // Live updates. Both events reach every member of the group, so each one is
   // narrowed to this thread before it touches the list.
@@ -534,7 +520,7 @@ const CommentThread: React.FC<{
       void added.then((un) => un());
       void removed.then((un) => un());
     };
-  }, [groupId, clientId, entryType]);
+  }, [groupId, clientId, entryType, setComments]);
 
   // What is on screen, which is what the chip should say: a comment inside its
   // undo window is already gone as far as the reader is concerned.

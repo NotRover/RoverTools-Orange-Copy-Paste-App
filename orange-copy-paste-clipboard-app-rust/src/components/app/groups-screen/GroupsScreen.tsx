@@ -20,6 +20,7 @@ import type {
   GroupMember,
   SyncInvite,
   SyncInviteList,
+  SyncUser,
 } from "../../../types";
 import {
   coalesce,
@@ -37,7 +38,6 @@ import {
 import { UserAvatar } from "../../UserAvatar";
 import { EntryTypePill, TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import Topbar, { SortDropdown, LayoutSegment } from "../topbar/Topbar";
-import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   CheckIcon,
   MultiSelectIcon,
@@ -55,6 +55,19 @@ import {
   useCommentCounts,
   type CommentMark,
 } from "./comments/useCommentCounts";
+import { isKept, KEPT, sameSession, useKept } from "../../../kept";
+import {
+  prefetchGroup,
+  readGroups,
+  readGroupSettings,
+  readInvites,
+  readPendingJoins,
+  readRemoved,
+  readSendFilters,
+  readShares,
+  readUser,
+  SELECTED_GROUP_KEY,
+} from "../../../reads";
 import BulkActionsBar from "../clipboard-screen/bulk-actions/BulkActionsBar";
 import { sanitizeHtml } from "../clipboard-screen/sanitize-html";
 import type { ClipboardLayout } from "../topbar/Topbar";
@@ -874,6 +887,7 @@ const CommentChip: React.FC<{
         .join(" ")}
       // The chip is inside a card that selects on click, and reading a thread
       // is not selecting the thing it is about.
+      onPointerEnter={() => pop?.prefetch(clientId, entryType)}
       onClick={(e) => {
         e.stopPropagation();
         pop?.toggle(clientId, entryType, e.currentTarget);
@@ -2230,35 +2244,20 @@ const RulesPlaceholder: React.FC<{ hasGroups: boolean }> = ({ hasGroups }) => (
   </div>
 );
 
-// ── Cross-visit cache ─────────────────────────────────────────────────
+const NO_INVITES: SyncInviteList = { sent: [], received: [] };
 
-/** The screen unmounts when you switch away, so every visit used to start
- *  from empty and paint "No groups yet" until the first round trip came back.
- *  This keeps the last answer so a return visit renders it immediately and
- *  the fetch only corrects it. */
-const cache: {
-  loaded: boolean;
-  groups: Group[];
-  selfUserId: string | null;
-  shares: Record<string, string[]>;
-  remote: string[];
-  invites: SyncInviteList;
-  filters: Record<string, SendFilter>;
-  autocopy: Record<string, boolean>;
-  showRemoved: Record<string, boolean>;
-} = {
-  loaded: false,
-  groups: [],
-  selfUserId: null,
-  shares: {},
-  remote: [],
-  invites: { sent: [], received: [] },
-  filters: {},
-  autocopy: {},
-  showRemoved: {},
-};
-
-const SELECTED_KEY = "groups-selected";
+/** What the first drawing needs. With all of it kept, nothing is waited for. */
+const FIRST_DRAWING = [
+  KEPT.groups,
+  KEPT.user,
+  KEPT.shares,
+  KEPT.remote,
+  KEPT.owners,
+  KEPT.removed,
+  KEPT.sendFilters,
+  KEPT.autocopy,
+  KEPT.showRemoved,
+];
 
 /** Longest the screen stays hidden waiting for its local reads. */
 const READY_MAX_MS = 400;
@@ -2331,40 +2330,38 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   joinCode,
   onJoinCodeConsumed,
 }) => {
-  const [groups, setGroups] = useState<Group[]>(cache.groups);
+  const [groups, setGroups] = useKept<Group[]>(KEPT.groups, []);
   // The event listeners below are registered once, so they cannot read `groups`
   // from their own closure without going stale. They name a group by id.
   const groupsRef = useRef<Group[]>(groups);
   groupsRef.current = groups;
-  const [loaded, setLoaded] = useState(cache.loaded);
+  const [loaded, setLoaded] = useKept<boolean>(KEPT.groupsLoaded, false);
   // Hidden until what this device already knows has been read. Those answers come
   // back one by one, and each would move what is on screen.
-  const [ready, setReady] = useState(false);
+  const [ready, setReady] = useState(() => FIRST_DRAWING.every(isKept));
   const screenRef = useRef<HTMLDivElement>(null);
   const [listWidth, setListWidth] = useState(() => readWidth(LIST_PANE));
   const [rulesWidth, setRulesWidth] = useState(() => readWidth(RULES_PANE));
   const [dragging, setDragging] = useState<"list" | "rules" | null>(null);
-  const [selfUserId, setSelfUserId] = useState<string | null>(cache.selfUserId);
+  const [user] = useKept<SyncUser | null>(KEPT.user, null);
+  const selfUserId = user?.user_id ?? null;
   // Auth, not connectivity: a signed-in device that is offline can still be
   // shown its groups, but nothing that needs the server should be offered.
   const signedIn = selfUserId !== null;
   // "clipboard:{id}" / "note:{id}" -> group ids the item is shared into.
-  const [entryShares, setEntryShares] = useState<Record<string, string[]>>(
-    cache.shares,
-  );
+  const [entryShares] = useKept<Record<string, string[]>>(KEPT.shares, {});
   // Same keys, for the items another member wrote. Anything absent went out
   // from this account, which is also the right answer while sync is off.
-  const [remoteKeys, setRemoteKeys] = useState<Set<string>>(
-    () => new Set(cache.remote),
-  );
+  const [remoteKeys] = useKept<Set<string>>(KEPT.remote, new Set());
   // Same keys again, mapping to the account that wrote the item. Only received
   // items are recorded, so a miss means this account shared it.
-  const [entryOwners, setEntryOwners] = useState<Record<string, string>>({});
+  const [entryOwners] = useKept<Record<string, string>>(KEPT.owners, {});
   // Items that were taken out of a group. Same keys again; the feed shows these
   // as placeholders so a removal is visible to everyone who saw the item.
-  const [deletedMarkers, setDeletedMarkers] = useState<
-    Record<string, DeletedMarker>
-  >({});
+  const [deletedMarkers] = useKept<Record<string, DeletedMarker>>(
+    KEPT.removed,
+    {},
+  );
   // Keys whose removal is waiting out an Undo toast. Everything below subtracts
   // them from what it draws, so a click takes the row away at once while the
   // call itself is still pending, and a refresh landing mid-toast cannot put it
@@ -2372,16 +2369,16 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const pendingGone = usePendingRemovals();
   // Reopens on the group you left, which is usually the one you want again.
   const [selectedId, setSelectedId] = useState<string | null>(() =>
-    localStorage.getItem(SELECTED_KEY),
+    localStorage.getItem(SELECTED_GROUP_KEY),
   );
-  const [invites, setInvites] = useState<SyncInviteList>(cache.invites);
+  const [invites, setInvites] = useKept<SyncInviteList>(KEPT.invites, NO_INVITES);
   // People waiting to be let in, across every group this account may approve
   // for. Not cached: a request answered on another device should not reappear
   // here on the strength of a stale list.
   const [joinRequests, setJoinRequests] = useState<GroupJoinRequest[]>([]);
   // Our own outstanding knocks. These groups are not memberships, so they are
   // absent from `groups_list` and would otherwise be nothing on screen at all.
-  const [pendingJoins, setPendingJoins] = useState<PendingJoin[]>([]);
+  const [pendingJoins] = useKept<PendingJoin[]>(KEPT.pendingJoins, []);
   const [invitesOpen, setInvitesOpen] = useState(false);
   const [invitesAnchor, setInvitesAnchor] = useState({ x: 0, y: 0 });
   // Answering the last one takes the button away with it, so the popover has
@@ -2392,16 +2389,19 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   useEffect(() => {
     if (invitesEmpty) setInvitesOpen(false);
   }, [invitesEmpty]);
-  const [sendFilters, setSendFilters] = useState<Record<string, SendFilter>>(
-    cache.filters,
+  const [sendFilters, setSendFilters] = useKept<Record<string, SendFilter>>(
+    KEPT.sendFilters,
+    {},
   );
-  const [autocopy, setAutocopy] = useState<Record<string, boolean>>(
-    cache.autocopy,
+  const [autocopy, setAutocopy] = useKept<Record<string, boolean>>(
+    KEPT.autocopy,
+    {},
   );
   // Whether this group's feed keeps the placeholders for removed items. On by
   // default: a row vanishing with no trace is the confusing case.
-  const [showRemoved, setShowRemoved] = useState<Record<string, boolean>>(
-    cache.showRemoved,
+  const [showRemoved, setShowRemoved] = useKept<Record<string, boolean>>(
+    KEPT.showRemoved,
+    {},
   );
   // Two homes, because there are two panels. `groupError` belongs to whatever
   // group is open and renders inside its detail panel; `listError` belongs to
@@ -2429,7 +2429,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // before the feed paints. Another group's feed starts at the top: a
   // notification can switch groups and close the item in one go.
   const feedScrollRef = useRef<HTMLDivElement>(null);
-  useCardCorners(feedScrollRef);
   const feedScroll = useRef<{ groupId: string | null; top: number } | null>(
     null,
   );
@@ -2529,9 +2528,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           "info",
         );
         // Read again: a marker can also hold placeholders for other groups.
-        invoke<Record<string, DeletedMarker>>("sync_get_deleted_markers")
-          .then(setDeletedMarkers)
-          .catch(() => {});
+        void readRemoved();
       })
       .catch((e) => toastError("Could not clear the placeholders", e));
   }, [selected]);
@@ -2719,27 +2716,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     return () => document.removeEventListener("mousedown", handler);
   }, [filtersOpen]);
 
-  // Both maps move together - a merge changes where an item is and where it
-  // came from - so they share one refresh and one set of listeners.
-  const refreshShares = useCallback(
-    () =>
-      Promise.all([
-        invoke<Record<string, string[]>>("sync_get_entry_shares")
-          .then(setEntryShares)
-          .catch(() => {}),
-        invoke<string[]>("sync_get_remote_entries")
-          .then((keys) => setRemoteKeys(new Set(keys)))
-          .catch(() => {}),
-        invoke<Record<string, string>>("sync_get_entry_owners")
-          .then(setEntryOwners)
-          .catch(() => {}),
-        invoke<Record<string, DeletedMarker>>("sync_get_deleted_markers")
-          .then(setDeletedMarkers)
-          .catch(() => {}),
-      ]).then(() => {}),
-    [],
-  );
-
   // Removing from a group is confirmed the same way a delete is, with its own
   // "Don't ask again". Holds what the copy needs - the group, and how many of
   // the targets are the user's own vs another member's (an owner takedown) so
@@ -2764,9 +2740,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // deletion - whoever shared it keeps their own copy, the group stops carrying
   // it, and everyone here gets a placeholder in its place.
   //
-  // Sits below `refreshShares` because it needs it: the row leaves the feed on
-  // the click and the call itself waits out the Undo toast, so Undo has to put
-  // the feed back.
+  // The row leaves the feed on the click and the call itself waits out the Undo
+  // toast, so Undo has to put the feed back.
   const handleRemoveFromGroup = useCallback(
     (clientId: string, entryType: "clipboard" | "note") => {
       if (!selected) return;
@@ -2787,7 +2762,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             } finally {
               // Re-read before returning: the hint is released the moment this
               // resolves, and the feed goes back to reading the share map.
-              await refreshShares();
+              await readShares();
             }
           },
           {
@@ -2811,14 +2786,8 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         proceed,
       );
     },
-    [selected, refreshShares, guardRemove, remoteKeys, ownerFor],
+    [selected, guardRemove, remoteKeys, ownerFor],
   );
-
-  const refreshInvites = useCallback(() => {
-    invoke<SyncInviteList>("sync_list_invites")
-      .then(setInvites)
-      .catch(() => {});
-  }, []);
 
   // Requests are per group, and only for groups the server says we may approve
   // for - `i_can_approve` is its answer, not a rule re-derived here. Takes the
@@ -2841,24 +2810,21 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       .catch(() => {});
   }, []);
 
-  const refreshPendingJoins = useCallback(() => {
-    invoke<PendingJoin[]>("group_my_join_requests")
-      .then(setPendingJoins)
-      .catch(() => {});
-  }, []);
-
   // Reads the server and recovers keyrings on the way, so it is the mount
   // path and the answer to a real membership change - not to presence ticks.
   const reloadGroups = useCallback(() => {
+    const live = sameSession();
     invoke<Group[]>("groups_list")
       .then((list) => {
+        // Asked before a sign-out: not this account's groups.
+        if (!live()) return;
         setGroups(list);
         setLoaded(true);
         refreshJoinRequests(list);
-        refreshPendingJoins();
+        void readPendingJoins();
       })
       .catch(() => setLoaded(true));
-  }, [refreshJoinRequests, refreshPendingJoins]);
+  }, [refreshJoinRequests, setGroups, setLoaded]);
 
   // Everything this screen shows that comes from the server. Groups, members
   // and invites arrive over REST, not the socket, so nothing on screen updates
@@ -2868,36 +2834,9 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // Resolves once the reads that stay on this device are in.
   const reloadAll = useCallback(() => {
     reloadGroups();
-    refreshInvites();
-    const filters = invoke<Record<string, SendFilter>>("group_get_send_filters")
-      .then(setSendFilters)
-      .catch(() => {});
-    const user = invoke<{ user_id: string } | null>("sync_get_user")
-      .then((u) => setSelfUserId(u?.user_id ?? null))
-      .catch(() => setSelfUserId(null));
-    return Promise.all([refreshShares(), filters, user]);
-  }, [reloadGroups, refreshShares, refreshInvites]);
-
-  // Auto-copy and the placeholder toggle are per device, so both are read from
-  // local settings per group.
-  const settingsRead = useRef(0);
-  const readGroupSettings = useCallback(async (list: Group[]) => {
-    const read = ++settingsRead.current;
-    const get = (key: string) =>
-      invoke<boolean | null>("get_setting", { key }).catch(() => null);
-    const rows = await Promise.all(
-      list.map(async ({ id }) => {
-        const [copy, removed] = await Promise.all([
-          get(`group_autocopy:${id}`),
-          get(`group_show_removed:${id}`),
-        ]);
-        return { id, copy: copy === true, removed: removed !== false };
-      }),
-    );
-    if (read !== settingsRead.current) return;
-    setAutocopy(Object.fromEntries(rows.map((r) => [r.id, r.copy])));
-    setShowRemoved(Object.fromEntries(rows.map((r) => [r.id, r.removed])));
-  }, []);
+    void readInvites();
+    return Promise.all([readShares(), readSendFilters(), readUser()]);
+  }, [reloadGroups]);
 
   useEffect(() => {
     // The local list lands in one call, while groups_list goes to the server
@@ -2913,19 +2852,19 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       Promise.all([known, reloadAll()]),
       new Promise((done) => setTimeout(done, READY_MAX_MS)),
     ]).then(() => setReady(true));
-  }, [syncConnected, reloadAll, readGroupSettings]);
+  }, [syncConnected, reloadAll, setGroups]);
 
   useWindowRefocus(reloadAll, NETWORK_REFOCUS_MS);
 
   useEffect(() => {
     void readGroupSettings(groups);
-  }, [groups, readGroupSettings]);
+  }, [groups]);
 
   // Where an item went lives outside the item model, so it needs its own
   // refresh whenever something is pushed or merged.
   useEffect(() => {
     // One read per burst: a restore merges once per page and per blob.
-    const refreshSoon = coalesce(() => void refreshShares());
+    const refreshSoon = coalesce(() => void readShares());
     const unlisteners: Array<() => void> = [];
     let cancelled = false;
     for (const event of [
@@ -2943,7 +2882,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [refreshShares]);
+  }, []);
 
   // Group events. Presence only moved a dot, and a changed list is already in
   // the cache, so both re-read that instead of paying for a full reconcile.
@@ -2959,9 +2898,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     for (const event of ["group:presence-changed", "group:list-changed"]) {
       track(
         listen(event, () => {
-          invoke<Group[]>("groups_cached")
-            .then(setGroups)
-            .catch(() => {});
+          void readGroups();
         }),
       );
     }
@@ -3012,10 +2949,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       }),
     );
     track(
-      listen("sync:invite-updated", () => {
-        refreshInvites();
-        reloadGroups();
-      }),
+      listen("sync:invite-updated", reloadGroups),
     );
     // Somebody used a code or a join link. Only people who may approve are sent
     // this, so anything arriving is ours to answer.
@@ -3031,7 +2965,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         "sync:join-decided",
         (event) => {
           reloadGroups();
-          refreshPendingJoins();
+          void readPendingJoins();
           if (event.payload.status === "approved") return;
           showToast("Your request to join was turned down.", "error", {
             key: `join-declined:${event.payload.group_id}`,
@@ -3051,7 +2985,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           sent: prev.sent.filter((i) => i.id !== gone),
           received: prev.received.filter((i) => i.id !== gone),
         }));
-        refreshInvites();
         reloadGroups();
       }),
     );
@@ -3059,30 +2992,16 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [reloadGroups, refreshInvites]);
+  }, [reloadGroups, setInvites]);
 
   useEffect(() => {
     setDetailItem(null);
     setGroupError(null);
   }, [selectedId]);
 
-  // Keep the next visit's starting point current. Assignments only, so it can
-  // run every render without a dependency list to keep in sync.
   useEffect(() => {
-    cache.loaded = loaded;
-    cache.groups = groups;
-    cache.selfUserId = selfUserId;
-    cache.shares = entryShares;
-    cache.remote = [...remoteKeys];
-    cache.invites = invites;
-    cache.filters = sendFilters;
-    cache.autocopy = autocopy;
-    cache.showRemoved = showRemoved;
-  });
-
-  useEffect(() => {
-    if (selectedId) localStorage.setItem(SELECTED_KEY, selectedId);
-    else localStorage.removeItem(SELECTED_KEY);
+    if (selectedId) localStorage.setItem(SELECTED_GROUP_KEY, selectedId);
+    else localStorage.removeItem(SELECTED_GROUP_KEY);
   }, [selectedId]);
 
   // Report the open group to Rust so os_notify can tell "you are reading this
@@ -3279,7 +3198,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
           } finally {
             // Re-read before returning: the hints are released the moment this
             // resolves, and the feed goes back to reading the share map.
-            await refreshShares();
+            await readShares();
           }
         },
         {
@@ -3308,7 +3227,6 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     selected,
     multiSelect,
     canRemoveKey,
-    refreshShares,
     guardRemove,
     remoteKeys,
     ownerFor,
@@ -3463,7 +3381,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             "success",
           );
         }
-        refreshPendingJoins();
+        void readPendingJoins();
         reloadGroups();
       } catch (e) {
         setListError(errMsg(e, "That code did not work. Check it, or ask for a new invite link."));
@@ -3471,7 +3389,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         setFormLoading(false);
       }
     },
-    [reloadGroups, refreshPendingJoins, showToast],
+    [reloadGroups, showToast],
   );
 
   // Leaving, deleting and removing a member all reach the server and none of
@@ -3564,7 +3482,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       setGroupError(null);
       try {
         await invoke("sync_send_invite", { groupId, email });
-        refreshInvites();
+        void readInvites();
       } catch (e) {
         // `sync_send_invite` already turned the status into a reason the owner
         // can act on, so this shows it instead of guessing from the text - the
@@ -3577,7 +3495,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         showToast(msg, "error");
       }
     },
-    [refreshInvites],
+    [],
   );
 
   const handleSetAutocopy = useCallback(
@@ -3654,13 +3572,13 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       setListError(null);
       try {
         await invoke("sync_accept_invite", { inviteId });
-        refreshInvites();
+        void readInvites();
         reloadGroups();
       } catch (e) {
         setListError(errMsg(e, "Could not accept the invite."));
       }
     },
-    [refreshInvites, reloadGroups],
+    [reloadGroups],
   );
 
   // An invite that is turned down or pulled back is gone for good - the only
@@ -3676,7 +3594,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             setListError(errMsg(e, "Could not decline the invite."));
             throw e;
           } finally {
-            await refreshInvites();
+            await readInvites();
           }
         },
         {
@@ -3686,7 +3604,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         },
       );
     },
-    [refreshInvites],
+    [],
   );
 
   const handleRevokeInvite = useCallback(
@@ -3700,7 +3618,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
             setGroupError(errMsg(e, "Could not withdraw the invite."));
             throw e;
           } finally {
-            await refreshInvites();
+            await readInvites();
           }
         },
         {
@@ -3710,7 +3628,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         },
       );
     },
-    [refreshInvites],
+    [],
   );
 
   // Approving hands over the Group Key: Rust wraps our ring for the requester's
@@ -4417,6 +4335,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                       <button
                         key={group.id}
                         className={`sp-group-card${isActive ? " active" : ""}`}
+                        onPointerEnter={() => void prefetchGroup(group.id)}
                         onClick={() => setSelectedId(group.id)}
                       >
                         <GroupAvatar

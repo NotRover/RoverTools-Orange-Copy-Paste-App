@@ -20,14 +20,13 @@ import {
 import { BellIcon } from "../../icons";
 import { isLinux } from "../../../platform";
 import { useUpdater } from "../../../hooks/useUpdater";
-import { SYNC_BADGE_SETTING_EVENT } from "../../../hooks/useEntrySyncStates";
 import {
   CONFIRM_SYNC_DELETE_KEY,
   CONFIRM_GROUP_REMOVE_KEY,
   CONFIRM_CLOUD_REMOVE_KEY,
 } from "../../../confirmDelete";
 import {
-  CARD_CLICK_SETTING_EVENT,
+  CLICK_TO_VIEW,
   CARD_CLICK_SETTING_KEY,
 } from "../../../hooks/useCardClickAction";
 import { configureSounds, playCue } from "../../../sounds";
@@ -39,6 +38,8 @@ import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
 import ShortcutRecorder from "./ShortcutRecorder";
 import { useHotkeys } from "../../../hooks/useHotkeys";
+import { useKept } from "../../../kept";
+import { readSettings, useSwitch } from "./settingReads";
 import type { HotkeysConfig } from "../../../types";
 import "./SettingsScreen.css";
 
@@ -220,96 +221,56 @@ const DEFAULTS = {
 const SettingsScreen: React.FC = () => {
   // ── General settings ───────────────────────────────────────────
   const [pasteSlots, setPasteSlots] = useState(readSlots);
-  const [keepHistory, setKeepHistory] = useState(true);
+  const [keepHistory, setKeepHistory] = useSwitch("keep_history");
   // Encryption at rest: the setting, whether the key is in use this launch,
   // and the in-flight rewrite of every row (seconds on a large history).
-  const [encryptAtRest, setEncryptAtRest] = useState(false);
-  const [encryptActive, setEncryptActive] = useState(false);
+  const [encryptAtRest, setEncryptAtRest] = useSwitch("encrypt_at_rest");
+  const [encryptActive, setEncryptActive] = useKept("local:encryption_active", false);
   const [encryptBusy, setEncryptBusy] = useState(false);
   const [encryptError, setEncryptError] = useState<string | null>(null);
-  const [closeToTray, setCloseToTray] = useState(false);
-  const [runOnStartup, setRunOnStartup] = useState(false);
-  const [startMinimized, setStartMinimized] = useState(false);
-  const [notificationEnabled, setNotificationEnabled] = useState(true);
-  const [notifCopy, setNotifCopy] = useState(true);
-  const [notifPaste, setNotifPaste] = useState(true);
-  const [autosave, setAutosave] = useState(true);
-  const [moveRepeats, setMoveRepeats] = useState(true);
-  const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useState(true);
+  const [closeToTray, setCloseToTray] = useSwitch("close_to_tray");
+  const [runOnStartup, setRunOnStartup] = useKept("local:autostart", false);
+  const [startMinimized, setStartMinimized] = useSwitch("start_minimized");
+  const [notificationEnabled, setNotificationEnabled] = useSwitch("notification");
+  const [notifCopy, setNotifCopy] = useSwitch("notif_copy");
+  const [notifPaste, setNotifPaste] = useSwitch("notif_paste");
+  const [autosave, setAutosave] = useSwitch("autosave");
+  const [moveRepeats, setMoveRepeats] = useSwitch("move_repeats");
+  const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useSwitch("keep_password_manager_copies");
   const [formatsChanged, setFormatsChanged] = useState(false);
-  const [showSplash, setShowSplash] = useState(true);
-  const [showSyncBadges, setShowSyncBadges] = useState(true);
-  const [developerMode, setDeveloperMode] = useState(false);
+  const [showSplash, setShowSplash] = useSwitch("show_splash");
+  const [showSyncBadges, setShowSyncBadges] = useSwitch("show_sync_badges");
+  const [developerMode, setDeveloperMode] = useSwitch("developer_mode");
   // Turning Developer options on asks first; off never does.
   const [devConfirm, setDevConfirm] = useState(false);
-  const [confirmSyncDelete, setConfirmSyncDelete] = useState(true);
-  const [confirmGroupRemove, setConfirmGroupRemove] = useState(true);
-  const [confirmCloudRemove, setConfirmCloudRemove] = useState(true);
+  const [confirmSyncDelete, setConfirmSyncDelete] = useSwitch(CONFIRM_SYNC_DELETE_KEY);
+  const [confirmGroupRemove, setConfirmGroupRemove] = useSwitch(CONFIRM_GROUP_REMOVE_KEY);
+  const [confirmCloudRemove, setConfirmCloudRemove] = useSwitch(CONFIRM_CLOUD_REMOVE_KEY);
   // False: click copies, double click views. True: the two swap over.
-  const [clickToView, setClickToView] = useState(false);
-  const [pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy] = useState(true);
+  const [clickToView, setClickToView] = useKept(CLICK_TO_VIEW, false);
+  const [pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy] = useSwitch("paste_keep_open_after_copy");
   const [notifClosing, setNotifClosing] = useState(false);
 
   // ── Sound and OS notifications ─────────────────────────────────
-  const [sound, setSound] = useState(true);
-  const [soundCopy, setSoundCopy] = useState(false);
-  const [soundPaste, setSoundPaste] = useState(false);
+  const [sound, setSound] = useSwitch("sound");
+  const [soundCopy, setSoundCopy] = useSwitch("sound_copy");
+  const [soundPaste, setSoundPaste] = useSwitch("sound_paste");
   const [soundClosing, setSoundClosing] = useState(false);
-  const [osNotifications, setOsNotifications] = useState(true);
+  const [osNotifications, setOsNotifications] = useSwitch("os_notifications");
   const autostartEnableBlocked = import.meta.env.DEV && !runOnStartup;
 
   // ── Updates ────────────────────────────────────────────────────
-  const [autoCheckUpdates, setAutoCheckUpdates] = useState(true);
-  const [autoInstallUpdates, setAutoInstallUpdates] = useState(false);
-  const [betaChannel, setBetaChannel] = useState(false);
-  const [appVersion, setAppVersion] = useState("");
+  const [autoCheckUpdates, setAutoCheckUpdates] = useSwitch("auto_check_updates");
+  const [autoInstallUpdates, setAutoInstallUpdates] = useSwitch("auto_install_updates");
+  const [betaChannel, setBetaChannel] = useKept("local:beta_channel", false);
+  const [appVersion] = useKept("local:app_version", "");
   // Its own instance, independent of App's: this one drives the manual check and
   // its result, while App's drives the banner. Both read the same Rust-side state,
   // so they agree on what is pending.
   const updater = useUpdater();
 
   // ── Load settings on mount ──────────────────────────────────────
-  useEffect(() => {
-    const loadBool = (key: string, setter: (v: boolean) => void, fallback: boolean) =>
-      invoke<boolean | null>("get_setting", { key }).then((v) => {
-        setter(v === true ? true : v === false ? false : fallback);
-      });
-
-    loadBool("keep_history", setKeepHistory, true);
-    loadBool("encrypt_at_rest", setEncryptAtRest, false);
-    invoke<boolean>("storage_encryption_active")
-      .then(setEncryptActive)
-      .catch(() => {});
-    loadBool("close_to_tray", setCloseToTray, false);
-    loadBool("start_minimized", setStartMinimized, false);
-    loadBool("notification", setNotificationEnabled, true);
-    loadBool("notif_copy", setNotifCopy, true);
-    loadBool("notif_paste", setNotifPaste, true);
-    loadBool("autosave", setAutosave, true);
-    loadBool("move_repeats", setMoveRepeats, true);
-    loadBool("keep_password_manager_copies", setKeepPasswordManagerCopies, true);
-    loadBool("paste_keep_open_after_copy", setPasteKeepOpenAfterCopy, true);
-    loadBool("show_splash", setShowSplash, true);
-    loadBool("show_sync_badges", setShowSyncBadges, true);
-    loadBool("developer_mode", setDeveloperMode, false);
-    loadBool(CONFIRM_SYNC_DELETE_KEY, setConfirmSyncDelete, true);
-    loadBool(CONFIRM_GROUP_REMOVE_KEY, setConfirmGroupRemove, true);
-    loadBool(CONFIRM_CLOUD_REMOVE_KEY, setConfirmCloudRemove, true);
-    loadBool("sound", setSound, true);
-    loadBool("sound_copy", setSoundCopy, false);
-    loadBool("sound_paste", setSoundPaste, false);
-    loadBool("os_notifications", setOsNotifications, true);
-    loadBool("auto_check_updates", setAutoCheckUpdates, true);
-    loadBool("auto_install_updates", setAutoInstallUpdates, false);
-    invoke<string | null>("get_setting", { key: CARD_CLICK_SETTING_KEY })
-      .then((v) => setClickToView(v === "view"))
-      .catch(() => setClickToView(false));
-    invoke<string | null>("get_setting", { key: "update_channel" })
-      .then((v) => setBetaChannel(v === "beta"))
-      .catch(() => {});
-    invoke<boolean>("get_autostart").then(setRunOnStartup);
-    invoke<string>("updater_current_version").then(setAppVersion).catch(() => {});
-  }, []);
+  useEffect(readSettings, []);
 
   // ── General settings handlers ───────────────────────────────────
   const handleSlotsChange = (val: number) => {
@@ -631,15 +592,9 @@ const SettingsScreen: React.FC = () => {
               desc="The cloud icon that marks whether an entry has reached the server. Turning it off changes nothing about what syncs."
               active={showSyncBadges}
               defaultActive={DEFAULTS.showSyncBadges}
-              onToggle={() => {
-                const next = !showSyncBadges;
-                toggleBoolSetting(showSyncBadges, setShowSyncBadges, "show_sync_badges");
-                // Open screens read the setting once on mount, so hand them the
-                // new value directly rather than racing the write to disk.
-                document.dispatchEvent(
-                  new CustomEvent(SYNC_BADGE_SETTING_EVENT, { detail: next }),
-                );
-              }}
+              onToggle={() =>
+                toggleBoolSetting(showSyncBadges, setShowSyncBadges, "show_sync_badges")
+              }
             />
           </div>
         </section>
@@ -950,11 +905,6 @@ const SettingsScreen: React.FC = () => {
                   key: CARD_CLICK_SETTING_KEY,
                   value: next ? "view" : "copy",
                 });
-                document.dispatchEvent(
-                  new CustomEvent(CARD_CLICK_SETTING_EVENT, {
-                    detail: next ? "view" : "copy",
-                  }),
-                );
               }}
             />
             <ToggleRow

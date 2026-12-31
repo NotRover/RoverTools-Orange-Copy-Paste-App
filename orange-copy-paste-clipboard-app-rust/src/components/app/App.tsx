@@ -68,6 +68,7 @@ import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
 } from "../../hooks/useWindowRefocus";
+import { usePrefetch } from "../../reads";
 import {
   TrashIcon,
   UndoIcon,
@@ -754,6 +755,8 @@ const App: React.FC = () => {
     invoke("sync_catch_up").catch(() => {});
     invoke("notifications_refresh").catch(() => {});
   }, NETWORK_REFOCUS_MS);
+
+  usePrefetch(syncConnected === true);
 
   // Track cloud sync connection state.
   useEffect(() => {

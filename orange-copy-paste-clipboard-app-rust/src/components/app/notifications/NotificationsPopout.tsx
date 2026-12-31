@@ -2,14 +2,19 @@ import { sharedNow } from "../../../clock";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
-import {
-  IconAlarm,
-  IconAlertCircle,
-  IconCircleCheck,
-  IconSpeakerphone,
-  IconUsers,
-} from "@tabler/icons-react";
-import { BellIcon } from "../../icons";
+import { Icon, type IconifyIcon } from "@iconify/react";
+import invite from "@iconify-icons/material-symbols/group-add-rounded";
+import joinRequest from "@iconify-icons/material-symbols/person-add-rounded";
+import group from "@iconify-icons/material-symbols/groups-rounded";
+import comment from "@iconify-icons/material-symbols/chat-rounded";
+import storage from "@iconify-icons/material-symbols/cloud-alert-rounded";
+import notSent from "@iconify-icons/material-symbols/cancel-schedule-send-rounded";
+import waiting from "@iconify-icons/material-symbols/schedule-rounded";
+import tooLarge from "@iconify-icons/material-symbols/content-paste-off-rounded";
+import security from "@iconify-icons/material-symbols/key-rounded";
+import news from "@iconify-icons/material-symbols/campaign-rounded";
+import bell from "@iconify-icons/material-symbols/notifications-rounded";
+import close from "@iconify-icons/material-symbols/close-rounded";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import type { AppNotification, NotificationKind } from "../../../types";
@@ -83,18 +88,26 @@ function relativeTime(ms: number): string {
   });
 }
 
-function glyphFor(kind: NotificationKind) {
-  switch (kind) {
+/** The row's icon and the tone that colours it. The kind decides, then the id's
+ * prefix where one kind covers several subjects. */
+function glyphFor(n: AppNotification): { icon: IconifyIcon; tone: string } {
+  const about = (prefix: string) => n.id.startsWith(prefix);
+  switch (n.kind) {
     case "group_invite":
-      return { icon: <IconUsers size={15} />, tone: "accent" };
+      return { icon: n.data.request_id ? joinRequest : invite, tone: "invite" };
     case "group_activity":
-      return { icon: <IconCircleCheck size={15} />, tone: "good" };
+      return { icon: about("group-comment:") ? comment : group, tone: "group" };
     case "sync_warning":
-      return { icon: <IconAlertCircle size={15} />, tone: "warn" };
+      return about("security-code:") || about("group-key-rejected:")
+        ? { icon: security, tone: "danger" }
+        : { icon: notSent, tone: "sync" };
     case "announcement":
-      return { icon: <IconSpeakerphone size={15} />, tone: "accent" };
+      return { icon: news, tone: "news" };
     default:
-      return { icon: <IconAlarm size={15} />, tone: "plain" };
+      if (about("reminder:storage")) return { icon: storage, tone: "sync" };
+      if (about("reminder:manual-queue")) return { icon: waiting, tone: "sync" };
+      if (about("clipboard-")) return { icon: tooLarge, tone: "plain" };
+      return { icon: bell, tone: "plain" };
   }
 }
 
@@ -298,7 +311,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
         <div className="ntf-head-actions">
           {unreadCount > 0 && (
             <button
-              className="ntf-link"
+              className="ntf-head-btn"
               onClick={() => {
                 seenRef.current = [];
                 invoke("notifications_mark_all_read").then(onRefresh).catch(() => {});
@@ -309,7 +322,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
           )}
           {items.some((n) => n.read) && (
             <button
-              className="ntf-link"
+              className="ntf-head-btn"
               onClick={() => {
                 deferDestructive(
                   "Read notifications cleared",
@@ -363,7 +376,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       <div className="ntf-list">
         {labels.length === 0 && (
           <div className="ntf-empty">
-            <BellIcon size={26} />
+            <Icon icon={bell} width={28} height={28} />
             <p className="ntf-empty-title">You are all caught up</p>
             <p className="ntf-empty-body">
               Group invites and sync warnings show up here.
@@ -375,7 +388,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
           <div key={g.label}>
             <div className="ntf-day">{g.label}</div>
             {g.rows.map((n) => {
-              const glyph = glyphFor(n.kind);
+              const glyph = glyphFor(n);
               const actionable = n.kind === "group_invite" && !n.resolved;
               // Two shapes share the group_invite kind: an invite sent to this
               // user (invite_id, "Join") and a request from someone else this
@@ -411,7 +424,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   }
                 >
                   <span className={`ntf-glyph ntf-glyph--${glyph.tone}`}>
-                    {glyph.icon}
+                    <Icon icon={glyph.icon} width={56} height={56} />
                   </span>
                   <div className="ntf-body">
                     <p className="ntf-row-title">{n.title}</p>
@@ -454,6 +467,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                         </p>
                       ))}
                   </div>
+                  {!n.read && <span className="ntf-dot" aria-hidden />}
                   <button
                     className="ntf-dismiss"
                     onClick={(e) => {
@@ -464,15 +478,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                     data-tooltip="Dismiss"
                     data-tooltip-pos="left"
                   >
-                    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        fill="none"
-                      />
-                    </svg>
+                    <Icon icon={close} width={14} height={14} />
                   </button>
                 </div>
               );

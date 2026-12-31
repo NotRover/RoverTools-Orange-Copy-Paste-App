@@ -22,6 +22,14 @@ import type {
   SyncServerBreakdown,
   RestoreOutcome,
 } from "../../../types";
+import { forgetAccount, keep, kept, KEPT, useKept } from "../../../kept";
+import {
+  readCloudCount,
+  readDevices,
+  readQuota,
+  readRecoveryNeeded,
+  readStatus,
+} from "../../../reads";
 import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
 import { userError } from "../../../userError";
 import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
@@ -105,20 +113,6 @@ const STATUS_EVENTS = [
   "sync:notes-merged",
 ];
 
-/** How many items the account holds on the server, kept for the session.
- *
- *  Module-level rather than component state: the screen mounts and unmounts
- *  every time it is navigated to, and `sync_server_entry_count` pages the
- *  server 500 rows at a time - up to 200 requests on a large account. Paying
- *  that on every visit is not worth a number that moves rarely. Cleared by
- *  `forgetCloudCount` whenever something changes what the server holds.
- *  Deliberately not persisted: one app run is the right lifetime. */
-let cloudCountCache: SyncServerBreakdown | null = null;
-
-function forgetCloudCount() {
-  cloudCountCache = null;
-}
-
 /** The result line after Restore from cloud. Downloads land after the command
  *  returns, so they are counted apart from what is already back. */
 function restoreText({ restored, downloading }: RestoreOutcome): string {
@@ -189,12 +183,15 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   onResetCodeConsumed,
 }) => {
   // ── Cloud Sync ─────────────────────────────────────────────────
-  const [syncEnabled, setSyncEnabled] = useState(false);
-  const [syncUser, setSyncUser] = useState<SyncUser | null>(null);
-  const [syncStatus, setSyncStatus] = useState<SyncStatusInfo | null>(null);
+  const [syncEnabled, setSyncEnabled] = useKept(KEPT.syncEnabled, false);
+  const [syncUser, setSyncUser] = useKept<SyncUser | null>(KEPT.user, null);
+  const [syncStatus, setSyncStatus] = useKept<SyncStatusInfo | null>(
+    KEPT.status,
+    null,
+  );
   const [showSkipped, setShowSkipped] = useState(false);
-  const [syncMode, setSyncMode] = useState<SyncMode>("realtime");
-  const [devices, setDevices] = useState<SyncDevice[]>([]);
+  const [syncMode, setSyncMode] = useKept<SyncMode>(KEPT.mode, "realtime");
+  const [devices] = useKept<SyncDevice[]>(KEPT.devices, []);
   // Live presence overrides on top of the server snapshot (device.online):
   // undefined = no event seen yet, use the snapshot.
   const [presenceOverrides, setPresenceOverrides] = useState<
@@ -208,19 +205,17 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     (d) => !pendingGone.has(`device:${d.id}`),
   );
 
-  // Every device list lands through here so the overrides never outlive the
-  // rows they describe. A revoked device keeps its id when it registers again,
-  // and a stale "online" from before the revoke would then sit on top of an
-  // accurate snapshot saying otherwise.
-  const applyDevices = useCallback((ds: SyncDevice[]) => {
-    setDevices(ds);
+  // The overrides never outlive the rows they describe. A revoked device keeps
+  // its id when it registers again, and a stale "online" from before the revoke
+  // would then sit on top of an accurate snapshot saying otherwise.
+  useEffect(() => {
     setPresenceOverrides((prev) => {
       const live = Object.fromEntries(
-        Object.entries(prev).filter(([id]) => ds.some((d) => d.id === id)),
+        Object.entries(prev).filter(([id]) => devices.some((d) => d.id === id)),
       );
       return Object.keys(live).length === Object.keys(prev).length ? prev : live;
     });
-  }, []);
+  }, [devices]);
 
   // Login form
   const [loginEmail, setLoginEmail] = useState("");
@@ -245,7 +240,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   // Connection — endpoints baked in at build time (see src-tauri/build.rs).
   // Only used to detect a build compiled without them, so sign-in can say so
   // instead of failing silently.
-  const [conn, setConn] = useState<SyncConnection | null>(null);
+  const [conn, setConn] = useKept<SyncConnection | null>(KEPT.connection, null);
 
   // Forgot / reset password
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -276,7 +271,9 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   // Saving a recovery code. `recoveryNeeded` is null until asked, and only a
   // definite false answer is allowed to suppress the panel - guessing would put
   // a blocking screen in front of an account that already has a code.
-  const [recoveryNeeded, setRecoveryNeeded] = useState<boolean | null>(null);
+  const [recoveryNeeded, setRecoveryNeeded] = useState<boolean | null>(
+    () => kept<boolean | null>(KEPT.recoveryNeeded) ?? null,
+  );
   const [recoveryCode, setRecoveryCode] = useState<string | null>(null);
   const [recoveryAck, setRecoveryAck] = useState(false);
   const [recoveryBusy, setRecoveryBusy] = useState(false);
@@ -295,7 +292,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   const entryStates = useEntrySyncStates();
 
   // Blob storage usage — null until a successful fetch (the row stays hidden).
-  const [quota, setQuota] = useState<SyncQuota | null>(null);
+  const [quota] = useKept<SyncQuota | null>(KEPT.quota, null);
 
   // Sync actions
   const [syncNowLoading, setSyncNowLoading] = useState(false);
@@ -306,64 +303,31 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     warn: boolean;
   } | null>(null);
 
-  const refreshQuota = useCallback(() => {
-    invoke<SyncQuota>("sync_get_quota")
-      .then(setQuota)
-      .catch(() => {});
-  }, []);
-
-  const readStatus = useCallback(() => {
-    invoke<SyncStatusInfo>("sync_get_status")
-      .then(setSyncStatus)
-      .catch(() => {});
-  }, []);
-
-  const refreshDevices = useCallback(() => {
-    invoke<SyncDevice[]>("sync_list_devices")
-      .then(applyDevices)
-      .catch(() => {});
-  }, [applyDevices]);
-
   // Everything on this screen that another device can change, but for the
-  // server breakdown: that pages the account 500 rows at a time and has its own
-  // cache.
+  // server count, which has its own, longer rule.
   const refreshAccount = useCallback(() => {
-    readStatus();
-    refreshDevices();
-    refreshQuota();
-  }, [readStatus, refreshDevices, refreshQuota]);
+    void readStatus();
+    void readDevices();
+    void readQuota();
+  }, []);
 
   const clearAccount = useCallback(() => {
-    setSyncUser(null);
-    setSyncStatus(null);
+    forgetAccount();
+    setRecoveryNeeded(null);
     setDeviceError(null);
-    setDevices([]);
     setPresenceOverrides({});
-    setQuota(null);
-    forgetCloudCount();
-    setCloudCount(null);
   }, []);
 
   // Items on the server, account-wide. Three states, not two: never read,
   // reading, and read - so a failed count can never render as a confident 0.
-  const [cloudCount, setCloudCount] =
-    useState<SyncServerBreakdown | null>(cloudCountCache);
-  const [cloudCounting, setCloudCounting] = useState(false);
+  const [cloudCount] = useKept<SyncServerBreakdown | null>(KEPT.cloudCount, null);
+  const [counting, setCounting] = useState(false);
+  // A recount keeps the old numbers on screen until the new ones are in.
+  const cloudCounting = counting && cloudCount === null;
 
   const refreshCloudCount = useCallback((force = false) => {
-    if (force) forgetCloudCount();
-    if (cloudCountCache !== null) {
-      setCloudCount(cloudCountCache);
-      return;
-    }
-    setCloudCounting(true);
-    invoke<SyncServerBreakdown>("sync_server_breakdown")
-      .then((n) => {
-        cloudCountCache = n;
-        setCloudCount(n);
-      })
-      .catch(() => setCloudCount(null))
-      .finally(() => setCloudCounting(false));
+    setCounting(true);
+    void readCloudCount(force ? 0 : undefined).then(() => setCounting(false));
   }, []);
 
   // ── Load state on mount ─────────────────────────────────────────
@@ -384,7 +348,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
           .catch(() => {});
       }
     });
-  }, [refreshAccount, refreshCloudCount]);
+  }, [refreshAccount, refreshCloudCount, setSyncEnabled, setSyncUser, setSyncMode]);
 
   // The socket may have been down while the app sat in the background.
   useWindowRefocus(() => {
@@ -394,8 +358,8 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   // The same goes for a connection that came back.
   const connected = syncStatus?.connected ?? false;
   useEffect(() => {
-    if (connected) refreshDevices();
-  }, [connected, refreshDevices]);
+    if (connected) void readDevices();
+  }, [connected]);
 
   // The plan, a suspension, the last sync and the devices can change while this
   // screen is open, and another device can sign this one out. The status is
@@ -403,27 +367,25 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   useEffect(() => {
     let cancelled = false;
     const unlisteners: Array<() => void> = [];
-    const read = coalesce(readStatus);
-    readStatus();
+    const read = coalesce(() => void readStatus());
+    void readStatus();
     const on = (event: string, run: () => void) =>
       listen(event, run).then((fn) => {
         if (cancelled) fn();
         else unlisteners.push(fn);
       });
     for (const event of STATUS_EVENTS) on(event, read);
-    on("sync:devices-changed", refreshDevices);
     on("sync:signed-out", clearAccount);
     return () => {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [readStatus, refreshDevices, clearAccount]);
+  }, [clearAccount]);
 
   // ── Silent session restore (fired by App on startup) ────────────
   useEffect(() => {
     let unlisten: (() => void) | undefined;
-    listen<SyncUser>("sync:session-restored", (event) => {
-      setSyncUser(event.payload);
+    listen<SyncUser>("sync:session-restored", () => {
       refreshAccount();
       refreshCloudCount();
     }).then((fn) => {
@@ -512,6 +474,8 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
       const code = await invoke<string>("sync_create_recovery_code", {
         password,
       });
+      // The server has one now. This panel stays up until it is saved.
+      keep(KEPT.recoveryNeeded, false);
       setRecoveryPassword("");
       setRecoveryCode(code);
     } catch (e) {
@@ -529,12 +493,9 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   useEffect(() => {
     if (!syncUser || recoveryNeeded !== null) return;
     let cancelled = false;
-    invoke<boolean | null>("sync_has_recovery_code")
-      .then((has) => {
-        if (cancelled || has === null) return;
-        setRecoveryNeeded(!has);
-      })
-      .catch(() => {});
+    void readRecoveryNeeded().then(() => {
+      if (!cancelled) setRecoveryNeeded(kept<boolean | null>(KEPT.recoveryNeeded) ?? null);
+    });
     return () => {
       cancelled = true;
     };
@@ -891,7 +852,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
           setDeviceError(errMsg(e, "Could not remove the device."));
           throw e;
         } finally {
-          applyDevices(await invoke<SyncDevice[]>("sync_list_devices"));
+          await readDevices();
         }
       },
       {
@@ -993,8 +954,8 @@ Keep this. It is the only way back into your synced items if you forget your pas
     if (countedAt.current === syncedHere) return;
     countedAt.current = syncedHere;
     refreshCloudCount(true);
-    refreshQuota();
-  }, [syncedHere, syncUser, refreshCloudCount, refreshQuota]);
+    void readQuota();
+  }, [syncedHere, syncUser, refreshCloudCount]);
 
   // The server labels a row "text" / "image" / "html" / "file"; the local
   // screen filters on display kinds, which are finer - a URL is a text entry,
@@ -1191,11 +1152,11 @@ Keep this. It is the only way back into your synced items if you forget your pas
           invoke<SyncStatusInfo>("sync_get_status")
             .then(setSyncStatus)
             .catch(() => {});
-          refreshQuota();
+          void readQuota();
           refreshCloudCount(true);
         }
       }),
-    [refreshQuota, refreshCloudCount],
+    [refreshCloudCount],
   );
   const progress = bulk.progress;
   const pushResult = bulk.result;

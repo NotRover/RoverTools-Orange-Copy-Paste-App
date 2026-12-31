@@ -1,8 +1,7 @@
-import React from "react";
+import React, { useState } from "react";
 import AccountStatus from "./AccountStatus";
 import GroupStack from "./GroupStack";
 import type { AppScreen, AppTheme, SyncIndicator } from "../../../types";
-import { ClipboardIcon, NotesIcon, KeyboardIcon } from "../../icons";
 import NavIcon from "./NavIcon";
 import "./Sidebar.css";
 
@@ -33,6 +32,8 @@ const Sidebar: React.FC<SidebarProps> = ({
   onToggleNotifications,
 }) => {
   const groupsActive = screen === "groups";
+  // The theme icon spins in when it is clicked, not when the app opens.
+  const [themeClicked, setThemeClicked] = useState(false);
 
   // The dot on the Groups icon carries the sync status. Signed out is a muted
   // grey rather than no dot: no dot would read as "no status", and this is one.
@@ -69,36 +70,34 @@ const Sidebar: React.FC<SidebarProps> = ({
     {/* Top nav */}
     <nav className="sidebar-nav">
       <button
-        className={`nav-btn ${screen === "clipboard" ? "active" : ""}`}
+        className={`nav-btn nav-btn--clipboard ${screen === "clipboard" ? "active" : ""}`}
         onClick={() => onNavigate("clipboard")}
+        aria-label="Clipboard"
+        aria-current={screen === "clipboard" ? "page" : undefined}
         data-tooltip="Clipboard"
         data-tooltip-pos="right"
       >
-        <ClipboardIcon />
+        <NavIcon name="clipboard" />
       </button>
       <button
-        className={`nav-btn ${screen === "notes" ? "active" : ""}`}
+        className={`nav-btn nav-btn--notes ${screen === "notes" ? "active" : ""}`}
         onClick={() => onNavigate("notes")}
+        aria-label="Notes"
+        aria-current={screen === "notes" ? "page" : undefined}
         data-tooltip="Notes"
         data-tooltip-pos="right"
       >
-        <NotesIcon />
+        <NavIcon name="notes" />
       </button>
       <button
         className={`nav-btn nav-btn--groups ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
         onClick={() => onNavigate("groups")}
+        aria-label={syncTooltip}
+        aria-current={groupsActive ? "page" : undefined}
         data-tooltip={syncTooltip}
         data-tooltip-pos="right"
       >
         <GroupStack signedIn={signedIn} dotColor={syncColor} />
-      </button>
-      <button
-        className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}
-        onClick={() => onNavigate("shortcuts")}
-        data-tooltip="Shortcuts"
-        data-tooltip-pos="right"
-      >
-        <KeyboardIcon />
       </button>
     </nav>
 
@@ -106,11 +105,27 @@ const Sidebar: React.FC<SidebarProps> = ({
     <div className="sidebar-bottom">
       <button
         className="nav-btn"
-        onClick={onToggleTheme}
+        onClick={() => {
+          setThemeClicked(true);
+          onToggleTheme();
+        }}
+        aria-label={theme === "dark" ? "Light mode" : "Dark mode"}
         data-tooltip={theme === "dark" ? "Light mode" : "Dark mode"}
         data-tooltip-pos="right"
       >
-        <NavIcon name={theme === "dark" ? "light" : "dark"} />
+        {/* Keyed so the spin plays on every change. */}
+        <NavIcon key={theme} name={theme === "dark" ? "light" : "dark"} turn={themeClicked} />
+      </button>
+
+      <button
+        className={`nav-btn nav-btn--shortcuts ${screen === "shortcuts" ? "active" : ""}`}
+        onClick={() => onNavigate("shortcuts")}
+        aria-label="Shortcuts"
+        aria-current={screen === "shortcuts" ? "page" : undefined}
+        data-tooltip="Shortcuts"
+        data-tooltip-pos="right"
+      >
+        <NavIcon name="shortcuts" />
       </button>
 
       {/* The badge lives here rather than on the account button: invites are
@@ -121,12 +136,15 @@ const Sidebar: React.FC<SidebarProps> = ({
         onClick={(e) =>
           onToggleNotifications(e.currentTarget.getBoundingClientRect())
         }
+        aria-label={
+          unreadNotifications > 0 ? `Notifications, ${unreadNotifications} unread` : "Notifications"
+        }
         data-tooltip="Notifications"
         data-tooltip-pos="right"
         data-notif-bell=""
         aria-expanded={notificationsOpen}
       >
-        <NavIcon name="bell" on={notificationsOpen} />
+        <NavIcon name="bell" />
         {unreadNotifications > 0 && (
           <span className="nav-badge">
             {unreadNotifications > 9 ? "9+" : unreadNotifications}
@@ -144,10 +162,12 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn ${screen === "settings" ? "active" : ""}`}
         onClick={() => onNavigate("settings")}
+        aria-label="Settings"
+        aria-current={screen === "settings" ? "page" : undefined}
         data-tooltip="Settings"
         data-tooltip-pos="right"
       >
-        <NavIcon name="settings" on={screen === "settings"} />
+        <NavIcon name="settings" />
       </button>
     </div>
   </aside>

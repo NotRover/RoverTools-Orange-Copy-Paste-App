@@ -7,20 +7,30 @@
   --sbacct-ring: var(--text-muted);
 }
 
-/* The ring is the button: no square behind it, and not the other tabs' accent
-   bar either. With the Account screen open, a soft halo of the ring's own
-   colour says "you are here". */
-.nav-btn.sbacct-btn:hover,
-.nav-btn.sbacct-btn.active {
-  background: transparent;
-}
-
-.nav-btn.sbacct-btn.active::before {
+/* The ring is the button: no tile behind it. With the Account screen open the
+   circle becomes a square in an orange frame, the size and corners of the other
+   open buttons, and the sync colour moves to a dot in the corner. Leaving the
+   screen plays the same change back. */
+.nav-btn.sbacct-btn::before {
   content: none;
 }
 
-.sbacct-btn.active .sbacct-pic {
-  box-shadow: 0 0 0 7px color-mix(in srgb, var(--sbacct-ring) 22%, transparent);
+/* It grows and presses in as the tiles do. The colour is quick: halfway from
+   green to orange is a muddy olive. */
+.sbacct-btn .sbacct-pic {
+  transition:
+    transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1),
+    border-radius 0.3s cubic-bezier(0.3, 1.3, 0.5, 1),
+    outline-color 0.06s linear;
+}
+
+.sbacct-btn:hover .sbacct-pic {
+  transform: scale(1.08);
+}
+
+.sbacct-btn:active .sbacct-pic {
+  transform: scale(0.88);
+  transition-duration: 0.08s;
 }
 
 .sbacct-btn--connected { --sbacct-ring: #22c55e; }
@@ -33,7 +43,8 @@
   justify-content: center;
   width: 24px;
   height: 24px;
-  border-radius: 50%;
+  /* Half the size, in pixels, so it can change evenly to a square's corners. */
+  border-radius: 12px;
   overflow: hidden;
   flex-shrink: 0;
   font-size: 9.5px;
@@ -61,13 +72,44 @@
   50% { outline-color: color-mix(in srgb, #3b82f6 35%, transparent); }
 }
 
+/* Open. */
+.sbacct-btn.active .sbacct-pic {
+  border-radius: 6px;
+  outline-color: var(--accent);
+  animation: none;
+}
+
+.sbacct-btn.active:not(:active) .sbacct-pic {
+  transform: scale(1.1);
+}
+
+.sbacct-btn .nav-sync-dot {
+  right: 0;
+  bottom: 0;
+  background: var(--sbacct-ring);
+  transform: scale(0);
+  /* No spring on the way out: below zero the dot would show again. */
+  transition: transform 0.12s ease-out;
+}
+
+.sbacct-btn.active .nav-sync-dot {
+  transform: none;
+  transition: transform 0.3s cubic-bezier(0.34, 1.7, 0.5, 1);
+}
+
+.sbacct-btn--syncing .nav-sync-dot {
+  animation: sidebar-sync-pulse 1.1s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .sbacct-btn--syncing .sbacct-pic { animation: none; }
+  .sbacct-btn .sbacct-pic,
+  .sbacct-btn .nav-sync-dot { transition: none; animation: none; }
 }
 
 .sbacct-pic--lg {
   width: 28px;
   height: 28px;
+  border-radius: 50%;
   font-size: 12px;
 }
 

@@ -814,6 +814,9 @@ gone after it.
 - Rows render 15 at a time behind a "Show more" button; the count resets when
   the filter changes or the popout reopens.
 - Filter chips only appear once more than one category is present.
+- A row's icon comes from its kind, then from the prefix of its id (`reminder:storage`,
+  `group-comment:`, `security-code:`). An id prefix renamed in Rust falls back to the
+  kind's own icon, so change `glyphFor` with it.
 - Unread rows are marked read on the *close* edge, not on click. The list does not
   reflow under the cursor, and every route out (bell, click-outside, Escape, a
   parent closing it) counts exactly once.
@@ -2311,6 +2314,25 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
 | `useGroupPeople` | Who is in each group and who is online, for the faces in the card menu and the full view. Reads again on `group:presence-changed` and `group:list-changed` |
 
+#### Data ready before a screen opens
+
+One screen is mounted at a time, so data read into `useState` is gone when the screen
+closes. `src/kept.ts` holds the last answers in memory instead, one value per key, shared by
+every component that uses it.
+
+- **Drawing:** `useKept(key, fallback)` works like `useState` but starts from the last known
+  value. The same content again redraws nothing.
+- **Reading:** `src/reads.ts` names each read. `readInto` drops an answer that a later read
+  or a sign-out has overtaken. A call within the read's maximum age waits for the one
+  already running.
+- **Ahead of time:** `usePrefetch` (once, in `App.tsx`) reads this device's data 300 ms after
+  launch and the server's 1 second after the connection comes up. On return to the window it
+  repeats the server reads older than 60 seconds, or 5 minutes for the cloud item count.
+- **On hover:** the account button, a group's row and a comment button read what they open.
+- **Sign-out:** `sync:signed-out` drops every key except those starting with `local:`.
+
+Join requests from other people are not kept: another member may have answered them.
+
 #### Showing a command error
 
 Every surface that shows a rejected `invoke` goes through `userError(e, fallback)` in
@@ -2405,8 +2427,6 @@ list still mounts every card.
   cards glide to a dragged scrollbar. The visible thumb is drawn by the app and eases into
   place. The webview's own is transparent on these lists and still takes the clicks. The
   rail shows while the bar is hovered or dragged. Other scrollbars get theirs from `App.css`.
-- **Leaving at the top** (`useCardCorners.ts`, also used by Notes): a card that scrolls out
-  keeps rounded corners where it is cut, just below the top bar.
 
 `reuseEntries()` keeps the entry objects already held when a re-read of the history finds
 them unchanged, so a window refocus does not redraw the list.
