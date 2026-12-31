@@ -27,7 +27,8 @@
   background: transparent;
   border: none;
   padding: 0;
-  margin: 0;
+  /* The editor keeps its own space at its edge. */
+  margin: 0 -6px 0 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -64,20 +65,6 @@
   flex: 1;
   min-width: 0;
   display: flex;
-  background: var(--surface);
-}
-
-.notes-screen-root--editing .ns-main--editing .ns-editor-dock {
-  margin-top: 8px;
-  border-top: 1px solid var(--border);
-  border-left: 1px solid var(--border);
-  border-top-left-radius: var(--radius-xlarge);
-  overflow: hidden;
-}
-
-.notes-screen-root--editing .ns-main--editing .ns-splitter {
-  margin-top: 8px;
-  height: calc(100% - 8px);
 }
 
 /* Masonry grid (matches .entry-grid) */
@@ -366,19 +353,11 @@
 
 /* Full-screen editor: the list and the splitter step aside and the dock takes
    the window. Same shape as the narrow-window rules below, reached by choice
-   rather than by width, so the editor also drops the seam it wears when it is
-   sharing the screen. */
+   rather than by width. */
 
 .ns-main--fullscreen .ns-viewport,
 .ns-main--fullscreen .ns-splitter {
   display: none;
-}
-
-.notes-screen-root--editing .ns-main--fullscreen .ns-editor-dock {
-  margin-top: 0;
-  border-top: none;
-  border-left: none;
-  border-top-left-radius: 0;
 }
 
 /* NoteEditor visual styles live in note-editor/note-editor.css */
@@ -395,12 +374,5 @@
   .ns-editor-dock {
     flex: 1;
     min-width: 0;
-  }
-
-  .notes-screen-root--editing .ns-main--editing .ns-editor-dock {
-    margin-top: 0;
-    border-top: none;
-    border-left: none;
-    border-top-left-radius: 0;
   }
 }

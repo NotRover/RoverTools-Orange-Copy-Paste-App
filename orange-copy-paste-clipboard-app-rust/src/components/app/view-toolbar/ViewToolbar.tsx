@@ -1,11 +1,11 @@
 /**
  * The bar above an item opened for reading.
  *
- * Three screens open one item at a time - a clipboard entry, an item shared
- * into a group, a note in the editor - and all three answer the same three
- * questions on the same row: how do I get back, what am I looking at, and what
- * can I do with it. That row is here rather than three times over, so a change
- * to one of those answers reaches all three screens.
+ * Two screens open one item at a time to read it - a clipboard entry, and an item
+ * shared into a group - and both answer the same three questions on the same row:
+ * how do I get back, what am I looking at, and what can I do with it. That row is
+ * here rather than twice over, so a change to one of those answers reaches both.
+ * The note editor lays out its own, from the same facts and zoom.
  *
  * What it deliberately does not decide is which actions belong on a given
  * screen. A note can be deleted and a group item cannot; the panels pass the

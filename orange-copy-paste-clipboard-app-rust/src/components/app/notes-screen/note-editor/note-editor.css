@@ -6,34 +6,84 @@
   display: flex;
 }
 
+/* Joined tiles, as on the Settings and Account screens: the name, the tools and
+   the page, a hair apart, with the outer corners rounder than the inner ones. */
 .ns-editor {
+  /* What is in it goes by its width, not the window's: beside the list it can be
+     a third of the window. */
+  container: note-editor / inline-size;
   width: 100%;
   height: 100%;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-height: 0;
+  padding: 10px 12px 12px;
   background: var(--bg);
   overflow: hidden;
 }
 
-/* ── Title row ───────────────────────────────────────────────────── */
-
-/* The title sits under the bar rather than in it. In the bar it competed with
-   the controls for one row and set the bar's height by itself; here it has the
-   width to be a title, and the note's labels can sit beside it. */
-.ns-title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px 11px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+/* Full screen is a column in the middle: lines stay a length that reads well, and
+   the tools stay close to the text. */
+.ns-main--fullscreen .ns-editor {
+  padding-inline: max(12px, calc(50% - 460px));
 }
 
-.ns-title-input {
-  flex: 1;
+/* ── Name ────────────────────────────────────────────────────────── */
+
+/* Its menu hangs over the tools, so it has to be above them, and they above the
+   page. */
+.ns-head {
+  position: relative;
+  z-index: 3;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-tiny) var(--radius-tiny);
+}
+
+.ns-head-name {
+  flex: 1 1 0;
   min-width: 0;
+}
+
+.ns-head .vt-facts {
+  flex: none;
+  color: var(--text-secondary);
+}
+
+.ns-head .vt-fact { color: inherit; }
+
+.ns-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+/* A wider gap before the zoom and before Delete: each starts a new group. */
+.ns-head-actions > .vt-zoom,
+.ns-head-actions > .ui-btn--danger {
+  margin-left: 8px;
+}
+
+/* One control, so one surface. */
+.ns-head .vt-zoom {
+  gap: 0;
+  background: var(--fill);
+  border-radius: var(--radius-regular);
+}
+
+.ns-popover.ns-label-picker { width: 212px; }
+
+.ns-title-input {
+  display: block;
+  width: calc(100% + 8px);
   border: 1px solid transparent;
   background: transparent;
   border-radius: var(--radius-regular);
@@ -45,7 +95,8 @@
   outline: none;
   line-height: 1.25;
   letter-spacing: -0.02em;
-  padding: 4px 8px;
+  padding: 1px 8px;
+  text-overflow: ellipsis;
   margin-left: -8px;
   transition:
     border-color var(--speed-regular) ease,
@@ -56,11 +107,11 @@
 /* Nothing at rest, a field once you are in it: on a dark panel a permanently
    boxed title reads as one more control rather than the note's name. */
 .ns-title-input:hover:not(:read-only) {
-  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  background: var(--tint);
 }
 
 .ns-title-input:focus {
-  background: color-mix(in srgb, var(--surface) 90%, var(--bg));
+  background: var(--tint);
   border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
   box-shadow: var(--focus-ring-soft);
 }
@@ -100,60 +151,83 @@
   white-space: nowrap;
 }
 
+/* The words on the buttons go when the name needs the room, Export's last. */
+@container note-editor (max-width: 760px) {
+  .ns-word--wide { display: none; }
+
+  .ui-btn:has(> .ns-word--wide) {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+@container note-editor (max-width: 380px) {
+  .ns-word { display: none; }
+
+  .ui-btn:has(> .ns-word) {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+/* Too narrow for one line: the labels and the buttons go under the name. */
+@container note-editor (max-width: 640px) {
+  .ns-head-name { flex-basis: calc(100% - 38px); }
+  .ns-title-labels { flex: 1 1 0; }
+}
+
 /* ── Read-only notice ────────────────────────────────────────────── */
 
 .ns-readonly-bar {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--tint);
-  color: var(--text-muted);
-  font-size: var(--font-note);
+  gap: 8px;
+  padding: 8px 14px;
+  background: var(--surface);
+  border-radius: var(--radius-tiny);
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
   flex-shrink: 0;
 }
 
 /* ── Formatting toolbar ──────────────────────────────────────────── */
 
+/* A tile for each kind of tool. The tiles share the width of the page below. */
 .ns-format-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  row-gap: 3px;
-  column-gap: 0;
-  /* A touch more above than below: the group labels need the air. */
-  padding: 6px 12px 4px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
   position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
 }
 
-/* Someone else's note: the toolbar stays visible so the layout does not jump,
-   but nothing in it can be reached. */
-.ns-format-bar--locked {
-  opacity: 0.4;
-  pointer-events: none;
-}
+/* Someone else's note: the tools stay in view so the layout does not jump, but
+   none can be reached. */
+.ns-format-bar--locked { pointer-events: none; }
+.ns-format-bar--locked .ns-fmt-group > *,
+.ns-format-bar--locked .ns-fmt-group::before { opacity: 0.4; }
 
 .ns-fmt-group {
-  display: inline-flex;
+  flex: 1 0 auto;
+  display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 1px;
+  justify-content: center;
   /* Room for the group label, which is taken out of flow so the buttons keep
-     their own row. The clip label carries no label and pads to match. */
+     their own row. */
   position: relative;
-  padding-top: 11px;
+  padding: 20px 3px 4px;
+  background: var(--surface);
+  border-radius: var(--radius-tiny);
 }
 
-/* The label names the group in the muted grey, and takes the group's colour
-   while the pointer is inside it - which is what teaches the colour code, so
-   after a while the colour carries the labelling on its own. */
+/* The label takes the group's colour while the pointer is inside it - which is
+   what teaches the colour code, so after a while the colour carries the
+   labelling on its own. */
 .ns-fmt-group::before {
   content: attr(data-label);
   position: absolute;
-  top: 0;
+  top: 8px;
   left: 0;
   right: 0;
   text-align: center;
@@ -162,35 +236,13 @@
   letter-spacing: 0.13em;
   text-transform: uppercase;
   line-height: 1;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   pointer-events: none;
   transition: color var(--speed-fast) ease;
 }
 
 .ns-fmt-group:hover::before {
-  color: var(--fmt-hue, var(--text-muted));
-}
-
-.ns-fmt-group + .ns-fmt-group {
-  margin-left: 6px;
-  padding-left: 7px;
-}
-
-/* A short rule beside the buttons rather than a border down the whole group,
-   which since the labels arrived runs past them top and bottom. */
-.ns-fmt-group + .ns-fmt-group::after {
-  content: "";
-  position: absolute;
-  left: 0;
-  bottom: 2px;
-  width: 1px;
-  height: 20px;
-  background: var(--border);
-}
-
-/* The label is centred over the buttons, not over the divider gutter. */
-.ns-fmt-group + .ns-fmt-group::before {
-  left: 7px;
+  color: var(--fmt-hue, var(--text-secondary));
 }
 
 /* Toolbar icon colours.
@@ -242,6 +294,8 @@
    it is the label that reaches outside the note. */
 .ns-fmt-group--clip {
   --fmt-hue: var(--accent);
+  /* Its label is wider than its one button. */
+  min-width: 74px;
 }
 
 .ns-fmt-btn {
@@ -250,7 +304,7 @@
   justify-content: center;
   width: var(--control-regular);
   height: var(--control-regular);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-regular);
   border: none;
   background: transparent;
   color: var(--fmt-hue, var(--text-muted));
@@ -301,6 +355,29 @@
 .ns-fmt-btn-caret--open {
   transform: rotate(180deg);
   opacity: 1;
+}
+
+/* All of them stay on one row a while longer without the small arrows. */
+@container note-editor (max-width: 680px) {
+  .ns-fmt-btn-caret { display: none; }
+
+  .ns-fmt-btn--dropdown {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+/* Then two rows of three, in line with each other. */
+@container note-editor (max-width: 600px) {
+  .ns-format-bar {
+    display: grid;
+    grid-template-columns: 5fr 2fr 7fr;
+  }
+}
+
+/* Then as many rows as it takes. */
+@container note-editor (max-width: 445px) {
+  .ns-format-bar { display: flex; }
 }
 
 /* ── Popover ─────────────────────────────────────────────────────── */
@@ -814,12 +891,22 @@
 
 /* ── Editor content area ─────────────────────────────────────────── */
 
+/* The tile holds its corners still while what is in it is zoomed. */
+.ns-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: var(--radius-tiny) var(--radius-tiny) var(--radius-tile) var(--radius-tile);
+}
+
 .ns-editor-content {
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  padding: 12px 12px;
-  background: var(--bg);
+  padding: 0 6px;
 }
 
 /* Editor surface and embed styles live in editor-engine/markdown.css. */
@@ -827,18 +914,12 @@
 /* ── Footer ──────────────────────────────────────────────────────── */
 
 .ns-editor-footer {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 5px 14px;
-  border-top: 1px solid var(--border);
+  padding: 6px 25px 9px;
   flex-shrink: 0;
 }
 
 .ns-editor-footer-stats {
-  font-size: var(--font-note);
-  color: var(--text-muted);
-  letter-spacing: 0.2px;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
 }

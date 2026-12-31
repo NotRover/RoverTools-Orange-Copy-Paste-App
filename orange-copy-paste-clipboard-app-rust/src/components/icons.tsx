@@ -69,6 +69,7 @@ import horizontalRuleData from "@iconify-icons/material-symbols/horizontal-rule-
 import imageData from "@iconify-icons/material-symbols/image-rounded";
 import infoData from "@iconify-icons/material-symbols/info-rounded";
 import inkHighlighterData from "@iconify-icons/material-symbols/ink-highlighter-rounded";
+import iosShareData from "@iconify-icons/material-symbols/ios-share-rounded";
 import keyData from "@iconify-icons/material-symbols/key-rounded";
 import keyboardArrowDownData from "@iconify-icons/material-symbols/keyboard-arrow-down-rounded";
 import keyboardData from "@iconify-icons/material-symbols/keyboard-rounded";
@@ -139,6 +140,7 @@ export const SearchIcon = materialIcon(searchData, "regular", true);
 export const SearchXIcon = materialIcon(searchOffData);
 export const FilterIcon = materialIcon(filterAltData);
 export const DownloadIcon = materialIcon(downloadData, "regular", true);
+export const ExportIcon = materialIcon(iosShareData);
 export const RefreshIcon = materialIcon(refreshData, "regular", true);
 export const SendIcon = materialIcon(sendData);
 export const ShareIcon = materialIcon(shareData);

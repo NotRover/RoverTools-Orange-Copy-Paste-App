@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PlusIcon, SearchIcon } from "../../icons";
+import "./CardMenu.css";
 
 export interface PickerRow {
   key: string;

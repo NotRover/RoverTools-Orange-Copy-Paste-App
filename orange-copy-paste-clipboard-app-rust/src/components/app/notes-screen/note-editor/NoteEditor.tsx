@@ -23,9 +23,11 @@ import {
   InfoIcon,
   CardStackIcon,
   ChevronDownIcon,
+  ChevronRightIcon,
   CodeIcon,
   CopyIcon,
   DownloadIcon,
+  ExportIcon,
   Heading1Icon,
   Heading2Icon,
   Heading3Icon,
@@ -36,6 +38,9 @@ import {
   ChecklistIcon,
   NumberedListIcon,
   LockIcon,
+  PinIcon,
+  TagIcon,
+  TrashIcon,
   DividerIcon,
   PaletteIcon,
   CodeBlockIcon,
@@ -76,21 +81,15 @@ import {
 import {
   TEXT_ZOOM_STEPS,
   ToolbarFacts,
-  ToolbarLabel,
-  ToolbarMoreButton,
   ToolbarZoom,
-  ViewToolbar,
   stepZoom,
-  useToolbarMenu,
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
 import { LabelIcon } from "../../../LabelIcon";
-// The note's own right-click menu, anchored under the bar's button rather
-// than at a cursor - the same thing the clipboard and Groups reading panels
-// do with theirs.
-import CardMenu from "../../card-menu/CardMenu";
+import { SidePicker } from "../../card-menu/SidePicker";
+import { labelNameProblem } from "../../../../labelNames";
 import ToolbarPopover from "./ToolbarPopover";
-import { Button } from "../../../../design/Button";
+import { Button, IconButton } from "../../../../design/Button";
 import { Segmented, TextField } from "../../../../design/Fields";
 import "./note-editor.css";
 import { MOD } from "../../../../platform";
@@ -156,6 +155,7 @@ const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof AlignLeftIcon
 /** Every panel the toolbar can have open. One at a time, by construction. */
 type MenuId =
   | "export"
+  | "labels"
   | "color"
   | "highlight"
   | "heading"
@@ -338,10 +338,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
   const closeMenu = useCallback(() => setOpenMenu(null), []);
-  const toggleMenu = useCallback(
-    (id: MenuId) => setOpenMenu((prev) => (prev === id ? null : id)),
-    [],
-  );
+  const toggleMenu = useCallback((id: MenuId) => {
+    // The button's hint would cover the menu.
+    document.dispatchEvent(new Event("tooltip:hide"));
+    setOpenMenu((prev) => (prev === id ? null : id));
+  }, []);
 
   const [preferredHeadingLevel, setPreferredHeadingLevel] =
     useState<HeadingLevel>(1);
@@ -512,8 +513,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     [note.id, note.labels, onSetLabels],
   );
 
-  const menu = useToolbarMenu();
-
   // Reading size for the note itself. Persisted, because how big you like your
   // text is a way of working rather than a property of one note - the same
   // reasoning as the full-screen preference above it.
@@ -540,12 +539,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   );
   const zoomReset = useCallback(() => applyZoom(1), [applyZoom]);
 
-  // Not while the overflow menu is open: its own rows do not zoom, and a menu
-  // that swallowed the keys would be a worse surprise than one that ignores them.
-  useZoomKeys(
-    { in: zoomIn, out: zoomOut, reset: zoomReset },
-    menu.isOpen,
-  );
+  useZoomKeys({ in: zoomIn, out: zoomOut, reset: zoomReset });
 
   // ── Export ────────────────────────────────────────────────────────────
 
@@ -822,121 +816,54 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     />
   );
 
+  // Full screen leaves room beside the page, and the wheel scrolls it from there
+  // too.
+  const scrollFromSides = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    e.currentTarget.querySelector(".ee-rich-shell")?.scrollBy({ top: e.deltaY });
+  };
+
   const linkKeys = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") insertLink(linkUrl, linkText);
   };
 
   return (
     <div className="ns-editor-shell">
-      <div className="ns-editor">
-        {/* The bar. Same shape as an opened clipboard entry and an opened item
-            in a group: the way out, then what you are looking at, then what you
-            can do with it. */}
-        <ViewToolbar
-          onBack={handleClose}
-          backLabel="Close"
-          actions={
-            <>
-              {/* Relative wrapper so the toast hangs under the button; the bar
-                  itself is not a positioning context. */}
-              <div className="ns-export-anchor">
-              <ToolbarPopover
-                open={openMenu === "export"}
-                onClose={closeMenu}
-                align="right"
-                panelClassName="ns-popover--menu ns-export-menu"
-                trigger={
-                  <Button
-                    size="regular"
-                    onClick={() => toggleMenu("export")}
-                    aria-haspopup="menu"
-                    aria-expanded={openMenu === "export"}
-                    data-tooltip="Save the note out, or copy it as Markdown"
-                    data-tooltip-pos="below"
-                  >
-                    <DownloadIcon />
-                    <ToolbarLabel>Export</ToolbarLabel>
-                  </Button>
-                }
-              >
-                <MenuItem onClick={handleExportMarkdown}>
-                  <DownloadIcon />
-                  Save as .md
-                </MenuItem>
-                <div className="ns-popover-sep" />
-                <MenuItem onClick={handleCopyMarkdown}>
-                  <CopyIcon />
-                  Copy as Markdown
-                </MenuItem>
-              </ToolbarPopover>
-              {exportToast && (
-                <div className="ns-export-toast">{exportToast}</div>
-              )}
-              </div>
+      <div className="ns-editor" onWheel={scrollFromSides}>
+        {/* Joined tiles: the note's name with what can be done with it, the
+            tools, and the page. */}
+        <div className="ns-head">
+          <IconButton
+            kind="fill"
+            size="regular"
+            label="Close"
+            onClick={handleClose}
+            data-tooltip-pos="below"
+          >
+            <ChevronRightIcon className="vt-back-chevron" />
+          </IconButton>
 
-              {/* How big the note reads. Ctrl and plus or minus do the same,
-                  and Ctrl and nought puts it back. */}
-              <ToolbarZoom
-                label={`${Math.round(zoom * 100)}%`}
-                atDefault={zoom === 1}
-                resetTooltip="Reset to 100%"
-                onIn={zoomIn}
-                onOut={zoomOut}
-                onReset={zoomReset}
-              />
+          <div className="ns-head-name">
+            <input
+              ref={titleRef}
+              className="ns-title-input"
+              placeholder="Note title"
+              defaultValue={initialTitle}
+              key={note.id}
+              readOnly={readOnly}
+              onChange={scheduleSave}
+            />
+            <ToolbarFacts
+              facts={[
+                `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
+                `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
+                `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+              ]}
+            />
+          </div>
 
-              {onToggleFullscreen && (
-                <Button
-                  size="regular"
-                  onClick={onToggleFullscreen}
-                  data-tooltip={
-                    fullscreen
-                      ? "Bring the notes list back"
-                      : "Hide the notes list and fill the window"
-                  }
-                  data-tooltip-pos="below"
-                >
-                  {fullscreen ? (
-                    <>
-                      <CollapseIcon /> <ToolbarLabel>Collapse</ToolbarLabel>
-                    </>
-                  ) : (
-                    <>
-                      <ExpandIcon /> <ToolbarLabel>Expand</ToolbarLabel>
-                    </>
-                  )}
-                </Button>
-              )}
-
-              <span className="vt-sep" aria-hidden="true" />
-
-              {/* Pin, labels and delete live in here: the note's own
-                  right-click menu rather than a rebuilt copy of it. */}
-              <ToolbarMoreButton menu={menu} />
-            </>
-          }
-        >
-          <ToolbarFacts
-            facts={[
-              `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
-              `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
-              `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
-            ]}
-          />
-        </ViewToolbar>
-
-        {/* Title, and the labels it is in. The chips only report: the menu
-            above is where they are changed. */}
-        <div className="ns-title-row">
-          <input
-            ref={titleRef}
-            className="ns-title-input"
-            placeholder="Note title"
-            defaultValue={initialTitle}
-            key={note.id}
-            readOnly={readOnly}
-            onChange={scheduleSave}
-          />
+          {/* The chips only report: the button beside them is where they
+              are changed. */}
           {note.labels.length > 0 && (
             <div className="ns-title-labels">
               {note.labels.slice(0, 3).map((g) => {
@@ -959,6 +886,139 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               )}
             </div>
           )}
+
+          <div className="ns-head-actions">
+            {/* What you do with the note, how you look at it, and Delete on
+                its own at the end. */}
+            <ToolbarPopover
+              open={openMenu === "labels"}
+              onClose={closeMenu}
+              align="left"
+              panelClassName="ns-popover--menu ns-label-picker"
+              trigger={
+                <Button
+                  size="regular"
+                  aria-label="Labels"
+                  onClick={() => toggleMenu("labels")}
+                  aria-haspopup="menu"
+                  aria-expanded={openMenu === "labels"}
+                  data-tooltip={openMenu === "labels" ? undefined : "Add or remove labels"}
+                  data-tooltip-pos="below"
+                >
+                  <TagIcon />
+                  <span className="ns-word ns-word--wide">Labels</span>
+                </Button>
+              }
+            >
+              <SidePicker
+                label="Labels"
+                placeholder="Find or add a label"
+                rows={availableLabels.map((name) => ({
+                  key: name,
+                  name,
+                  active: note.labels.includes(name),
+                  mark: <LabelIcon name={name} />,
+                  onPick: () => toggleLabel(name),
+                }))}
+                emptyText="No labels yet. Type a name to add one."
+                onAdd={(name) => {
+                  onAddLabel(name);
+                  toggleLabel(name);
+                }}
+                addProblem={(name) => labelNameProblem(name, availableLabels)}
+              />
+            </ToolbarPopover>
+
+            <Button
+              size="regular"
+              aria-label="Pin"
+              aria-pressed={note.pinned}
+              onClick={() => onPin(note.id, !note.pinned)}
+              data-tooltip={note.pinned ? "Unpin" : "Pin to the top"}
+              data-tooltip-pos="below"
+            >
+              <PinIcon size="regular" filled={note.pinned} />
+              <span className="ns-word ns-word--wide">Pin</span>
+            </Button>
+
+            {/* Relative wrapper so the toast hangs under the button. */}
+            <div className="ns-export-anchor">
+              <ToolbarPopover
+                open={openMenu === "export"}
+                onClose={closeMenu}
+                align="left"
+                panelClassName="ns-popover--menu ns-export-menu"
+                trigger={
+                  <Button
+                    size="regular"
+                    aria-label="Export"
+                    onClick={() => toggleMenu("export")}
+                    aria-haspopup="menu"
+                    aria-expanded={openMenu === "export"}
+                    data-tooltip={openMenu === "export" ? undefined : "Save as a file, or copy as Markdown"}
+                    data-tooltip-pos="below"
+                  >
+                    <ExportIcon />
+                    <span className="ns-word">Export</span>
+                  </Button>
+                }
+              >
+                <MenuItem onClick={handleExportMarkdown}>
+                  <DownloadIcon />
+                  Save as .md
+                </MenuItem>
+                <div className="ns-popover-sep" />
+                <MenuItem onClick={handleCopyMarkdown}>
+                  <CopyIcon />
+                  Copy as Markdown
+                </MenuItem>
+              </ToolbarPopover>
+              {exportToast && (
+                <div className="ns-export-toast">{exportToast}</div>
+              )}
+            </div>
+
+            {/* How big the note reads. Ctrl and plus or minus do the same, and
+                Ctrl and nought puts it back. */}
+            <ToolbarZoom
+              label={`${Math.round(zoom * 100)}%`}
+              atDefault={zoom === 1}
+              resetTooltip="Reset to 100%"
+              onIn={zoomIn}
+              onOut={zoomOut}
+              onReset={zoomReset}
+            />
+
+            {onToggleFullscreen && (
+              <IconButton
+                kind="fill"
+                size="regular"
+                label={fullscreen ? "Collapse" : "Expand"}
+                onClick={onToggleFullscreen}
+                data-tooltip={
+                  fullscreen
+                    ? "Bring the notes list back"
+                    : "Hide the notes list and fill the window"
+                }
+                data-tooltip-pos="below"
+              >
+                {fullscreen ? <CollapseIcon /> : <ExpandIcon />}
+              </IconButton>
+            )}
+
+            <IconButton
+              kind="danger"
+              size="regular"
+              label="Delete"
+              onClick={() => {
+                onDelete(note.id);
+                onBack();
+              }}
+              data-tooltip-pos="below"
+            >
+              <TrashIcon />
+            </IconButton>
+          </div>
         </div>
 
         {readOnly && (
@@ -1290,10 +1350,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             />
           </div>
 
-          {/* Clipboard insert. Its own group, so the shared divider rule sets
-              it apart, and a labelled pill rather than a nineteenth icon:
-              this is the feature the app is built around and it was reading
-              as one more formatting control. */}
+          {/* Clipboard insert. Its own group: this is the feature the app is
+              built around and it was reading as one more formatting control. */}
           <div className="ns-fmt-group ns-fmt-group--clip" data-label="Clipboard">
             <ToolbarPopover
               open={openMenu === "embed"}
@@ -1522,61 +1580,39 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             click targets with them. The scrollbar is on this element too, so
             zoom scaled that as well; dividing the two sizes App.css exposes by
             the same factor cancels it. */}
-        <div
-          className="ns-editor-content"
-          style={
-            zoom === 1
-              ? undefined
-              : ({
-                  zoom,
-                  "--sb-size": `${12 / zoom}px`,
-                  "--sb-inset": `${2 / zoom}px`,
-                } as React.CSSProperties)
-          }
-        >
-          <NotionEditor
-            ref={editorRef}
-            noteId={note.id}
-            initialContent={initialContent}
-            entries={entries}
-            onChange={handleEditorChange}
-            onSelectionChange={refreshActive}
-            onStatsChange={setStats}
-            readOnly={readOnly}
-          />
-        </div>
+        <div className="ns-page">
+          <div
+            className="ns-editor-content"
+            style={
+              zoom === 1
+                ? undefined
+                : ({
+                    zoom,
+                    "--sb-size": `${12 / zoom}px`,
+                    "--sb-inset": `${2 / zoom}px`,
+                  } as React.CSSProperties)
+            }
+          >
+            <NotionEditor
+              ref={editorRef}
+              noteId={note.id}
+              initialContent={initialContent}
+              entries={entries}
+              onChange={handleEditorChange}
+              onSelectionChange={refreshActive}
+              onStatsChange={setStats}
+              readOnly={readOnly}
+            />
+          </div>
 
-        {/* Footer: the one thing that is about where the caret is rather than
-            what the note is. Word and character counts sit in the bar. */}
-        <div className="ns-editor-footer">
-          <span className="ns-editor-footer-stats">
-            Ln {stats.line} / {stats.blocks}{" "}
-            {stats.blocks === 1 ? "block" : "blocks"}
-          </span>
+          {/* Where the caret is. */}
+          <div className="ns-editor-footer">
+            <span className="ns-editor-footer-stats">
+              Ln {stats.line} / {stats.blocks}{" "}
+              {stats.blocks === 1 ? "block" : "blocks"}
+            </span>
+          </div>
         </div>
-
-        <CardMenu
-          open={menu.isOpen}
-          anchorX={menu.pos?.x ?? 0}
-          anchorY={menu.pos?.y ?? 0}
-          onClose={menu.close}
-          isPinned={note.pinned}
-          isSaved={false}
-          copied={false}
-          showCopy={false}
-          showSave={false}
-          onCopy={() => {}}
-          onToggleSave={() => {}}
-          onDelete={() => {
-            onDelete(note.id);
-            onBack();
-          }}
-          onPin={(shouldPin) => onPin(note.id, shouldPin)}
-          availableLabels={availableLabels}
-          entryLabels={note.labels}
-          onAddLabel={onAddLabel}
-          onToggleLabel={toggleLabel}
-        />
       </div>
     </div>
   );
