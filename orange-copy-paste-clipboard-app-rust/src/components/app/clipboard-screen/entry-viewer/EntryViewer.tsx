@@ -29,7 +29,7 @@ import {
 } from "../../../../types";
 import { labelColor } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
-import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import { MemberFaces } from "../../groups-screen/MemberFaces";
 import { groupLook } from "../../../../looks";
@@ -256,6 +256,7 @@ const EntryViewer: React.FC<{
   const [textZoom, setTextZoom] = useState(1);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const relTime = useRelativeTime(entry.timestamp, `clipboard:${entry.id}`);
+  const refusalHint = useRefusalHint(`clipboard:${entry.id}`);
   const facts = entryFacts(entry);
   const paths = entry.type === "file" ? filePaths(entry.content) : [];
   // "Saved" is a label in the data and a star in the UI, so it is shown as the
@@ -636,7 +637,7 @@ const EntryViewer: React.FC<{
         {syncState === "refused" && (
           <span
             className="card-type-chip cv-chip--refused"
-            data-tooltip={REFUSED_HINT}
+            data-tooltip={refusalHint}
           >
             <CardNotSyncedIcon />
             <span className="card-type-label">Not synced</span>

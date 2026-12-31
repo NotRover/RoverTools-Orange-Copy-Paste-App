@@ -6,7 +6,7 @@ import React, {
   useState,
 } from "react";
 import type { ClipboardEntry } from "../../../../types";
-import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
 import { deriveDisplayKind, labelColor } from "../../../../types";
@@ -74,6 +74,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
   waitingGroupNames = [],
   owner,
 }) => {
+  const refusalHint = useRefusalHint(`clipboard:${entry.id}`);
   const [showHiddenChips, setShowHiddenChips] = useState(false);
   const [visibleBaseCount, setVisibleBaseCount] = useState(0);
   const [visibleLabelCount, setVisibleLabelCount] = useState(0);
@@ -452,7 +453,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
         {syncState === "refused" && (
           <span
             className="card-sync-icon card-sync-icon--refused"
-            data-tooltip={REFUSED_HINT}
+            data-tooltip={refusalHint}
           >
             <CardNotSyncedIcon size="large" strokeWidth={2.5} />
           </span>

@@ -10,7 +10,7 @@ import {
   CardTrashIcon,
   CardUploadIcon,
 } from "../../../cardIcons";
-import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
 import { deriveNoteTitle } from "../notes-utils";
@@ -54,6 +54,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
 }) => {
   const content = note.content ?? "";
   const relTime = useRelativeTime(note.updated_at, `note:${note.id}`);
+  const refusalHint = useRefusalHint(`note:${note.id}`);
 
   return (
     <div
@@ -145,7 +146,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
                 syncState === "synced"
                   ? "Synced"
                   : syncState === "refused"
-                    ? REFUSED_HINT
+                    ? refusalHint
                     : "Sync pending"
               }
             >

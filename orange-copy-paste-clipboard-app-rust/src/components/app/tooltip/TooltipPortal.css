@@ -11,7 +11,8 @@
     BlinkMacSystemFont,
     "Inter",
     sans-serif;
-  white-space: nowrap;
+  width: max-content;
+  max-width: 260px;
   padding: 3px 7px;
   border-radius: var(--radius-xs);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);

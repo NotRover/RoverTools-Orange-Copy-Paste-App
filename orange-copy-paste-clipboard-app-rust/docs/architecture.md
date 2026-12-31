@@ -1560,6 +1560,7 @@ _Server and state queries:_
 | `clock_offset_ms` | This machine's measured clock error against the server |
 | `sync_get_deleted_markers` | Placeholders for items removed from a group |
 | `sync_get_entry_states` | Per-entry sync state for the card badges (`useEntrySyncStates()`) |
+| `sync_get_refusal_reasons` | Why each refused entry was refused, in the words the badge shows (`useRefusalHint()`) |
 | `sync_catch_up` | Cheap refresh after the window returns to the foreground |
 | `sync_get_connection` | Whether this build knows which deployment to talk to |
 
@@ -2458,7 +2459,7 @@ Renders a single `ClipboardEntry` with type-specific previews:
 
 - Filled cloud - synced (a server id is mapped for this entry and it is up to date)
 - Outline cloud - pending (in the outbox, not yet acknowledged)
-- Red crossed cloud - refused (the server will not take the last change). The menu offers "Upload to cloud", which tries again
+- Red crossed cloud - refused (the server will not take the last change). Its tooltip gives the reason, from `Refusal::message` in `outbox.rs`. The menu offers "Upload to cloud", which tries again
 - No icon - local-only (sync disabled, badges off, or entry predates sync enrollment)
 
 #### Settings Screen (`SettingsScreen.tsx`)

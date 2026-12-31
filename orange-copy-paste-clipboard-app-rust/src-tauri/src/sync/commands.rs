@@ -419,6 +419,20 @@ pub fn sync_get_entry_states(
         .unwrap_or_default()
 }
 
+/// Why each refused entry was refused, keyed like [`sync_get_entry_states`]:
+/// what the "not synced" badge says.
+#[tauri::command]
+pub fn sync_get_refusal_reasons(
+    state: State<'_, AppState>,
+) -> std::collections::HashMap<String, &'static str> {
+    state
+        .sync_client
+        .lock()
+        .as_ref()
+        .map(|s| s.refusal_reasons())
+        .unwrap_or_default()
+}
+
 /// Which shared groups each entry belongs to, keyed `"clipboard:{id}"` /
 /// `"note:{id}"` with server group ids as values.  The Sync screen joins this
 /// against its feed; entries themselves only carry user-chosen label names.

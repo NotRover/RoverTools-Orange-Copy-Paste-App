@@ -18,19 +18,17 @@ import type {
   SyncDevice,
   SyncConnection,
   SyncMode,
-  SyncQuota,
-  SyncServerBreakdown,
+  SyncUsage,
   RestoreOutcome,
 } from "../../../types";
 import { forgetAccount, keep, kept, KEPT, useKept } from "../../../kept";
 import {
-  readCloudCount,
   readDevices,
-  readQuota,
   readRecoveryNeeded,
   readStatus,
+  readUsage,
 } from "../../../reads";
-import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
+import { coalesce, deriveDisplayKind, formatBytes, usagePercent } from "../../../types";
 import { userError } from "../../../userError";
 import { TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
@@ -63,6 +61,7 @@ import { deferDestructive } from "../toast/toastBus";
 import { haltedText } from "../offline-bar/OfflineBar";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import { useEntrySyncStates } from "../../../hooks/useEntrySyncStates";
+import { useRemoteEntryKeys } from "../../../hooks/useGroupShares";
 import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
@@ -97,6 +96,9 @@ const MODE_OPTIONS: { value: SyncMode; label: string }[] = [
   { value: "realtime", label: "Realtime" },
   { value: "manual", label: "Manual" },
 ];
+
+/** Lets a burst of syncs settle before the server is asked for new counts. */
+const RECOUNT_DELAY_MS = 400;
 
 /** Events after which the status on this screen may have changed. */
 const STATUS_EVENTS = [
@@ -288,8 +290,18 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   // listeners - the stats tiles read it rather than polling for themselves.
   const entryStates = useEntrySyncStates();
 
-  // Blob storage usage — null until a successful fetch (the row stays hidden).
-  const [quota] = useKept<SyncQuota | null>(KEPT.quota, null);
+  // What the account uses on the server: null until the first successful read,
+  // so a failed one can never render as a confident 0.
+  const [usage] = useKept<SyncUsage | null>(KEPT.usage, null);
+  const quota = usage?.quota ?? null;
+  const cloudCount = usage?.breakdown ?? null;
+  const [counting, setCounting] = useState(false);
+  // A recount keeps the old numbers on screen until the new ones are in.
+  const cloudCounting = counting && cloudCount === null;
+  const refreshUsage = useCallback(() => {
+    setCounting(true);
+    void readUsage().then(() => setCounting(false));
+  }, []);
 
   // Sync actions
   const [syncNowLoading, setSyncNowLoading] = useState(false);
@@ -300,31 +312,18 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     warn: boolean;
   } | null>(null);
 
-  // Everything on this screen that another device can change, but for the
-  // server count, which has its own, longer rule.
+  // Everything on this screen that another device can change.
   const refreshAccount = useCallback(() => {
     void readStatus();
     void readDevices();
-    void readQuota();
-  }, []);
+    refreshUsage();
+  }, [refreshUsage]);
 
   const clearAccount = useCallback(() => {
     forgetAccount();
     setRecoveryNeeded(null);
     setDeviceError(null);
     setPresenceOverrides({});
-  }, []);
-
-  // Items on the server, account-wide. Three states, not two: never read,
-  // reading, and read - so a failed count can never render as a confident 0.
-  const [cloudCount] = useKept<SyncServerBreakdown | null>(KEPT.cloudCount, null);
-  const [counting, setCounting] = useState(false);
-  // A recount keeps the old numbers on screen until the new ones are in.
-  const cloudCounting = counting && cloudCount === null;
-
-  const refreshCloudCount = useCallback((force = false) => {
-    setCounting(true);
-    void readCloudCount(force ? 0 : undefined).then(() => setCounting(false));
   }, []);
 
   // ── Load state on mount ─────────────────────────────────────────
@@ -337,7 +336,6 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
       setSyncUser(u);
       if (u) {
         refreshAccount();
-        refreshCloudCount();
         invoke<string>("sync_get_mode")
           .then((m) =>
             setSyncMode(m === "manual" ? "manual" : "realtime"),
@@ -345,7 +343,7 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
           .catch(() => {});
       }
     });
-  }, [refreshAccount, refreshCloudCount, setSyncEnabled, setSyncUser, setSyncMode]);
+  }, [refreshAccount, setSyncEnabled, setSyncUser, setSyncMode]);
 
   // The socket may have been down while the app sat in the background.
   useWindowRefocus(() => {
@@ -384,12 +382,11 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
     let unlisten: (() => void) | undefined;
     listen<SyncUser>("sync:session-restored", () => {
       refreshAccount();
-      refreshCloudCount();
     }).then((fn) => {
       unlisten = fn;
     });
     return () => unlisten?.();
-  }, [refreshAccount, refreshCloudCount]);
+  }, [refreshAccount]);
 
   // ── Device presence: mark devices online/offline as events arrive ──
   useEffect(() => {
@@ -450,7 +447,6 @@ const AccountScreen: React.FC<AccountScreenProps> = ({
   const loadPostLogin = (user: SyncUser) => {
     setSyncUser(user);
     refreshAccount();
-    refreshCloudCount(true);
   };
 
   useEffect(() => {
@@ -789,7 +785,6 @@ Keep this. It is the only way back into your synced items if you forget your pas
 
   const afterSync = () => {
     refreshAccount();
-    refreshCloudCount(true);
   };
 
   const handleSyncNow = async () => {
@@ -934,25 +929,22 @@ Keep this. It is the only way back into your synced items if you forget your pas
     return { rows, total };
   }, [entries, notes, onNavigate]);
 
-  // The server count is cached for the session because counting pages the
-  // account 500 rows at a time. That cache went stale the moment anything
-  // synced in the background, and the row then contradicted its own subtitle -
-  // "0" beside "18 of them synced from this device". This device knows when its
-  // own tally moved, which is exactly when the cached number cannot be trusted,
-  // so recount then and only then.
-  const syncedHere = Object.keys(entryStates).length;
-  const countedAt = useRef<number | null>(null);
+  // An item that synced, or left the server, makes the last count wrong. The
+  // states are a new object only when one of them changed, so that is the
+  // moment to count again: once a burst of changes has settled.
+  const countedFor = useRef<typeof entryStates | null>(null);
   useEffect(() => {
-    if (!syncUser) return;
-    if (countedAt.current === null) {
-      countedAt.current = syncedHere;
+    if (!syncUser || countedFor.current === entryStates) return;
+    if (countedFor.current === null) {
+      countedFor.current = entryStates;
       return;
     }
-    if (countedAt.current === syncedHere) return;
-    countedAt.current = syncedHere;
-    refreshCloudCount(true);
-    void readQuota();
-  }, [syncedHere, syncUser, refreshCloudCount]);
+    const t = setTimeout(() => {
+      countedFor.current = entryStates;
+      refreshUsage();
+    }, RECOUNT_DELAY_MS);
+    return () => clearTimeout(t);
+  }, [entryStates, syncUser, refreshUsage]);
 
   // The server labels a row "text" / "image" / "html" / "file"; the local
   // screen filters on display kinds, which are finer - a URL is a text entry,
@@ -1073,24 +1065,32 @@ Keep this. It is the only way back into your synced items if you forget your pas
         ? composition
         : null;
 
-  // Split by kind and by whether it is still queued: the meta line on each
-  // cloud row says how much of that figure came from this device, and this
-  // device is the only place that can answer it (`entry_states` is its own
-  // record, never the account's).
+  // How much of each cloud figure this device also holds. The server counts
+  // only what this account wrote, so an item another member shared stays out:
+  // this device has a sync state for those too.
+  const remoteKeys = useRemoteEntryKeys();
+  const heldHere = (kind: "clipboard" | "note", items: { id: string }[]) =>
+    items.filter(({ id }) => {
+      const key = `${kind}:${id}`;
+      return entryStates[key] === "synced" && !remoteKeys.has(key);
+    }).length;
+  const heldHint = (held: number, total: number | undefined) => {
+    if (total === undefined) return "Not counted yet";
+    if (total === 0) return "Nothing on the server";
+    if (held >= total) return "All of them are on this device";
+    return `${held.toLocaleString()} of them ${held === 1 ? "is" : "are"} on this device`;
+  };
+
+  // Still queued here, for the "Waiting to upload" row.
   const deviceTally = Object.entries(entryStates).reduce(
     (acc, [key, state]) => {
-      const isNote = key.startsWith("note:");
-      if (state === "pending") {
-        acc.waiting += 1;
-        if (isNote) acc.waitingNotes += 1;
-        else acc.waitingClipboard += 1;
-      } else if (state === "synced") {
-        if (isNote) acc.notes += 1;
-        else acc.clipboard += 1;
-      }
+      if (state !== "pending") return acc;
+      acc.waiting += 1;
+      if (key.startsWith("note:")) acc.waitingNotes += 1;
+      else acc.waitingClipboard += 1;
       return acc;
     },
-    { clipboard: 0, notes: 0, waiting: 0, waitingClipboard: 0, waitingNotes: 0 },
+    { waiting: 0, waitingClipboard: 0, waitingNotes: 0 },
   );
 
   // Presence resolves from the server snapshot unless a WS event overrode it;
@@ -1149,11 +1149,10 @@ Keep this. It is the only way back into your synced items if you forget your pas
           invoke<SyncStatusInfo>("sync_get_status")
             .then(setSyncStatus)
             .catch(() => {});
-          void readQuota();
-          refreshCloudCount(true);
+          refreshUsage();
         }
       }),
-    [refreshCloudCount],
+    [refreshUsage],
   );
   const progress = bulk.progress;
   const pushResult = bulk.result;
@@ -2412,7 +2411,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             <span className="acct-comp-label">{r.label}</span>
                             <span className="acct-comp-count">{r.count}</span>
                             <span className="acct-comp-pct">
-                              {Math.round((r.count / shownComp.total) * 100)}%
+                              {usagePercent(r.count, shownComp.total)}
                             </span>
                             <ChevronRightIcon
                               size="regular"
@@ -2458,9 +2457,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             {/* The share is the part that says whether this
                                 matters; the bytes say by how much. */}
                             <span className="acct-quota-value">
-                              {pct < 1 && quota.used_bytes > 0
-                                ? "under 1%"
-                                : `${Math.round(pct)}%`}{" "}
+                              {usagePercent(quota.used_bytes, quota.quota_bytes)}{" "}
                               of {formatBytes(quota.quota_bytes)}
                             </span>
                           </div>
@@ -2503,9 +2500,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             <LayersIcon />
                             <span>Synced items</span>
                             <span className="acct-quota-value">
-                              {pct < 1 && quota.entry_count > 0
-                                ? "under 1%"
-                                : `${Math.round(pct)}%`}{" "}
+                              {usagePercent(quota.entry_count, quota.entry_limit)}{" "}
                               of {quota.entry_limit.toLocaleString()}
                             </span>
                           </div>
@@ -2531,11 +2526,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                   {/* All four are cloud figures, so they stand with the cloud
                       view and are rows rather than a single line of numbers:
                       each one carries its own scope in the meta line, which
-                      needs the width a row has. This device only ever knows
-                      what it pushed or pulled itself, so its share sits below
-                      the account's whenever another device has synced
-                      something - saying so per row beats one footnote the
-                      reader has to map back onto four numbers. A count that has
+                      needs the width a row has. A count that has
                       not run yet is not zero, so the number is withheld and the
                       action offered in its place. */}
                   {statsView === "cloud" && (
@@ -2549,7 +2540,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                           <span className="acct-row-meta">
                             {cloudCounting
                               ? "Counting what is on the server"
-                              : `${deviceTally.clipboard} of them synced from this device`}
+                              : heldHint(heldHere("clipboard", entries), cloudCount?.clipboard)}
                           </span>
                         </div>
                         <span className="acct-stat-value">
@@ -2559,7 +2550,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                             <button
                               type="button"
                               className="acct-btn acct-btn--sm"
-                              onClick={() => refreshCloudCount(true)}
+                              onClick={refreshUsage}
                             >
                               Count
                             </button>
@@ -2578,7 +2569,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
                           <span className="acct-row-meta">
                             {cloudCounting
                               ? "Counting what is on the server"
-                              : `${deviceTally.notes} of them synced from this device`}
+                              : heldHint(heldHere("note", notes), cloudCount?.notes)}
                           </span>
                         </div>
                         <span className="acct-stat-value">

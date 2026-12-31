@@ -4600,6 +4600,13 @@ earlier: Vec::new(),
         states
     }
 
+    /// Why each refused item was refused, in the user's words, keyed like
+    /// [`Self::entry_states`].
+    pub fn refusal_reasons(&self) -> HashMap<String, &'static str> {
+        let refused = self.outbox.lock().refused();
+        refused.into_iter().map(|r| (r.key, r.reason.message(r.action))).collect()
+    }
+
     /// Server label ids per entry, for the Sync screen's feed matching.
     pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
         self.id_map.lock().entry_shares()

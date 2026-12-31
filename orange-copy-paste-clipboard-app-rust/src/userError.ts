@@ -39,7 +39,7 @@ export function userError(e: unknown, fallback: string): string {
   const status = Number(code);
   if (status === 401) return "Your session expired. Sign in again on the Account screen.";
   if (status === 402) {
-    return "Cloud storage is full. Remove some synced images or files to make room.";
+    return "Cloud storage is full. Remove some synced images or files, then try again.";
   }
   if (status === 403 && detail.includes("email_unverified")) {
     return "Confirm your email address first. The link is in your inbox.";

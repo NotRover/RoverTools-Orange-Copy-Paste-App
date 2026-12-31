@@ -17,6 +17,7 @@ import type {
   SyncQuota,
   SyncServerBreakdown,
   SyncStatusInfo,
+  SyncUsage,
   SyncUser,
 } from "./types";
 
@@ -27,8 +28,6 @@ import type {
  * are older than SERVER_FRESH_MS. Pointing at a button reads what it opens. */
 
 const SERVER_FRESH_MS = 60_000;
-/** The count of what the server holds: a sweep of every row on an old server. */
-const COUNT_FRESH_MS = 5 * 60_000;
 /** Between asks while the recovery code question has no answer. */
 const RECOVERY_RETRY_MS = 5000;
 /** Lets the window draw and the sync start first. */
@@ -43,9 +42,18 @@ const command = <T>(key: string, name: string) => (maxAgeMs = 0) =>
 export const readUser = command<SyncUser | null>(KEPT.user, "sync_get_user");
 export const readStatus = command<SyncStatusInfo>(KEPT.status, "sync_get_status");
 export const readDevices = command<SyncDevice[]>(KEPT.devices, "sync_list_devices");
-export const readQuota = command<SyncQuota>(KEPT.quota, "sync_get_quota");
-export const readCloudCount = (maxAgeMs = COUNT_FRESH_MS) =>
-  readInto(KEPT.cloudCount, () => invoke<SyncServerBreakdown>("sync_server_breakdown"), maxAgeMs);
+export const readUsage = (maxAgeMs = 0) =>
+  readInto<SyncUsage>(
+    KEPT.usage,
+    async () => {
+      const [quota, breakdown] = await Promise.all([
+        invoke<SyncQuota>("sync_get_quota"),
+        invoke<SyncServerBreakdown>("sync_server_breakdown"),
+      ]);
+      return { quota, breakdown };
+    },
+    maxAgeMs,
+  );
 export const readInvites = command<SyncInviteList>(KEPT.invites, "sync_list_invites");
 export const readPendingJoins = command<PendingJoin[]>(KEPT.pendingJoins, "group_my_join_requests");
 export const readSendFilters = command<Record<string, SendFilter>>(
@@ -146,8 +154,7 @@ export const readComments = (groupId: string, entryType: string, clientId: strin
 export function prefetchAccount(): void {
   void readStatus();
   void readDevices(SERVER_FRESH_MS);
-  void readQuota(SERVER_FRESH_MS);
-  void readCloudCount();
+  void readUsage(SERVER_FRESH_MS);
   void readRecoveryNeeded();
 }
 
@@ -204,7 +211,7 @@ export function usePrefetch(connected: boolean): void {
       listen("sync:signed-out", forgetAccount),
       listen<SyncUser>("sync:session-restored", (e) => keep(KEPT.user, e.payload)),
       listen("sync:devices-changed", () => void readDevices()),
-      listen("sync:account-changed", () => void readQuota()),
+      listen("sync:account-changed", () => void readUsage()),
       listen<{ device_id?: string; online?: boolean }>("sync:device-presence", (e) => {
         const { device_id, online } = e.payload;
         const list = kept<SyncDevice[]>(KEPT.devices);

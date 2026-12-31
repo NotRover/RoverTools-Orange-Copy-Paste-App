@@ -9,8 +9,14 @@ import { coalesce } from "../types";
  *  way until the user retries it or changes the item. */
 export type EntrySyncState = "synced" | "pending" | "refused";
 
-/** Tooltip on the refused badge, the same on every card. */
-export const REFUSED_HINT = "Not synced. Choose Upload to cloud to try again.";
+const NO_REASONS: Record<string, string> = {};
+
+/** What the refused badge of `"clipboard:{id}"` / `"note:{id}"` says: why the
+ *  item was refused. `useEntrySyncStates` keeps the reasons fresh. */
+export function useRefusalHint(key: string): string {
+  const [reasons] = useKept(KEPT.refusals, NO_REASONS);
+  return reasons[key] ?? "Not synced";
+}
 
 /** Whether an item counts as uploaded or on its way. A refused one does not, so
  *  its menu offers the upload again. */
@@ -63,10 +69,14 @@ export function useEntrySyncStates(): Record<string, EntrySyncState> {
   const pendingGone = usePendingRemovals();
 
   useEffect(() => {
-    const refresh = () =>
+    const refresh = () => {
+      void readInto(KEPT.refusals, () =>
+        invoke<Record<string, string>>("sync_get_refusal_reasons"),
+      );
       void readInto(KEPT.entryStates, () =>
         invoke<Record<string, EntrySyncState>>("sync_get_entry_states"),
       );
+    };
     refresh();
     // One read per burst: a large Clear all queues one entry-queued event per
     // item, and a restore merges once per page and per blob.

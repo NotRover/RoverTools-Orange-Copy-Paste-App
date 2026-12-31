@@ -279,6 +279,13 @@ export interface SyncServerBreakdown {
   html: number;
 }
 
+/** What the account uses on the server. Read as one, so that two places showing
+ *  it never show two different moments. */
+export interface SyncUsage {
+  quota: SyncQuota;
+  breakdown: SyncServerBreakdown;
+}
+
 export interface SyncInviteList {
   sent: SyncInvite[];
   received: SyncInvite[];
@@ -607,6 +614,15 @@ export function coalesce(fn: () => void, ms = 200): () => void {
       fn();
     }, ms);
   };
+}
+
+/** A share as a whole percent, but never "0%" for something used or "100%"
+ *  short of full. */
+export function usagePercent(used: number, limit: number): string {
+  if (used <= 0 || limit <= 0) return "0%";
+  const pct = Math.min(100, (used / limit) * 100);
+  if (pct < 1) return "<1%";
+  return `${pct < 100 ? Math.min(99, Math.round(pct)) : 100}%`;
 }
 
 export function formatBytes(bytes: number): string {

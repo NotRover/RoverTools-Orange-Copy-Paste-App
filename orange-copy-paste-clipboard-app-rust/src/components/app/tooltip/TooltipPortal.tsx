@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useLayoutEffect, useRef } from "react";
 import ReactDOM from "react-dom";
 import "./TooltipPortal.css";
 
@@ -101,6 +101,16 @@ const TRANSFORMS: Record<TipPos, string> = {
 
 export default function TooltipPortal() {
   const [tip, setTip] = useState<TipState | null>(null);
+  const bubble = useRef<HTMLDivElement>(null);
+
+  // `anchorCoords` guesses the width. A long tooltip is wider than the guess,
+  // so it is moved back inside the window once its real width is known.
+  useLayoutEffect(() => {
+    const el = bubble.current;
+    if (!tip || !el || tip.pos === "left" || tip.pos === "right") return;
+    const half = el.offsetWidth / 2 + 4;
+    el.style.left = `${Math.max(half, Math.min(tip.x, window.innerWidth - half))}px`;
+  }, [tip]);
 
   useEffect(() => {
     let lastEl: HTMLElement | null = null;
@@ -179,6 +189,7 @@ export default function TooltipPortal() {
 
   return ReactDOM.createPortal(
     <div
+      ref={bubble}
       className="tooltip-bubble"
       style={
         {

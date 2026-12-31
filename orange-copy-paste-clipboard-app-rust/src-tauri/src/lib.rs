@@ -1118,6 +1118,7 @@ pub fn run() {
             crate::sync::commands::sync_get_deleted_markers,
             crate::sync::commands::group_clear_removed,
             crate::sync::commands::sync_get_entry_states,
+            crate::sync::commands::sync_get_refusal_reasons,
             crate::sync::commands::sync_now,
             crate::sync::commands::sync_reconnect,
             crate::sync::commands::sync_restore_from_cloud,

@@ -2,8 +2,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { CloudUploadIcon, HistoryIcon } from "../../icons";
-import { formatBytes, timeAgo } from "../../../types";
-import type { SyncDevice, SyncIndicator, SyncQuota, SyncStatusInfo, SyncUser } from "../../../types";
+import { formatBytes, timeAgo, usagePercent } from "../../../types";
+import type { SyncDevice, SyncIndicator, SyncStatusInfo, SyncUsage, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
 import { KEPT, useKept } from "../../../kept";
 import { prefetchAccount, readStatus, readUser } from "../../../reads";
@@ -50,13 +50,11 @@ function PingBadge({ ms, title }: { ms: number; title: string }) {
 
 function UsageBar({ label, used, limit, text }: { label: string; used: number; limit: number; text: string }) {
   const pct = Math.min(100, (used / limit) * 100);
-  // Whole percent, but never "0%" for something used or "100%" short of full.
-  const shown = used > 0 && pct < 1 ? "<1" : pct < 100 && pct > 99 ? "99" : String(Math.round(pct));
   return (
     <div className="sbacct-usage" title={text}>
       <div className="sbacct-usage-row">
         <span>{label}</span>
-        <span className="sbacct-usage-num">{shown}%</span>
+        <span className="sbacct-usage-num">{usagePercent(used, limit)}</span>
       </div>
       <div className="sbacct-usage-track">
         <div
@@ -125,7 +123,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   const [open, setOpen] = useState(false);
   const [status] = useKept<SyncStatusInfo | null>(KEPT.status, null);
   const [devices] = useKept<SyncDevice[] | null>(KEPT.devices, null);
-  const [quota] = useKept<SyncQuota | null>(KEPT.quota, null);
+  const quota = useKept<SyncUsage | null>(KEPT.usage, null)[0]?.quota;
   const [retrying, setRetrying] = useState(false);
   const [pos, setPos] = useState<{ left: number; bottom: number } | null>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
