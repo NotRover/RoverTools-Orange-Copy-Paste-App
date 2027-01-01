@@ -371,7 +371,9 @@ function mdTable(node: JSONContent, out: string[]): void {
     const cells = (row.content ?? []).map((cell) => {
       const inner: string[] = [];
       mdNodes(cell.content, inner, "");
-      return inner.join(" ").trim().replace(/\|/g, "\\|");
+      // A pipe ends the cell unless it is escaped. Backslashes right before it are
+      // doubled, or they would escape each other and leave the pipe bare.
+      return inner.join(" ").trim().replace(/(\\*)\|/g, "$1$1\\|");
     });
     return "| " + cells.join(" | ") + " |";
   };
