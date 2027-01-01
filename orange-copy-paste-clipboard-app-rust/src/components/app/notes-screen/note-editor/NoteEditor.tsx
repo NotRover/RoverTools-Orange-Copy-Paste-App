@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Note, ClipboardEntry } from "../../../../types";
-import { fileNameFromPath, labelColor, whenText } from "../../../../types";
+import { fileNameFromPath, whenText } from "../../../../types";
 import { timeAgoFor } from "../../../../hooks/useRelativeTime";
 import {
   PaperclipIcon,
@@ -20,6 +20,8 @@ import {
   AlignRightIcon,
   QuoteIcon,
   BoldIcon,
+  CheckIcon,
+  CloseIcon,
   InfoIcon,
   CardStackIcon,
   ChevronDownIcon,
@@ -84,12 +86,13 @@ import {
   stepZoom,
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
-import { LabelIcon } from "../../../LabelIcon";
 import { LabelPicker } from "../../card-menu/ItemPickers";
 import ToolbarPopover from "../../view-toolbar/ToolbarPopover";
 import { MenuItem } from "../../../../design/Menu";
 import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
 import { Segmented, TextField } from "../../../../design/Fields";
+import "../../../../design/panel.css";
+import "../../groups-screen/GroupAvatar.css";
 import "./note-editor.css";
 import { MOD } from "../../../../platform";
 
@@ -218,21 +221,35 @@ interface NoteEditorProps {
 
 const SwatchGrid: React.FC<{
   colors: Swatch[];
+  /** The color at the caret. */
+  value: string | undefined;
+  /** The colors are all pale. */
+  pale?: boolean;
   onPick: (value: string | null) => void;
-}> = ({ colors, onPick }) => (
+}> = ({ colors, value, pale, onPick }) => (
   <div className="ns-color-grid">
-    {colors.map((c) => (
-      <button
-        key={c.value ?? "none"}
-        className={`ns-color-swatch${c.value ? "" : " ns-color-swatch--none"}`}
-        style={c.value ? { background: c.value } : undefined}
-        aria-label={c.label}
-        data-tooltip={c.label}
-        onClick={() => onPick(c.value)}
-      >
-        {c.value == null && <span>x</span>}
-      </button>
-    ))}
+    {colors.map((c) => {
+      const on = c.value !== null && c.value === value;
+      return (
+        <button
+          key={c.value ?? "none"}
+          type="button"
+          className={[
+            "group-look-swatch",
+            !c.value && "ns-color-none",
+            pale && "ns-color-pale",
+            on && "is-on",
+          ].filter(Boolean).join(" ")}
+          style={c.value ? { background: c.value } : undefined}
+          aria-label={c.label}
+          aria-pressed={on}
+          data-tooltip={c.label}
+          onClick={() => onPick(c.value)}
+        >
+          {!c.value ? <CloseIcon /> : on && <CheckIcon size="1em" />}
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -1042,6 +1059,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               <SwatchGrid
                 colors={TEXT_COLORS}
+                value={active.textColor}
                 onPick={(value) => pick({ kind: "textColor", value })}
               />
             </ToolbarPopover>
@@ -1066,6 +1084,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               <SwatchGrid
                 colors={HIGHLIGHT_COLORS}
+                value={active.highlight}
+                pale
                 onPick={(value) => pick({ kind: "highlight", value })}
               />
             </ToolbarPopover>
@@ -1128,8 +1148,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               {CALLOUT_TONES.map((opt) => (
                 <MenuItem
-                  icon={<span className={`ns-callout-swatch ns-callout-swatch--${opt.tone}`} />}
+                  icon={<span className="ns-callout-icon" data-callout={opt.tone} />}
                   key={opt.tone}
+                  chosen={active.calloutTone === opt.tone}
                   onClick={() => pick({ kind: "callout", tone: opt.tone })}
                 >
                   {opt.label}
@@ -1348,7 +1369,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                       <>
                         {labelRows.length > 0 && (
                           <div role="group" aria-label="Labels">
-                            <div className="ns-ip-section">Labels</div>
+                            <div className="ns-ip-section ui-panel-heading">Labels</div>
                             {labelRows.map((row, i) => {
                               if (row.kind !== "label") return null;
                               const info = labelInfos.get(row.name);
@@ -1371,34 +1392,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   onClick={() => setEmbedIndex(idx)}
                                   onDoubleClick={() => insertRow(row, embedForm)}
                                 >
-                                  {info && info.className ? (
-                                    // Pinned and Saved keep their own icon,
-                                    // the way the label manager lists them.
-                                    <>
-                                      <span
-                                        className={`ns-ip-tile ${info.className}`}
-                                      >
-                                        <info.Icon size="regular" />
-                                      </span>
-                                      <span className="ns-ip-row-text">
-                                        {row.label}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    // A user label reads as the same dot chip
-                                    // it has on the clipboard screen.
-                                    <span className="ns-ip-chip-wrap">
-                                      <span
-                                        className="ns-ip-chip"
-                                        style={{ color: labelColor(row.name).fg }}
-                                      >
-                                        <LabelIcon name={row.name} size="small" />
-                                        <span className="ns-ip-chip-name">
-                                          {row.label}
-                                        </span>
-                                      </span>
+                                  {info && (
+                                    <span
+                                      className={`ee-card-tile ee-card-tile--sm ${info.className ?? ""}`}
+                                      style={info.style}
+                                    >
+                                      <info.Icon size="small" />
                                     </span>
                                   )}
+                                  <span className="ns-ip-row-text">{row.label}</span>
                                   <span className="ns-ip-row-meta">
                                     {info?.entries.length ?? 0}
                                   </span>
@@ -1409,9 +1411,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         )}
                         {entryRows.length > 0 && (
                           <div role="group" aria-label="Clipboard">
-                            <div className="ns-ip-section">
-                              <span>Clipboard</span>
-                              <span className="ns-ip-section-count">
+                            <div className="ns-ip-section ui-panel-heading">
+                              Clipboard
+                              <span className="ui-panel-count">
                                 {entryRows.length.toLocaleString()}
                               </span>
                             </div>
@@ -1437,8 +1439,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   onClick={() => setEmbedIndex(idx)}
                                   onDoubleClick={() => insertRow(row, embedForm)}
                                 >
-                                  <span className={`ns-ip-tile ee-kind--${kind}`}>
-                                    <KindIcon kind={kind} />
+                                  <span className={`ee-card-tile ee-card-tile--sm ee-kind--${kind}`}>
+                                    <KindIcon kind={kind} size="small" />
                                   </span>
                                   <span className="ns-ip-row-text">
                                     {entryTitle(row.entry, 64)}

@@ -21,6 +21,7 @@ import {
   labelInfo,
   kindLabel,
 } from "./extensions/AttachmentCard";
+import { isCard, joinedClass } from "./extensions/joinedCards";
 import { ClipChip } from "./extensions/ClipEmbed";
 import { LabelChip } from "./extensions/LabelRef";
 import { labelMeta } from "./extensions/LabelCard";
@@ -29,11 +30,13 @@ import "./markdown.css";
 
 interface Props {
   content: string;
+  /** The first block to draw, for a card that has the ones before it as its title. */
+  from?: number;
   entries: ClipboardEntry[];
   className?: string;
 }
 
-const NotionPreview: React.FC<Props> = ({ content, entries, className }) => {
+const NotionPreview: React.FC<Props> = ({ content, from = 0, entries, className }) => {
   const [, setVersion] = useState(0);
   useEffect(
     () => subscribeAttachmentResolver(() => setVersion((v) => v + 1)),
@@ -42,7 +45,7 @@ const NotionPreview: React.FC<Props> = ({ content, entries, className }) => {
   const doc = useMemo(() => parseStoredContent(content), [content]);
   return (
     <div className={`ee-rich ee-preview${className ? " " + className : ""}`}>
-      {renderChildren(doc.content, entries, "r")}
+      {renderChildren(doc.content?.slice(from), entries, "r")}
     </div>
   );
 };
@@ -57,16 +60,18 @@ function renderChildren(
   keyPrefix: string,
 ): React.ReactNode {
   if (!nodes) return null;
-  return nodes.map((n, i) => renderNode(n, entries, `${keyPrefix}.${i}`));
+  return nodes.map((n, i) => {
+    const joined = joinedClass(nodes as { type: string; text?: string }[], i);
+    return renderNode(n, entries, `${keyPrefix}.${i}`, `ee-embed${joined && ` ${joined}`}`);
+  });
 }
-
-/** Inline nodes whose rendering is block-level markup. */
-const CARD_NODES = new Set(["clipCard", "labelCard", "fileCard"]);
 
 function renderNode(
   node: JSONContent,
   entries: ClipboardEntry[],
   key: string,
+  /** For a card: its frame, and how it meets the cards around it. */
+  embedClass: string,
 ): React.ReactNode {
   const align = (node.attrs?.textAlign as string) || undefined;
   const style =
@@ -78,7 +83,7 @@ function renderNode(
       // one: React warns on every preview that holds a card, and the HTML
       // parser would close the paragraph early. So a paragraph that carries
       // a card is a <div> styled as a paragraph; the rest stay <p>.
-      const Tag = node.content?.some((c) => CARD_NODES.has(c.type ?? "")) ? "div" : "p";
+      const Tag = node.content?.some((c) => isCard(c.type)) ? "div" : "p";
       return (
         <Tag key={key} className={Tag === "div" ? "ee-p" : undefined} style={style}>
           {renderChildren(node.content, entries, key)}
@@ -193,7 +198,7 @@ function renderNode(
       const id = (node.attrs?.id as string) ?? "";
       const entry = entries.find((e) => e.id === id);
       return (
-        <span key={key} className="ee-embed">
+        <span key={key} className={embedClass}>
           {entry ? (
             <AttachmentCard kind={entryKind(entry)} title={entryTitle(entry)} {...entryMeta(entry)} compact />
           ) : (
@@ -205,7 +210,7 @@ function renderNode(
     case "labelCard": {
       const info = labelInfo((node.attrs?.name as string) ?? "", entries);
       return (
-        <span key={key} className="ee-embed">
+        <span key={key} className={embedClass}>
           <AttachmentCard
             kind="label"
             icon={<info.Icon size="regular" />}
@@ -221,7 +226,7 @@ function renderNode(
     case "fileCard": {
       const name = (node.attrs?.name as string) || "File";
       return (
-        <span key={key} className="ee-embed">
+        <span key={key} className={embedClass}>
           <AttachmentCard kind={fileKindFromName(name)} title={name} meta={fileMeta(name, node.attrs?.size as number | null)} compact />
         </span>
       );

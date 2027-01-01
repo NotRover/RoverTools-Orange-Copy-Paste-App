@@ -12,9 +12,8 @@ import {
 import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
-import { deriveNoteTitle } from "../notes-utils";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
-import NotePreview from "../NotePreview";
+import { NoteCardText } from "./NoteCardText";
 import { IconButton } from "../../../../design/Button";
 import { CheckMark } from "../../../../design/Fields";
 import "../../clipboard-screen/entry-card/EntryCard.css";
@@ -54,7 +53,6 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
   sharedGroupNames = [],
   owner,
 }) => {
-  const content = note.content ?? "";
   const relTime = useRelativeTime(note.updated_at, `note:${note.id}`);
   const refusalHint = useRefusalHint(`note:${note.id}`);
 
@@ -83,21 +81,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
     >
       {isSelecting && <CheckMark className="card-check" checked={!!isSelected} />}
       <div className="ns-card-body">
-        <div className="ns-card-title">
-          {deriveNoteTitle(note.title, note.content)}
-        </div>
-        {note.content && (
-          <div
-            className={[
-              "ns-card-preview",
-              isExpanded && "ns-card-preview--expanded",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <NotePreview content={content} entries={entries} />
-          </div>
-        )}
+        <NoteCardText note={note} entries={entries} expanded={isExpanded} />
         <div className="ns-card-footer">
           <div className="ns-card-chips">
             {owner && <OwnerChip owner={owner} />}

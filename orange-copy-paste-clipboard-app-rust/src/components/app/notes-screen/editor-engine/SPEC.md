@@ -22,7 +22,9 @@ flowchart LR
 `note.content` is a string holding `JSON.stringify(editor.getJSON())`, a
 serialised ProseMirror document. `parseStoredContent(raw)` returns the parsed
 doc, or an empty doc when the string does not parse. `extractPlainText(raw)`
-powers note titles and search snippets; `hasRenderableContent(raw)` decides
+powers search; `firstBlock(raw)` is the first line of a note, which names a note
+without a title (`cardText` and `deriveNoteTitle` in `notes-utils.ts`);
+`hasRenderableContent(raw)` decides
 whether an untitled note is worth keeping (text, image, table, rule or embed).
 
 ## Public API (`index.ts`)
@@ -37,7 +39,8 @@ whether an untitled note is worth keeping (text, image, table, rule or embed).
 | `ActiveState`               | Toolbar feedback (current block, marks, alignment).|
 | `AlignValue` / `EmbedForm`  | Alignment values; embed insert-form shape.         |
 | `CalloutTone`               | `info` \| `success` \| `warning` \| `danger` \| `neutral` |
-| `extractPlainText`          | Plain-text projection for titles/search.           |
+| `extractPlainText`          | Plain-text projection for search.                  |
+| `firstBlock`                | The first block with something in it, and its text. |
 | `hasRenderableContent`      | Whether the doc holds anything a reader would miss.|
 | `noteToMarkdown`            | Markdown export.                                   |
 | `initAttachmentResolver`    | One-shot init for local-attachment URL plumbing.   |
@@ -71,9 +74,10 @@ backgrounds so notes written before the trim render unchanged.
 
 ### Attachments
 
-A reference to a clipboard entry or a group is a **chip** (compact) or a
-**card** (with its content). Both are inline: they flow in the text, sit
-next to each other, and are selected like an image: click selects one, click and drag selects a range, Shift+click extends
+A reference to a clipboard entry or a label is a **chip** (compact) or a
+**card** (with its content). Both are inline, so the caret can stand on each side. A
+card is as wide as the text, and cards with nothing between them are drawn as one block
+(`extensions/joinedCards.ts`). They are selected like an image: click selects one, click and drag selects a range, Shift+click extends
 the selection to a card, and Ctrl+click (Cmd on mac) toggles a card in a pick that need not be contiguous. A pick is drawn like a
 range, and Backspace/Delete, copy and cut act on it; any plain selection change drops it (`extensions/MultiSelect.ts`). Cards are
 not draggable while unselected, since a drag that starts on one must begin a range; a selected card drags to move. No open/closed state is stored; "Show all" in a card
@@ -82,14 +86,14 @@ is local React state. Entries come from `embed-context.tsx`.
 | node        | form         | file                        |
 | ----------- | ------------ | --------------------------- |
 | `clipEmbed` | inline chip  | `extensions/ClipEmbed.tsx`  |
-| `groupRef`  | inline chip  | `extensions/GroupRef.tsx`   |
+| `labelRef`  | inline chip  | `extensions/LabelRef.tsx`   |
 | `clipCard`  | inline card  | `extensions/ClipCard.tsx`   |
-| `groupCard` | inline card  | `extensions/GroupCard.tsx`  |
+| `labelCard` | inline card  | `extensions/LabelCard.tsx`  |
 | `fileCard`  | compact card | `extensions/FileCard.tsx`   |
 
 All of them render through `extensions/AttachmentCard.tsx`: one header (kind
 tile, title, meta, hover-only actions with Remove last) and a body that is the
-entry text, the group's newest rows, or nothing. Chips show the same card as
+entry text, the label's newest rows, or nothing. Chips show the same card as
 a hover preview via `extensions/HoverCard.tsx`, in a body portal. Colours come
 from the `.ee-kind--*` classes in `markdown.css`; a chip, a tile and a row of
 the same kind share them. The Card / Chip choice is a switch in the toolbar's
@@ -117,7 +121,7 @@ shows is a regression.
 1. `note.content` is a string holding Tiptap JSON. Empty / unparseable
    strings render as an empty doc.
 2. Attachment nodes survive every round-trip. A clip whose entry is gone
-   renders as a dashed "Removed from clipboard" chip or card that still offers
+   renders as a gray "Removed from clipboard" chip or card that still offers
    Remove.
 3. Images are inline nodes. `parseStoredContent` wraps a block-level image from
    an older note in a paragraph, so both surfaces always see a valid doc.
@@ -140,11 +144,13 @@ From `orange-copy-paste-clipboard-app-rust/`:
 1. `bun run build`
 2. Manual smoke checks:
    - Toolbar: bold/italic/underline/strike/code, headings 1-3, quote, callout
-     (each tone), lists, task list, code block, table, link, image, clip and
-     group as chip and as card, attach document, alignment, color, highlight.
+     (each tone, and changing it), lists, task list, code block, table, link, image, clip and
+     label as chip and as card, attach document, alignment, color, highlight.
    - Chip hover shows the card; it closes on leave, keystroke and scroll.
    - Card actions appear on hover; Copy turns into a check; Remove deletes.
    - Selected image shows Open / Remove and the S M L Full strip.
+   - With the caret in a table, Add and Delete for rows and columns are under it, and
+     stay inside the page when it is scrolled or zoomed.
    - A note saved before this change opens with its expanded chips as cards
      and its file links as file cards.
    - Opening one popover closes any other; outside click and Escape close it.

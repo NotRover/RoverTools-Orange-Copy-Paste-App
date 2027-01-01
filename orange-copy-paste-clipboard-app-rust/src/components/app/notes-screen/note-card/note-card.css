@@ -47,9 +47,12 @@
   font-size: var(--font-xlarge);
   font-weight: var(--weight-bold);
   color: var(--text);
+  /* Three lines at most: the title can be the first line of the note. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   line-height: 1.35;
   letter-spacing: -0.01em;
 }
@@ -70,6 +73,16 @@
   mask-image: linear-gradient(#000 180px, transparent 220px);
 }
 
+/* A note that starts with a list or a picture has no title over it. */
+.ns-card-preview:first-child {
+  margin-top: 0;
+  padding-top: 2px;
+}
+
+.ns-card-preview-md > :first-child {
+  margin-top: 0;
+}
+
 /* ── Card preview overrides ─────────────────────────────────────────────
    The preview reuses .ee-preview from the editor engine, which has editor-
    sized padding/typography. Inside a card we want a compact rendering that
@@ -77,6 +90,7 @@
    tables, and embeds all preserved — just smaller. */
 
 .ns-card-preview-md.ee-preview {
+  --ee-chip: 20px;
   padding: 0;
   font-size: var(--font-regular);
   line-height: 1.4;
@@ -119,15 +133,82 @@
   margin: 0.1em 0;
 }
 
-.ns-card-preview-md blockquote {
-  padding: 0.1em 0.6em;
-  border-left-width: 2px;
+.ns-card-preview-md.ee-rich blockquote {
+  padding: 7px 10px 7px 20px;
+  border-radius: var(--radius-regular);
+}
+.ns-card-preview-md blockquote::before {
+  inset: 8px auto 8px 9px;
+  width: 3px;
 }
 
-.ns-card-preview-md pre {
-  padding: 6px 8px;
+.ns-card-preview-md.ee-rich pre {
+  margin: 0.5em 0;
+  padding: 9px 10px;
+  border-radius: var(--radius-regular);
+  background: color-mix(in srgb, var(--bg) 62%, var(--card));
   font-size: var(--font-note);
-  line-height: 1.4;
+  line-height: 1.45;
+}
+
+.ns-card-preview-md.ee-rich .ee-callout {
+  margin: 0.5em 0;
+  padding: 8px 10px 8px 36px;
+  border-radius: var(--radius-regular);
+}
+.ns-card-preview-md .ee-callout::before,
+.ns-card-preview-md .ee-callout::after {
+  left: 8px;
+  top: calc(8px + 0.5lh);
+  width: 20px;
+  height: 20px;
+}
+.ns-card-preview-md .ee-callout::after {
+  mask-size: 14px;
+}
+
+/* A checklist is plain lines here: tiles would take twice the height. */
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] {
+  gap: 4px;
+  margin: 0.3em 0;
+}
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] li {
+  gap: 8px;
+  padding: 0;
+  background: none;
+}
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] li ul {
+  gap: 4px;
+  margin: 4px 0 0;
+}
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] li[data-checked="true"] > div {
+  color: var(--text-muted);
+}
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  border-width: 1.5px;
+}
+.ns-card-preview-md.ee-rich ul[data-type="taskList"] input[type="checkbox"]::after {
+  width: 3px;
+  height: 7px;
+}
+
+/* As large as the chips at the foot of the card. */
+.ns-card-preview-md .ee-chip {
+  gap: 4px;
+  font-size: var(--font-note);
+}
+.ns-card-preview-md :is(h1, h2, h3):has(.ee-chip) {
+  line-height: calc(var(--ee-chip) + 4px);
+}
+.ns-card-preview-md .ee-card-head {
+  height: 36px;
+  padding: 0 6px;
+}
+.ns-card-preview-md .ee-card-tile {
+  width: 24px;
+  height: 24px;
 }
 .ns-card-preview-md code {
   font-size: 0.92em;
@@ -142,17 +223,17 @@
   max-width: 100%;
   max-height: 140px;
   object-fit: cover;
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-regular);
   display: block;
   margin: 4px 0;
 }
 
 .ns-card-preview-md table {
   font-size: var(--font-note);
-  margin: 0.3em 0;
+  margin-block: 0.5em;
 }
 .ns-card-preview-md :is(th, td) {
-  padding: 2px 5px;
+  padding: 4px 7px;
   line-height: 1.3;
 }
 

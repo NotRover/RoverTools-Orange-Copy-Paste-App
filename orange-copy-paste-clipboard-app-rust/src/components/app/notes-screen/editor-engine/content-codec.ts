@@ -168,6 +168,24 @@ function walk(node: JSONContent | undefined, out: string[]): void {
   if (Array.isArray(children)) for (const c of children) walk(c, out);
 }
 
+/** The blocks of a note from the first one that has something in it. `line` is the
+ *  text of that block when it is plain text alone. Null for an empty note. */
+export function firstBlock(
+  raw: string,
+): { index: number; line: string | null; last: boolean } | null {
+  const blocks = parseStoredContent(raw).content ?? [];
+  const index = blocks.findIndex(nodeHasContent);
+  if (index < 0) return null;
+  const { type, content = [] } = blocks[index];
+  const plain =
+    (type === "paragraph" || type === "heading") && content.every((n) => n.type === "text");
+  return {
+    index,
+    line: plain ? content.map((n) => n.text ?? "").join("").trim() : null,
+    last: !blocks.slice(index + 1).some(nodeHasContent),
+  };
+}
+
 // ── Markdown export ──────────────────────────────────────────────────────
 
 /** Convert a stored note string to Markdown text for export. */

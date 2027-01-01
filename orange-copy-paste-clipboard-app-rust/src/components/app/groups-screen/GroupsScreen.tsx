@@ -145,6 +145,7 @@ import {
   useWindowRefocus,
 } from "../../../hooks/useWindowRefocus";
 import { useSticky, useStickySet } from "../../../hooks/useSticky";
+import { NoteCardText } from "../notes-screen/note-card/NoteCardText";
 import NotionPreview from "../notes-screen/editor-engine/NotionPreview";
 import { deriveNoteTitle } from "../notes-screen/notes-utils";
 import "../notes-screen/note-card/note-card.css";
@@ -1156,7 +1157,6 @@ const NoteFeedCard: React.FC<{
   }
 
   // ── Tiles mode: mirrors NoteCard markup so the chip row is ours ─────
-  const content = note.content ?? "";
   return (
     <>
       <div
@@ -1166,18 +1166,7 @@ const NoteFeedCard: React.FC<{
       >
         {selecting && <CheckMark className="card-check" checked={!!selected} />}
         <div className="ns-card-body">
-          <div className="ns-card-title">
-            {deriveNoteTitle(note.title, note.content)}
-          </div>
-          {content && (
-            <div className="ns-card-preview">
-              <NotionPreview
-                content={content}
-                entries={entries}
-                className="ns-card-preview-md"
-              />
-            </div>
-          )}
+          <NoteCardText note={note} entries={entries} />
           <div className="ns-card-footer">
             <div className="ns-card-chips">
               {showSourceBadge && (

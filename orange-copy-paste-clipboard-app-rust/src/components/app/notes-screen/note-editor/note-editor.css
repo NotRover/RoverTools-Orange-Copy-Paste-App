@@ -233,68 +233,43 @@
   font-weight: var(--weight-strong);
 }
 
-/* Callout-tone rows */
-.ns-callout-swatch {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 4px;
-  flex: none;
-  border: 1px solid var(--border);
+/* The icon of a callout, as it is in the note. */
+.ns-callout-icon {
+  width: 16px;
+  height: 16px;
+  background: var(--tone);
+  mask: var(--tone-icon) center / 16px no-repeat;
 }
-.ns-callout-swatch--info {
-  background: var(--blue);
-}
-.ns-callout-swatch--success {
-  background: #46a758;
-}
-.ns-callout-swatch--warning {
-  background: #d97706;
-}
-.ns-callout-swatch--danger {
-  background: #e5484d;
-}
-.ns-callout-swatch--neutral {
-  background: var(--text-muted);
+.ui-menu-item--chosen .ns-callout-icon {
+  background: currentColor;
 }
 
 /* ── Color picker ────────────────────────────────────────────────── */
 
 .ns-color-picker {
-  padding: 9px;
+  padding: 10px;
 }
 
+/* The round colors are those of a label and a group: GroupAvatar.css. */
 .ns-color-grid {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 4px;
+  grid-template-columns: repeat(5, 24px);
+  gap: 8px;
 }
 
-.ns-color-swatch {
-  width: var(--control-small);
-  height: var(--control-small);
-  border-radius: var(--radius-tiny);
-  border: 1px solid var(--border);
-  cursor: pointer;
-  padding: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: transform var(--speed-fast) ease;
+/* No color. */
+.ns-color-none {
+  background: var(--fill);
+  color: var(--text-secondary);
 }
 
-.ns-color-swatch:hover {
-  transform: scale(1.12);
+/* The tick on a highlight, which is always pale. */
+.ns-color-pale.is-on {
+  /* design-ok: every highlight color is pale, in both themes */
+  color: #1f1f1f;
 }
-
-/* The "no color" cell */
-.ns-color-swatch--none {
-  background: transparent;
-  border-style: dashed;
-  font-size: var(--font-xlarge);
-  color: var(--text-muted);
-  line-height: 1;
+.ns-color-pale.is-on svg {
+  filter: none;
 }
 
 /* ── Text inputs inside pickers ──────────────────────────────────── */
@@ -362,23 +337,7 @@
 }
 
 .ns-ip-section {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 8px 8px 4px;
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.ns-ip-section-count {
-  margin-left: auto;
-  letter-spacing: 0;
-  text-transform: none;
-  font-weight: var(--weight-strong);
-  font-variant-numeric: tabular-nums;
+  padding: 8px 4px 4px;
 }
 
 .ns-ip-row {
@@ -409,18 +368,6 @@
   background: color-mix(in srgb, var(--accent) 14%, var(--tile));
 }
 
-.ns-ip-tile {
-  width: 19px;
-  height: 19px;
-  border-radius: var(--radius-small);
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--k-bg);
-  color: var(--k-fg);
-}
-
 .ns-ip-row-text {
   flex: 1;
   min-width: 0;
@@ -433,34 +380,6 @@
 
 .ns-ip-row--on .ns-ip-row-text {
   color: var(--text);
-}
-
-/* A user label wears the same dot chip as on the clipboard screen, so the
-   two lists name the same thing the same way. Pinned and Saved keep the
-   icon tile: they are the two labels with an icon of their own. */
-.ns-ip-chip-wrap {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-}
-
-.ns-ip-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 3px 7px 3px 5px;
-  border-radius: var(--radius-small);
-  background: var(--fill);
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  line-height: 1.3;
-}
-
-.ns-ip-chip-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .ns-ip-row-meta {
@@ -525,11 +444,14 @@
 .ns-ip-stage-inner {
   margin: auto;
   padding: 0;
-  max-width: 100%;
+  width: 100%;
   box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+.ns-ip-stage-inner .ee-embed {
+  margin: 0;
 }
 
 .ns-ip-stage-empty {
