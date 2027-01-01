@@ -89,7 +89,7 @@ import { LabelIcon } from "../../../LabelIcon";
 import { SidePicker } from "../../card-menu/SidePicker";
 import { labelNameProblem } from "../../../../labelNames";
 import ToolbarPopover from "./ToolbarPopover";
-import { Button, IconButton } from "../../../../design/Button";
+import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
 import { Segmented, TextField } from "../../../../design/Fields";
 import "./note-editor.css";
 import { MOD } from "../../../../platform";
@@ -156,6 +156,7 @@ const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof AlignLeftIcon
 type MenuId =
   | "export"
   | "labels"
+  | "more-labels"
   | "color"
   | "highlight"
   | "heading"
@@ -285,6 +286,17 @@ const EmbedPreview: React.FC<{
       >
         <LabelBody info={info} />
       </AttachmentCard>
+    </span>
+  );
+};
+
+/** One of the note's labels. It only reports: the Labels button changes them. */
+const NoteLabel: React.FC<{ name: string }> = ({ name }) => {
+  const c = labelColor(name);
+  return (
+    <span className="ns-editor-label-chip" style={{ background: c.bg, color: c.fg }}>
+      <LabelIcon name={name} size="small" />
+      <span className="ns-chip-label">{name}</span>
     </span>
   );
 };
@@ -853,171 +865,183 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               readOnly={readOnly}
               onChange={scheduleSave}
             />
-            <ToolbarFacts
-              facts={[
-                `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
-                `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
-                `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
-              ]}
-            />
-          </div>
-
-          {/* The chips only report: the button beside them is where they
-              are changed. */}
-          {note.labels.length > 0 && (
-            <div className="ns-title-labels">
-              {note.labels.slice(0, 3).map((g) => {
-                const c = labelColor(g);
-                return (
-                  <span
-                    key={g}
-                    className="ns-editor-label-chip"
-                    style={{ background: c.bg, color: c.fg }}
-                  >
-                    <LabelIcon name={g} size="small" />
-                    <span className="ns-chip-label">{g}</span>
-                  </span>
-                );
-              })}
-              {note.labels.length > 3 && (
-                <span className="ns-title-labels-more">
-                  +{note.labels.length - 3}
-                </span>
+            <div className="ns-head-line">
+              {note.labels.length > 0 && (
+                <div className="ns-title-labels">
+                  {note.labels.slice(0, 3).map((name) => (
+                    <NoteLabel key={name} name={name} />
+                  ))}
+                  {note.labels.length > 3 && (
+                    <ToolbarPopover
+                      open={openMenu === "more-labels"}
+                      onClose={closeMenu}
+                      panelClassName="ns-popover--menu ns-more-labels"
+                      trigger={
+                        <button
+                          type="button"
+                          className="ns-title-labels-more"
+                          aria-label={`${note.labels.length - 3} more labels`}
+                          aria-haspopup="true"
+                          aria-expanded={openMenu === "more-labels"}
+                          data-tooltip={
+                            openMenu === "more-labels" ? undefined : "More labels"
+                          }
+                          data-tooltip-pos="below"
+                          onClick={() => toggleMenu("more-labels")}
+                        >
+                          +{note.labels.length - 3}
+                        </button>
+                      }
+                    >
+                      {note.labels.slice(3).map((name) => (
+                        <NoteLabel key={name} name={name} />
+                      ))}
+                    </ToolbarPopover>
+                  )}
+                </div>
               )}
+              <ToolbarFacts
+                facts={[
+                  `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
+                  `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
+                  `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+                ]}
+              />
             </div>
-          )}
+          </div>
 
           <div className="ns-head-actions">
             {/* What you do with the note, how you look at it, and Delete on
                 its own at the end. */}
-            <ToolbarPopover
-              open={openMenu === "labels"}
-              onClose={closeMenu}
-              align="left"
-              panelClassName="ns-popover--menu ns-label-picker"
-              trigger={
-                <Button
-                  size="regular"
-                  aria-label="Labels"
-                  onClick={() => toggleMenu("labels")}
-                  aria-haspopup="menu"
-                  aria-expanded={openMenu === "labels"}
-                  data-tooltip={openMenu === "labels" ? undefined : "Add or remove labels"}
-                  data-tooltip-pos="below"
-                >
-                  <TagIcon />
-                  <span className="ns-word ns-word--wide">Labels</span>
-                </Button>
-              }
-            >
-              <SidePicker
-                label="Labels"
-                placeholder="Find or add a label"
-                rows={availableLabels.map((name) => ({
-                  key: name,
-                  name,
-                  active: note.labels.includes(name),
-                  mark: <LabelIcon name={name} />,
-                  onPick: () => toggleLabel(name),
-                }))}
-                emptyText="No labels yet. Type a name to add one."
-                onAdd={(name) => {
-                  onAddLabel(name);
-                  toggleLabel(name);
-                }}
-                addProblem={(name) => labelNameProblem(name, availableLabels)}
-              />
-            </ToolbarPopover>
-
-            <Button
-              size="regular"
-              aria-label="Pin"
-              aria-pressed={note.pinned}
-              onClick={() => onPin(note.id, !note.pinned)}
-              data-tooltip={note.pinned ? "Unpin" : "Pin to the top"}
-              data-tooltip-pos="below"
-            >
-              <PinIcon size="regular" filled={note.pinned} />
-              <span className="ns-word ns-word--wide">Pin</span>
-            </Button>
-
-            {/* Relative wrapper so the toast hangs under the button. */}
-            <div className="ns-export-anchor">
+            <JoinedButtons>
               <ToolbarPopover
-                open={openMenu === "export"}
+                open={openMenu === "labels"}
                 onClose={closeMenu}
                 align="left"
-                panelClassName="ns-popover--menu ns-export-menu"
+                panelClassName="ns-popover--menu ns-label-picker"
                 trigger={
                   <Button
                     size="regular"
-                    aria-label="Export"
-                    onClick={() => toggleMenu("export")}
+                    aria-label="Labels"
+                    onClick={() => toggleMenu("labels")}
                     aria-haspopup="menu"
-                    aria-expanded={openMenu === "export"}
-                    data-tooltip={openMenu === "export" ? undefined : "Save as a file, or copy as Markdown"}
+                    aria-expanded={openMenu === "labels"}
+                    data-tooltip={openMenu === "labels" ? undefined : "Add or remove labels"}
                     data-tooltip-pos="below"
                   >
-                    <ExportIcon />
-                    <span className="ns-word">Export</span>
+                    <TagIcon />
+                    <span className="ns-word ns-word--wide">Labels</span>
                   </Button>
                 }
               >
-                <MenuItem onClick={handleExportMarkdown}>
-                  <DownloadIcon />
-                  Save as .md
-                </MenuItem>
-                <div className="ns-popover-sep" />
-                <MenuItem onClick={handleCopyMarkdown}>
-                  <CopyIcon />
-                  Copy as Markdown
-                </MenuItem>
+                <SidePicker
+                  label="Labels"
+                  placeholder="Find or add a label"
+                  rows={availableLabels.map((name) => ({
+                    key: name,
+                    name,
+                    active: note.labels.includes(name),
+                    mark: <LabelIcon name={name} />,
+                    onPick: () => toggleLabel(name),
+                  }))}
+                  emptyText="No labels yet. Type a name to add one."
+                  onAdd={(name) => {
+                    onAddLabel(name);
+                    toggleLabel(name);
+                  }}
+                  addProblem={(name) => labelNameProblem(name, availableLabels)}
+                />
               </ToolbarPopover>
-              {exportToast && (
-                <div className="ns-export-toast">{exportToast}</div>
-              )}
-            </div>
 
-            {/* How big the note reads. Ctrl and plus or minus do the same, and
-                Ctrl and nought puts it back. */}
-            <ToolbarZoom
-              label={`${Math.round(zoom * 100)}%`}
-              atDefault={zoom === 1}
-              resetTooltip="Reset to 100%"
-              onIn={zoomIn}
-              onOut={zoomOut}
-              onReset={zoomReset}
-            />
-
-            {onToggleFullscreen && (
-              <IconButton
-                kind="fill"
+              <Button
                 size="regular"
-                label={fullscreen ? "Collapse" : "Expand"}
-                onClick={onToggleFullscreen}
-                data-tooltip={
-                  fullscreen
-                    ? "Bring the notes list back"
-                    : "Hide the notes list and fill the window"
-                }
+                aria-label="Pin"
+                aria-pressed={note.pinned}
+                onClick={() => onPin(note.id, !note.pinned)}
+                data-tooltip={note.pinned ? "Unpin" : "Pin to the top"}
                 data-tooltip-pos="below"
               >
-                {fullscreen ? <CollapseIcon /> : <ExpandIcon />}
-              </IconButton>
-            )}
+                <PinIcon size="regular" filled={note.pinned} />
+                <span className="ns-word ns-word--wide">Pin</span>
+              </Button>
 
-            <IconButton
+              {/* Relative wrapper so the toast hangs under the button. */}
+              <div className="ns-export-anchor">
+                <ToolbarPopover
+                  open={openMenu === "export"}
+                  onClose={closeMenu}
+                  align="left"
+                  panelClassName="ns-popover--menu ns-export-menu"
+                  trigger={
+                    <Button
+                      size="regular"
+                      aria-label="Export"
+                      onClick={() => toggleMenu("export")}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu === "export"}
+                      data-tooltip={openMenu === "export" ? undefined : "Save as a file, or copy as Markdown"}
+                      data-tooltip-pos="below"
+                    >
+                      <ExportIcon />
+                      <span className="ns-word">Export</span>
+                    </Button>
+                  }
+                >
+                  <MenuItem onClick={handleExportMarkdown}>
+                    <DownloadIcon />
+                    Save as .md
+                  </MenuItem>
+                  <div className="ns-popover-sep" />
+                  <MenuItem onClick={handleCopyMarkdown}>
+                    <CopyIcon />
+                    Copy as Markdown
+                  </MenuItem>
+                </ToolbarPopover>
+                {exportToast && (
+                  <div className="ns-export-toast">{exportToast}</div>
+                )}
+              </div>
+            </JoinedButtons>
+
+            <JoinedButtons>
+              {/* How big the note reads. Ctrl and plus or minus do the same, and
+                  Ctrl and nought puts it back. */}
+              <ToolbarZoom
+                label={`${Math.round(zoom * 100)}%`}
+                atDefault={zoom === 1}
+                resetTooltip="Reset to 100%"
+                onIn={zoomIn}
+                onOut={zoomOut}
+                onReset={zoomReset}
+              />
+
+              {onToggleFullscreen && (
+                <IconButton
+                  kind="fill"
+                  size="regular"
+                  label={fullscreen ? "Minimize" : "Maximize"}
+                  onClick={onToggleFullscreen}
+                  data-tooltip-pos="below"
+                >
+                  {fullscreen ? <CollapseIcon /> : <ExpandIcon />}
+                </IconButton>
+              )}
+            </JoinedButtons>
+
+            <Button
               kind="danger"
               size="regular"
-              label="Delete"
+              aria-label="Delete"
               onClick={() => {
                 onDelete(note.id);
                 onBack();
               }}
+              data-tooltip="Delete this note"
               data-tooltip-pos="below"
             >
               <TrashIcon />
-            </IconButton>
+              <span className="ns-word ns-word--wide">Delete</span>
+            </Button>
           </div>
         </div>
 

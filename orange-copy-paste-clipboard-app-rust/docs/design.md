@@ -27,6 +27,7 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 |---|---|
 | `--bg` | The page behind everything |
 | `--surface`, `--surface-hover` | A card, tile or panel on the page |
+| `--surface-raised` | A control that is a tile of its own on the page, such as the buttons of the top bar |
 | `--sidebar-bg` | The Groups side panels, and the sidebar in dark. The sidebar sets its own in light |
 | `--border`, `--border-light` | A line between things, and a stronger one |
 | `--text`, `--text-secondary`, `--text-muted` | Names and content, then descriptions, then what can be missed |
@@ -37,7 +38,8 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 | `--accent-ink` | Text and icons on solid accent |
 | `--on-color` | Text and icons on any other solid color |
 | `--amber-text` | A warning in words, dark enough to read on white |
-| `--danger`, `--danger-dim` | Deleting, and what cannot be undone |
+| `--danger`, `--danger-dim` | Deleting, and what cannot be undone. The pale one is for a menu item under the pointer |
+| `--danger-fill`, `--danger-fill-hover`, `--danger-ink` | A button that deletes: its background, the same under the pointer, and its words and icon |
 | `--success`, `--success-dim` | Something worked |
 | `--secret` | Secret entries |
 | `--clip-glow` | The edge of the entry that is on the clipboard |
@@ -106,6 +108,13 @@ The text inside a note keeps its own sizes, which follow the editor's zoom.
 | `--control-xlarge` | The section list and search of Settings |
 | `--chip-h` | Every chip on a card |
 
+### Space between buttons
+
+| Name | For |
+|---|---|
+| `--gap-joined` | Between the parts of one block: joined buttons, an icon switch, tiles |
+| `--gap-blocks` | Between two blocks, in the top bar and in the note editor |
+
 ### Motion
 
 | Name | For |
@@ -133,11 +142,13 @@ The icon of an item type (text, image, secret and so on) comes from `TypeIcon` i
 |---|---|
 | `Button` | A button with words. `kind` is `fill` (the usual one), `primary` (the one thing a form is there to do), `quiet` (beside a louder one), `danger` or `done` (just after it worked, such as "Copied"). `aria-pressed` marks one that is on, `aria-haspopup` with `aria-expanded` one whose menu is open |
 | `IconButton` | A button that is only an icon. Its `label` is also its tooltip, and it is `quiet` unless given another `kind` |
+| `JoinedButtons` | Buttons that belong together, as one block split by thin gaps, rounded only at its outer ends. Leave `--gap-blocks` between two blocks |
 | `TextField` | One line of text. `mono` for keys and addresses. `aria-invalid` gives it a red border |
 | `SearchField` | A box that filters what is under it. Escape or its cross empties it. `xlarge` on a full screen, `large` in a side panel |
 | `Checkbox` | Ticking items in a list or a form |
 | `CheckMark` | The same box on a card or row that takes the click itself |
 | `Segmented` | One choice out of two to four, all in view. Use `small` in a filter panel, where each choice is as wide as its words |
+| `IconSwitch` | The same as icons, in joined squares, with the accent sliding to the chosen one. For a layout or a kind of item |
 | `Select` | One choice out of a longer list |
 | `Block` | Joined tiles that belong together, under a heading, with a `count` beside it where one helps. `small` is for a side panel |
 | `ToggleRow` | An on/off setting. The whole row is the switch |
@@ -160,14 +171,14 @@ These were tried, compared and decided. A change to one of them is the user's ca
 |---|---|---|
 | Accent | One orange, the same in both themes, for what is selected | A second orange. Orange as a background for areas of the screen |
 | Light theme | White raised cards on a light gray page | Tinted pages, colored panels |
-| Top bar | Gently rounded square buttons, one gray for icons at rest, solid orange when selected | Very rounded buttons. A taller bar |
+| Top bar | The same on Clipboard, Notes and Groups: buttons that belong together are joined (sort and filter, the layouts, select and labels), with the red clear button alone at the end. Gently rounded, a step lighter than the cards in place of borders, with a soft shadow, one gray for icons at rest, solid orange for the chosen layout | Very rounded buttons. A taller bar. Separate bordered buttons with divider lines |
 | Sidebar | Color tiles with filled icons, solid orange when selected, no shadow | One color for all icons |
 | Icons | Rounded Material icons for buttons, menus and item types. The states at the bottom right of a card, such as synced or shared, keep their own shapes from `cardIcons.tsx`, filled and in full color, with the tick or arrow cut out of the middle. The older pin is used everywhere, one step larger beside the time | Line icons for item types or card states. The Material cloud, share and shield for card states. Ticks on the corner of a state icon. A light bulb icon |
 | Hover | A fill under the pointer stays inside the rounded corners around it | A square fill in a rounded tile |
 | Settings | Two panes in the same widths as Account, one column of rows, a switch close to its label. Under Detect secrets and keys automatically, a short list that opens in place, with the fields to add one always in view below it | Two columns of rows. An Edit button, or a list to open first, before something can be added. Chips in place of switches or rows |
 | Account | A column that stays in view, with the profile over the item counts, and one column of rows beside it. The counts are two rows, This device and Cloud, each with an icon and its total, and one at a time opens. In the open one is a plain ring in the type colors with slightly rounded pieces and the total in the middle, and a row per type beside it that has the type's icon. Pointing at a type fades the rest of the ring. One switch for automatic sync. Remove from cloud is last in its block, and Sign out has a block of its own at the bottom. The count of items that did not sync is in the first row of their list, beside its buttons, not under the profile. Under it, each reason is a row that opens like a device does, and shows every item as the same small tile: the picture of an image, or the icon and name of anything else. An open row does not fill on hover, only its arrow brightens. Refresh is an icon in the corner of the profile. A "?" beside Storage and Items explains them, without a picture for now | Two panes like Settings, an overview list, status tiles. A switch between This device and Cloud above the ring. A bar of the counts. Refresh and Sign out as wide buttons under the profile. File names in place of the pictures, or a Show button for them. A line of explanation under each limit, or an "i" in place of the "?". Icons, a second shade or growing pieces on the ring |
 | Groups | The feed in the middle, and a column on each side made of small blocks under headings, like the rows of Account. On the left: a search for groups and people, quick filters under it, then the active groups and the quiet ones. At the end are rows that open in place, one at a time: Invites, with a count, which also holds requests to join and is there only while something waits, Create a group, and Join a group. Create holds the name, color and icon. The groups fold away while it is open, so that it covers nothing, and only its icons scroll. Once made, the same row offers the ways to invite people. With no group open, the middle has a heading, a line of text and the groups as rows. With no groups at all there is no left column: its rows are in the middle, and forms open there. A group is a tile with its icon, name, item count and the faces of its members, and a crown on one you own. The open group has its name in the accent, on a light tint of it, and keeps the color of its icon; a group shrinks a little while it is pressed. On the right, a tile first: the icon in a large circle, the name, and how many members there are and are online. Under them is a bar of the item types in the group and a line with a count per type, which are gone when the group is empty. The smallest counts that do not fit on the line are behind a "+N". Pointing at a type fades the others. Then People, Invite, Items and New members, all in view. What Share new items out covers unfolds under its switch as three lines without headings: clipboard, notes or both as the icon buttons of the top bar, the item types as small icons in their own colors, and the labels. A press on one of the last two unfolds chips to choose from under it, colored while they are on, and folds the other. Then a row to leave or delete the group in a block of its own at the bottom, like Sign out on Account. What is done to a person is in the "..." menu of their row | Rows with icon tiles that open and close on the right. Groups without a tile of their own. A popup for invites, or invites always open above the groups. The open group tinted with its own color, on a gray, all solid accent, or with its icon on solid accent. A ring of item types around the icon of the group. An icon on a tinted square above an empty screen, and an empty left column. One form with a switch between Create and Join, Create on a page of its own, and settings of a group in its form. Leave and Delete in a menu. For what is shared: checkboxes, tiles, chips always in view, floating lists, and anything without icons or colors |
-| Note editor | Joined tiles: the name with its facts, its labels, and every action as a small button on its own surface, in three groups (Labels, Pin and Export with a word while there is room; zoom and full screen; Delete alone at the end), then a tile for each kind of tool, then the page. Each kind keeps its own color and its small label above the icons. The line count is at the bottom of the page tile. Full screen is a column 920 pixels wide in the middle of the window. The tools stay on one row at the usual width, and in two rows of three when the editor is narrow | Divider lines between the parts. Actions behind three dots, or without a surface. A page and tools as wide as a full screen window. The line count outside the tiles. All tools in one gray. Tools that float over the page. The less used tools in one Insert menu |
+| Note editor | Joined tiles: the name with its labels and facts on the line under it, and every action as a small button on its own surface, in three joined groups (Labels, Pin and Export; zoom and full screen; Delete alone at the end), with a word on all but the view buttons while there is room, then a tile for each kind of tool, then the page. Each kind keeps its own color and its small label above the icons. The line count is at the bottom of the page tile. Full screen is a column 920 pixels wide in the middle of the window. The tools stay on one row at the usual width, and in two rows of three when the editor is narrow | Divider lines between the parts. The labels beside the buttons. Actions behind three dots, or without a surface. A page and tools as wide as a full screen window. The line count outside the tiles. All tools in one gray. Tools that float over the page. The less used tools in one Insert menu |
 | Icon and color picker | Opens on All, with the name of each topic above its icons. A chip shows one topic, and a search looks in all of them. For a group it takes the place of the settings, with Cancel and Save always in view under it, and the header shows the choice before it is saved | A picker without a way back, or one that saves on every press for a group. All icons in one grid without topic names. Pages of icons with arrows instead of scrolling |
 | Notifications | Joined tiles with a large soft icon in the corner. Marked read only when the user says so | Blue or mustard icons, borders, badges behind icons, marking read on open |
 

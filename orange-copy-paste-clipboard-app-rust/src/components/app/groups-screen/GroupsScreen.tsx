@@ -168,7 +168,7 @@ import {
   useEntryViewKeys,
 } from "./expanded-entry";
 import "../notes-screen/note-editor/note-editor.css";
-import { Button, IconButton } from "../../../design/Button";
+import { Button, IconButton, JoinedButtons } from "../../../design/Button";
 import { CheckMark } from "../../../design/Fields";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
@@ -2921,15 +2921,16 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const leftSlot = (
     <div className="sp-filter-tabs">
       <ContentSegment label="Show" value={feedFilter} onChange={setFeedFilter} />
-      <div className="cs-toolbar-sep" />
-      <SortDropdown
-        sort={sort}
-        onSortChange={(s) => {
-          setSort(s);
-          localStorage.setItem("groups-sort", s);
-        }}
-      />
-      <FeedFilterDropdown sf={sf} feedFilter={feedFilter} />
+      <JoinedButtons>
+        <SortDropdown
+          sort={sort}
+          onSortChange={(s) => {
+            setSort(s);
+            localStorage.setItem("groups-sort", s);
+          }}
+        />
+        <FeedFilterDropdown sf={sf} feedFilter={feedFilter} />
+      </JoinedButtons>
     </div>
   );
 
@@ -2948,62 +2949,56 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       {/* Nothing to select in an empty feed, and nothing removable in one
           where everything belongs to other members. */}
       {selectableKeys.length > 0 && (
-        <>
-          <div className="cs-toolbar-sep" />
-          <div className="bulk-select-wrap">
-            <button
-              className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
-              onClick={() => {
-                document.dispatchEvent(new Event("tooltip:hide"));
-                multiSelect.isSelecting
-                  ? multiSelect.exitSelectMode()
-                  : multiSelect.enterSelectMode();
-              }}
-              data-tooltip={
-                multiSelect.isSelecting
-                  ? multiSelect.selectedCount > 0
-                    ? `${multiSelect.selectedCount} selected`
-                    : "Exit selection"
-                  : "Select items"
-              }
-              data-tooltip-pos="below"
-            >
-              <MultiSelectIcon size="large" />
-              {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
-                <span className="cs-tb-badge">{multiSelect.selectedCount}</span>
-              )}
-            </button>
-
-            {multiSelect.isSelecting && (
-              <BulkActionsBar
-                selectedCount={multiSelect.selectedCount}
-                totalCount={selectableKeys.length}
-                onSelectAll={() => multiSelect.selectAll(selectableKeys)}
-                onDeselectAll={multiSelect.deselectAll}
-                onExitSelectMode={multiSelect.exitSelectMode}
-                onBulkRemoveFromGroup={handleBulkRemoveFromGroup}
-              />
+        <div className="bulk-select-wrap">
+          <button
+            className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
+            onClick={() => {
+              document.dispatchEvent(new Event("tooltip:hide"));
+              multiSelect.isSelecting
+                ? multiSelect.exitSelectMode()
+                : multiSelect.enterSelectMode();
+            }}
+            data-tooltip={
+              multiSelect.isSelecting
+                ? multiSelect.selectedCount > 0
+                  ? `${multiSelect.selectedCount} selected`
+                  : "Exit selection"
+                : "Select items"
+            }
+            data-tooltip-pos="below"
+          >
+            <MultiSelectIcon size="large" />
+            {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
+              <span className="cs-tb-badge">{multiSelect.selectedCount}</span>
             )}
-          </div>
-        </>
+          </button>
+
+          {multiSelect.isSelecting && (
+            <BulkActionsBar
+              selectedCount={multiSelect.selectedCount}
+              totalCount={selectableKeys.length}
+              onSelectAll={() => multiSelect.selectAll(selectableKeys)}
+              onDeselectAll={multiSelect.deselectAll}
+              onExitSelectMode={multiSelect.exitSelectMode}
+              onBulkRemoveFromGroup={handleBulkRemoveFromGroup}
+            />
+          )}
+        </div>
       )}
 
       {/* Only while this group has placeholders to clear, so the corner does
           not carry a permanently dead button. */}
       {removedCount > 0 && (
-        <>
-          <div className="cs-toolbar-sep" />
-          <button
-            className="cs-tb-btn cs-tb-btn--danger"
-            onClick={handleClearRemoved}
-            aria-label={`Clear ${removedCount} placeholder${removedCount === 1 ? "" : "s"}`}
-            data-tooltip="Clear placeholders"
-            data-tooltip-pos="below"
-          >
-            <TrashIcon size="large" />
-            <span className="cs-tb-n">{removedCount}</span>
-          </button>
-        </>
+        <button
+          className="cs-tb-btn cs-tb-btn--danger"
+          onClick={handleClearRemoved}
+          aria-label={`Clear ${removedCount} placeholder${removedCount === 1 ? "" : "s"}`}
+          data-tooltip="Clear placeholders"
+          data-tooltip-pos="below"
+        >
+          <TrashIcon size="large" />
+          <span className="cs-tb-n">{removedCount}</span>
+        </button>
       )}
 
       {rulesFolded && selected && (

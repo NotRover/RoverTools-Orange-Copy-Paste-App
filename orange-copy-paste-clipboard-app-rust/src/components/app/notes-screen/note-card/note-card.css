@@ -249,12 +249,10 @@
 }
 
 /* Delete button on card (appears on hover) */
-/* It lies over the note's text, so it is not see-through. */
 .ns-card .ns-card-delete {
   position: absolute;
   top: 8px;
   right: 8px;
-  background: color-mix(in srgb, var(--danger) 12%, var(--surface));
   opacity: 0;
 }
 

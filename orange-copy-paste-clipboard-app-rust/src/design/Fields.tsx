@@ -121,6 +121,49 @@ export function Segmented<T extends string>({
   );
 }
 
+/** One choice out of two to four, as icons in joined squares. The accent slides to
+ *  the chosen one. `name` is its tooltip. */
+export function IconSwitch<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: T;
+  options: readonly { value: T; name: string; icon: React.ReactNode }[];
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className="ui-joined ui-icon-switch"
+      style={
+        {
+          "--count": options.length,
+          "--at": options.findIndex((o) => o.value === value),
+        } as React.CSSProperties
+      }
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          className="ui-icon-switch-option"
+          aria-pressed={o.value === value}
+          aria-label={o.name}
+          data-tooltip={o.name}
+          data-tooltip-pos="below"
+          onClick={() => onChange(o.value)}
+        >
+          {o.icon}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** One choice out of a longer list. */
 export function Select<T extends string | number>({
   label,

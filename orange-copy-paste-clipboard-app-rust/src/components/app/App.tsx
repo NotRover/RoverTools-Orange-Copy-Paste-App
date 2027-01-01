@@ -1355,7 +1355,7 @@ const App: React.FC = () => {
       prev.filter((e) => e.pinned || e.labels.includes("Saved")),
     );
     deferDestructive(
-      "History cleared",
+      "Unsaved entries cleared",
       async () => {
         await invoke("clear_history");
       },

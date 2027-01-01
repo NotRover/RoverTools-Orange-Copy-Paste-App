@@ -2,8 +2,8 @@ import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
 import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
-import { Button, IconButton } from "./Button";
-import { CheckMark, Checkbox, SearchField, Segmented, Select, TextField } from "./Fields";
+import { Button, IconButton, JoinedButtons } from "./Button";
+import { CheckMark, Checkbox, SearchField, IconSwitch, Segmented, Select, TextField } from "./Fields";
 import { InfoButton, InfoCard, TilePicture } from "./Info";
 import { Block, IconTile, OpenRow, RowInfo, SubToggle, ToggleRow } from "./Rows";
 import tokensCss from "./tokens.css?raw";
@@ -27,11 +27,12 @@ const WEIGHTS = starting("--weight-");
 const FAMILIES = starting("--family-");
 const CORNERS = starting("--radius-");
 const HEIGHTS = starting("--control-", "--chip-h");
+const GAPS = starting("--gap-");
 const SPEEDS = starting("--speed-");
 const EASES = starting("--ease-");
 const SHADOWS = starting("--shadow", "--focus-ring");
 const sizes = new Set([
-  ...FONTS, ...WEIGHTS, ...FAMILIES, ...CORNERS, ...HEIGHTS, ...SPEEDS, ...EASES, ...SHADOWS,
+  ...FONTS, ...WEIGHTS, ...FAMILIES, ...CORNERS, ...HEIGHTS, ...GAPS, ...SPEEDS, ...EASES, ...SHADOWS,
 ]);
 const COLOURS = NAMES.filter((n) => !sizes.has(n));
 
@@ -96,6 +97,26 @@ const Controls: React.FC = () => {
             </IconButton>
           </div>
         ))}
+        <div className="gal-line">
+          <JoinedButtons label="Joined">
+            <Button size="regular">
+              <EditIcon /> Edit
+            </Button>
+            <Button size="regular">Copy</Button>
+            <IconButton size="regular" kind="fill" label="More">
+              <PlusIcon />
+            </IconButton>
+          </JoinedButtons>
+          <IconSwitch
+            label="Mode"
+            value={mode}
+            options={[
+              { value: "auto", name: "Auto", icon: <PlusIcon size="large" /> },
+              { value: "manual", name: "Manual", icon: <EditIcon size="large" /> },
+            ]}
+            onChange={setMode}
+          />
+        </div>
       </Part>
       <Part title="Fields">
         <div className="gal-line">
@@ -265,6 +286,19 @@ const Theme: React.FC<{ theme: "dark" | "light" }> = ({ theme }) => (
       <div className="gal-line">
         {HEIGHTS.map((n) => (
           <span className="gal-height" key={n} style={{ height: `var(${n})` }}>
+            <Name name={n} />
+          </span>
+        ))}
+      </div>
+    </Part>
+    <Part title="Space between buttons">
+      <div className="gal-line">
+        {GAPS.map((n) => (
+          <span className="gal-shape" key={n}>
+            <span style={{ display: "flex", gap: `var(${n})` }}>
+              <i style={{ borderRadius: "var(--radius-regular)" }} />
+              <i style={{ borderRadius: "var(--radius-regular)" }} />
+            </span>
             <Name name={n} />
           </span>
         ))}

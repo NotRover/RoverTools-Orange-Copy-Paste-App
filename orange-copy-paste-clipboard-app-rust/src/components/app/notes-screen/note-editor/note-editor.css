@@ -17,7 +17,7 @@
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--gap-joined);
   min-height: 0;
   padding: 10px 12px 12px;
   background: var(--bg);
@@ -41,7 +41,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 10px;
+  gap: 8px 12px;
   padding: 9px 12px;
   background: var(--surface);
   border-radius: var(--radius-tile) var(--radius-tile) var(--radius-tiny) var(--radius-tiny);
@@ -52,8 +52,16 @@
   min-width: 0;
 }
 
+/* The labels, then the counts: the last counts go when there is no room. */
+.ns-head-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 22px;
+  margin-top: 2px;
+}
+
 .ns-head .vt-facts {
-  flex: none;
   color: var(--text-secondary);
 }
 
@@ -62,24 +70,34 @@
 .ns-head-actions {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-blocks);
   margin-left: auto;
 }
 
-/* A wider gap before the zoom and before Delete: each starts a new group. */
-.ns-head-actions > .vt-zoom,
-.ns-head-actions > .ui-btn--danger {
-  margin-left: 8px;
+/* The zoom is three parts of its group: only the group's ends are rounded. */
+.ns-head-actions .vt-zoom { gap: var(--gap-joined); }
+.ns-head-actions .vt-zoom > :not(:first-child) { --joined-start: var(--radius-tiny); }
+.ns-head-actions .vt-zoom > :not(:last-child) { --joined-end: var(--radius-tiny); }
+
+.ns-head-actions .ui-joined .ui-btn {
+  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
 }
 
-/* One control, so one surface. */
-.ns-head .vt-zoom {
-  gap: 0;
-  background: var(--fill);
-  border-radius: var(--radius-regular);
-}
+.ns-head-actions > .ui-btn--danger { border-radius: var(--radius-large); }
+
+.ns-head-actions .vt-zoom > .ui-btn { background: var(--fill); }
+.ns-head-actions .vt-zoom > .ui-btn:hover { background: var(--fill-hover); }
 
 .ns-popover.ns-label-picker { width: 212px; }
+
+.ns-popover.ns-more-labels {
+  flex-flow: row wrap;
+  gap: 4px;
+  width: max-content;
+  min-width: 0;
+  max-width: 240px;
+  padding: 7px;
+}
 
 .ns-title-input {
   display: block;
@@ -121,21 +139,21 @@
   font-weight: var(--weight-medium);
 }
 
-/* Read-only here. Adding and removing is the popout card off the bar. */
+/* They only report. Labels are changed in the list off the Labels button. */
 .ns-title-labels {
   display: flex;
   align-items: center;
-  gap: 5px;
-  flex-shrink: 0;
-  max-width: 45%;
-  overflow: hidden;
+  gap: 4px;
+  min-width: 0;
 }
 
 .ns-editor-label-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 3px 9px;
+  min-width: 0;
+  padding: 3px 8px;
+  line-height: 16px;
   border-radius: var(--radius-small);
   font-size: var(--font-note);
   font-weight: var(--weight-strong);
@@ -144,11 +162,42 @@
   user-select: none;
 }
 
+.ns-editor-label-chip .ns-chip-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: inherit;
+}
+
 .ns-title-labels-more {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  line-height: 16px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: var(--fill);
+  color: var(--text-secondary);
+  font-family: inherit;
   font-size: var(--font-note);
   font-weight: var(--weight-strong);
-  color: var(--text-muted);
-  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.ns-title-labels-more:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.ns-title-labels-more[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.ns-title-labels-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
 /* The words on the buttons go when the name needs the room, Export's last. */
@@ -161,7 +210,7 @@
   }
 }
 
-@container note-editor (max-width: 380px) {
+@container note-editor (max-width: 470px) {
   .ns-word { display: none; }
 
   .ui-btn:has(> .ns-word) {
@@ -170,10 +219,15 @@
   }
 }
 
-/* Too narrow for one line: the labels and the buttons go under the name. */
-@container note-editor (max-width: 640px) {
-  .ns-head-name { flex-basis: calc(100% - 38px); }
-  .ns-title-labels { flex: 1 1 0; }
+/* Too narrow for one line: the buttons go under the name, Delete at the far end. */
+@container note-editor (max-width: 600px) {
+  .ns-head-name { flex-basis: calc(100% - 40px); }
+  .ns-head-actions { flex: 1 1 100%; }
+  .ns-head-actions > .ui-btn--danger { margin-left: auto; }
+}
+
+@container note-editor (max-width: 400px) {
+  .ns-head .vt-zoom-level { display: none; }
 }
 
 /* ── Read-only notice ────────────────────────────────────────────── */
@@ -199,7 +253,7 @@
   flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--gap-joined);
 }
 
 /* Someone else's note: the tools stay in view so the layout does not jump, but
@@ -427,7 +481,7 @@
   min-width: 150px;
   padding: 4px;
   border-radius: var(--radius-regular);
-  gap: 2px;
+  gap: var(--gap-joined);
 }
 
 .ns-popover--panel {

@@ -3,14 +3,13 @@
 .layout-toggle-wrap {
   /* The height of every control in the bar. */
   --tb-h: var(--control-regular);
-  --tb-radius: var(--radius-regular);
   container: toolbar / inline-size;
   position: relative;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px 0;
+  gap: 6px var(--gap-blocks);
+  padding: 10px 12px 0;
   flex-shrink: 0;
   z-index: 10;
 }
@@ -21,7 +20,7 @@
 .cs-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-blocks);
   flex-shrink: 0;
 }
 
@@ -40,89 +39,110 @@
 
 .sort-dropdown {
   position: relative;
+  display: flex;
 }
 
 /* Wrapper for the select button + floating bulk popup */
 .bulk-select-wrap {
   position: relative;
+  display: flex;
 }
 
-/* Icon toolbar button */
+/* Icon toolbar button. Alone it is rounded all round, in a joined block only at
+   the block's ends. */
 
 .cs-tb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  min-width: 30px;
+  min-width: 32px;
   height: var(--tb-h);
-  padding: 0 7px;
+  padding: 0 8px;
   box-sizing: border-box;
-  border-radius: var(--tb-radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  border-radius: var(--joined-start, var(--radius-large)) var(--joined-end, var(--radius-large))
+    var(--joined-end, var(--radius-large)) var(--joined-start, var(--radius-large));
+  border: none;
+  outline: none;
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: 0;
   cursor: pointer;
-  box-shadow: var(--shadow-sm);
   transition:
     color var(--speed-regular) ease,
-    background var(--speed-regular) ease,
-    border-color var(--speed-regular) ease,
-    box-shadow var(--speed-regular) ease,
-    transform var(--speed-fast) ease;
+    background var(--speed-regular) ease;
   user-select: none;
   position: relative;
 }
 
-.cs-tb-btn:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-light);
-  background: var(--surface-hover);
-  box-shadow: 0 2px 6px rgba(0,0,0,.10);
+.cs-tb-btn svg:not(.sort-chevron) {
+  transition: transform var(--speed-fast) ease;
 }
 
-.cs-tb-btn:active:not(:disabled) {
-  transform: scale(0.93);
-  box-shadow: none;
+.cs-tb-btn:hover:not(:disabled),
+.layout-toggle-wrap .ui-icon-switch-option:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-raised));
+}
+
+.cs-tb-btn:active:not(:disabled) svg:not(.sort-chevron) {
+  transform: scale(0.86);
+}
+
+.cs-tb-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* A count or a ring hangs over the next button. */
+.cs-tb-btn:focus-visible,
+.cs-tb-btn:has(> .cs-tb-badge) {
+  z-index: 1;
 }
 
 .cs-tb-btn:disabled {
-  opacity: 0.35;
+  color: color-mix(in srgb, var(--text-secondary) 40%, transparent);
   cursor: not-allowed;
   pointer-events: auto;
 }
 
-.cs-tb-btn--open {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: 0 1px 3px rgba(0,0,0,.08);
-}
-
+.cs-tb-btn--open,
 .cs-tb-btn--active {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: inset 0 1px 2px rgba(0,0,0,.06);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
 }
 
-.cs-tb-btn--active:hover {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 1px 4px rgba(0,0,0,.10);
+.cs-tb-btn--open:hover:not(:disabled),
+.cs-tb-btn--active:hover:not(:disabled) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
 }
 
 .cs-tb-btn--danger {
-  color: color-mix(in srgb, var(--danger) 72%, var(--text-muted));
-  border-color: color-mix(in srgb, var(--danger) 28%, var(--border));
+  color: var(--danger-ink);
+  background: var(--danger-fill);
 }
 
-.cs-tb-btn--danger:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-  box-shadow: 0 0 0 2px var(--danger-dim);
+.cs-tb-btn--danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+  background: var(--danger-fill-hover);
+}
+
+/* The edge of each block in light, where white is as light as it gets. */
+.layout-toggle-wrap .ui-joined,
+.cs-toolbar-left > .cs-tb-btn:not(:focus-visible),
+.cs-toolbar-right > .cs-tb-btn:not(:focus-visible),
+.cs-inline-search-input {
+  border-radius: var(--radius-large);
+  box-shadow: var(--shadow-sm);
+}
+
+/* The bar is on the page, not on a tile, so its squares are tiles themselves. */
+.layout-toggle-wrap .ui-icon-switch-option {
+  background: var(--surface-raised);
+}
+
+.layout-toggle-wrap .ui-icon-switch-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
 }
 
 /* Inline count beside a glyph, for buttons where the number is part of what
@@ -156,16 +176,6 @@
   justify-content: center;
   line-height: 1;
   pointer-events: none;
-}
-
-/* Separator */
-
-.cs-toolbar-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  flex-shrink: 0;
-  opacity: 1;
 }
 
 .sort-chevron {
@@ -242,70 +252,6 @@
   color: var(--accent);
 }
 
-/* Layout segment toggle */
-
-.cs-layout-segment {
-  position: relative;
-  display: flex;
-  align-items: center;
-  height: var(--tb-h);
-  box-sizing: border-box;
-  border-radius: var(--tb-radius);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 2px;
-  gap: 0;
-  box-shadow: var(--shadow-sm);
-}
-
-.cs-layout-slider {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc(50% - 2px);
-  height: calc(100% - 4px);
-  border-radius: var(--radius-small);
-  background: var(--accent);
-  z-index: 0;
-  box-shadow: 0 1px 4px rgba(0,0,0,.15);
-  transition: transform var(--speed-slow) var(--ease-move);
-}
-
-/* Three-option variant (clipboard screen: tiles / single / list) */
-.cs-layout-segment--3 .cs-layout-slider {
-  width: calc((100% - 4px) / 3);
-}
-
-.cs-layout-seg-btn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 31px;
-  height: 100%;
-  padding: 0;
-  border-radius: var(--radius-small);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color var(--speed-regular) ease;
-  user-select: none;
-}
-
-.cs-layout-seg-btn:hover {
-  color: var(--text);
-}
-
-.cs-layout-seg-btn--active {
-  color: var(--on-color);
-}
-
-.cs-layout-seg-btn--active:hover {
-  color: var(--on-color);
-}
-
 /* Inline compact search */
 
 .cs-inline-search {
@@ -335,19 +281,18 @@
   box-sizing: border-box;
   /* Segoe UI sits low in its line; the bottom space centers it. */
   padding: 0 28px 2px 30px;
-  border: 1px solid var(--border);
-  border-radius: var(--tb-radius);
-  background: var(--surface);
+  border: 1px solid transparent;
+  border-radius: var(--radius-large);
+  background: var(--surface-raised);
   color: var(--text);
   font-size: var(--font-large);
   font-family: inherit;
   outline: none;
-  box-shadow: var(--shadow-sm);
   transition: all var(--speed-regular) ease;
 }
 
 .cs-inline-search-input::placeholder {
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text-secondary) 80%, transparent);
 }
 
 .cs-inline-search-input:focus {
@@ -359,7 +304,7 @@
    list is never mistaken for the whole history. */
 .cs-inline-search--active .cs-inline-search-input {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 4%, var(--surface-raised));
   color: var(--text);
   font-weight: var(--weight-medium);
 }
@@ -407,15 +352,19 @@
 @container toolbar (max-width: 500px) {
   .cs-toolbar-left,
   .cs-toolbar-right {
-    gap: 4px;
+    gap: 6px;
   }
 
-  .cs-toolbar-sep,
   .sort-chevron {
     display: none;
   }
 
-  .cs-layout-seg-btn {
+  .cs-tb-btn {
+    min-width: 28px;
+    padding: 0 6px;
+  }
+
+  .ui-icon-switch-option {
     width: 28px;
   }
 
@@ -442,10 +391,6 @@
 
   .cs-toolbar-right {
     margin-left: auto;
-  }
-
-  .cs-tb-btn {
-    padding: 0 6px;
   }
 
   .cs-tb-n {

@@ -134,14 +134,14 @@
 .sp-filter-tabs {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: var(--gap-blocks);
 }
 
 /* The toolbar's narrow layout; the rest of it is in Topbar.css. */
 
 @container toolbar (max-width: 500px) {
   .sp-filter-tabs {
-    gap: 4px;
+    gap: 6px;
   }
 }
 

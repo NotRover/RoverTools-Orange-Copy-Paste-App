@@ -10,6 +10,7 @@
   --bg: #0e0e0e;
   --surface: #181818;
   --surface-hover: #202020;
+  --surface-raised: #2d2d2d;
   --sidebar-bg: #111111;
   --border: #272727;
   --border-light: #333333;
@@ -41,6 +42,7 @@
   --bg: #f0f0f0;
   --surface: #ffffff;
   --surface-hover: #f7f7f7;
+  --surface-raised: #ffffff;
   --sidebar-bg: #e8e8e8;
   --border: #dcdcdc;
   --border-light: #c8c8c8;
@@ -77,6 +79,10 @@
   --accent-ink: color-mix(in srgb, var(--accent) 14%, #000);
   /* A warning in words. Plain amber is too pale to read on white. */
   --amber-text: color-mix(in srgb, var(--amber) 62%, var(--text));
+  /* A button that deletes. Solid, so it is the same red on any background. */
+  --danger-fill: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  --danger-fill-hover: color-mix(in srgb, var(--danger) 22%, var(--surface));
+  --danger-ink: var(--danger);
   /* Text and icons on any other solid colour: a red button, a badge, a photo. */
   --on-color: #fff;
   /* Around the control the keyboard is on, and around a field being typed in. */
@@ -86,6 +92,10 @@
 
 [data-theme="light"] {
   --accent-ink: #fff;
+  /* A paler red is lost on the light page, and this one needs darker words. */
+  --danger-fill: color-mix(in srgb, var(--danger) 22%, var(--surface));
+  --danger-fill-hover: color-mix(in srgb, var(--danger) 30%, var(--surface));
+  --danger-ink: color-mix(in srgb, var(--danger) 72%, var(--text));
 }
 
 :root {
@@ -139,6 +149,10 @@
   /* One height for every metadata chip, so a card's chip row sits level
      whatever mix of pills, avatars and counts it happens to carry. */
   --chip-h: 18px;
+
+  /* ── Space between buttons ──────────────────────────────────── */
+  --gap-joined: 2px;
+  --gap-blocks: 8px;
 
   /* ── Motion ─────────────────────────────────────────────────── */
   /* A colour under the pointer. */

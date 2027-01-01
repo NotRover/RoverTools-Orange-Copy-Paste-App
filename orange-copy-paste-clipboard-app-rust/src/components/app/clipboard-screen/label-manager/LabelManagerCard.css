@@ -2,8 +2,8 @@
 
 .gm-card {
   position: absolute;
-  top: 0;
-  right: calc(100% + 6px);
+  top: calc(100% + 6px);
+  right: 0;
   width: 250px;
   display: flex;
   flex-direction: column;
@@ -15,7 +15,7 @@
   z-index: 100;
   animation: gm-slide-in var(--speed-fast) ease-out;
   /* A small window is shorter than the card with a label open. */
-  max-height: calc(100vh - 60px);
+  max-height: calc(100vh - 88px);
   overflow: hidden auto;
 }
 

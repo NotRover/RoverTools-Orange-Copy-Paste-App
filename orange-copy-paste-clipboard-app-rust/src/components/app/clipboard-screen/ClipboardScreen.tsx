@@ -38,6 +38,7 @@ import EntryViewer from "./entry-viewer/EntryViewer";
 import { useCardClickAction } from "../../../hooks/useCardClickAction";
 import { sortableText } from "../sort-options";
 import { isSortMode, type SortMode } from "../sort-options";
+import { JoinedButtons } from "../../../design/Button";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
@@ -555,14 +556,16 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         searchInputRef={sf.searchInputRef}
         leftSlot={
           <>
-            <SortDropdown
-              sort={sort}
-              onSortChange={(s) => {
-                setSort(s);
-                localStorage.setItem("sc-sort", s);
-              }}
-            />
-            <FilterDropdown sf={sf} availableLabels={availableLabels} />
+            <JoinedButtons>
+              <SortDropdown
+                sort={sort}
+                onSortChange={(s) => {
+                  setSort(s);
+                  localStorage.setItem("sc-sort", s);
+                }}
+              />
+              <FilterDropdown sf={sf} availableLabels={availableLabels} />
+            </JoinedButtons>
           </>
         }
         rightSlot={
@@ -573,117 +576,116 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               showSingle
             />
 
-            <div className="cs-toolbar-sep" />
+            <JoinedButtons>
+              <div className="bulk-select-wrap">
+                <button
+                  className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
+                  onClick={() => {
+                    document.dispatchEvent(new Event("tooltip:hide"));
+                    multiSelect.isSelecting
+                      ? multiSelect.exitSelectMode()
+                      : multiSelect.enterSelectMode();
+                  }}
+                  data-tooltip={
+                    multiSelect.isSelecting
+                      ? multiSelect.selectedCount > 0
+                        ? `${multiSelect.selectedCount} selected`
+                        : "Exit selection"
+                      : "Select entries"
+                  }
+                  data-tooltip-pos="below"
+                >
+                  <MultiSelectIcon size="large" />
+                  {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
+                    <span className="cs-tb-badge">
+                      {multiSelect.selectedCount}
+                    </span>
+                  )}
+                </button>
 
-            {/* Select mode */}
-            <div className="bulk-select-wrap">
-              <button
-                className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
-                onClick={() => {
-                  document.dispatchEvent(new Event("tooltip:hide"));
-                  multiSelect.isSelecting
-                    ? multiSelect.exitSelectMode()
-                    : multiSelect.enterSelectMode();
-                }}
-                data-tooltip={
-                  multiSelect.isSelecting
-                    ? multiSelect.selectedCount > 0
-                      ? `${multiSelect.selectedCount} selected`
-                      : "Exit selection"
-                    : "Select entries"
-                }
-                data-tooltip-pos="below"
-              >
-                <MultiSelectIcon size="large" />
-                {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
-                  <span className="cs-tb-badge">
-                    {multiSelect.selectedCount}
-                  </span>
+                {multiSelect.isSelecting && (
+                  <BulkActionsBar
+                    selectedCount={multiSelect.selectedCount}
+                    totalCount={entries.length}
+                    onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
+                    onDeselectAll={multiSelect.deselectAll}
+                    onExitSelectMode={multiSelect.exitSelectMode}
+                    onBulkCopy={() => {
+                      if (onBulkCopy) onBulkCopy([...multiSelect.selectedIds]);
+                    }}
+                    copyDisabledReason={copyDisabledReason}
+                    onBulkDelete={() => {
+                      if (onBulkDelete) {
+                        onBulkDelete([...multiSelect.selectedIds]);
+                        multiSelect.exitSelectMode();
+                      }
+                    }}
+                    allPinned={allPinned}
+                    onBulkTogglePin={() => {
+                      if (allPinned) {
+                        if (onBulkUnpin)
+                          onBulkUnpin([...multiSelect.selectedIds]);
+                      } else {
+                        if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
+                      }
+                    }}
+                    allSaved={allSaved}
+                    onBulkToggleSave={() => {
+                      if (allSaved) {
+                        if (onBulkUnsave)
+                          onBulkUnsave([...multiSelect.selectedIds]);
+                      } else {
+                        if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
+                      }
+                    }}
+                    onBulkAddLabel={(label) => {
+                      if (onBulkAddLabel)
+                        onBulkAddLabel([...multiSelect.selectedIds], label);
+                    }}
+                    onBulkRemoveLabel={(label) => {
+                      if (onBulkRemoveLabel)
+                        onBulkRemoveLabel([...multiSelect.selectedIds], label);
+                    }}
+                    availableLabels={availableLabels}
+                    commonLabels={commonLabels}
+                    groups={groupShares.groups}
+                    commonGroupIds={commonGroupIds}
+                    onBulkToggleGroup={(groupId, share) =>
+                      groupShares.bulkToggle(
+                        "clipboard",
+                        selectedOwnIds,
+                        groupId,
+                        share,
+                      )
+                    }
+                    onBulkSync={() =>
+                      void setCloudCopy(selectedOwnIds, "clipboard", true)
+                    }
+                    onBulkUnsync={() =>
+                      void setCloudCopy(selectedOwnIds, "clipboard", false)
+                    }
+                  />
                 )}
-              </button>
+              </div>
 
-              {multiSelect.isSelecting && (
-                <BulkActionsBar
-                  selectedCount={multiSelect.selectedCount}
-                  totalCount={entries.length}
-                  onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
-                  onDeselectAll={multiSelect.deselectAll}
-                  onExitSelectMode={multiSelect.exitSelectMode}
-                  onBulkCopy={() => {
-                    if (onBulkCopy) onBulkCopy([...multiSelect.selectedIds]);
-                  }}
-                  copyDisabledReason={copyDisabledReason}
-                  onBulkDelete={() => {
-                    if (onBulkDelete) {
-                      onBulkDelete([...multiSelect.selectedIds]);
-                      multiSelect.exitSelectMode();
-                    }
-                  }}
-                  allPinned={allPinned}
-                  onBulkTogglePin={() => {
-                    if (allPinned) {
-                      if (onBulkUnpin)
-                        onBulkUnpin([...multiSelect.selectedIds]);
-                    } else {
-                      if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
-                    }
-                  }}
-                  allSaved={allSaved}
-                  onBulkToggleSave={() => {
-                    if (allSaved) {
-                      if (onBulkUnsave)
-                        onBulkUnsave([...multiSelect.selectedIds]);
-                    } else {
-                      if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
-                    }
-                  }}
-                  onBulkAddLabel={(label) => {
-                    if (onBulkAddLabel)
-                      onBulkAddLabel([...multiSelect.selectedIds], label);
-                  }}
-                  onBulkRemoveLabel={(label) => {
-                    if (onBulkRemoveLabel)
-                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
-                  }}
-                  availableLabels={availableLabels}
-                  commonLabels={commonLabels}
-                  groups={groupShares.groups}
-                  commonGroupIds={commonGroupIds}
-                  onBulkToggleGroup={(groupId, share) =>
-                    groupShares.bulkToggle(
-                      "clipboard",
-                      selectedOwnIds,
-                      groupId,
-                      share,
-                    )
-                  }
-                  onBulkSync={() =>
-                    void setCloudCopy(selectedOwnIds, "clipboard", true)
-                  }
-                  onBulkUnsync={() =>
-                    void setCloudCopy(selectedOwnIds, "clipboard", false)
-                  }
-                />
-              )}
-            </div>
+              <LabelsButton
+                availableLabels={availableLabels}
+                entries={entries}
+                onAddLabel={onAddLabel}
+                onDeleteLabel={onDeleteLabel}
+                onRenameLabel={onRenameLabel}
+                disabled={multiSelect.isSelecting}
+              />
+            </JoinedButtons>
 
-            <LabelsButton
-              availableLabels={availableLabels}
-              entries={entries}
-              onAddLabel={onAddLabel}
-              onDeleteLabel={onDeleteLabel}
-              onRenameLabel={onRenameLabel}
-              disabled={multiSelect.isSelecting}
-            />
-
-            {/* Clear history */}
+            {/* Clear what is neither pinned nor saved */}
             {onClearAll && clearableCount > 0 && (
               <button
                 className="cs-tb-btn cs-tb-btn--danger"
                 onClick={onClearAll}
                 disabled={multiSelect.isSelecting}
-                aria-label={`Clear ${clearableCount} entr${clearableCount === 1 ? "y" : "ies"}`}
-                data-tooltip="Clear history"
+                aria-label={`Clear ${clearableCount} unsaved entr${clearableCount === 1 ? "y" : "ies"}`}
+                data-tooltip="Clear unsaved"
                 data-tooltip-pos="below"
               >
                 <TrashIcon size="large" />

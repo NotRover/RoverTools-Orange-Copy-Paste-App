@@ -86,12 +86,12 @@
 }
 
 .ui-btn--danger {
-  color: var(--danger);
-  background: var(--danger-dim);
+  color: var(--danger-ink);
+  background: var(--danger-fill);
 }
 
 .ui-btn--danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 20%, transparent);
+  background: var(--danger-fill-hover);
 }
 
 .ui-btn--done,
@@ -134,6 +134,100 @@
   background: transparent;
   opacity: 0.45;
   cursor: default;
+}
+
+/* ── Joined buttons ────────────────────────────────────────────── */
+
+.ui-joined {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--gap-joined);
+}
+
+.ui-joined > * {
+  --joined-start: var(--radius-tiny);
+  --joined-end: var(--radius-tiny);
+}
+
+.ui-joined > :first-child { --joined-start: var(--radius-large); }
+.ui-joined > :last-child { --joined-end: var(--radius-large); }
+
+.ui-joined > .ui-btn,
+.ui-icon-switch-option {
+  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
+}
+
+/* Its ring would be under the next button. */
+.ui-joined .ui-btn:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Icon switch ───────────────────────────────────────────────── */
+
+.ui-icon-switch {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Over the squares and under their icons. */
+.ui-icon-switch::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: calc((100% - var(--gap-joined) * (var(--count) - 1)) / var(--count));
+  border-radius: var(--radius-tiny);
+  background: var(--accent);
+  transform: translateX(calc((100% + var(--gap-joined)) * var(--at)));
+  transition:
+    transform var(--speed-slow) var(--ease-move),
+    border-radius var(--speed-slow) var(--ease-move);
+  pointer-events: none;
+}
+
+.ui-icon-switch:has(> :first-child[aria-pressed="true"])::before {
+  border-radius: var(--radius-large) var(--radius-tiny) var(--radius-tiny) var(--radius-large);
+}
+
+.ui-icon-switch:has(> :last-child[aria-pressed="true"])::before {
+  border-radius: var(--radius-tiny) var(--radius-large) var(--radius-large) var(--radius-tiny);
+}
+
+.ui-icon-switch-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: var(--control-regular);
+  padding: 0;
+  border: none;
+  outline: none;
+  background: var(--fill);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
+}
+
+.ui-icon-switch-option svg {
+  position: relative;
+  z-index: 2;
+}
+
+.ui-icon-switch-option:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.ui-icon-switch-option[aria-pressed="true"],
+.ui-icon-switch-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
+}
+
+.ui-icon-switch-option:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 
 /* ── Text field ────────────────────────────────────────────────── */
@@ -428,7 +522,7 @@
 .ui-group {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--gap-joined);
 }
 
 .ui-group > * {

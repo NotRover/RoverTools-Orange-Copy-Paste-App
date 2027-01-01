@@ -13,6 +13,7 @@ import {
   SearchIcon,
   CloseIcon,
 } from "../../icons";
+import { IconSwitch } from "../../../design/Fields";
 import "./Topbar.css";
 
 export const CLIPBOARD_LAYOUTS = ["tiles", "single", "list"] as const;
@@ -145,49 +146,26 @@ export const LayoutSegment: React.FC<{
   tilesLabel = "Tiles view",
   listLabel = "Grid view",
   listIcon = <GridIcon size="large" />,
-}) => {
-  const sliderTransform = showSingle
-    ? layout === "single"
-      ? "translateX(200%)"
-      : layout === "list"
-        ? "translateX(100%)"
-        : "translateX(0)"
-    : layout === "list"
-      ? "translateX(100%)"
-      : "translateX(0)";
-
-  return (
-    <div className={`cs-layout-segment${showSingle ? " cs-layout-segment--3" : ""}`}>
-      <div className="cs-layout-slider" style={{ transform: sliderTransform }} />
-      <button
-        className={`cs-layout-seg-btn${layout === "tiles" ? " cs-layout-seg-btn--active" : ""}`}
-        onClick={() => onLayoutChange("tiles")}
-        data-tooltip={tilesLabel}
-        data-tooltip-pos="below"
-      >
-        <TilesIcon size="large" />
-      </button>
-      <button
-        className={`cs-layout-seg-btn${layout === "list" ? " cs-layout-seg-btn--active" : ""}`}
-        onClick={() => onLayoutChange("list")}
-        data-tooltip={listLabel}
-        data-tooltip-pos="below"
-      >
-        {listIcon}
-      </button>
-      {showSingle && (
-        <button
-          className={`cs-layout-seg-btn${layout === "single" ? " cs-layout-seg-btn--active" : ""}`}
-          onClick={() => onLayoutChange("single")}
-          data-tooltip="Single column"
-          data-tooltip-pos="below"
-        >
-          <SingleColumnIcon size="large" />
-        </button>
-      )}
-    </div>
-  );
-};
+}) => (
+  <IconSwitch
+    label="Layout"
+    value={layout}
+    options={[
+      { value: "tiles", name: tilesLabel, icon: <TilesIcon size="large" /> },
+      { value: "list", name: listLabel, icon: listIcon },
+      ...(showSingle
+        ? [
+            {
+              value: "single" as const,
+              name: "Single column",
+              icon: <SingleColumnIcon size="large" />,
+            },
+          ]
+        : []),
+    ]}
+    onChange={onLayoutChange}
+  />
+);
 
 export const LabelsButton: React.FC<{
   availableLabels: string[];

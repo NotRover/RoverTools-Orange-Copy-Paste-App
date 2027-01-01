@@ -38,3 +38,15 @@ export const IconButton: React.FC<
     {...rest}
   />
 );
+
+/** Buttons that belong together, as one block split by thin gaps. Only its outer
+ *  ends are rounded. A button inside a wrapper of its own, such as one with a menu,
+ *  reads its corners from `--joined-start` and `--joined-end`. */
+export const JoinedButtons: React.FC<{ label?: string; children: React.ReactNode }> = ({
+  label,
+  children,
+}) => (
+  <div className="ui-joined" role="group" aria-label={label}>
+    {children}
+  </div>
+);
