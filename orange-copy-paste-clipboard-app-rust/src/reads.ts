@@ -102,6 +102,13 @@ export const readShareMap = () =>
     }
     return map;
   });
+/** When each item was shared, by item key and then group id. An item whose share
+ *  time is not known is absent. */
+export const readShareTimes = command<Record<string, Record<string, number>>>(
+  KEPT.shareTimes,
+  "sync_get_share_times",
+);
+
 /** The items another member wrote. */
 export const readRemote = () =>
   readInto(KEPT.remote, async () => new Set(await invoke<string[]>("sync_get_remote_entries")));
@@ -127,7 +134,7 @@ export async function readGroupList(): Promise<void> {
 
 /** Where every item went and came from. A merge changes them together. */
 export const readShares = () =>
-  Promise.all([readShareMap(), readRemote(), readOwners(), readRemoved()]);
+  Promise.all([readShareMap(), readShareTimes(), readRemote(), readOwners(), readRemoved()]);
 
 /** Auto-copy and the placeholder toggle, both set per group on this device. */
 export async function readGroupSettings(list: Group[]): Promise<void> {

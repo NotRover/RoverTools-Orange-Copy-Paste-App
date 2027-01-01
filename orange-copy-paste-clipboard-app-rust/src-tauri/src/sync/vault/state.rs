@@ -9,11 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{de::DeserializeOwned, Deserialize, Deserializer, Serialize};
 
 use super::super::signed_objects::{
-    AccountKeys, IdentityCode, ItemId, ItemMark, ItemRef, PinStore, GroupId, UserId,
+    peek_updated_at, AccountKeys, IdentityCode, ItemId, ItemMark, ItemRef, PinStore, GroupId, UserId,
     VerifiedBundle,
 };
 use super::{
-    items::{Held, InGroup},
+    items::{share_time, Held, InGroup},
     people::{Bundle, Person},
     groups::{Departed, Group},
     wire::{
@@ -168,6 +168,9 @@ struct InGroupRow {
     seq: u64,
     key: u32,
     removed: u64,
+    /// Older rows have none, and get it from the record when they are read.
+    #[serde(default)]
+    shared_at: u64,
     on_row: bool,
 }
 
@@ -393,6 +396,7 @@ fn item_row(held: &Held) -> ItemRow {
                     seq: i.seq,
                     key: i.key_number,
                     removed: i.removed,
+                    shared_at: i.shared_at,
                     on_row: i.on_row,
                 };
                 (to_uuid(&s.0), row)
@@ -403,6 +407,8 @@ fn item_row(held: &Held) -> ItemRow {
 
 fn read_item(text: &str) -> Result<Held, VaultError> {
     let row: ItemRow = read(text)?;
+    let record = bytes(&row.record)?;
+    let updated_at = peek_updated_at(&record).unwrap_or(u64::MAX);
     Ok(Held {
         mark: row
             .mark
@@ -412,7 +418,7 @@ fn read_item(text: &str) -> Result<Held, VaultError> {
         shown: row.shown,
         deleted: row.deleted,
         fresh_key: row.fresh_key,
-        record: bytes(&row.record)?,
+        record,
         personal: bytes(&row.personal)?,
         blob_key: row.blob_key,
         groups: row
@@ -424,6 +430,10 @@ fn read_item(text: &str) -> Result<Held, VaultError> {
                     seq: i.seq,
                     key_number: i.key,
                     removed: i.removed,
+                    shared_at: match i.shared_at {
+                        0 => share_time(i.seq, updated_at),
+                        at => at,
+                    },
                     on_row: i.on_row,
                 };
                 Ok((GroupId(id(s)?), i))

@@ -4618,6 +4618,24 @@ earlier: Vec::new(),
         self.id_map.lock().entry_shares()
     }
 
+    /// When each item was shared into each group, keyed like [`Self::entry_shares`].
+    /// One still waiting to go out counts from when the user shared it.
+    pub fn share_times(&self) -> HashMap<String, HashMap<String, u64>> {
+        let Some(signed) = self.signed() else { return HashMap::new() };
+        let mut times = signed.share_times();
+        // Not both locks at once: `record_row` takes them the other way round.
+        let shares = self.entry_shares();
+        let outbox = self.outbox.lock();
+        for (key, groups) in shares {
+            let Some(ticket) = outbox.ticket(&key) else { continue };
+            let known = times.entry(key).or_default();
+            for group in groups {
+                known.entry(group).or_insert(ticket.touched_at);
+            }
+        }
+        times
+    }
+
     /// Entry keys another member wrote, for the direction glyph on group rows.
     pub fn remote_entries(&self) -> Vec<String> {
         self.id_map.lock().remote_entries()

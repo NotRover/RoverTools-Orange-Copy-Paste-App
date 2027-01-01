@@ -494,6 +494,20 @@ pub fn sync_get_entry_arrivals(
         .unwrap_or_default()
 }
 
+/// When each item was shared into each group, keyed like `sync_get_entry_shares`.
+/// The Groups feed is in this order.
+#[tauri::command]
+pub fn sync_get_share_times(
+    state: State<'_, AppState>,
+) -> std::collections::HashMap<String, std::collections::HashMap<String, u64>> {
+    state
+        .sync_client
+        .lock()
+        .as_ref()
+        .map(|s| s.share_times())
+        .unwrap_or_default()
+}
+
 /// Items removed from a group, keyed like `sync_get_entry_shares`.  The Groups
 /// feed renders these as placeholders so a removal is visible rather than a row
 /// quietly disappearing.

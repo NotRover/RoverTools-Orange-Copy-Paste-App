@@ -675,6 +675,13 @@ const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: 
  *  3:04 PM". */
 export const whenText = (did: string, ts: number): string => `${did} ${WHEN.format(ts)}`;
 
+const WHEN_SHORT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Two moments for one tooltip, a line each: when an item was made, and when it was
+ *  shared. */
+export const sharedText = (did: string, ts: number, sharedAt: number): string =>
+  `${did} ${WHEN_SHORT.format(ts)}\nShared ${WHEN_SHORT.format(sharedAt)}`;
+
 export function timeAgo(ts: number): string {
   // `sharedNow`, not `Date.now`: the stored time was corrected against the
   // server when it was written, so subtracting an uncorrected local clock from

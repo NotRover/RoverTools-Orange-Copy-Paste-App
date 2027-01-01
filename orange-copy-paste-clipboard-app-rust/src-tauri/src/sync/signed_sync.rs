@@ -9,7 +9,7 @@
 //! pull cursor moves or the outbox row goes. A crash in between only makes the
 //! same row or push come again.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use reqwest::Method;
 use serde::{Deserialize, Serialize};
@@ -258,6 +258,16 @@ impl SignedSync {
     }
 
     // ── Moving the account ────────────────────────────────────────
+
+    /// When each item was shared into each group, by entry key and group id.
+    pub(super) fn share_times(&self) -> HashMap<String, HashMap<String, u64>> {
+        let mut times: HashMap<String, HashMap<String, u64>> = HashMap::new();
+        for ((item, group), at) in self.vault.lock().share_times() {
+            let key = format!("{}:{}", wire::entry_type_text(item.entry_type), to_uuid(&item.id.0));
+            times.entry(key).or_default().insert(to_uuid(&group.0), at);
+        }
+        times
+    }
 
     pub(super) fn has_moved(&self) -> bool {
         self.vault.lock().has_moved()

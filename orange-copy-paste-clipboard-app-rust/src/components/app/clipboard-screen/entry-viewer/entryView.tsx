@@ -98,11 +98,15 @@ function absoluteTime(ts: number): string {
 }
 
 /** The second line of the head. The last ones go when there is no room. */
-export const entryFacts = (entry: ClipboardEntry, relTime: string): Fact[] => {
-  const tip = whenText("Copied", entry.timestamp);
+export const entryFacts = (
+  entry: ClipboardEntry,
+  relTime: string,
+  at = entry.timestamp,
+  tip = whenText("Copied", at),
+): Fact[] => {
   const facts = [
     mediaName(entry),
-    { text: absoluteTime(entry.timestamp), tip },
+    { text: absoluteTime(at), tip },
     { text: relTime, tip },
     ...entryCounts(entry),
   ];

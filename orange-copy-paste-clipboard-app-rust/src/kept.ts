@@ -22,6 +22,7 @@ export const KEPT = {
   groups: "groups",
   groupsLoaded: "groups-loaded",
   shares: "shares",
+  shareTimes: "share-times",
   remote: "remote",
   owners: "owners",
   removed: "removed",

@@ -25,6 +25,7 @@ import type {
 import {
   coalesce,
   timeAgo,
+  sharedText,
   whenText,
   truncateText,
   htmlPlainText,
@@ -194,6 +195,10 @@ const feedItemId = (item: FeedItem): string =>
       ? `clipboard:${item.entry.id}`
       : `note:${item.note.id}`;
 
+/** The key the share records file an item under. A placeholder keeps its item's. */
+const feedShareKey = (item: FeedItem): string =>
+  item.kind === "removed" ? item.key : feedItemId(item);
+
 /** A feed item that still has content, which is everything but a placeholder. */
 type ContentFeedItem = Exclude<FeedItem, { kind: "removed" }>;
 
@@ -203,17 +208,30 @@ function splitFeedKey(key: string): ["clipboard" | "note", string] {
   return [key.slice(0, at) as "clipboard" | "note", key.slice(at + 1)];
 }
 
-/** When a feed item happened, which is what sorts it and which day it lands
- *  under. A placeholder takes the time of the item it stands for, so it sits
- *  where the item sat: keyed on the removal it appeared under whatever day it
- *  was taken down, in a date group of its own, with nothing around it to say
- *  what it referred to. Older records kept no item time, and fall back. */
-const feedTimestamp = (item: FeedItem): number =>
+/** When each item was shared, by item key and then group id. */
+type ShareTimes = Record<string, Record<string, number>>;
+
+/** When an item was made, which stands in where nobody knows when it was shared.
+ *  A placeholder takes the time of the item it stands for, so it sits where the
+ *  item sat: keyed on the removal it appeared under whatever day it was taken
+ *  down, in a date group of its own, with nothing around it to say what it
+ *  referred to. Older records kept no item time, and fall back. */
+const madeAt = (item: FeedItem): number =>
   item.kind === "clipboard"
     ? item.entry.timestamp
     : item.kind === "note"
       ? item.note.updated_at
       : (item.marker.entry_ts ?? item.marker.deleted_at);
+
+const entryTip = (entry: ClipboardEntry, sharedAt?: number): string =>
+  sharedAt
+    ? sharedText("Copied", entry.timestamp, sharedAt)
+    : whenText("Copied", entry.timestamp);
+
+const noteTip = (note: Note, sharedAt?: number): string =>
+  sharedAt
+    ? sharedText("Created", note.created_at, sharedAt)
+    : whenText("Edited", note.updated_at);
 
 const DEFAULT_FILTER: SendFilter = {
   enabled: false,
@@ -526,6 +544,8 @@ const FeedFilterDropdown: React.FC<{
  */
 const DetailPanel: React.FC<{
   entry: ClipboardEntry;
+  /** When it was shared into this group, when that is known. */
+  sharedAt?: number;
   onClose: () => void;
   onCopy: (id: string) => void;
   /** This entry's tally, for the chip that opens its thread. */
@@ -539,6 +559,7 @@ const DetailPanel: React.FC<{
   onDeleteForMe?: () => void;
 }> = ({
   entry,
+  sharedAt,
   onClose,
   onCopy,
   comments,
@@ -553,7 +574,8 @@ const DetailPanel: React.FC<{
   );
   const menu = useToolbarMenu();
   const popover = useCommentPopover();
-  const relTime = timeAgoFor(entry.timestamp, `clipboard:${entry.id}`);
+  const shownAt = sharedAt ?? entry.timestamp;
+  const relTime = timeAgoFor(shownAt, `clipboard:${entry.id}`);
   useEntryViewKeys({
     view,
     onClose,
@@ -572,7 +594,7 @@ const DetailPanel: React.FC<{
             <OwnerChip owner={owner} mine={!incoming} />
           </>
         }
-        facts={entryFacts(entry, relTime)}
+        facts={entryFacts(entry, relTime, shownAt, entryTip(entry, sharedAt))}
         actions={
           <>
             <ToolbarCopyButton copied={copied} onClick={handleCopy} />
@@ -796,6 +818,8 @@ const CommentButton: React.FC<CommentProps> = ({ mark, clientId, entryType }) =>
 
 const ClipFeedCard: React.FC<{
   entry: ClipboardEntry;
+  /** When it was shared into this group, when that is known. */
+  sharedAt?: number;
   /** An image's own size, so the card has its height before it loads. */
   imageSize?: ImageSize | null;
   onCopy: (id: string) => void;
@@ -818,6 +842,7 @@ const ClipFeedCard: React.FC<{
   comments?: CommentMark;
 }> = ({
   entry,
+  sharedAt,
   imageSize,
   onCopy,
   onView,
@@ -911,8 +936,8 @@ const ClipFeedCard: React.FC<{
             clientId={entry.id}
             entryType="clipboard"
           />
-          <span className="sp-list-time" data-tooltip={whenText("Copied", entry.timestamp)}>
-            {timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
+          <span className="sp-list-time" data-tooltip={entryTip(entry, sharedAt)}>
+            {timeAgoFor(sharedAt ?? entry.timestamp, `clipboard:${entry.id}`)}
           </span>
           {!selecting && (
             <IconButton
@@ -1006,8 +1031,8 @@ const ClipFeedCard: React.FC<{
                 Copied
               </span>
             ) : (
-              <span className="card-time" data-tooltip={whenText("Copied", entry.timestamp)}>
-                {timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
+              <span className="card-time" data-tooltip={entryTip(entry, sharedAt)}>
+                {timeAgoFor(sharedAt ?? entry.timestamp, `clipboard:${entry.id}`)}
               </span>
             )}
             {!selecting && (
@@ -1035,6 +1060,8 @@ const ClipFeedCard: React.FC<{
 
 const NoteFeedCard: React.FC<{
   note: Note;
+  /** When it was shared into this group, when that is known. */
+  sharedAt?: number;
   entries: ClipboardEntry[];
   onView: (note: Note) => void;
   layout: ClipboardLayout;
@@ -1055,6 +1082,7 @@ const NoteFeedCard: React.FC<{
   comments?: CommentMark;
 }> = ({
   note,
+  sharedAt,
   entries,
   onView,
   layout,
@@ -1111,8 +1139,8 @@ const NoteFeedCard: React.FC<{
             )}
           </div>
           <CommentChip mark={comments} clientId={note.id} entryType="note" />
-          <span className="sp-list-time" data-tooltip={whenText("Edited", note.updated_at)}>
-            {timeAgoFor(note.updated_at, `note:${note.id}`)}
+          <span className="sp-list-time" data-tooltip={noteTip(note, sharedAt)}>
+            {timeAgoFor(sharedAt ?? note.updated_at, `note:${note.id}`)}
           </span>
         </div>
         <FeedCardMenu
@@ -1180,14 +1208,14 @@ const NoteFeedCard: React.FC<{
             </div>
             <span
               className="ns-card-time"
-              data-tooltip={whenText("Edited", note.updated_at)}
+              data-tooltip={noteTip(note, sharedAt)}
             >
               {note.pinned && (
                 <span className="card-pin" role="img" aria-label="Pinned">
                   <CardPinIcon size="regular" />
                 </span>
               )}
-              {timeAgoFor(note.updated_at, `note:${note.id}`)}
+              {timeAgoFor(sharedAt ?? note.updated_at, `note:${note.id}`)}
             </span>
           </div>
         </div>
@@ -1217,6 +1245,8 @@ const NoteFeedCard: React.FC<{
  */
 const ReadOnlyNotePanel: React.FC<{
   note: Note;
+  /** When it was shared into this group, when that is known. */
+  sharedAt?: number;
   entries: ClipboardEntry[];
   onClose: () => void;
   comments?: CommentMark;
@@ -1229,6 +1259,7 @@ const ReadOnlyNotePanel: React.FC<{
   onDeleteForMe?: () => void;
 }> = ({
   note,
+  sharedAt,
   entries,
   onClose,
   comments,
@@ -1260,8 +1291,8 @@ const ReadOnlyNotePanel: React.FC<{
           labels={note.labels}
           facts={[
             {
-              text: `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
-              tip: whenText("Edited", note.updated_at),
+              text: `${sharedAt ? "Shared" : "Updated"} ${timeAgoFor(sharedAt ?? note.updated_at, `note:${note.id}`)}`,
+              tip: noteTip(note, sharedAt),
             },
           ]}
           actions={
@@ -1309,6 +1340,7 @@ const FIRST_DRAWING = [
   KEPT.groups,
   KEPT.user,
   KEPT.shares,
+  KEPT.shareTimes,
   KEPT.remote,
   KEPT.owners,
   KEPT.removed,
@@ -1415,6 +1447,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   const selfUserId = user?.user_id ?? null;
   // "clipboard:{id}" / "note:{id}" -> group ids the item is shared into.
   const [entryShares] = useKept<Record<string, string[]>>(KEPT.shares, {});
+  const [shareTimes] = useKept<ShareTimes>(KEPT.shareTimes, {});
   // Same keys, for the items another member wrote. Anything absent went out
   // from this account, which is also the right answer while sync is off.
   const [remoteKeys] = useKept<Set<string>>(KEPT.remote, new Set());
@@ -2129,6 +2162,17 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     [selected, entryShares, pendingGone],
   );
 
+  const sharedAtOf = useCallback(
+    (shareKey: string): number | undefined =>
+      selected ? shareTimes[shareKey]?.[selected.id] : undefined,
+    [selected, shareTimes],
+  );
+  /** What orders the feed, and which day an item lands under. */
+  const feedTime = useCallback(
+    (item: FeedItem) => sharedAtOf(feedShareKey(item)) ?? madeAt(item),
+    [sharedAtOf],
+  );
+
   // Of the whole group, whatever the feed is filtered to.
   const groupKinds = useMemo((): TypeCount[] => {
     const counts = new Map<ItemType, number>();
@@ -2189,7 +2233,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     if (datePreset !== "any") {
       const [from, to] = dateWindow(datePreset, dateAfter, dateBefore);
       pool = pool.filter((item) => {
-        const ts = feedTimestamp(item);
+        const ts = feedTime(item);
         return ts >= from && ts <= to;
       });
     }
@@ -2198,7 +2242,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         (item) => item.kind !== "removed" && matchesSearch(item, search.trim()),
       );
     return pool;
-  }, [allFeedItems, selectedKinds, datePreset, dateAfter, dateBefore, search]);
+  }, [allFeedItems, selectedKinds, datePreset, dateAfter, dateBefore, search, feedTime]);
 
   const ownerCounts = useMemo(() => {
     let mine = 0;
@@ -2213,7 +2257,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         : feedPool.filter((i) => itemIsMine(i) === (ownerFilter === "mine"));
 
     const sorted = [...pool];
-    const getTs = feedTimestamp;
+    const getTs = feedTime;
     const getText = (item: FeedItem) =>
       item.kind === "clipboard"
         ? extractNoteText(item.entry.content)
@@ -2245,7 +2289,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
         sorted.sort((a, b) => getTs(b) - getTs(a));
     }
     return sorted;
-  }, [feedPool, ownerFilter, itemIsMine, sort]);
+  }, [feedPool, ownerFilter, itemIsMine, sort, feedTime]);
 
   // Every key in the feed this account may remove, in the order they are on
   // screen, so shift-click picks the range the user sees.
@@ -2351,14 +2395,14 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     const q = search.trim();
     for (const item of allFeedItems) {
       if (item.kind !== "clipboard") continue;
-      const ts = feedTimestamp(item);
+      const ts = feedTime(item);
       if (datePreset !== "any" && (ts < from || ts > to)) continue;
       if (q && !matchesSearch(item, q)) continue;
       const k = deriveDisplayKind(item.entry);
       if (k in out) out[k] += 1;
     }
     return out;
-  }, [allFeedItems, datePreset, dateAfter, dateBefore, search]);
+  }, [allFeedItems, datePreset, dateAfter, dateBefore, search, feedTime]);
 
   const sf: FeedFilterState = {
     selectedKinds,
@@ -2413,7 +2457,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
     const days: { label: string; items: FeedItem[] }[] = [];
     let current: { label: string; items: FeedItem[] } | null = null;
     for (const item of feedItems) {
-      const label = dayLabel(feedTimestamp(item));
+      const label = dayLabel(feedTime(item));
       if (!current || current.label !== label) {
         current = { label, items: [] };
         days.push(current);
@@ -2421,7 +2465,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
       current.items.push(item);
     }
     return days;
-  }, [feedItems]);
+  }, [feedItems, feedTime]);
 
   // ── Group actions ───────────────────────────────────────────────────
 
@@ -3002,6 +3046,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 <ReadOnlyNotePanel
                   key={detailItem.note.id}
                   note={detailItem.note}
+                  sharedAt={sharedAtOf(`note:${detailItem.note.id}`)}
                   entries={entries}
                   onClose={() => setDetailItem(null)}
                   comments={commentMarks.get(
@@ -3032,6 +3077,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                 <DetailPanel
                   key={detailItem.entry.id}
                   entry={detailItem.entry}
+                  sharedAt={sharedAtOf(`clipboard:${detailItem.entry.id}`)}
                   onClose={() => setDetailItem(null)}
                   onCopy={onCopyEntry}
                   comments={commentMarks.get(
@@ -3158,6 +3204,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                                     <ClipFeedCard
                                       imageSize={imageSizes.get(item.entry.id)}
                                       entry={item.entry}
+                                      sharedAt={sharedAtOf(feedShareKey(item))}
                                       onCopy={onCopyEntry}
                                       onView={(e) =>
                                         openDetail({
@@ -3220,6 +3267,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                                   ) : (
                                     <NoteFeedCard
                                       note={item.note}
+                                      sharedAt={sharedAtOf(feedShareKey(item))}
                                       entries={entries}
                                       onView={(n) =>
                                         openDetail({ kind: "note", note: n })

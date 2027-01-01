@@ -1626,6 +1626,7 @@ _Devices and addressed invites:_
 | `group_remove_member`     | `(group_id: String, member_user_id: String) -> Result<()>`         | Owner only; removal triggers the rekey path                                                                              |
 | `group_set_entry_shares`  | `(entry_id: String, entry_type: String, group_ids: Vec<String>) -> Result<()>` | The explicit share gesture: records a state per group, then pushes the entry with the CEK wrapped for exactly these groups |
 | `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Group ids per item, shared or waiting for a key, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
+| `sync_get_share_times` | `() -> HashMap<String, HashMap<String, u64>>` | When each item was shared into each group, same keys, then group id. Kept for items that were taken out. An item with no known time is absent |
 | `sync_get_remote_entries` | `() -> Vec<String>`                                               | Same keys, for items another member wrote (their CEK unwrapped through a group keyring, never `"personal"`) - the direction glyph on group rows |
 | `group_set_autocopy`      | `(group_id: String, enabled: bool) -> Result<()>`                 | Per-group, per-device: write incoming group entries to the clipboard                                                      |
 | `group_set_send_filter`   | `(group_id: String, filter: SendFilter) -> Result<()>`            | What of yours flows into that group automatically; stored in the synced settings blob                                    |
@@ -2536,6 +2537,9 @@ A dedicated sidebar screen (`screen === "groups"`) and the single home for shari
 
 - The middle pane is the feed of the selected group. It uses the same preview components
   as the clipboard screen, with its own search, sort and tiles/list layout.
+- The feed is in the order items were shared into that group, and its days and date filter
+  follow the same time. An edit does not move an item; sharing it again does. Without a known
+  share time it uses when the item was copied, or when the note was edited.
 - Feed membership is server truth only:
   `entryShares["clipboard:{id}"].includes(group.id)`.
 - The left pane (`GroupList.tsx`) lists the user's groups, first those where another
