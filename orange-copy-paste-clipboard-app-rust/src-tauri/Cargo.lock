@@ -2940,7 +2940,7 @@ dependencies = [
 
 [[package]]
 name = "notrover-smart-clipboard-app-rust"
-version = "0.8.1"
+version = "1.0.0"
 dependencies = [
  "aes-gcm",
  "apple-native-keyring-store",
