@@ -119,8 +119,8 @@ x-wing = { version = "0.1.1", features = ["hazmat", "zeroize"] }
 curve25519-dalek = "5.1"
 ml-kem = "0.3.8"
 subtle = "2.6"
-# OS credential store (Windows Credential Manager / macOS Keychain / libsecret)
-keyring = "2"
+# OS credential store: this, and the store of each system under [target] below
+keyring-core = "1"
 # Zeroize — scrub key material from memory on drop
 zeroize = { version = "1", features = ["derive"] }
 # Open the system browser for the OAuth authorization hop
@@ -143,6 +143,8 @@ libc = "0.2"
 # so this names a crate already in the tree rather than adding one.
 [target.'cfg(target_os = "linux")'.dependencies]
 gtk = "0.18"
+# Secret Service (GNOME Keyring, KWallet). Version 1 is the one on zbus 5, like the Tauri plugins
+zbus-secret-service-keyring-store = { version = "1", features = ["crypto-rust"] }
 
 # macOS: CoreGraphics posts the Cmd+C / Cmd+V keystrokes and reads the cursor;
 # AppKit gives the usable screen area (NSScreen), the pasteboard change count
@@ -159,11 +161,15 @@ objc2-app-kit = { version = "0.3", features = [
     "NSResponder",
     "NSScreen",
 ] }
+# macOS Keychain
+apple-native-keyring-store = { version = "1", features = ["keychain"] }
 
 #  Windows-only  key simulation (keybd_event / GetCursorPos / monitor info)
 #  NOTE: keep this target table LAST — any `dep = ...` lines after a target
 #  table header belong to that table, so cross-platform deps must precede it.
 [target.'cfg(windows)'.dependencies]
+# Windows Credential Manager
+windows-native-keyring-store = { version = "1.1", default-features = false }
 # Reads HKLM MachineGuid for the device fingerprint (see sync/device_id.rs).
 # Already in the tree transitively and builds on the same windows-sys 0.59
 # below, so this promotes an existing crate rather than adding one.

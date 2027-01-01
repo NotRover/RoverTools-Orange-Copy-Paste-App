@@ -82,7 +82,7 @@ The app runs as a single Tauri process with five webview windows: main, splash, 
 | argon2                       | 0.5     | Argon2id key derivation for User Master Key (UMK) - **sync module only**           |
 | aes-gcm                      | 0.10    | AES-256-GCM content encryption/decryption - **sync module only**                   |
 | x25519-dalek                 | 2       | X25519 ECDH for multi-device key exchange and group key wrapping - **sync module only** |
-| keyring                      | 2       | OS credential store for the device private key and cached Supabase session - **sync module only** |
+| keyring-core                 | 1       | OS credential store for the device private key and cached Supabase session, with one crate per system: `windows-native-keyring-store`, `apple-native-keyring-store`, `zbus-secret-service-keyring-store` - **sync module only** |
 
 > **Auth is delegated to Supabase.** The backend runs on **Supabase Auth (GoTrue) +
 > Supabase Postgres**. The client runs sign-up, login, refresh, email verification and
