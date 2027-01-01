@@ -1,0 +1,113 @@
+/* One surface with the sidebar, and the page lies in the corner between them
+   (.page in App.css). */
+
+.titlebar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--titlebar-height);
+  flex-shrink: 0;
+  background: var(--frame);
+  -webkit-app-region: drag;
+}
+
+/* Clicks fall through the words to the bar, so it still moves the window. */
+.titlebar-name,
+.titlebar-heading {
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  pointer-events: none;
+  user-select: none;
+}
+
+.titlebar-name {
+  padding-left: 6px;
+  color: var(--text-secondary);
+}
+
+/* In the middle of the page, whatever is on either side. */
+.titlebar-heading {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--text);
+}
+
+/* ── Window buttons ──
+   Each takes the full height, up to the edge of the window, so the corner of a
+   maximized window closes it. What shows is a smaller tile inside. */
+
+.win-controls {
+  display: flex;
+  height: 100%;
+  padding-right: 3px;
+  -webkit-app-region: no-drag;
+}
+
+.win-btn {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--speed-fast) ease-out;
+}
+
+/* Over the gap at the edge. */
+.win-btn--close::after {
+  content: "";
+  position: absolute;
+  inset: 0 -3px 0 0;
+}
+
+.win-btn::before {
+  content: "";
+  position: absolute;
+  inset: 3px 1px;
+  z-index: -1;
+  border-radius: var(--radius-regular);
+  transition:
+    background var(--speed-fast) ease-out,
+    transform var(--speed-regular) var(--ease-spring);
+}
+
+.win-btn:hover {
+  color: var(--text);
+}
+
+.win-btn:hover::before {
+  background: var(--fill-hover);
+}
+
+.win-btn--close:hover {
+  color: var(--on-color);
+}
+
+.win-btn--close:hover::before {
+  background: var(--danger);
+}
+
+.win-btn:active::before {
+  transform: scale(0.9);
+}
+
+.win-btn:focus {
+  outline: none;
+}
+
+.win-btn:focus-visible::before {
+  box-shadow: var(--focus-ring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .win-btn::before {
+    transition: none;
+  }
+}

@@ -10,7 +10,7 @@
   z-index: 100;
   /* A small window is shorter than the card. Then the list or the icons scroll, and it
      ends above the item count in the corner. */
-  max-height: calc(100vh - 86px);
+  max-height: calc(100vh - 88px);
 }
 
 .gm-card.ui-float-tile {

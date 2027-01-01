@@ -40,6 +40,7 @@
 .gl-form .group-look-found {
   --rest: 394px;
   --sb-size: 8px;
+  --sb-inset: 1px;
   --room: clamp(76px, 100cqh - var(--rest), 400px);
   min-height: min(220px, var(--room));
   max-height: var(--room);

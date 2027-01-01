@@ -11,11 +11,11 @@ const GAP = 10;
 const FRAME = 50;
 const MEDIA_MAX = 240;
 /** Beside and above a picture. */
-const EDGE = 6;
+const EDGE = 10;
 /** Above and under it: the edge, its chips, and the edge again on both sides of them. */
 const CHIN = 3 * EDGE + 20;
 /** The line with the names of picture files, and the gap under it. */
-const FILE_NAMES = 22.6;
+const FILE_NAMES = 27.6;
 
 /** How text is set in a card: its font, line height, and what is beside it. */
 const WORDS = {
@@ -104,7 +104,7 @@ export function estimateCardHeight(
       const strip = files.length > 1 && pictures ? (width - 2 * EDGE) / Math.min(3, pictures) : 0;
       if (pictures === files.length) return GAP + CHIN + FILE_NAMES + (strip || 160);
       if (files.length === 1 && isVideoFile(files[0])) return GAP + CHIN + FILE_NAMES + 150;
-      return base + 34 * Math.min(4, files.length) - 2 + (strip && strip - 2);
+      return base + 34 * Math.min(4, files.length) - 2 + (strip && strip + EDGE);
     }
   }
 }

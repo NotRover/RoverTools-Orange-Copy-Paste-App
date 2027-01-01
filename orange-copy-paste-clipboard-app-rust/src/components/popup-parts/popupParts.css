@@ -219,9 +219,11 @@
 .pop-scroll::-webkit-scrollbar { width: 4px; }
 
 .pop-scroll::-webkit-scrollbar-thumb {
-  background: var(--border-light);
+  background: var(--sb-thumb);
   border-radius: var(--radius-tiny);
 }
+
+.pop-scroll::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
 
 /* ── A secret ──────────────────────────────────────────────────── */
 

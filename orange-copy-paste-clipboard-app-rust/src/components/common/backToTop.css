@@ -1,0 +1,24 @@
+/* An orange button over the corner of a scrolled list. `--back-to-top-bottom` lifts it
+   over what else is in that corner. */
+
+.back-to-top.back-to-top {
+  position: sticky;
+  bottom: var(--back-to-top-bottom, 12px);
+  /* Under what opens from the top bar, as the counter is. */
+  z-index: 5;
+  align-self: flex-end;
+  width: max-content;
+  padding: 0 14px 0 10px;
+  /* Takes no room at the end of the list. Its right side is in line with the counter. */
+  margin: calc(var(--control-large) * -1) 26px 0 auto;
+  /* A squircle: the curve runs further along the sides than a round corner does. */
+  border-radius: var(--radius-popup);
+  corner-shape: squircle;
+  filter: drop-shadow(var(--shadow));
+  animation: ui-float-in var(--speed-fast) var(--ease-out);
+}
+
+/* The list has the focus after a press. It is not something to point out. */
+:is(.layout-viewport, .ns-viewport, .sp-feed-scroll)[tabindex="-1"] {
+  outline: none;
+}

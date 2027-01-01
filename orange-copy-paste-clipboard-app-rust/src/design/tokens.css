@@ -21,9 +21,13 @@
   --toast-text: #1a1a1a;
   --toast-danger: #c90f1d;
   --sidebar-bg: #111111;
+  /* The sidebar and the title bar, one surface around the page. */
+  --frame: #181818;
   --border: #272727;
   --border-light: #333333;
-  --sb-rail: #171717;
+  --sb-rail: #1f1f1f;
+  --sb-thumb: #6a6a6a;
+  --sb-thumb-hover: #a0a0a0;
   --text: #f0f0f0;
   --text-secondary: #a0a0a0;
   --text-muted: #606060;
@@ -61,9 +65,12 @@
   --toast-text: #f4f4f4;
   --toast-danger: #ff8085;
   --sidebar-bg: #e8e8e8;
+  --frame: #fafafa;
   --border: #dcdcdc;
   --border-light: #c8c8c8;
-  --sb-rail: #dcdcdc;
+  --sb-rail: #dedede;
+  --sb-thumb: #8a8a8a;
+  --sb-thumb-hover: #5c5c5c;
   --text: #111111;
   --text-secondary: #555555;
   --text-muted: #909090;
@@ -169,6 +176,7 @@
   --control-small: 22px;
   --control-regular: 28px;
   --control-large: 34px;
+  --titlebar-height: 32px;
   --control-xlarge: 44px;
   /* One height for every metadata chip, so a card's chip row sits level
      whatever mix of pills, avatars and counts it happens to carry. */

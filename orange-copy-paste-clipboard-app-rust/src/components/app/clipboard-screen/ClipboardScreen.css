@@ -25,6 +25,8 @@
   /* Inset the whole scroll area (incl. the scrollbar) from the window edges,
      and by the top bar's own spacing from the bar. */
   margin: 6px 8px 0;
+  /* Over the counter. */
+  --back-to-top-bottom: calc(12px + var(--control-regular) + 10px);
 }
 
 .layout-viewport--fading {

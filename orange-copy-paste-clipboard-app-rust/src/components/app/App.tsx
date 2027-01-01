@@ -29,6 +29,7 @@ import {
   NAVIGATE_EVENT,
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
+import TitleBar from "./title-bar/TitleBar";
 import OfflineBar from "./offline-bar/OfflineBar";
 import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
@@ -71,10 +72,6 @@ import {
   TrashIcon,
   UndoIcon,
   PinIcon,
-  MinimizeIcon,
-  MaximizeIcon,
-  RestoreIcon,
-  WindowCloseIcon,
   WarningIcon,
   CloudIcon,
   CloudAlertIcon,
@@ -202,53 +199,6 @@ function sameLabels(a: string[], b: string[]): boolean {
   }
   return true;
 }
-
-// Floating window controls
-
-const WindowControls: React.FC = () => {
-  const win = getCurrentWindow();
-  const [maximized, setMaximized] = useState(false);
-
-  useEffect(() => {
-    win.isMaximized().then(setMaximized);
-    const unlisten = win.onResized(() => win.isMaximized().then(setMaximized));
-    return () => {
-      unlisten.then((fn) => fn());
-    };
-  }, []);
-
-  return (
-    <div className="win-controls">
-      <button
-        className="win-btn win-btn--min"
-        onClick={() => win.minimize()}
-        aria-label="Minimise"
-        data-tooltip="Minimise"
-        data-tooltip-pos="below"
-      >
-        <MinimizeIcon />
-      </button>
-      <button
-        className="win-btn win-btn--max"
-        onClick={() => (maximized ? win.unmaximize() : win.maximize())}
-        aria-label={maximized ? "Restore" : "Maximise"}
-        data-tooltip={maximized ? "Restore" : "Maximise"}
-        data-tooltip-pos="below"
-      >
-        {maximized ? <RestoreIcon /> : <MaximizeIcon />}
-      </button>
-      <button
-        className="win-btn win-btn--close"
-        onClick={() => win.close()}
-        aria-label="Close"
-        data-tooltip="Close"
-        data-tooltip-pos="below"
-      >
-        <WindowCloseIcon />
-      </button>
-    </div>
-  );
-};
 
 /**
  * Put deleted rows back, newest first.
@@ -1588,190 +1538,186 @@ const App: React.FC = () => {
       />
 
       <div className="main-frame">
-        <div className="titlebar" data-tauri-drag-region>
-          <span className="titlebar-title">Orange Copy Paste</span>
-          <span className="titlebar-center">
-            <span className="titlebar-heading">{SCREEN_TITLES[screen]}</span>
-          </span>
-          <WindowControls />
-        </div>
+        <TitleBar heading={SCREEN_TITLES[screen]} />
 
-        <OfflineBar offline={signedIn && syncConnected === false} />
-        {barNotice && (
-          <NoticeBar
-            notice={barNotice}
-            onOpen={() => setOpenedNotice(barNotice)}
-            onClose={() => closeNotice(barNotice.id)}
-          />
-        )}
-        {shownNotice && (
-          <NoticeDialog notice={shownNotice} onClose={() => closeNotice(shownNotice.id)} />
-        )}
+        <div className="page">
+          <OfflineBar offline={signedIn && syncConnected === false} />
+          {barNotice && (
+            <NoticeBar
+              notice={barNotice}
+              onOpen={() => setOpenedNotice(barNotice)}
+              onClose={() => closeNotice(barNotice.id)}
+            />
+          )}
+          {shownNotice && (
+            <NoticeDialog notice={shownNotice} onClose={() => closeNotice(shownNotice.id)} />
+          )}
 
-        {health && (
-          <div className="app-degraded" role="alert">
-            <div className="app-degraded-text">
-              {health.kind === "degraded" && (
-                <>
-                  <strong>Saving is paused.</strong> Something went wrong inside
-                  the app, so your saved history and notes are being left
-                  untouched rather than risk overwriting them. Anything captured
-                  since is kept in memory only. Restart to start saving again.
-                </>
+          {health && (
+            <div className="app-degraded" role="alert">
+              <div className="app-degraded-text">
+                {health.kind === "degraded" && (
+                  <>
+                    <strong>Saving is paused.</strong> Something went wrong inside
+                    the app, so your saved history and notes are being left
+                    untouched rather than risk overwriting them. Anything captured
+                    since is kept in memory only. Restart to start saving again.
+                  </>
+                )}
+                {health.kind === "stalled" && (
+                  <>
+                    <strong>Saving has stopped responding.</strong> The part of
+                    the app that writes history and notes to disk has not finished
+                    a pass in a while, so anything captured recently may not be
+                    saved. If it does not pick up again on its own, restart.
+                  </>
+                )}
+                {health.kind === "unwritable" && (
+                  <>
+                    <strong>Your disk is refusing to save.</strong> The app is
+                    working, but writing history and notes keeps failing. Usually
+                    a full drive, or antivirus holding the file open. Free up
+                    group or check the folder, and saving picks up on its own.
+                  </>
+                )}
+                <span className="app-degraded-reason">{health.reason}</span>
+              </div>
+              {/* A restart clears a fault or a wedged thread. It does nothing about
+                  a full disk, and offering it there sends the user in a circle. */}
+              {health.kind !== "unwritable" && (
+                <Button
+                  kind="primary"
+                  size="regular"
+                  onClick={() => {
+                    invoke("health_restart_app").catch(() => {});
+                  }}
+                >
+                  Restart app
+                </Button>
               )}
-              {health.kind === "stalled" && (
-                <>
-                  <strong>Saving has stopped responding.</strong> The part of
-                  the app that writes history and notes to disk has not finished
-                  a pass in a while, so anything captured recently may not be
-                  saved. If it does not pick up again on its own, restart.
-                </>
-              )}
-              {health.kind === "unwritable" && (
-                <>
-                  <strong>Your disk is refusing to save.</strong> The app is
-                  working, but writing history and notes keeps failing. Usually
-                  a full drive, or antivirus holding the file open. Free up
-                  group or check the folder, and saving picks up on its own.
-                </>
-              )}
-              <span className="app-degraded-reason">{health.reason}</span>
             </div>
-            {/* A restart clears a fault or a wedged thread. It does nothing about
-                a full disk, and offering it there sends the user in a circle. */}
-            {health.kind !== "unwritable" && (
-              <Button
-                kind="primary"
-                size="regular"
-                onClick={() => {
-                  invoke("health_restart_app").catch(() => {});
-                }}
-              >
-                Restart app
-              </Button>
-            )}
-          </div>
-        )}
+          )}
 
-        {/* Yields to the health bar: two stacked alarm strips is a lot of window
-            to spend, and "saving is paused" is the more urgent of the two. The
-            update stays pending either way, and Settings still offers it. */}
-        {!health && <UpdateBanner updater={updater} />}
+          {/* Yields to the health bar: two stacked alarm strips is a lot of window
+              to spend, and "saving is paused" is the more urgent of the two. The
+              update stays pending either way, and Settings still offers it. */}
+          {!health && <UpdateBanner updater={updater} />}
 
-        {screen === "settings" ? (
-          <SettingsScreen />
-        ) : screen === "account" ? (
-          <AccountScreen
-            entries={entries}
-            notes={notes}
-            onOpenItem={(item) => {
-              setOpenedItem(item);
-              setScreen(item.type === "note" ? "notes" : "clipboard");
-            }}
-            restoringSession={restoringSession}
-            resetCode={resetCode}
-            onResetCodeConsumed={() => setResetCode(null)}
-            onNavigate={openScreen}
-          />
-        ) : screen === "guide" ? (
-          <GuideScreen theme={theme} onNavigate={openScreen} />
-        ) : screen === "groups" ? (
-          <GroupsScreen
-            entries={entries}
-            notes={notes}
-            syncConnected={syncConnected}
-            availableLabels={availableLabels}
-            onCopyEntry={handleCopy}
-            onDeleteEntry={handleDelete}
-            onDeleteNote={handleDeleteNote}
-            joinCode={joinCode}
-            onJoinCodeConsumed={clearJoinCode}
-          />
-        ) : screen === "notes" ? (
-          <NotesScreen
-            notes={notes}
-            openedId={openedItem?.type === "note" ? openedItem.id : undefined}
-            entries={entries}
-            availableLabels={availableLabels}
-            onAddLabel={handleAddLabel}
-            onDeleteLabel={handleDeleteLabel}
-            onRenameLabel={handleRenameLabel}
-            onCreate={handleCreateNote}
-            onUpdate={handleUpdateNote}
-            onDelete={handleDeleteNote}
-            onPin={handlePinNote}
-            onSetLabels={handleSetNoteLabels}
-            onBulkDelete={handleBulkDeleteNotes}
-            onBulkPin={handleBulkPinNotes}
-            onBulkUnpin={handleBulkUnpinNotes}
-            onBulkAddLabel={handleBulkAddLabelNotes}
-            onBulkRemoveLabel={handleBulkRemoveLabelNotes}
-          />
-        ) : (
-          <ClipboardScreen
-            entries={entries}
-            openedId={openedItem?.type === "clipboard" ? openedItem.id : undefined}
-            onOpenedDone={backToAccount}
-            onOpenGuide={openGuide}
-            onCopy={handleCopy}
-            onDelete={handleDelete}
-            onPin={handlePin}
-            onClearAll={entries.length > 0 ? handleClearAll : undefined}
-            availableLabels={availableLabels}
-            onAddLabel={handleAddLabel}
-            onDeleteLabel={handleDeleteLabel}
-            onRenameLabel={handleRenameLabel}
-            onSetLabels={handleSetLabels}
-            onBulkDelete={handleBulkDelete}
-            onBulkCopy={handleBulkCopy}
-            onBulkPin={handleBulkPin}
-            onBulkUnpin={handleBulkUnpin}
-            onBulkSave={handleBulkSave}
-            onBulkUnsave={handleBulkUnsave}
-            onBulkAddLabel={handleBulkAddLabel}
-            onBulkRemoveLabel={handleBulkRemoveLabel}
-            activeClipboardIds={activeClipboardIds}
-          />
-        )}
+          {screen === "settings" ? (
+            <SettingsScreen />
+          ) : screen === "account" ? (
+            <AccountScreen
+              entries={entries}
+              notes={notes}
+              onOpenItem={(item) => {
+                setOpenedItem(item);
+                setScreen(item.type === "note" ? "notes" : "clipboard");
+              }}
+              restoringSession={restoringSession}
+              resetCode={resetCode}
+              onResetCodeConsumed={() => setResetCode(null)}
+              onNavigate={openScreen}
+            />
+          ) : screen === "guide" ? (
+            <GuideScreen theme={theme} onNavigate={openScreen} />
+          ) : screen === "groups" ? (
+            <GroupsScreen
+              entries={entries}
+              notes={notes}
+              syncConnected={syncConnected}
+              availableLabels={availableLabels}
+              onCopyEntry={handleCopy}
+              onDeleteEntry={handleDelete}
+              onDeleteNote={handleDeleteNote}
+              joinCode={joinCode}
+              onJoinCodeConsumed={clearJoinCode}
+            />
+          ) : screen === "notes" ? (
+            <NotesScreen
+              notes={notes}
+              openedId={openedItem?.type === "note" ? openedItem.id : undefined}
+              entries={entries}
+              availableLabels={availableLabels}
+              onAddLabel={handleAddLabel}
+              onDeleteLabel={handleDeleteLabel}
+              onRenameLabel={handleRenameLabel}
+              onCreate={handleCreateNote}
+              onUpdate={handleUpdateNote}
+              onDelete={handleDeleteNote}
+              onPin={handlePinNote}
+              onSetLabels={handleSetNoteLabels}
+              onBulkDelete={handleBulkDeleteNotes}
+              onBulkPin={handleBulkPinNotes}
+              onBulkUnpin={handleBulkUnpinNotes}
+              onBulkAddLabel={handleBulkAddLabelNotes}
+              onBulkRemoveLabel={handleBulkRemoveLabelNotes}
+            />
+          ) : (
+            <ClipboardScreen
+              entries={entries}
+              openedId={openedItem?.type === "clipboard" ? openedItem.id : undefined}
+              onOpenedDone={backToAccount}
+              onOpenGuide={openGuide}
+              onCopy={handleCopy}
+              onDelete={handleDelete}
+              onPin={handlePin}
+              onClearAll={entries.length > 0 ? handleClearAll : undefined}
+              availableLabels={availableLabels}
+              onAddLabel={handleAddLabel}
+              onDeleteLabel={handleDeleteLabel}
+              onRenameLabel={handleRenameLabel}
+              onSetLabels={handleSetLabels}
+              onBulkDelete={handleBulkDelete}
+              onBulkCopy={handleBulkCopy}
+              onBulkPin={handleBulkPin}
+              onBulkUnpin={handleBulkUnpin}
+              onBulkSave={handleBulkSave}
+              onBulkUnsave={handleBulkUnsave}
+              onBulkAddLabel={handleBulkAddLabel}
+              onBulkRemoveLabel={handleBulkRemoveLabel}
+              activeClipboardIds={activeClipboardIds}
+            />
+          )}
 
-        {/* The only toast in the app. Everything that used to render its own
-            - deletes, undo, pin limits, sync skips, whatever a screen raises -
-            goes through the bus and lands here, so they cannot drift apart in
-            size, position or timing. */}
-        {screenToast && (
-          <ToastNotification
-            /* Keyed by sequence so a replacement restarts the timer bar rather
-               than inheriting the old one's remaining time. */
-            key={screenToast.seq}
-            message={screenToast.message}
-            icon={toastGlyph(screenToast.glyph, screenToast.tone)}
-            action={
-              screenToast.action && {
-                label: screenToast.action.label,
-                icon: <UndoIcon />,
-                onClick: screenToast.action.onClick,
+          {/* The only toast in the app. Everything that used to render its own
+              - deletes, undo, pin limits, sync skips, whatever a screen raises -
+              goes through the bus and lands here, so they cannot drift apart in
+              size, position or timing. */}
+          {screenToast && (
+            <ToastNotification
+              /* Keyed by sequence so a replacement restarts the timer bar rather
+                 than inheriting the old one's remaining time. */
+              key={screenToast.seq}
+              message={screenToast.message}
+              icon={toastGlyph(screenToast.glyph, screenToast.tone)}
+              action={
+                screenToast.action && {
+                  label: screenToast.action.label,
+                  icon: <UndoIcon />,
+                  onClick: screenToast.action.onClick,
+                }
               }
-            }
-            duration={
-              screenToast.duration ??
-              (screenToast.tone === "error" ? 6000 : 3000)
-            }
-            onDismiss={() => setScreenToast(null)}
-          />
-        )}
+              duration={
+                screenToast.duration ??
+                (screenToast.tone === "error" ? 6000 : 3000)
+              }
+              onDismiss={() => setScreenToast(null)}
+            />
+          )}
 
-        <ConfirmDeleteDialog
-          open={!!deleteConfirm}
-          count={deleteConfirm?.count ?? 1}
-          entryKeys={deleteConfirm?.keys}
-          onCancel={() => setDeleteConfirm(null)}
-          onConfirm={(dontAsk) => {
-            const pending = deleteConfirm;
-            setDeleteConfirm(null);
-            if (dontAsk) void disableSyncDeleteConfirm();
-            pending?.run();
-          }}
-        />
+          <ConfirmDeleteDialog
+            open={!!deleteConfirm}
+            count={deleteConfirm?.count ?? 1}
+            entryKeys={deleteConfirm?.keys}
+            onCancel={() => setDeleteConfirm(null)}
+            onConfirm={(dontAsk) => {
+              const pending = deleteConfirm;
+              setDeleteConfirm(null);
+              if (dontAsk) void disableSyncDeleteConfirm();
+              pending?.run();
+            }}
+          />
+        </div>
       </div>
     </div>
   );

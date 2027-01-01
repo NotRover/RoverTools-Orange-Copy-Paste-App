@@ -37,7 +37,7 @@
    all there is, since a list of filters is for reading at a glance. */
 .cs-card-body {
   container: filters / inline-size;
-  max-height: calc(100vh - 110px);
+  max-height: calc(100vh - 112px);
   overflow: hidden auto;
 }
 

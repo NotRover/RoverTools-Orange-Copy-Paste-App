@@ -492,6 +492,7 @@
   /* 12px on each side: the room kept for the scrollbar, so that a list long
      enough to scroll does not move its rows, and the padding. */
   --sb-size: 8px;
+  --sb-inset: 1px;
   padding: 12px 4px;
   scrollbar-gutter: stable both-edges;
 }

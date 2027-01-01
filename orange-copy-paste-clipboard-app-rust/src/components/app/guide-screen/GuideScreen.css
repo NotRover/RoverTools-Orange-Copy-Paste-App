@@ -9,18 +9,18 @@
 
 /* The list stays in view as the page scrolls, so all of it has to fit. */
 .guide-layout .set-nav-list {
-  max-height: calc(100vh - 80px);
+  max-height: calc(100vh - 82px);
   overflow-y: auto;
   scrollbar-width: none;
 }
 
-@media (max-height: 640px) {
+@media (max-height: 642px) {
   .guide-layout .set-nav-item {
     height: var(--control-large);
   }
 }
 
-@media (max-height: 500px) {
+@media (max-height: 502px) {
   .guide-layout .set-nav-item {
     height: var(--control-regular);
   }

@@ -94,6 +94,7 @@ export const topics = (
     more: [
         { name: "Play sound and video", text: "Open a sound or video file to play it in the app." },
         { name: "Zoom in or out", text: <>In an open item or note, press <Keys keys={[MOD, "+"]} /> or <Keys keys={[MOD, "-"]} />. Press <Keys keys={[MOD, "0"]} /> to go back to normal size.</> },
+        { name: "Go back to the top", text: "In a long list, click Back to top in the bottom right corner." },
         { name: "Hide a day", text: "Click the day's name to hide its items. Click it again to show them." },
         { name: "See the exact time", text: "Hold the pointer over the time on an item." },
         { name: "Stop keeping your history", text: "In Settings, under Clipboard, turn off Keep history across restarts. Pinned, saved, cloud and group items are still kept." },

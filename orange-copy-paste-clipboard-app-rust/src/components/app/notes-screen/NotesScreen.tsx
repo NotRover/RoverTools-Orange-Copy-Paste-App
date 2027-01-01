@@ -10,6 +10,7 @@ import { listen } from "@tauri-apps/api/event";
 import type { Note, ClipboardEntry } from "../../../types";
 
 import { isSortMode, type SortMode } from "../sort-options";
+import { BackToTop } from "../../common/BackToTop";
 import { JoinedButtons } from "../../../design/Button";
 import Topbar, {
   SortDropdown,
@@ -727,6 +728,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               ))}
             </div>
           )}
+          <BackToTop box={viewportRef} />
         </div>
 
         {editingNote && (

@@ -92,19 +92,13 @@
   background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
 }
 
-/* A picture or a video sits in the card as a box of code does, with a slimmer and even
-   edge: the same gap on each side, above its chips and under them. */
+/* A picture or a video sits in the card as a box of code does, as far from its edges. */
 
 .card-media {
-  margin: 6px 6px 0;
-  border-radius: calc(var(--radius-tile) - 6px);
+  margin: 10px 10px 0;
+  border-radius: var(--radius-regular);
   background: var(--bg);
   overflow: hidden;
-}
-
-.card-media + .card-body {
-  gap: 5px;
-  padding: 6px;
 }
 
 .card-media-img {

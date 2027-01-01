@@ -198,6 +198,7 @@ src/
 │   │   ├── App.tsx             # Root component, state management, event listeners
 │   │   ├── App.css
 │   │   ├── sidebar/            # Navigation sidebar
+│   │   ├── title-bar/          # Window title bar and its minimize, maximize and close buttons
 │   │   ├── clipboard-screen/   # Main history view (tiles/list, day groups; only nearby cards mounted)
 │   │   │   ├── bulk-actions/   # Multi-select actions bar
 │   │   │   ├── label-manager/  # Label CRUD card
@@ -217,7 +218,7 @@ src/
 │   │   ├── update-banner/      # In-app update prompt (check/download/install)
 │   │   ├── toast/              # In-app toasts (undo clear, sync notices); the close timer is armed once per mount
 │   │   └── tooltip/            # Tooltip portal
-│   ├── common/                 # Shared components (ConfirmDeleteDialog, VirtualColumns, SteadyScroll, scrollTracker, scrollPill)
+│   ├── common/                 # Shared components (ConfirmDeleteDialog, VirtualColumns, SteadyScroll, BackToTop, scrollTracker, scrollPill)
 │   ├── entry-types/            # EntryTypePill (shared type badge)
 │   ├── splash/                 # SplashScreen (startup)
 │   ├── copy-popup/

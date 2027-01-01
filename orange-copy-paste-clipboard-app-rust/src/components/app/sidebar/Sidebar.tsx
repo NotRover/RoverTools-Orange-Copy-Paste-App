@@ -53,20 +53,20 @@ const Sidebar: React.FC<SidebarProps> = ({
   return (
   <aside className="sidebar">
     {/* Logo */}
-    <div className="sidebar-logo">
+    <div className="sidebar-logo" data-tauri-drag-region>
       <img
         src={
           theme === "dark"
             ? "/Smart Clipboard Logo Dark.svg"
             : "/Smart Clipboard Logo.svg"
         }
-        width="32"
-        height="32"
+        width="40"
+        height="40"
         alt="Orange Copy Paste"
       />
     </div>
 
-    <hr className="sidebar-divider" />
+    <div className="sidebar-divider" />
 
     {/* Top nav */}
     <nav className="sidebar-nav">

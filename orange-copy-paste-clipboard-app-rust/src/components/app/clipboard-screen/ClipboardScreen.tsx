@@ -36,6 +36,7 @@ import { useLayoutTransition } from "../../../hooks/useLayoutTransition";
 import { useSelectionSummary } from "../../../hooks/useSelectionSummary";
 import BulkActionsBar from "./bulk-actions/BulkActionsBar";
 import EntryViewer from "./entry-viewer/EntryViewer";
+import { BackToTop } from "../../common/BackToTop";
 import StatusPill from "../status-pill/StatusPill";
 import { useCardClickAction } from "../../../hooks/useCardClickAction";
 import { sortableText } from "../sort-options";
@@ -843,6 +844,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
             </div>
           </SteadyScroll>
         )}
+        <BackToTop box={viewportRef} />
       </div>
       <StatusPill
         entries={sf.filteredEntries}

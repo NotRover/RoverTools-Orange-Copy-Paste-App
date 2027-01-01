@@ -169,6 +169,7 @@ import {
 import "../notes-screen/note-editor/note-editor.css";
 import { Button, IconButton, JoinedButtons } from "../../../design/Button";
 import { CheckMark } from "../../../design/Fields";
+import { BackToTop } from "../../common/BackToTop";
 import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
@@ -3279,6 +3280,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                     </div>
                   </SteadyScroll>
                 )}
+                <BackToTop box={feedScrollRef} />
               </div>
             )}
           </CommentsProvider>
