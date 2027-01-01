@@ -42,15 +42,15 @@ import { useCardClickAction } from "../../../hooks/useCardClickAction";
 import { sortableText } from "../sort-options";
 import { isSortMode, type SortMode } from "../sort-options";
 import { JoinedButtons } from "../../../design/Button";
+import { Timeline, TimelineDay } from "../../../design/Timeline";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
   LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
-import { ClipboardIcon, ChevronDownIcon, MultiSelectIcon, TrashIcon } from "../../icons";
+import { ClipboardIcon, MultiSelectIcon, TrashIcon } from "../../icons";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
-import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
 import { estimateCardHeight } from "./entry-card/cardHeight";
@@ -717,132 +717,94 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         {sf.isFiltering && sf.filteredEntries.length === 0 ? (
           <NoResults sf={sf} />
         ) : (
-          <SteadyScroll className="timeline-wrap">
-            <div className="timeline-groups">
-              {dayGroups.map((group, idx) => (
-                <div
-                  key={group.key}
-                  className={`timeline-group${
-                    dayGroups.length === 1
-                      ? " timeline-group--only"
-                      : idx === dayGroups.length - 1
-                        ? " timeline-group--last"
-                        : ""
-                  }`}
-                >
-                  {/* Day marker — click to collapse/expand */}
-                  <button
-                    className={`timeline-day-row${collapsed.has(group.key) ? " timeline-day-row--collapsed" : ""}`}
-                    onClick={() => toggleDay(group.key)}
-                  >
-                    <div className="timeline-day-dot" />
-                    <span className="timeline-day-label">{group.label}</span>
-                    {group.label !== group.subtitle && (
-                      <span className="timeline-day-subtitle">
-                        {group.subtitle}
-                      </span>
-                    )}
-                    {collapsed.has(group.key) && (
-                      <span className="timeline-day-count">
-                        {group.entries.length}
-                      </span>
-                    )}
-                    <ChevronDownIcon
-                      className="timeline-day-chevron"
+          <Timeline>
+            {dayGroups.map((group) => (
+              <TimelineDay
+                key={group.key}
+                label={group.label}
+                note={group.label === group.subtitle ? undefined : group.subtitle}
+                count={group.entries.length}
+                open={!collapsed.has(group.key)}
+                onToggle={() => toggleDay(group.key)}
+              >
+                <VirtualColumns
+                  blockKey={group.key}
+                  className={
+                    layout === "tiles"
+                      ? "entry-grid"
+                      : layout === "single"
+                        ? "entry-single"
+                        : "entry-list"
+                  }
+                  items={group.entries}
+                  idOf={entryId}
+                  signatureOf={cardSignature}
+                  estimate={estimateHeight}
+                  columns={columns}
+                  store={columnStore}
+                  scroller=".layout-viewport"
+                  collapsed={collapsed.has(group.key)}
+                  renderMoving={(entry) => (
+                    <MovingCard
+                      entry={entry}
+                      imageSize={imageSizes.get(entry.id)}
                     />
-                  </button>
-
-                  {/* Cards for this day — collapses via grid-template-rows */}
-                  <div
-                    className={`timeline-group-body${collapsed.has(group.key) ? " timeline-group-body--collapsed" : ""}`}
-                  >
-                    <div className="timeline-group-body__inner">
-                      <VirtualColumns
-                        blockKey={group.key}
-                        className={
-                          layout === "tiles"
-                            ? "entry-grid"
-                            : layout === "single"
-                              ? "entry-single"
-                              : "entry-list"
-                        }
-                        items={group.entries}
-                        idOf={entryId}
-                        signatureOf={cardSignature}
-                        estimate={estimateHeight}
-                        columns={columns}
-                        store={columnStore}
-                        scroller=".layout-viewport"
-                        collapsed={collapsed.has(group.key)}
-                        renderMoving={(entry) => (
-                          <MovingCard
-                            entry={entry}
-                            imageSize={imageSizes.get(entry.id)}
-                          />
-                        )}
-                        render={(entry) => (
-                          <EntryCard
-                            entry={entry}
-                            imageSize={imageSizes.get(entry.id)}
-                            searchQuery={sf.searchQuery}
-                            hiddenMatch={secretHits.has(entry.id)}
-                            onCopy={onCopy}
-                            onDelete={onDelete}
-                            onPin={onPin}
-                            availableLabels={availableLabels}
-                            onSetLabels={onSetLabels}
-                            onAddLabel={onAddLabel}
-                            isSelecting={multiSelect.isSelecting}
-                            isSelected={multiSelect.selectedIds.has(entry.id)}
-                            onToggleSelect={multiSelect.toggleSelect}
-                            onRangeSelect={handleRangeSelect}
-                            onView={openViewer}
-                            clickAction={clickAction}
-                            isInClipboard={activeClipboardIds.includes(entry.id)}
-                            syncState={
-                              syncBadgesVisible
-                                ? entrySyncStates[`clipboard:${entry.id}`]
-                                : undefined
-                            }
-                            groups={groupShares.groups}
-                            signedIn={groupShares.signedIn}
-                            itemGroupIds={
-                              groupShares.shares[`clipboard:${entry.id}`]
-                            }
-                            sharedGroupNames={groupShares.namesFor(
-                              "clipboard",
-                              entry.id,
-                            )}
-                            waitingGroupNames={groupShares.waitingNamesFor(
-                              "clipboard",
-                              entry.id,
-                            )}
-                            owner={entryOwners[`clipboard:${entry.id}`]}
-                            onToggleGroup={
-                              remoteKeys.has(`clipboard:${entry.id}`)
-                                ? undefined
-                                : toggleEntryGroup
-                            }
-                            inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
-                            onToggleCloud={
-                              remoteKeys.has(`clipboard:${entry.id}`)
-                                ? undefined
-                                : toggleEntryCloud
-                            }
-                          />
-                        )}
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <div className="timeline-end">
-                <span className="timeline-end-text">
-                  You're all caught up
-                </span>
-              </div>
-            </div>
-          </SteadyScroll>
+                  )}
+                  render={(entry) => (
+                    <EntryCard
+                      entry={entry}
+                      imageSize={imageSizes.get(entry.id)}
+                      searchQuery={sf.searchQuery}
+                      hiddenMatch={secretHits.has(entry.id)}
+                      onCopy={onCopy}
+                      onDelete={onDelete}
+                      onPin={onPin}
+                      availableLabels={availableLabels}
+                      onSetLabels={onSetLabels}
+                      onAddLabel={onAddLabel}
+                      isSelecting={multiSelect.isSelecting}
+                      isSelected={multiSelect.selectedIds.has(entry.id)}
+                      onToggleSelect={multiSelect.toggleSelect}
+                      onRangeSelect={handleRangeSelect}
+                      onView={openViewer}
+                      clickAction={clickAction}
+                      isInClipboard={activeClipboardIds.includes(entry.id)}
+                      syncState={
+                        syncBadgesVisible
+                          ? entrySyncStates[`clipboard:${entry.id}`]
+                          : undefined
+                      }
+                      groups={groupShares.groups}
+                      signedIn={groupShares.signedIn}
+                      itemGroupIds={
+                        groupShares.shares[`clipboard:${entry.id}`]
+                      }
+                      sharedGroupNames={groupShares.namesFor(
+                        "clipboard",
+                        entry.id,
+                      )}
+                      waitingGroupNames={groupShares.waitingNamesFor(
+                        "clipboard",
+                        entry.id,
+                      )}
+                      owner={entryOwners[`clipboard:${entry.id}`]}
+                      onToggleGroup={
+                        remoteKeys.has(`clipboard:${entry.id}`)
+                          ? undefined
+                          : toggleEntryGroup
+                      }
+                      inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
+                      onToggleCloud={
+                        remoteKeys.has(`clipboard:${entry.id}`)
+                          ? undefined
+                          : toggleEntryCloud
+                      }
+                    />
+                  )}
+                />
+              </TimelineDay>
+            ))}
+          </Timeline>
         )}
         <BackToTop box={viewportRef} />
       </div>

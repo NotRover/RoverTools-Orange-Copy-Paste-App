@@ -12,6 +12,7 @@ import type { Note, ClipboardEntry } from "../../../types";
 import { isSortMode, type SortMode } from "../sort-options";
 import { BackToTop } from "../../common/BackToTop";
 import { JoinedButtons } from "../../../design/Button";
+import { FoldHeading } from "../../../design/Timeline";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
@@ -23,7 +24,6 @@ import {
   PlusIcon,
   PinIcon,
   SearchXIcon,
-  ChevronRightIcon,
   MultiSelectIcon,
 } from "../../icons";
 import { clickEndsSelection, useMultiSelect } from "../../../hooks/useMultiSelect";
@@ -658,42 +658,34 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               {sortedNotes.map((n, idx) => (
                 <React.Fragment key={n.id}>
                   {showSections && idx === 0 && (
-                    <button
-                      type="button"
-                      className="ns-section-label"
-                      onClick={() =>
-                        setCollapsedSections((prev) => ({
-                          ...prev,
-                          pinned: !prev.pinned,
-                        }))
-                      }
-                      aria-expanded={!collapsedSections.pinned}
-                    >
-                      <PinIcon size="regular" />
-                      Pinned
-                      <ChevronRightIcon
-                        className={`ns-section-chevron${collapsedSections.pinned ? "" : " ns-section-chevron--open"}`}
+                    <div className="ns-section">
+                      <FoldHeading
+                        label="Pinned"
+                        mark={<PinIcon size="regular" />}
+                        open={!collapsedSections.pinned}
+                        onToggle={() =>
+                          setCollapsedSections((prev) => ({
+                            ...prev,
+                            pinned: !prev.pinned,
+                          }))
+                        }
                       />
-                    </button>
+                    </div>
                   )}
                   {showSections && idx === pinnedCount && (
-                    <button
-                      type="button"
-                      className="ns-section-label"
-                      onClick={() =>
-                        setCollapsedSections((prev) => ({
-                          ...prev,
-                          notes: !prev.notes,
-                        }))
-                      }
-                      aria-expanded={!collapsedSections.notes}
-                    >
-                      <NotesIcon />
-                      Notes
-                      <ChevronRightIcon
-                        className={`ns-section-chevron${collapsedSections.notes ? "" : " ns-section-chevron--open"}`}
+                    <div className="ns-section">
+                      <FoldHeading
+                        label="Notes"
+                        mark={<NotesIcon />}
+                        open={!collapsedSections.notes}
+                        onToggle={() =>
+                          setCollapsedSections((prev) => ({
+                            ...prev,
+                            notes: !prev.notes,
+                          }))
+                        }
                       />
-                    </button>
+                    </div>
                   )}
                   {(!showSections ||
                     (n.pinned && !collapsedSections.pinned) ||

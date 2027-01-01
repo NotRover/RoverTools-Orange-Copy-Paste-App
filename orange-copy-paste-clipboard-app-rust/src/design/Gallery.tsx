@@ -1,12 +1,13 @@
 import React, { useState } from "react";
 import ReactDOM from "react-dom/client";
-import { CloseIcon, EditIcon, PlusIcon, TrashIcon } from "../components/icons";
+import { CloseIcon, EditIcon, PinIcon, PlusIcon, TrashIcon } from "../components/icons";
 import { ICON_SIZES, type IconSize } from "../materialIcon";
 import { Button, IconButton, JoinedButtons } from "./Button";
 import { CheckMark, Checkbox, SearchField, IconSwitch, Segmented, Select, TextField } from "./Fields";
 import { InfoButton, InfoCard, TilePicture } from "./Info";
 import { MenuItem, MenuTile } from "./Menu";
 import { Block, IconTile, OpenRow, RowInfo, SubToggle, ToggleRow } from "./Rows";
+import { FoldHeading, Timeline, TimelineDay } from "./Timeline";
 import tokensCss from "./tokens.css?raw";
 import "./tokens.css";
 import "./gallery.css";
@@ -66,6 +67,7 @@ const Controls: React.FC = () => {
   const [query, setQuery] = useState("");
   const [ticked, setTicked] = useState(true);
   const [count, setCount] = useState(3);
+  const [open, setOpen] = useState(true);
   const [mode, setMode] = useState<"auto" | "manual">("auto");
   return (
     <>
@@ -241,6 +243,32 @@ const Controls: React.FC = () => {
             <Button size="regular">Open</Button>
           </div>
         </Block>
+      </Part>
+
+      <Part title="Lists in parts">
+        <FoldHeading
+          label="Fold heading"
+          mark={<PinIcon size="regular" />}
+          count={3}
+          open={open}
+          onToggle={() => setOpen((o) => !o)}
+        />
+        <Timeline>
+          {["Today", "Yesterday"].map((day) => (
+            <TimelineDay
+              key={day}
+              label={day}
+              note="Its date"
+              count={2}
+              open={open}
+              onToggle={() => setOpen((o) => !o)}
+            >
+              <p className="ui-row-desc" style={{ margin: 0 }}>
+                The cards of that day.
+              </p>
+            </TimelineDay>
+          ))}
+        </Timeline>
       </Part>
     </>
   );

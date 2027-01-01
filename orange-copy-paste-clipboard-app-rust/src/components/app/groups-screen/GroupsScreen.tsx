@@ -53,7 +53,6 @@ import {
   TrashIcon,
   ExpandIcon,
   BlockIcon,
-  ChevronDownIcon,
   ClipboardIcon,
   CopyIcon,
   FilterIcon,
@@ -171,8 +170,8 @@ import {
 import "../notes-screen/note-editor/note-editor.css";
 import { Button, IconButton, JoinedButtons } from "../../../design/Button";
 import { CheckMark } from "../../../design/Fields";
+import { Timeline, TimelineDay } from "../../../design/Timeline";
 import { BackToTop } from "../../common/BackToTop";
-import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
 import { estimateCardHeight } from "../clipboard-screen/entry-card/cardHeight";
@@ -3123,199 +3122,166 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
                     )}
                   </div>
                 ) : (
-                  <SteadyScroll className="sp-timeline-wrap">
-                    <div className="sp-timeline-groups">
-                      {feedByDay.map(({ label, items }, idx) => (
-                        <div
-                          key={label}
-                          className={`sp-timeline-group${
-                            feedByDay.length === 1
-                              ? " sp-timeline-group--only"
-                              : idx === feedByDay.length - 1
-                                ? " sp-timeline-group--last"
-                                : ""
-                          }`}
-                        >
-                          <button
-                            className={`sp-timeline-day-row${collapsedDays.has(label) ? " sp-timeline-day-row--collapsed" : ""}`}
-                            onClick={() => toggleDay(label)}
-                          >
-                            <div className="sp-timeline-day-dot" />
-                            <span className="sp-timeline-day-label">
-                              {label}
-                            </span>
-                            {collapsedDays.has(label) && (
-                              <span className="sp-timeline-day-count">
-                                {items.length}
-                              </span>
-                            )}
-                            <ChevronDownIcon
-                              className="sp-timeline-day-chevron"
-                            />
-                          </button>
-                          <div
-                            className={`sp-timeline-group-body${collapsedDays.has(label) ? " sp-timeline-group-body--collapsed" : ""}`}
-                          >
-                            <div className="sp-timeline-group-body__inner">
-                              <VirtualColumns
-                                blockKey={`${selectedId}:${label}`}
-                                className={
-                                  layout === "tiles"
-                                    ? "sp-feed-card-grid"
-                                    : "sp-feed-card-list"
+                  <Timeline>
+                    {feedByDay.map(({ label, items }) => (
+                      <TimelineDay
+                        key={label}
+                        label={label}
+                        count={items.length}
+                        open={!collapsedDays.has(label)}
+                        onToggle={() => toggleDay(label)}
+                      >
+                        <VirtualColumns
+                          blockKey={`${selectedId}:${label}`}
+                          className={
+                            layout === "tiles"
+                              ? "sp-feed-card-grid"
+                              : "sp-feed-card-list"
+                          }
+                          items={items}
+                          idOf={feedCardId}
+                          signatureOf={feedSignature}
+                          estimate={estimateFeedCard}
+                          columns={layout === "tiles" && !oneColumn ? 2 : 1}
+                          store={feedColumns}
+                          scroller=".sp-feed-scroll"
+                          collapsed={collapsedDays.has(label)}
+                          renderMoving={(item) =>
+                            layout === "tiles" && item.kind === "clipboard" ? (
+                              <MovingCard
+                                entry={item.entry}
+                                imageSize={imageSizes.get(item.entry.id)}
+                              />
+                            ) : null
+                          }
+                          render={(item) =>
+                            item.kind === "removed" ? (
+                              <RemovedRow
+                                item={item}
+                                owner={removedOwnerFor(item.marker)}
+                                remover={removerFor(item.marker)}
+                                byMe={removedByMe(item.marker)}
+                                isNote={item.key.startsWith("note:")}
+                              />
+                            ) : item.kind === "clipboard" ? (
+                              <ClipFeedCard
+                                imageSize={imageSizes.get(item.entry.id)}
+                                entry={item.entry}
+                                sharedAt={sharedAtOf(feedShareKey(item))}
+                                onCopy={onCopyEntry}
+                                onView={(e) =>
+                                  openDetail({
+                                    kind: "clipboard",
+                                    entry: e,
+                                  })
                                 }
-                                items={items}
-                                idOf={feedCardId}
-                                signatureOf={feedSignature}
-                                estimate={estimateFeedCard}
-                                columns={layout === "tiles" && !oneColumn ? 2 : 1}
-                                store={feedColumns}
-                                scroller=".sp-feed-scroll"
-                                collapsed={collapsedDays.has(label)}
-                                renderMoving={(item) =>
-                                  layout === "tiles" && item.kind === "clipboard" ? (
-                                    <MovingCard
-                                      entry={item.entry}
-                                      imageSize={imageSizes.get(item.entry.id)}
-                                    />
-                                  ) : null
-                                }
-                                render={(item) =>
-                                  item.kind === "removed" ? (
-                                    <RemovedRow
-                                      item={item}
-                                      owner={removedOwnerFor(item.marker)}
-                                      remover={removerFor(item.marker)}
-                                      byMe={removedByMe(item.marker)}
-                                      isNote={item.key.startsWith("note:")}
-                                    />
-                                  ) : item.kind === "clipboard" ? (
-                                    <ClipFeedCard
-                                      imageSize={imageSizes.get(item.entry.id)}
-                                      entry={item.entry}
-                                      sharedAt={sharedAtOf(feedShareKey(item))}
-                                      onCopy={onCopyEntry}
-                                      onView={(e) =>
-                                        openDetail({
-                                          kind: "clipboard",
-                                          entry: e,
-                                        })
-                                      }
-                                      layout={layout}
-                                      showSourceBadge={feedFilter === "all"}
-                                      incoming={remoteKeys.has(
-                                        `clipboard:${item.entry.id}`,
-                                      )}
-                                      owner={ownerFor(
-                                        `clipboard:${item.entry.id}`,
-                                      )}
-                                      onRemove={
-                                        canRemoveKey(
-                                          `clipboard:${item.entry.id}`,
-                                        )
-                                          ? () =>
-                                              handleRemoveFromGroup(
-                                                item.entry.id,
-                                                "clipboard",
-                                              )
-                                          : undefined
-                                      }
-                                      onDeleteForMe={
-                                        remoteKeys.has(
-                                          `clipboard:${item.entry.id}`,
-                                        )
-                                          ? () => onDeleteEntry(item.entry.id)
-                                          : undefined
-                                      }
-                                      selecting={
-                                        multiSelect.isSelecting &&
-                                        canRemoveKey(
-                                          `clipboard:${item.entry.id}`,
-                                        )
-                                      }
-                                      selected={multiSelect.selectedIds.has(
-                                        `clipboard:${item.entry.id}`,
-                                      )}
-                                      onSelect={(range) =>
-                                        range
-                                          ? multiSelect.selectRange(
-                                              `clipboard:${item.entry.id}`,
-                                              selectableKeys,
-                                            )
-                                          : multiSelect.toggleSelect(
-                                              `clipboard:${item.entry.id}`,
-                                            )
-                                      }
-                                      comments={commentMarks.get(
-                                        commentKey(
-                                          "clipboard",
+                                layout={layout}
+                                showSourceBadge={feedFilter === "all"}
+                                incoming={remoteKeys.has(
+                                  `clipboard:${item.entry.id}`,
+                                )}
+                                owner={ownerFor(
+                                  `clipboard:${item.entry.id}`,
+                                )}
+                                onRemove={
+                                  canRemoveKey(
+                                    `clipboard:${item.entry.id}`,
+                                  )
+                                    ? () =>
+                                        handleRemoveFromGroup(
                                           item.entry.id,
-                                        ),
-                                      )}
-                                    />
-                                  ) : (
-                                    <NoteFeedCard
-                                      note={item.note}
-                                      sharedAt={sharedAtOf(feedShareKey(item))}
-                                      entries={entries}
-                                      onView={(n) =>
-                                        openDetail({ kind: "note", note: n })
-                                      }
-                                      layout={layout}
-                                      showSourceBadge={feedFilter === "all"}
-                                      incoming={remoteKeys.has(
-                                        `note:${item.note.id}`,
-                                      )}
-                                      owner={ownerFor(`note:${item.note.id}`)}
-                                      onRemove={
-                                        canRemoveKey(`note:${item.note.id}`)
-                                          ? () =>
-                                              handleRemoveFromGroup(
-                                                item.note.id,
-                                                "note",
-                                              )
-                                          : undefined
-                                      }
-                                      onDeleteForMe={
-                                        remoteKeys.has(`note:${item.note.id}`)
-                                          ? () => onDeleteNote(item.note.id)
-                                          : undefined
-                                      }
-                                      selecting={
-                                        multiSelect.isSelecting &&
-                                        canRemoveKey(`note:${item.note.id}`)
-                                      }
-                                      selected={multiSelect.selectedIds.has(
-                                        `note:${item.note.id}`,
-                                      )}
-                                      onSelect={(range) =>
-                                        range
-                                          ? multiSelect.selectRange(
-                                              `note:${item.note.id}`,
-                                              selectableKeys,
-                                            )
-                                          : multiSelect.toggleSelect(
-                                              `note:${item.note.id}`,
-                                            )
-                                      }
-                                      comments={commentMarks.get(
-                                        commentKey("note", item.note.id),
-                                      )}
-                                    />
+                                          "clipboard",
+                                        )
+                                    : undefined
+                                }
+                                onDeleteForMe={
+                                  remoteKeys.has(
+                                    `clipboard:${item.entry.id}`,
+                                  )
+                                    ? () => onDeleteEntry(item.entry.id)
+                                    : undefined
+                                }
+                                selecting={
+                                  multiSelect.isSelecting &&
+                                  canRemoveKey(
+                                    `clipboard:${item.entry.id}`,
                                   )
                                 }
+                                selected={multiSelect.selectedIds.has(
+                                  `clipboard:${item.entry.id}`,
+                                )}
+                                onSelect={(range) =>
+                                  range
+                                    ? multiSelect.selectRange(
+                                        `clipboard:${item.entry.id}`,
+                                        selectableKeys,
+                                      )
+                                    : multiSelect.toggleSelect(
+                                        `clipboard:${item.entry.id}`,
+                                      )
+                                }
+                                comments={commentMarks.get(
+                                  commentKey(
+                                    "clipboard",
+                                    item.entry.id,
+                                  ),
+                                )}
                               />
-                            </div>
-                          </div>
-                        </div>
-                      ))}
-                      <div className="sp-timeline-end">
-                        <span className="sp-timeline-end-text">
-                          You are all caught up
-                        </span>
-                      </div>
-                    </div>
-                  </SteadyScroll>
+                            ) : (
+                              <NoteFeedCard
+                                note={item.note}
+                                sharedAt={sharedAtOf(feedShareKey(item))}
+                                entries={entries}
+                                onView={(n) =>
+                                  openDetail({ kind: "note", note: n })
+                                }
+                                layout={layout}
+                                showSourceBadge={feedFilter === "all"}
+                                incoming={remoteKeys.has(
+                                  `note:${item.note.id}`,
+                                )}
+                                owner={ownerFor(`note:${item.note.id}`)}
+                                onRemove={
+                                  canRemoveKey(`note:${item.note.id}`)
+                                    ? () =>
+                                        handleRemoveFromGroup(
+                                          item.note.id,
+                                          "note",
+                                        )
+                                    : undefined
+                                }
+                                onDeleteForMe={
+                                  remoteKeys.has(`note:${item.note.id}`)
+                                    ? () => onDeleteNote(item.note.id)
+                                    : undefined
+                                }
+                                selecting={
+                                  multiSelect.isSelecting &&
+                                  canRemoveKey(`note:${item.note.id}`)
+                                }
+                                selected={multiSelect.selectedIds.has(
+                                  `note:${item.note.id}`,
+                                )}
+                                onSelect={(range) =>
+                                  range
+                                    ? multiSelect.selectRange(
+                                        `note:${item.note.id}`,
+                                        selectableKeys,
+                                      )
+                                    : multiSelect.toggleSelect(
+                                        `note:${item.note.id}`,
+                                      )
+                                }
+                                comments={commentMarks.get(
+                                  commentKey("note", item.note.id),
+                                )}
+                              />
+                            )
+                          }
+                        />
+                      </TimelineDay>
+                    ))}
+                  </Timeline>
                 )}
                 <BackToTop box={feedScrollRef} />
               </div>
