@@ -203,7 +203,7 @@ src/
 │   │   │   ├── label-manager/  # Label CRUD card
 │   │   │   ├── search-filter/  # Search + filters panel
 │   │   │   ├── entry-viewer/   # One entry opened (EntryViewer); entryView.tsx is shared with Groups
-│   │   │   └── entry-card/     # Entry cards (EntryCard, ChipBar, VideoPlayer)
+│   │   │   └── entry-card/     # Entry cards (EntryCard, CardContent, ChipBar, VideoPlayer)
 │   │   ├── topbar/             # Sort/layout/filter/group controls (shared)
 │   │   ├── view-toolbar/       # Head, zoom and popover of an opened item (entry/group item/note)
 │   │   ├── notes-screen/       # Notes UI (editor-engine, list, filters, groups)
@@ -2456,18 +2456,22 @@ them unchanged, so a window refocus does not redraw the list.
 
 Renders a single `ClipboardEntry` with type-specific previews:
 
-| Type                | Preview                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| Text                | Truncated content (160 chars)                                                         |
-| Image               | `<img>` via `thumbSrc()` (a thumbnail for file-backed, data-URL for inline)           |
-| File (single image) | Image preview loaded async via `get_image_file_preview`                               |
-| File (single video) | `<video>` with controls                                                               |
-| File (single other) | Filename only                                                                         |
-| File (multiple)     | Thumbnail strip (up to 3 images) + "+N" badge, expandable file list                   |
+| Type | Preview |
+| --- | --- |
+| Text | The first 160 characters. Code, as guessed by `looksLikeCode()`, keeps its columns in the code font |
+| Link | The site, then the full address, up to 12 lines |
+| Image | `<img>` via `thumbSrc()` (a thumbnail for file-backed, data-URL for inline) |
+| File (single image) | Image preview loaded async via `get_image_file_preview` |
+| File (single video) | `<video>` with controls |
+| File (single other) | One row with its icon and name |
+| File (multiple) | A strip of up to 3 images with a "+N" badge, then up to 3 rows and how many more. Only images: one line of names in place of the rows |
+
+`CardContent.tsx` draws text, links and files for the clipboard, the Groups feed and the stand-in.
 
 **Interactions:**
 
 - Click -> copy to clipboard, 1.5s "Copied!" feedback.
+- The bin in the corner, shown under the pointer and hidden in select mode -> delete, with the same confirm and undo as the menu.
 - Right-click -> context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete) via `CardMenu`.
 - Relative timestamps update every 15 seconds.
 - **"In clipboard" indicator**: Every entry currently in the OS clipboard gets an accent glow from its left edge and an "In clipboard" chip; a bulk copy marks the whole batch. In select mode the glow is dropped so only selected cards are orange. `AppState` tracks the ids (`active_clipboard_ids`) and pushes them to the frontend with the `clipboard:active-ids` event. `copy_entry`, `copy_entries`, `paste_entry`, the clipboard watcher and the copy shortcut handler update it.

@@ -215,7 +215,7 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
 
   return (
     <div
-      className="gm-card ui-float ui-float-tile"
+      className="gm-card ui-float ui-float-tile ui-panel"
       ref={cardRef}
     >
       {editing ? (

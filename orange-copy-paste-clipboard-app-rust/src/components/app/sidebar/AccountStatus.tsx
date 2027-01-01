@@ -252,7 +252,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
         pos &&
         createPortal(
           <div
-            className="sbacct-pop ui-float ui-float-tile"
+            className="sbacct-pop ui-float ui-float-tile ui-panel"
             onMouseEnter={hoverIn}
             onMouseLeave={hoverOut}
             style={{ left: pos.left, bottom: pos.bottom }}

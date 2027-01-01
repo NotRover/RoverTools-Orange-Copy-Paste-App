@@ -11,7 +11,6 @@ import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
 import { deriveDisplayKind, labelColor, whenText } from "../../../../types";
 import {
-  PinIcon,
   SaveIcon,
   TYPE_LABELS,
   TypeIcon,
@@ -80,7 +79,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
   const footerChipsRef = useRef<HTMLDivElement>(null);
   const labelMeasureRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const typeMeasureRef = useRef<HTMLElement | null>(null);
-  const pinMeasureRef = useRef<HTMLSpanElement | null>(null);
   const savedMeasureRef = useRef<HTMLSpanElement | null>(null);
   const clipboardMeasureRef = useRef<HTMLSpanElement | null>(null);
   const overflowMeasureRef = useRef<HTMLButtonElement | null>(null);
@@ -88,12 +86,11 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
   // Build an ordered list of optional base chips (excluding type, which always shows)
   const optionalBases: Array<{
-    key: "pinned" | "saved" | "clipboard";
+    key: "saved" | "clipboard";
     width: 0;
   }> = [];
   if (entryLabels.includes("Saved"))
     optionalBases.push({ key: "saved", width: 0 });
-  if (entry.pinned) optionalBases.push({ key: "pinned", width: 0 });
   if (isInClipboard) optionalBases.push({ key: "clipboard", width: 0 });
 
   const visibleBases = optionalBases.slice(0, visibleBaseCount);
@@ -133,7 +130,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
     const baseWidths: number[] = [];
     if (entryLabels.includes("Saved"))
       baseWidths.push(widthOf(savedMeasureRef.current));
-    if (entry.pinned) baseWidths.push(widthOf(pinMeasureRef.current));
     if (isInClipboard) baseWidths.push(widthOf(clipboardMeasureRef.current));
 
     const overflowWidth = widthOf(overflowMeasureRef.current);
@@ -202,7 +198,7 @@ const ChipBar: React.FC<ChipBarProps> = ({
 
     setVisibleBaseCount(baseFit);
     setVisibleLabelCount(Math.max(0, Math.min(labelFit, displayLabels.length)));
-  }, [displayLabels, entry.pinned, entryLabels, isInClipboard, owner, hasOptional]);
+  }, [displayLabels, entryLabels, isInClipboard, owner, hasOptional]);
 
   useEffect(() => {
     setShowHiddenChips(false);
@@ -288,26 +284,13 @@ const ChipBar: React.FC<ChipBarProps> = ({
           {secret
             ? "Secret"
             : isFileGroup
-              ? allImages
-                ? "Images"
-                : "Files"
+              ? `${files.length} ${allImages ? "images" : "files"}`
               : TYPE_LABELS[dk]}
         </span>
         <CardExpandIcon className="card-type-view-icon" />
       </button>
     );
   };
-
-  const renderPinnedChip = (withMeasureRef = false) =>
-    entry.pinned ? (
-      <span
-        ref={withMeasureRef ? pinMeasureRef : undefined}
-        className="card-type-chip card-type-chip--pinned"
-      >
-        {PinIcon}
-        <span className="card-type-label">Pinned</span>
-      </span>
-    ) : null;
 
   const renderSavedChip = (withMeasureRef = false) =>
     entryLabels.includes("Saved") ? (
@@ -362,7 +345,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
         <div className="card-chips" ref={footerChipsRef}>
           {renderTypeChip()}
           {visibleBases.some((b) => b.key === "saved") && renderSavedChip()}
-          {visibleBases.some((b) => b.key === "pinned") && renderPinnedChip()}
           {visibleBases.some((b) => b.key === "clipboard") &&
             renderClipboardChip()}
           {owner && (
@@ -394,7 +376,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
             <div className="card-chip-measure" aria-hidden>
               {renderTypeChip(true)}
               {renderSavedChip(true)}
-              {renderPinnedChip(true)}
               {renderClipboardChip(true)}
               {displayLabels.map((g, idx) =>
                 renderLabelChip(g, `measure-${g}-${idx}`, idx),
@@ -472,10 +453,14 @@ const ChipBar: React.FC<ChipBarProps> = ({
           </span>
         ) : (
           <span
-            className="card-time card-time--pinned"
+            className="card-time"
             data-tooltip={whenText("Copied", entry.timestamp)}
           >
-            {entry.pinned && <CardPinIcon size="regular" />}
+            {entry.pinned && (
+              <span className="card-pin" role="img" aria-label="Pinned">
+                <CardPinIcon size="regular" />
+              </span>
+            )}
             {relTime}
           </span>
         )}
@@ -486,7 +471,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
           onClick={(e) => e.stopPropagation()}
         >
           {hiddenBases.some((b) => b.key === "saved") && renderSavedChip()}
-          {hiddenBases.some((b) => b.key === "pinned") && renderPinnedChip()}
           {hiddenBases.some((b) => b.key === "clipboard") &&
             renderClipboardChip()}
           {hiddenLabels.map((g) => {

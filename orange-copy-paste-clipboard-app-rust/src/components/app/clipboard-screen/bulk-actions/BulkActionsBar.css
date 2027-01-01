@@ -23,18 +23,27 @@
 .bulk-popup > .ui-float-tile {
   flex-direction: row;
   align-items: center;
-  gap: 2px;
+  gap: 1px;
+  height: var(--control-regular);
+  padding: 2px;
   border-radius: var(--radius-tiny);
 }
 
+/* As tall as the buttons of the top bar, with room for the fill under the pointer. */
+.bulk-popup .ui-btn {
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-small);
+}
+
 .bulk-popup > .ui-float-tile:first-child {
-  border-top-left-radius: var(--radius-tile);
-  border-bottom-left-radius: var(--radius-tile);
+  border-top-left-radius: var(--radius-large);
+  border-bottom-left-radius: var(--radius-large);
 }
 
 .bulk-popup > .ui-float-tile:last-child {
-  border-top-right-radius: var(--radius-tile);
-  border-bottom-right-radius: var(--radius-tile);
+  border-top-right-radius: var(--radius-large);
+  border-bottom-right-radius: var(--radius-large);
 }
 
 /* A screen that allows none of a tile's actions. */
@@ -50,9 +59,9 @@
   background: none;
 }
 
-.bulk-popup-danger > .ui-btn {
+.bulk-popup > .bulk-popup-danger > .ui-btn {
   height: auto;
-  padding: 0 14px;
+  padding: 0 11px;
   border-radius: var(--radius-tiny);
 }
 
@@ -85,8 +94,8 @@
 
 .bulk-popup-flyout {
   position: absolute;
-  /* Clear of the bar: 4px of its padding, then the gap. */
-  top: calc(100% + 10px);
+  /* Clear of the bar: 2px of its padding, then the gap. */
+  top: calc(100% + 8px);
   right: 0;
   width: 212px;
   z-index: 300;
@@ -105,10 +114,6 @@
    and EntryCard.css loads after this file. */
 .entry-card.entry-card--selected {
   background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
-}
-
-.entry-card--selected:hover {
-  transform: none;
 }
 
 /* While selecting, orange means selected. A copied entry keeps its chip

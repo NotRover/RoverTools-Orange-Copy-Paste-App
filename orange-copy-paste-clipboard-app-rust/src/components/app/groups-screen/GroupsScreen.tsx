@@ -32,7 +32,6 @@ import {
   thumbSrc,
   filePaths,
   fileNameFromPath,
-  isImageFile,
   deriveDisplayKind,
   labelColor,
 } from "../../../types";
@@ -174,6 +173,7 @@ import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
 import { estimateCardHeight } from "../clipboard-screen/entry-card/cardHeight";
+import { FileRows, TextContent } from "../clipboard-screen/entry-card/CardContent";
 import { MovingCard } from "../clipboard-screen/entry-card/MovingCard";
 import { imageStyle, useImageSizes, type ImageSize } from "../../../hooks/useImageSizes";
 import "./GroupsScreen.css";
@@ -948,11 +948,11 @@ const ClipFeedCard: React.FC<{
       </>
     );
   } else if (entry.type === "text") {
-    preview = <p className="card-text">{truncateText(entry.content, 180)}</p>;
+    preview = <TextContent text={entry.content} shown={truncateText(entry.content, 160)} />;
   } else if (entry.type === "html") {
     preview = (
       <div
-        className="card-html-preview"
+        className="card-html-preview card-html-preview--faded"
         dangerouslySetInnerHTML={{ __html: sanitizeHtml(htmlFragment(entry.content)) }}
       />
     );
@@ -968,34 +968,14 @@ const ClipFeedCard: React.FC<{
         />
       </div>
     );
-    preview = (
-      <p className="card-text card-text--image-name">
-        {entry.name ?? "Image"}
-      </p>
-    );
   } else if (entry.type === "file") {
-    const paths = filePaths(entry.content);
-    preview = (
-      <div className="card-file-preview">
-        {paths.slice(0, 3).map((p) => (
-          <div key={p} className="card-file-preview-item">
-            <TypeIcon type={isImageFile(p) ? "image" : "file"} />
-            <span className="card-file-preview-name">
-              {fileNameFromPath(p)}
-            </span>
-          </div>
-        ))}
-        {paths.length > 3 && (
-          <p className="card-file-preview-more">+{paths.length - 3} more</p>
-        )}
-      </div>
-    );
+    preview = <FileRows paths={filePaths(entry.content)} />;
   }
 
   return (
     <>
       <div
-        className={`entry-card sp-feed-entry-card${selecting ? " sp-selectable" : ""}${selected ? " sp-selected" : ""}`}
+        className={`entry-card${selecting ? " sp-selectable" : ""}${selected ? " sp-selected" : ""}`}
         onClick={handleCardClick}
         onContextMenu={handleContext}
       >
@@ -1198,10 +1178,14 @@ const NoteFeedCard: React.FC<{
               })}
             </div>
             <span
-              className={`ns-card-time${note.pinned ? " ns-card-time--pinned" : ""}`}
+              className="ns-card-time"
               data-tooltip={whenText("Edited", note.updated_at)}
             >
-              {note.pinned && <CardPinIcon size="regular" />}
+              {note.pinned && (
+                <span className="card-pin" role="img" aria-label="Pinned">
+                  <CardPinIcon size="regular" />
+                </span>
+              )}
               {timeAgoFor(note.updated_at, `note:${note.id}`)}
             </span>
           </div>

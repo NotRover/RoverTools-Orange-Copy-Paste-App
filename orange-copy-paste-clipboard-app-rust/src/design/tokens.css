@@ -11,6 +11,11 @@
   --surface: #181818;
   --surface-hover: #202020;
   --surface-raised: #2d2d2d;
+  /* An entry or a note in a list. */
+  --card: #202020;
+  --card-hover: #292929;
+  /* A floating panel made of joined tiles. Darker than a menu, so its tiles stand out. */
+  --panel: #1a1a1a;
   --sidebar-bg: #111111;
   --border: #272727;
   --border-light: #333333;
@@ -45,6 +50,9 @@
   --surface: #ffffff;
   --surface-hover: #f7f7f7;
   --surface-raised: #ffffff;
+  --card: #ffffff;
+  --card-hover: #ffffff;
+  --panel: #ffffff;
   --sidebar-bg: #e8e8e8;
   --border: #dcdcdc;
   --border-light: #c8c8c8;
@@ -120,7 +128,7 @@
   /* ── Text ───────────────────────────────────────────────────── */
   --family-ui:
     "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
-  /* Code, tokens, and the text of an entry. */
+  /* Code and tokens. */
   --family-mono: "Cascadia Code", "Fira Code", "Consolas", monospace;
 
   --font-tiny: 9px;

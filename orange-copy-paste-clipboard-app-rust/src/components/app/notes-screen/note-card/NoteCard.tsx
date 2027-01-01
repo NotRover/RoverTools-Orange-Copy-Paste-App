@@ -17,6 +17,7 @@ import { useRelativeTime } from "../../../../hooks/useRelativeTime";
 import NotePreview from "../NotePreview";
 import { IconButton } from "../../../../design/Button";
 import { CheckMark } from "../../../../design/Fields";
+import "../../clipboard-screen/entry-card/EntryCard.css";
 import "./note-card.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -99,12 +100,6 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
         )}
         <div className="ns-card-footer">
           <div className="ns-card-chips">
-            {note.pinned && (
-              <span className="ns-chip ns-chip--pinned">
-                <CardPinIcon />
-                <span className="ns-chip-label">Pinned</span>
-              </span>
-            )}
             {owner && <OwnerChip owner={owner} />}
             {note.labels.map((g) => {
               const c = labelColor(g);
@@ -157,26 +152,32 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
             </span>
           )}
           <span
-            className="ns-card-time ns-card-time--pinned"
+            className="ns-card-time"
             data-tooltip={whenText("Edited", note.updated_at)}
           >
-            {note.pinned && <CardPinIcon size="regular" />}
+            {note.pinned && (
+              <span className="card-pin" role="img" aria-label="Pinned">
+                <CardPinIcon size="regular" />
+              </span>
+            )}
             {relTime}
           </span>
         </div>
       </div>
-      <IconButton
-        kind="danger"
-        label="Delete"
-        className="ns-card-delete"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete(note.id);
-        }}
-        data-tooltip-pos="left"
-      >
-        <CardTrashIcon />
-      </IconButton>
+      {!isSelecting && (
+        <IconButton
+          kind="danger"
+          label="Delete"
+          className="card-delete"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(note.id);
+          }}
+          data-tooltip-pos="left"
+        >
+          <CardTrashIcon />
+        </IconButton>
+      )}
     </div>
   );
 };

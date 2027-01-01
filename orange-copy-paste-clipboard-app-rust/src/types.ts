@@ -883,6 +883,14 @@ function isDirectory(path: string): boolean {
   return !name.includes(".") || name.endsWith("/") || name.endsWith("\\");
 }
 
+/** The kind of one file, by its path. */
+export function fileKind(path: string): DisplayKind {
+  if (isDirectory(path)) return "folder";
+  if (isImageFile(path)) return "image";
+  if (isVideoFile(path)) return "video";
+  return isDocumentFile(path) ? "document" : "file";
+}
+
 export function deriveDisplayKind(entry: ClipboardEntry): DisplayKind {
   if (entry.type === "text") return isUrl(entry.content) ? "url" : "text";
   if (entry.type === "image") return "image";
@@ -906,18 +914,18 @@ export function fileCount(entry: ClipboardEntry): number {
 /** Display name for a clipboard image entry, prefixed with its unique ID.
  *  Uses the persisted label when available, otherwise derives one from the timestamp. */
 export function imageDisplayName(entry: ClipboardEntry): string {
-  const name = entry.name
-    ? entry.name
-    : (() => {
-        const d = new Date(entry.timestamp);
-        const month = d.toLocaleString(undefined, { month: "short" });
-        const day = d.getDate();
-        const time = d.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
-        return `Image ${month} ${day}, ${time}`;
-      })();
   // Display only: show a short prefix of the (UUID) id, not the whole thing.
   // The underlying entry.id is unchanged.
-  return `#${entry.id.slice(0, 8)} ${name}`;
+  return `#${entry.id.slice(0, 8)} ${imageTitle(entry)}`;
+}
+
+/** An image's name, or when it was copied if it has none. */
+export function imageTitle(entry: ClipboardEntry): string {
+  if (entry.name) return entry.name;
+  const d = new Date(entry.timestamp);
+  const month = d.toLocaleString(undefined, { month: "short" });
+  const time = d.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `Image ${month} ${d.getDate()}, ${time}`;
 }
 
 /** Resolve a clipboard image entry's content to a displayable `<img>` src.

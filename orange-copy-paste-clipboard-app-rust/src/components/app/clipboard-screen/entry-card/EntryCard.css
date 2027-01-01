@@ -1,29 +1,21 @@
-/*  Entry card (tiles layout card)  */
+/* An entry on the clipboard screen and in a group. A note has the same card, in
+   note-card.css. What is inside differs by kind: CardContent.tsx. */
 
 .entry-card {
+  --chip-h: 20px;
   break-inside: avoid;
   margin-bottom: 10px;
-  border-radius: var(--radius-xlarge);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  border-radius: var(--radius-tile);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
   overflow: hidden;
   /* No entrance animation: the list mounts a card each time it is scrolled to,
-     so a fade would replay and a fast scroll would show only dark cards.
-
-     The hover lift is a relative offset, not a transform. The note cards that
-     match this sit in a CSS multi-column layout, and a transform that
-     transitions promotes the card to its own compositing layer, which Chromium
-     paints against the wrong column fragment: the top of an image card showed
-     up clipped in the neighbouring column while the pointer was over it. `top`
-     moves the box without a layer. */
+     so a fade would replay and a fast scroll would show only dark cards. */
   position: relative;
-  top: 0;
   cursor: pointer;
   transition:
-    top var(--speed-regular) ease,
     box-shadow var(--speed-regular) ease,
-    border-color var(--speed-regular) ease,
-    background var(--speed-regular) ease;
+    background-color var(--speed-fast) ease;
 }
 
 /* MovingCard.tsx: as tall as the card it stands in for, less the gap. */
@@ -45,9 +37,22 @@
 }
 
 .entry-card:hover {
-  top: -2px;
+  background-color: var(--card-hover);
   box-shadow: var(--shadow);
-  border-color: var(--border-light);
+}
+
+/* Over the corner of a card that is pointed at. Notes have it too. */
+:is(.entry-card, .ns-card) > .card-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  opacity: 0;
+}
+
+:is(.entry-card, .ns-card):hover > .card-delete,
+.card-delete.card-delete:focus-visible {
+  opacity: 1;
 }
 
 /* What is on the clipboard: orange fading in from the left edge, a layer
@@ -57,13 +62,19 @@
   background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
 }
 
-/*  Card media (image/video at top)  */
+/* A picture or a video sits in the card as a box of code does, with a slimmer and even
+   edge: the same gap on each side, above its chips and under them. */
 
 .card-media {
-  width: 100%;
+  margin: 6px 6px 0;
+  border-radius: calc(var(--radius-tile) - 6px);
   background: var(--bg);
-  border-bottom: 1px solid var(--border);
   overflow: hidden;
+}
+
+.card-media + .card-body {
+  gap: 5px;
+  padding: 6px;
 }
 
 .card-media-img {
@@ -86,9 +97,8 @@
   height: var(--chip-h);
   padding: 0 7px 0 5px;
   border-radius: var(--radius-small);
-  font-size: var(--font-small);
+  font-size: var(--font-note);
   font-weight: var(--weight-strong);
-  letter-spacing: 0.2px;
   flex-shrink: 0;
   user-select: none;
 }
@@ -112,15 +122,10 @@
   background: color-mix(in srgb, var(--secret) 10%, transparent);
 }
 
-/* A secret card: its name (label or token format) above the mask. */
-/* A secret's name reads as a name, in the UI face like the viewer's, not
-   the code face `.card-text` sets further down (hence the doubled class). */
+/* A secret's name, above the mask. */
 .card-text.card-text--secret-title {
-  font-family: inherit;
-  font-size: var(--font-large);
   font-weight: var(--weight-strong);
-  color: var(--text);
-  margin-bottom: 6px;
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -154,11 +159,6 @@
 .card-type-chip--folder {
   background: rgba(14, 165, 233, 0.12);
   color: #0ea5e9;
-}
-
-.card-type-chip--pinned {
-  background: var(--accent-dim);
-  color: var(--accent);
 }
 
 .card-type-chip--saved {
@@ -217,50 +217,146 @@
 /*  Card body  */
 
 .card-body {
-  padding: 10px 12px 8px;
+  padding: 10px;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
 }
 
 .card-text {
-  font-size: var(--font-regular);
-  line-height: 1.25;
+  margin: 0;
+  padding: 2px 3px 0;
+  font-size: var(--font-large);
+  line-height: 1.45;
   color: var(--text);
   word-break: break-word;
   white-space: pre-wrap;
-  font-family: var(--family-mono);
-  font-weight: var(--weight-regular);
-}.card-text--file {
-  font-size: var(--font-regular);
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-family: var(--family-mono);
-  font-weight: var(--weight-regular);
 }
 
-.card-text--image-name {
-  font-size: var(--font-note);
+/* Keeps its columns, in a box of its own. */
+.card-text--code {
+  padding: 9px 10px;
+  border-radius: var(--radius-regular);
+  background: color-mix(in srgb, var(--bg) 62%, var(--card));
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
+}
+
+/* What the picture files above it are called. */
+.card-text--file-names {
+  padding-top: 0;
   color: var(--text-secondary);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  line-height: 1.35;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-weight: var(--weight-medium);
+}
+
+/*  A link: its site, then the rest of the address  */
+
+.card-link {
+  display: flex;
+  gap: 10px;
+}
+
+.card-link-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--control-large);
+  height: var(--control-large);
+  border-radius: var(--radius-large);
+  background: color-mix(in srgb, var(--type-color) 16%, transparent);
+  color: var(--type-color);
+}
+
+.card-link-words {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+}
+
+.card-link-words > b {
+  overflow: hidden;
+  color: var(--text);
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* All of the address. The limit is for one as long as a page, which would push the rest
+   of the list away. */
+.card-link-words > small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 12;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
+  word-break: break-all;
+}
+
+/*  Files: joined rows  */
+
+.card-files {
+  display: grid;
+  gap: var(--gap-joined);
+  border-radius: var(--radius-regular);
+  overflow: hidden;
+}
+
+.card-file {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-tiny);
+  background: var(--fill);
+  color: var(--text);
+  font-size: var(--font-regular);
+}
+
+.card-file > svg {
+  flex-shrink: 0;
+  color: var(--type-color);
+}
+
+.card-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-file-missing {
+  flex-shrink: 0;
+  margin-left: auto;
+  color: var(--danger);
+  font-weight: var(--weight-strong);
+}
+
+.card-file--more {
+  color: var(--text-secondary);
 }
 
 /*  HTML (rich text) preview  */
 
 .card-html-preview {
-  font-size: var(--font-regular);
-  line-height: 1.35;
+  padding: 2px 3px 0;
+  font-size: var(--font-large);
+  line-height: 1.4;
   color: var(--text);
   word-break: break-word;
   overflow: hidden;
-  max-height: 120px;
+  max-height: 130px;
   position: relative;
-  font-family: var(--family-mono);
 }
 
 /* Reset margins/padding on block elements to avoid huge gaps */
@@ -277,9 +373,11 @@
 .card-html-preview li {
   margin: 2px 0;
   padding: 0;
-}.card-html-preview--faded {
-  -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
-  mask-image: linear-gradient(to bottom, #000 70%, transparent 100%);
+}
+
+/* Fades only where it is cut off. */
+.card-html-preview--faded {
+  mask-image: linear-gradient(#000 100px, transparent 130px);
 }
 
 .card-html-preview img {
@@ -337,51 +435,11 @@
   padding: 1px 3px;
 }
 
-/*  Multi-file collapsed preview  */
-
-.card-file-preview {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.card-file-preview-item {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  color: var(--text-secondary);
-  flex-shrink: 0;
-}
-
-.card-file-preview-item svg {
-  flex-shrink: 0;
-  opacity: 0.7;
-}
-
-.card-file-preview-name {
-  font-size: var(--font-regular);
-  font-family: var(--family-mono);
-  font-weight: var(--weight-regular);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  min-width: 0;
-}
-
-.card-file-preview-more {
-  font-size: var(--font-note);
-  color: var(--text-muted);
-  padding-left: 14px;
-}
-
 /*  Multi-image thumbnail strip  */
 
 .card-media--multi {
   display: flex;
-  gap: 2px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--border);
+  gap: var(--gap-joined);
 }
 
 .card-media-thumb {
@@ -417,6 +475,11 @@
   font-size: var(--font-regular);
   font-weight: var(--weight-bold);
   letter-spacing: -0.3px;
+}
+
+/* Chips of other parts, as large as the card's own. */
+:is(.entry-card, .ns-card) :is(.type-pill, .card-owner-chip, .sp-cmt-chip) {
+  font-size: var(--font-note);
 }
 
 /*  Type chip: the way into the full view  */
@@ -465,11 +528,12 @@ button.card-type-chip:hover {
 
 .card-time {
   font-size: var(--font-note);
-  color: var(--text-muted);
+  color: var(--text-secondary);
   flex-shrink: 0;
   white-space: nowrap;
-  /* Align with the first row of chips (matches chip padding-top + centering) */
-  padding-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
 }
 
 .card-type-chip--label {
@@ -477,7 +541,7 @@ button.card-type-chip:hover {
 }
 
 .card-type-chip--label .card-type-label {
-  max-width: 74px;
+  max-width: 80px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -524,26 +588,24 @@ button.card-type-chip:hover {
 }
 
 .card-time--copied {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   color: var(--success);
   font-weight: var(--weight-strong);
 }
 
 .card-time--pinned {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
   color: var(--accent);
   font-weight: var(--weight-strong);
+}
+
+.card-pin {
+  display: flex;
+  color: var(--accent);
 }
 
 .card-sync-icon {
   display: flex;
   align-items: center;
   flex-shrink: 0;
-  padding-top: 3px;
 }
 
 .card-sync-icon--synced {
@@ -572,7 +634,6 @@ button.card-type-chip:hover {
   align-items: center;
   gap: 2px;
   flex-shrink: 0;
-  padding-top: 3px;
   color: var(--accent);
 }
 
@@ -668,24 +729,6 @@ button.card-type-chip:hover {
   background: #fff;
   border: none;
   box-shadow: 0 0 2px rgba(0, 0, 0, 0.4);
-}/* Ensure Cascadia Code is applied to all text content within folder entry cards */
-.entry-card[data-kind="folder"] .card-text,
-.entry-card[data-kind="folder"] .card-text--file,
-.entry-card[data-kind="folder"] .card-file-preview-name {
-  font-family: var(--family-mono);
-}
-
-.card-missing-hint {
-  display: inline-flex;
-  align-items: center;
-  margin-left: 5px;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-strong);
-  font-family: var(--family-mono);
-  color: var(--accent);
-  flex-shrink: 0;
-  text-decoration: none;
-  opacity: 1;
 }
 
 /* The arrows-out mark on the type chip. Small and dim: it names the chip's job
@@ -696,19 +739,16 @@ button.card-type-chip:hover {
   opacity: 0.55;
 }
 
-/* The bars sit midway between the title and the chips: the title's 6px bottom
-   margin is matched below them, unless the hidden-match note fills that space. */
+/* Level with the words of other cards, and closer to its name than to the chips. */
 .card-body > .secret-content {
-  margin-bottom: 6px;
-}
-
-.card-body > .secret-content:has(+ .card-hidden-match) {
-  margin-bottom: 0;
+  margin-top: -3px;
+  padding: 0 3px;
 }
 
 /* Under a secret that matched the search on text the card does not show. */
 .card-hidden-match {
-  margin: -2px 0 0;
+  margin: -4px 0 0;
+  padding: 0 3px;
   font-size: var(--font-regular);
   line-height: 1.3;
   color: var(--accent);

@@ -1,6 +1,10 @@
 /* A panel that opens over the page and has more in it than a menu: filters, labels, the
    account card. A head, then headings over blocks of joined tiles, as on the Account and
-   Settings screens. Its surface is in floating.css. */
+   Settings screens. The rest of its surface is in floating.css. */
+
+.ui-panel {
+  --tile: var(--panel);
+}
 
 /* ── Head ── */
 

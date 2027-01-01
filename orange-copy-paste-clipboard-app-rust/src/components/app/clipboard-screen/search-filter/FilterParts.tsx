@@ -256,7 +256,7 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
   return (
   <div
     ref={card}
-    className={`cs-filter-card ui-float ui-float-tile${
+    className={`cs-filter-card ui-float ui-float-tile ui-panel${
       secondary ? " cs-filter-card--wide" : ""
     }`}
   >
@@ -567,16 +567,18 @@ export const ActiveFilterStrip: React.FC<ActiveFilterStripProps> = ({
   if (names.length === 0) return null;
   return (
     <div className="cs-filter-strip">
-      <FilterIcon className="cs-filter-strip-icon" />
-      <span>
+      <span className="cs-filter-strip-tile">
+        <FilterIcon size="regular" className="cs-filter-strip-icon" />
         Showing{" "}
         <span className="cs-filter-strip-count">
           {matched} of {total}
         </span>
       </span>
-      <span className="cs-filter-strip-names">{names.join(", ")}</span>
-      <Button kind="quiet" size="small" onClick={onClear}>
-        <CloseIcon size="small" />
+      <span className="cs-filter-strip-tile cs-filter-strip-names">
+        <span>{names.join(", ")}</span>
+      </span>
+      <Button kind="quiet" className="cs-filter-strip-tile" onClick={onClear}>
+        <CloseIcon size="regular" />
         Clear
       </Button>
     </div>

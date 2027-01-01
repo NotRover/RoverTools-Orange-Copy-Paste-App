@@ -247,27 +247,56 @@
 
 /* Sized to its text, not to the window: a full-width bar puts Clear an inch
    from the words it belongs to. */
+/* Joined tiles on the page, as the top bar above it: what is left, of what, and the way out. */
+
 .cs-filter-strip {
   display: flex;
-  align-items: center;
   align-self: flex-start;
-  gap: 6px;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  margin: 6px 12px 0;
-  padding: 1px 2px 1px 8px;
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius-regular);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  font-size: var(--font-small);
-  color: var(--text-muted);
   flex-shrink: 0;
+  gap: var(--gap-joined);
+  max-width: calc(100% - 24px);
+  /* Level with the selection bar. */
+  margin: 10px 12px 2px;
+}
+
+.cs-filter-strip > .cs-filter-strip-tile {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  box-sizing: border-box;
+  height: var(--control-regular);
+  padding: 0 10px;
+  border-radius: var(--radius-tiny);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-edge);
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.cs-filter-strip > .cs-filter-strip-tile:first-child {
+  border-top-left-radius: var(--radius-large);
+  border-bottom-left-radius: var(--radius-large);
+}
+
+.cs-filter-strip > .cs-filter-strip-tile:last-child {
+  border-top-right-radius: var(--radius-large);
+  border-bottom-right-radius: var(--radius-large);
+}
+
+.cs-filter-strip > .ui-btn.cs-filter-strip-tile:hover {
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-raised));
+}
+
+.cs-filter-strip > .ui-btn.cs-filter-strip-tile:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 
 .cs-filter-strip-icon {
-  color: var(--accent);
   flex-shrink: 0;
+  color: var(--accent);
 }
 
 .cs-filter-strip-count {
@@ -276,12 +305,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-.cs-filter-strip-names {
-  color: var(--text-secondary);
+/* The one that gives way in a narrow window. */
+.cs-filter-strip > .cs-filter-strip-names {
+  flex-shrink: 1;
+  min-width: 0;
+  color: var(--text);
   font-weight: var(--weight-strong);
+}
+
+.cs-filter-strip-names > span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
+}
+
+/* The selection bar takes the right of the same line. Without room for both, the strip
+   goes under it, so that Clear is not covered. */
+body:has(.bulk-popup) .cs-filter-strip-names {
+  max-width: 110px;
+}
+
+@media (max-width: 1200px) {
+  body:has(.bulk-popup) .cs-filter-strip {
+    margin-top: 44px;
+  }
 }
 
 /* No search results */

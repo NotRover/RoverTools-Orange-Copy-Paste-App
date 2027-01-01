@@ -156,44 +156,6 @@
   padding-bottom: 6px;
 }
 
-/* Clipboard entry cards: masonry break + flex column so footer pins to bottom */
-
-.sp-feed-card-grid .entry-card {
-  break-inside: avoid;
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 10px;
-}
-
-.sp-feed-card-grid .card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .card-footer {
-  margin-top: auto;
-}
-
-/* Note cards: same masonry treatment */
-
-.sp-feed-card-grid .ns-card {
-  break-inside: avoid;
-  margin-bottom: 10px;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .ns-card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .ns-card-footer {
-  margin-top: auto;
-}
-
 /* ── List mode cards ── */
 
 .sp-list-card {
@@ -202,9 +164,9 @@
   gap: 8px;
   padding: 0 10px;
   height: 38px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  background: var(--surface);
+  border-radius: var(--radius-large);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition:
     border-color var(--speed-fast) ease,
@@ -213,8 +175,8 @@
 }
 
 .sp-list-card:hover {
-  border-color: var(--border-light);
-  background: var(--surface-hover);
+  background-color: var(--card-hover);
+  box-shadow: var(--shadow);
 }
 
 .sp-list-card--note {
@@ -458,12 +420,6 @@
   padding: 48px 24px;
 }
 
-/* ── Feed card overlays ── */
-
-.sp-feed-entry-card {
-  cursor: pointer;
-}
-
 /* ── A group with nothing in it ── */
 
 .sp-feed-empty {
@@ -578,13 +534,6 @@
 }
 
 /* ── Minimal card copy button (tiles mode) ── */
-
-/* ── Hide NoteCard's delete button inside sync feed ── */
-
-.sp-feed-card-grid .ns-card-delete,
-.sp-feed-card-list .ns-card-delete {
-  display: none;
-}
 
 /* ── Opened item ── */
 
@@ -791,8 +740,8 @@
   cursor: pointer;
 }
 
-.sp-selected {
-  border-color: var(--accent);
+.sp-selectable.sp-selected {
+  background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
 }
 
 /* A row has somewhere to put the box: it is the first thing on the line,
