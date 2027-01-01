@@ -511,6 +511,7 @@ export const topics = (
         { name: "Use the popups without a mouse", text: "Keyboard controls is on by default. You can turn it off under Popups." },
         { name: "Update the app", text: "Under Updates, check for a new version or let the app install updates automatically." },
         { name: "Open your data folder", text: "Under Privacy and data, click Open. Your history, notes and settings are in this folder." },
+        { name: "Move your data to another folder", text: "Under Privacy and data, click Change next to Data folder. The app copies your data there and restarts. You can move the log folder too." },
     ],
   },
 ];

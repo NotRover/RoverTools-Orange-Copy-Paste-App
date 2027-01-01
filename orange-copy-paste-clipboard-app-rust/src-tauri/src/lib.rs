@@ -3,12 +3,15 @@
 pub mod clipboard;
 pub mod clock;
 pub mod first_launch;
+pub mod folders;
 pub mod health;
 pub mod logging;
 pub mod notes;
 pub mod notifications;
 pub mod runtime;
 pub mod settings_file;
+#[cfg(windows)]
+mod setup;
 pub mod state;
 pub mod storage;
 pub mod sync;
@@ -247,17 +250,21 @@ const LEGACY_APP_DATA_IDENTIFIER: &str = "com.spect.orange-copy-paste";
 /// Returns the line for `crash.log`, which has no directory yet when this runs.
 fn migrate_legacy_app_data(app: &tauri::AppHandle) -> Option<(&'static str, String)> {
     use tauri::Manager;
-    let Ok(new_dir) = app.path().app_data_dir() else {
+    let Ok(standard) = app.path().app_data_dir() else {
         return None;
     };
-    let old_dir = new_dir.parent()?.join(LEGACY_APP_DATA_IDENTIFIER);
+    let new_dir = crate::folders::data_dir(app).ok()?;
+    let old_dir = standard.parent()?.join(LEGACY_APP_DATA_IDENTIFIER);
     if old_dir == new_dir || !old_dir.is_dir() {
         return None;
     }
     // Skip when the new location already holds data: an install that has run
     // before, or a migration that already happened.
     let new_has_data = std::fs::read_dir(&new_dir)
-        .map(|mut it| it.next().is_some())
+        .map(|it| {
+            let from_setup = [crate::folders::FILE, crate::first_launch::NO_STARTUP];
+            it.flatten().any(|e| from_setup.iter().all(|name| e.file_name() != *name))
+        })
         .unwrap_or(false);
     if new_has_data {
         return None;
@@ -356,19 +363,7 @@ fn bool_setting(map: Option<&crate::settings_file::Map>, key: &str, default: boo
 /// the "HotKey already registered" panic on rapid restarts during development.
 /// Failures are silently ignored.
 fn kill_previous_instance() {
-    let exe = std::env::current_exe()
-        .ok()
-        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-        .unwrap_or_default();
-    if exe.is_empty() {
-        return;
-    }
-
-    let current_pid = std::process::id();
-    let victims: Vec<u32> = list_instance_pids(&exe)
-        .into_iter()
-        .filter(|pid| *pid != current_pid && *pid != 0)
-        .collect();
+    let victims = other_instances();
     if victims.is_empty() {
         return;
     }
@@ -381,6 +376,22 @@ fn kill_previous_instance() {
     // Give the OS a moment to reclaim the global hotkeys.
     let ms = if cfg!(windows) { 400 } else { 300 };
     std::thread::sleep(std::time::Duration::from_millis(ms));
+}
+
+/// The other running copies of this executable.
+fn other_instances() -> Vec<u32> {
+    let exe = std::env::current_exe()
+        .ok()
+        .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
+        .unwrap_or_default();
+    if exe.is_empty() {
+        return Vec::new();
+    }
+    let current_pid = std::process::id();
+    list_instance_pids(&exe)
+        .into_iter()
+        .filter(|pid| *pid != current_pid && *pid != 0)
+        .collect()
 }
 
 /// Path of the marker a self-initiated restart drops so the replacement launch
@@ -529,7 +540,8 @@ fn setup_runtime(
     suppress: &SuppressFlag,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // Resolve paths once, reuse everywhere.
-    let app_data = app.path().app_data_dir().ok();
+    let app_data = crate::folders::data_dir(app.handle()).ok();
+    crate::folders::allow_media(app.handle());
     let path = |name: &str| app_data.as_ref().map(|d| d.join(name));
 
     let images_dir = path("images");
@@ -557,7 +569,9 @@ fn setup_runtime(
         if !written {
             log::warn!(target: "storage", "the settings of a new install were not written");
         }
-        crate::runtime::commands::set_autostart(app.handle().clone(), true);
+        if app_data.as_deref().is_none_or(crate::first_launch::runs_on_startup) {
+            crate::runtime::commands::set_autostart(app.handle().clone(), true);
+        }
     }
 
     // One read of settings.json for every flag below.
@@ -606,6 +620,11 @@ fn setup_runtime(
     };
     let _ = app.state::<AppState>().db.set(Arc::clone(&db));
     let db = Some(db);
+
+    // An old data folder goes only once the database opened from the new one.
+    if db_on_disk {
+        crate::folders::clear_leftovers();
+    }
 
     // Encryption at rest, before any store loads or imports: a key that is
     // there opens the sealed rows, and an import under it writes sealed rows.
@@ -744,7 +763,9 @@ fn setup_runtime(
         Arc::clone(suppress),
     );
     crate::runtime::popup_windows::setup_main_window_focus_handler(app);
-    crate::runtime::window_state::restore(app, first_launch);
+    // A move restarts the app from Settings, so the window comes back after it.
+    crate::runtime::window_state::restore(app, first_launch || crate::folders::moved_now());
+    crate::folders::report_move(app.handle());
     crate::runtime::window_state::setup_tracking(app);
 
     // Initialize cloud sync if it was enabled when the app last quit.
@@ -885,9 +906,16 @@ pub fn run() {
     crate::sync::tls::install_default_provider();
     let launch_args: Vec<String> = std::env::args().collect();
     let context = context();
+    // The installer's own window, and its clean-up. Before anything that is for the
+    // app itself: neither may touch the data or a running copy.
+    #[cfg(windows)]
+    if let Some(code) = crate::setup::run(&launch_args, context.config(), &context.package_info().version) {
+        std::process::exit(code);
+    }
     // Before the builder: a failure while tauri builds the windows would
     // otherwise close the app with nothing logged and nothing shown.
     crate::health::install_startup_report(&context.config().identifier);
+    crate::folders::init(&context.config().identifier);
     // Every window is a WebView2 webview: without the runtime nothing below can
     // open, so offer to install it first. The installer runs the app with
     // `--ensure-webview2` to do only this, before anything below can touch a
@@ -895,7 +923,7 @@ pub fn run() {
     #[cfg(windows)]
     {
         use crate::runtime::webview_runtime;
-        let ready = webview_runtime::ensure(&context.config().identifier);
+        let ready = webview_runtime::ensure();
         if launch_args.iter().any(|a| a == webview_runtime::ENSURE_FLAG) {
             std::process::exit(if ready { 0 } else { 1 });
         }
@@ -925,6 +953,20 @@ pub fn run() {
     // apart from a user relaunch; dev is gated on the debug build.
     if !is_trigger && (cfg!(debug_assertions) || consume_self_restart_marker()) {
         kill_previous_instance();
+    }
+
+    // Before anything opens a file in the data folder.
+    // The copy that asked for a move can take a moment to close.
+    let alone = || {
+        (0..10).any(|i| {
+            if i > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+            }
+            other_instances().is_empty()
+        })
+    };
+    if !crate::folders::settle(alone) {
+        return;
     }
 
     // Here rather than in `setup`: tauri builds the tauri.conf.json windows, and
@@ -1060,6 +1102,11 @@ pub fn run() {
             crate::runtime::commands::resize_copy_popup,
             crate::runtime::commands::open_data_folder,
             crate::runtime::commands::open_log_folder,
+            crate::folders::folders_get,
+            crate::folders::folders_choose_data,
+            crate::folders::folders_move_data,
+            crate::folders::folders_stop_move,
+            crate::folders::folders_set_logs,
             crate::storage::commands::storage_set_encrypt_at_rest,
             crate::storage::commands::storage_encryption_active,
             crate::runtime::commands::log_from_webview,
@@ -1225,9 +1272,7 @@ pub fn run() {
             let app_data_migration = migrate_legacy_app_data(app.handle());
             // Installed before any other setup work, so a panic inside it lands
             // in the log too.
-            if let Ok(dir) = app.path().app_data_dir() {
-                crate::logging::attach_file(&dir);
-            }
+            crate::folders::attach_log();
             log::info!(
                 target: "app",
                 "started v{} ({})",

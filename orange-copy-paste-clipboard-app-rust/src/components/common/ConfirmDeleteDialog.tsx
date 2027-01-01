@@ -25,6 +25,8 @@ interface Props {
   title?: string;
   message?: React.ReactNode;
   confirmLabel?: string;
+  /** "primary" for a question about something that is not a delete. */
+  confirmKind?: "danger" | "primary";
   /** Hide the "Don't ask again" box, for a confirmation that must always ask. */
   noOptOut?: boolean;
 }
@@ -55,6 +57,7 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
   title,
   message,
   confirmLabel = "Delete",
+  confirmKind = "danger",
   noOptOut = false,
 }) => {
   const [dontAsk, setDontAsk] = useState(false);
@@ -148,7 +151,7 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
             Cancel
           </Button>
           <Button
-            kind="danger"
+            kind={confirmKind}
             size="regular"
             onClick={() => onConfirm(dontAsk)}
             autoFocus

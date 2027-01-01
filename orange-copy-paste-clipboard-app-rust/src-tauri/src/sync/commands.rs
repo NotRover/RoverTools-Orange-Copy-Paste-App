@@ -84,7 +84,7 @@ pub(crate) fn update_settings(
     app: &tauri::AppHandle,
     f: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) -> bool {
-    let Ok(dir) = app.path().app_data_dir() else {
+    let Ok(dir) = crate::folders::data_dir(app) else {
         return false;
     };
     let path = dir.join("settings.json");
@@ -2009,9 +2009,7 @@ pub async fn sync_settings(
         }
     };
 
-    let app_data = app
-        .path()
-        .app_data_dir()
+    let app_data = crate::folders::data_dir(&app)
         .map_err(|e| format!("app_data: {e}"))?;
     let mut local = match crate::settings_file::read_map(&app_data.join("settings.json")) {
         Ok(map) => map,

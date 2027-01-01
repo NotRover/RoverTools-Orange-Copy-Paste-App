@@ -111,15 +111,13 @@ pub fn resize_copy_popup(app: tauri::AppHandle, height: f64) {
 
 #[tauri::command]
 pub fn open_data_folder(app: tauri::AppHandle) -> bool {
-    app.path().app_data_dir().is_ok_and(|dir| open_folder(&dir))
+    crate::folders::data_dir(&app).is_ok_and(|dir| open_folder(&dir))
 }
 
 /// The folder holding `app.log` and its rotated copies, for a bug report.
 #[tauri::command]
-pub fn open_log_folder(app: tauri::AppHandle) -> bool {
-    app.path()
-        .app_data_dir()
-        .is_ok_and(|dir| open_folder(&crate::logging::dir(&dir)))
+pub fn open_log_folder() -> bool {
+    crate::folders::logs_dir().is_some_and(|dir| open_folder(&dir))
 }
 
 /// A line from a webview, into the same log as everything else. `level` is

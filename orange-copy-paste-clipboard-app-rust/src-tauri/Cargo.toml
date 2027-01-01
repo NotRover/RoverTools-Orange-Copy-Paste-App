@@ -131,6 +131,8 @@ gethostname = "1"
 # does: for the startup failure report (health.rs) and, on Windows, the
 # identifier-rename migration in lib.rs.
 dirs = "7"
+# The system's folder picker, for the data and log folders (folders.rs).
+rfd = { version = "0.17.2", default-features = false, features = ["gtk3"] }
 
 # Local-time image labels on Linux and macOS (`localtime_r`); Windows uses Win32.
 [target.'cfg(unix)'.dependencies]
@@ -170,14 +172,29 @@ winreg = "0.55"
 # same versions wry links, so these name crates already in the tree.
 webview2-com = "0.39"
 windows-core = "0.62"
+# Draws the setup window (setup/). The version tao and wry link already.
+windows = { version = "0.62", features = [
+    "Foundation_Numerics",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Com",
+    "Win32_UI_Shell_Common",
+] }
+windows-numerics = "0.3"
+# Compares the installed version with the one in the installer. Tauri's own.
+semver = "1"
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_UI_Accessibility",
     "Win32_UI_Controls",
     "Win32_UI_Input_KeyboardAndMouse",
     "Win32_UI_WindowsAndMessaging",
     "Win32_UI_Shell",
     "Win32_Graphics_Gdi",
     "Win32_Graphics_Dwm",
+    "Win32_Storage_FileSystem",
     "Win32_Security_Cryptography",
     "Win32_Security_Cryptography_Catalog",
     "Win32_Security_Cryptography_Sip",

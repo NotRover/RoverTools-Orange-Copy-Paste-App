@@ -10,7 +10,7 @@ use serde_json::Value;
 
 /// Any of these in the data folder means the app ran here before. The `.bin`
 /// and sync files are from builds before `app.db`.
-const TRACES: &[&str] = &[
+pub(crate) const TRACES: &[&str] = &[
     "settings.json",
     crate::storage::DB_FILE,
     "window-state.json",
@@ -25,6 +25,15 @@ const TRACES: &[&str] = &[
 /// The switches that are on in a new install and off when unset. Run on startup
 /// is on too, but the system keeps that one, not `settings.json`.
 const SWITCHED_ON: &[&str] = &["start_minimized", "close_to_tray", "auto_install_updates"];
+
+/// Left in the data folder by the setup window when the user turned Run on startup
+/// off there, before the app's first launch would have turned it on.
+pub const NO_STARTUP: &str = "no-run-on-startup";
+
+/// Whether this first launch turns Run on startup on. Asked once: the mark goes.
+pub fn runs_on_startup(app_data: &Path) -> bool {
+    std::fs::remove_file(app_data.join(NO_STARTUP)).is_err()
+}
 
 pub fn is_first(app_data: &Path) -> bool {
     // A file that cannot be checked counts as there.
@@ -50,6 +59,18 @@ mod tests {
             assert!(!is_first(&dir), "{name}");
             std::fs::remove_file(dir.join(name)).unwrap();
         }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn startup_is_on_unless_setup_said_no() {
+        let dir = std::env::temp_dir().join(format!("first-launch-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        assert!(runs_on_startup(&dir));
+        std::fs::write(dir.join(NO_STARTUP), b"").unwrap();
+        assert!(is_first(&dir), "the mark is no sign of an earlier launch");
+        assert!(!runs_on_startup(&dir));
+        assert!(runs_on_startup(&dir), "said once");
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

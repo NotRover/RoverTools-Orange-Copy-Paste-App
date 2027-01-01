@@ -375,6 +375,9 @@ Install and update behavior that is by design, grouped by platform.
     `latest.json`. SmartScreen keys off the Mark of the Web, which browsers attach to
     downloads and the updater doesn't, so in-app updates never trigger it.
   - Removing the warning needs a paid Authenticode code-signing certificate. None is set up today.
+- **The installer shows the app's own window.** It is still tauri's NSIS installer, and
+  the app inside it draws the window. In-app updates pass `/P` and never open it. How it
+  works is in the client's `docs/architecture.md`, section 7.4.
 - **Installs are per-user** (`nsis.installMode: currentUser`). This keeps the install
   path stable across versions and avoids a UAC prompt on every update.
 

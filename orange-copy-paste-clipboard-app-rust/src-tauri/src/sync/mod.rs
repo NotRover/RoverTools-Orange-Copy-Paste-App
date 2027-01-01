@@ -867,9 +867,7 @@ impl SyncClient {
             .map_err(|e| format!("sync runtime: {e}"))?;
         let handle = runtime.handle().clone();
 
-        let app_data = app
-            .path()
-            .app_data_dir()
+        let app_data = crate::folders::data_dir(&app)
             .map_err(|e| format!("app_data: {e}"))?;
         let db = app
             .state::<crate::state::AppState>()
@@ -6528,7 +6526,7 @@ earlier: Vec::new(),
     }
 
     fn images_dir(&self) -> Option<PathBuf> {
-        self.app.path().app_data_dir().ok().map(|d| d.join("images"))
+        crate::folders::data_dir(&self.app).ok().map(|d| d.join("images"))
     }
 
     /// Download, decrypt, and materialize an image blob to the images dir, then
@@ -6661,10 +6659,7 @@ earlier: Vec::new(),
         let app = self.app.clone();
         // One directory per entry, named by its id, so removing the entry
         // removes exactly its tree and nothing else under the root.
-        let files_root = self
-            .app
-            .path()
-            .app_data_dir()
+        let files_root = crate::folders::data_dir(&self.app)
             .ok()
             .map(|d| d.join("received-files"));
         let id_map = Arc::clone(&self.id_map);

@@ -5,7 +5,6 @@ import {
   BoltIcon,
   ClipboardIcon,
   DownloadIcon,
-  FolderOpenIcon,
   PlayIcon,
   RefreshIcon,
   ShieldIcon,
@@ -26,6 +25,7 @@ import { configureSounds, playCue } from "../../../sounds";
 import { parseNotes, hasParsedNotes } from "../update-banner/parseNotes";
 import DeveloperTools from "./DeveloperTools";
 import { SecretFormatsRow } from "./SecretFormats";
+import { FolderRows } from "./FolderRows";
 import { PopupLayoutRow } from "./PopupLayoutRow";
 import { DEFAULT_LAYOUTS, useLayoutChoice, type PopupLayout } from "../../../popupLayouts";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
@@ -123,6 +123,7 @@ const SettingsScreen: React.FC = () => {
   const [moveRepeats, setMoveRepeats] = useSwitch("move_repeats");
   const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useSwitch("keep_password_manager_copies");
   const [formatsChanged, setFormatsChanged] = useState(false);
+  const [foldersChanged, setFoldersChanged] = useState(false);
   const [showSplash, setShowSplash] = useSwitch("show_splash");
   const [showSyncBadges, setShowSyncBadges] = useSwitch("show_sync_badges");
   const [developerMode, setDeveloperMode] = useSwitch("developer_mode");
@@ -335,7 +336,7 @@ const SettingsScreen: React.FC = () => {
       "sound", "soundCopy", "soundPaste",
       "confirmSyncDelete", "confirmGroupRemove", "confirmCloudRemove",
     ) && "set-alerts",
-    (differs("encryptAtRest", "keepPasswordManagerCopies") || formatsChanged) && "set-privacy",
+    (differs("encryptAtRest", "keepPasswordManagerCopies") || formatsChanged || foldersChanged) && "set-privacy",
     (differs("autoCheckUpdates", "autoInstallUpdates", "betaChannel", "developerMode") || devChanged)
       && "set-updates",
   ].filter((id): id is string => typeof id === "string");
@@ -652,24 +653,7 @@ const SettingsScreen: React.FC = () => {
               <SecretFormatsRow onChanged={setFormatsChanged} />
             </Block>
             <Block title="Files on this PC">
-              <div className="ui-row">
-                <RowInfo label="Data folder" desc="Your history, notes and settings." />
-                <Button
-                  onClick={() => invoke("open_data_folder")}
-                >
-                  <FolderOpenIcon />
-                  Open
-                </Button>
-              </div>
-              <div className="ui-row">
-                <RowInfo label="Log folder" desc="Attach app.log to a bug report." />
-                <Button
-                  onClick={() => invoke("open_log_folder")}
-                >
-                  <FolderOpenIcon />
-                  Open
-                </Button>
-              </div>
+              <FolderRows onChanged={setFoldersChanged} />
             </Block>
           </Section>
 

@@ -97,6 +97,8 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `clipboard/commands.rs`, `clipboard/history.rs` — clipboard handlers; history model, dedupe, persistence, image externalization. Entry ids are **UUIDv4** (double as the cross-device `client_id`).
 - `notes/commands.rs`, `notes/store.rs` — notes handlers and note model.
 - `storage/` — the SQLite database (`app.db`): schema steps, import of the old MessagePack files, encryption at rest.
+- `setup/` — the window the Windows installer shows; `windows/installer-hooks.nsh` opens it.
+- `folders.rs` — where the data and log folders are, and moving them. Ask `folders::data_dir`, never tauri's `app_data_dir()`.
 - `state/app_state.rs` — shared app state, dirty flags, `sync_client` handle.
 - **`sync/`** — the cloud-sync engine:
   - `mod.rs` — `SyncClient` orchestrator (auth, push/pull, merge, group-key handling, blob upload/download).

@@ -42,12 +42,12 @@ struct WindowGeometry {
 }
 
 fn load(app: &tauri::AppHandle) -> Option<WindowGeometry> {
-    let path = app.path().app_data_dir().ok()?.join("window-state.json");
+    let path = crate::folders::data_dir(app).ok()?.join("window-state.json");
     serde_json::from_slice(&std::fs::read(path).ok()?).ok()
 }
 
 fn save(app: &tauri::AppHandle, geo: &WindowGeometry) {
-    if let Ok(dir) = app.path().app_data_dir() {
+    if let Ok(dir) = crate::folders::data_dir(app) {
         if let Ok(json) = serde_json::to_vec_pretty(geo) {
             // Atomic: a truncated file here means the window reopening at a
             // garbage size, which is worse than reopening at the default.
@@ -89,14 +89,14 @@ fn is_position_on_any_monitor(
 /// If the saved position is off-screen (e.g. disconnected monitor), the window
 /// is centered on the primary monitor instead.
 ///
-/// On the first launch it shows whatever "Start minimized" says, or a new user
+/// With `show` it shows whatever "Start minimized" says, or a new user
 /// would open the app and see nothing.
-pub fn restore(app: &tauri::App, first_launch: bool) {
+pub fn restore(app: &tauri::App, show: bool) {
     let Some(win) = app.get_webview_window("main") else {
         return;
     };
 
-    let start_minimized = !first_launch && app
+    let start_minimized = !show && app
         .state::<crate::AppState>()
         .start_minimized
         .load(Ordering::Relaxed);

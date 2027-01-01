@@ -39,15 +39,13 @@ pub const ENSURE_FLAG: &str = "--ensure-webview2";
 /// `true` when the runtime is available, after offering to install it if it was
 /// not. `false` means it is still missing and the user has been told where to
 /// get it.
-pub fn ensure(identifier: &str) -> bool {
+pub fn ensure() -> bool {
     if installed_version().is_some() {
         return true;
     }
     // The log has no file until `setup`, which never comes if this fails, so
     // open it here. `setup` opens it again; that is harmless.
-    if let Some(dir) = dirs::data_dir() {
-        crate::logging::attach_file(&dir.join(identifier));
-    }
+    crate::folders::attach_log();
     log::warn!(target: "app", "webview2: runtime not found");
 
     let install = dialog(

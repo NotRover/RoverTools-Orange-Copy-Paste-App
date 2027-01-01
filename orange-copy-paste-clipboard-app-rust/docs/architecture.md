@@ -110,7 +110,9 @@ src-tauri/
 │   ├── main.rs                 # Process entry point
 │   ├── lib.rs                  # App builder, setup, Tauri command registration
 │   ├── health.rs               # Panic hook, liveness watchdog, atomic writes for the files that remain
-│   ├── logging.rs              # The app log: every `log` record to logs/app.log under app data, rotated by size
+│   ├── logging.rs              # The app log: every `log` record to app.log in the log folder, rotated by size
+│   ├── folders.rs              # Where the data and log folders are, checking a new one, moving the data there
+│   ├── setup/                  # The window the Windows installer shows, and the install it runs (section 7.4)
 │   ├── updater.rs              # Signed self-update: check, download, install
 │   ├── clock.rs                # One clock for the whole product: every timestamp is read here
 │   ├── settings_file.rs        # settings.json reader (tolerates transient Windows sharing violations)
@@ -251,6 +253,7 @@ src/
 **`lib.rs`** - Orchestrates the entire startup sequence:
 
 1. **`kill_previous_instance()`** - Terminates a running copy so its global hotkeys are released. It runs only in a debug build or on the app's own restart (update or health recovery). A plain relaunch or a `--trigger`/deep-link launch is forwarded to the running instance by the single-instance plugin instead. On Windows it uses `tasklist`/`taskkill`; on macOS and Linux, `pgrep`/`kill -9`. It waits first: see [Shutdown and the rotation window](#shutdown-and-the-rotation-window).
+   Right after it, `folders::settle` finishes a move of the data folder and makes sure the folder is there (section 7.3).
 2. **`create_shared_history()`** - Creates `Arc<Mutex<ClipboardHistory>>`.
 3. **`AppState { .. }`** - `run()` builds `AppState` inline from the shared history and suppress flag.
 4. **`setup_runtime()`** - Called inside `tauri::Builder::setup`:
@@ -2118,7 +2121,12 @@ frontend drives popup sizing and reveal through these.
 | `ui_screen_changed` | Frontend reports the active screen |
 | `ui_group_changed` | Frontend reports the selected group |
 | `open_data_folder` | Open the app-data folder in the OS file manager |
-| `open_log_folder` | Open `{app_data}/logs` in the OS file manager |
+| `open_log_folder` | Open the log folder in the OS file manager |
+| `folders_get` | Both folders, and whether each is the standard one (`folders.rs`, section 7.3) |
+| `folders_choose_data` | Show the system's folder picker, or take the standard folder with `standard`, and check the choice. Returns the folder, its size to copy and whether it holds data already; `null` when the picker was closed |
+| `folders_move_data` | Copy the large folders, write the move down and restart. `folders:copied` (`{ done, total }` bytes) reports on the copy. Returns `false` when it was stopped |
+| `folders_stop_move` | Stop that copy and delete what it made |
+| `folders_set_logs` | Pick a log folder, or take the standard one, and move the log there at once |
 | `storage_set_encrypt_at_rest` | Turn encryption at rest on or off, rewriting every entry and note (section 7.1) |
 | `storage_encryption_active` | Whether rows written now are sealed; false with the setting on only when the key could not be read |
 | `log_from_webview` | One line from a window into the app log, under `webview:<label>` |
@@ -2131,7 +2139,7 @@ frontend drives popup sizing and reveal through these.
 the atomic replace the remaining files use (see section 4.1, Shutdown and the rotation
 window). `logging.rs` is where everything they report ends up.
 
-**The app log.** Every `log` record in the process goes to `{app_data}/logs/app.log`,
+**The app log.** Every `log` record in the process goes to `app.log` in the log folder,
 one line per record: UTC time to the millisecond, level, target, message. `init()`
 installs the logger first thing in `run()`; `attach_file` opens the file at the top of
 `setup`, once the app data directory is known, and a debug build prints every line to
@@ -2150,7 +2158,7 @@ before the panic hook below. It ends in tauri's own `Failed to setup app` panic,
 prints only to stderr, and a release build has none. `health::install_startup_report` covers that
 gap: installed in `run()` before the builder, it acts only on a main-thread panic
 before `health::startup_done` (the last line of `setup`). It opens the log itself,
-from `dirs::data_dir()` and the identifier, the way tauri resolves `{app_data}`, writes
+in the folder `folders.rs` names, writes
 `startup failed` with the message and location under `health`, and on Windows shows a
 dialog with the error, the WebView2 download link and the log's path. Every other panic
 passes through it.
@@ -2180,7 +2188,8 @@ NSIS download plugin it uses speaks plain sockets only, so it cannot fetch the h
 bootstrapper link. Instead `src-tauri/windows/installer-hooks.nsh` runs the installed
 app with `--ensure-webview2` after the files are copied (`ENSURE_FLAG`), which runs only
 `ensure` and exits 0 or 1; setup finishes either way. The hook skips updates and silent
-installs, and the app asks again at its first launch.
+installs, and the app asks again at its first launch. The app's own setup window installs
+silently, so it runs `ensure` itself when the files are in place (section 7.4).
 
 - **A panic latches the process as degraded** (`mark_degraded`, one-way). The UI shows
   a banner with a restart. User data keeps being written: every write is one row or a
@@ -2857,7 +2866,7 @@ image or received-files folder is deleted once the write dropping its row has la
 | Note attachments   | `{app_data}/note-attachments/{images,files}/` | Raw bytes of images/files pasted, dropped, or attached in a note | On attach (`save_note_image`/`save_note_file`) | Via asset protocol |
 | Settings           | `{app_data}/settings.json`             | JSON object `{ key: value }`                                     | On `set_setting`         | On startup         |
 | Window geometry    | `{app_data}/window-state.json`         | `{ x, y, width, height, maximized }`                             | On every move/resize     | On startup         |
-| App log            | `{app_data}/logs/app.log` (+ `.1`, `.2`) | One line per record: UTC time, level, target, message (section 4.8) | On every record         | Never              |
+| App log            | `{app_data}/logs/app.log` (+ `.1`, `.2`), or the folder chosen in Settings | One line per record: UTC time, level, target, message (section 4.8) | On every record         | Never              |
 | Theme preference   | `localStorage.sc-theme`                | `"dark"` or `"light"`                                            | On toggle                | On mount           |
 | Layout preference  | `localStorage.sc-layout`               | `"tiles"` or `"list"`                                            | On change                | On mount           |
 | Sort preference    | `localStorage.sc-sort`                 | `"newest"` / `"oldest"` / `"a-z"` / `"z-a"` / `"type"`           | On change                | On mount           |
@@ -2898,7 +2907,7 @@ is left alone. After that, `{app_data}` holds exactly:
 | `thumbs/` | Card-sized copies of those images. Safe to delete; made again on demand |
 | `received-files/` | Files extracted from synced file entries |
 | `note-attachments/` | Images and files attached to notes |
-| `logs/` | `app.log` and up to two rotated copies (section 4.8) |
+| `logs/` | `app.log` and up to two rotated copies (section 4.8), unless the user chose another log folder |
 | `settings.json` | App preferences |
 | `window-state.json` | Main window geometry |
 
@@ -2907,9 +2916,60 @@ the server has not had yet, and the id map holds the markers that keep items del
 while signed out off this device; without them those items come back. Losing the sync
 state causes a full re-pull from the server on the next startup.
 
-### 7.3 `{app_data}` location and the identifier-rename migration
+### 7.3 Where `{app_data}` is
 
-Tauri resolves `{app_data}` from the bundle `identifier` in `tauri.conf.json`: on Windows `%APPDATA%\<identifier>\`, on macOS `~/Library/Application Support/<identifier>/`, on Linux `~/.local/share/<identifier>/`. The identifier is `io.github.notrover.orange-copy-paste`.
+`{app_data}` is the data folder in use. It is the standard folder unless the user chose another one in Settings. Tauri resolves the standard folder from the bundle `identifier` in `tauri.conf.json`: on Windows `%APPDATA%\<identifier>\`, on macOS `~/Library/Application Support/<identifier>/`, on Linux `~/.local/share/<identifier>/`. The identifier is `io.github.notrover.orange-copy-paste`.
+
+**Ask `folders::data_dir`, never tauri.** `folders.rs` knows both folders from the first
+lines of `run()`. Tauri's `app_data_dir()` is always the standard folder, so a file saved
+there is lost to a user who moved their data. The webview may load files only from the
+standard folder (`assetProtocol` in `tauri.conf.json`), so `allow_media` adds the three
+media folders of another one at startup.
+
+**`folders.json`** stays in the standard folder, and is there only while something in it
+differs from the standard:
+
+| Key | What |
+| --- | --- |
+| `data` | The data folder, when it is not the standard one |
+| `logs` | The log folder, when it is not `{app_data}/logs` |
+| `next` | A move the next start finishes: `{ data, take }`. `take` uses the data that is there |
+| `leftovers` | Old copies still to delete |
+
+If the file is there and cannot be read, the app shows the startup error and does not
+open. Opening would show an empty app beside the user's data.
+
+**Moving the data.** The database is open while the app runs, so a move has two steps:
+
+1. `folders_move_data` copies `images`, `thumbs`, `received-files` and
+   `note-attachments`, writes `next`, and restarts.
+2. `folders::settle` runs at that start, once no other copy of the app runs and before
+   anything is opened. It copies what is missing or has changed, deletes what is no longer
+   in the old folder, runs `PRAGMA quick_check` on the copied database, and only then
+   writes `data`.
+
+Until `data` is written the old folder is in use and unchanged. A move that fails deletes
+its half-made copy and is not tried again. Either way a notification says how it went, and
+the window opens even with Start minimized on. Once the database has opened from the new
+folder, `clear_leftovers` flushes each new file to the drive and deletes the old copy. It
+deletes only names the app makes (`ours`), so a user's own file in the folder stays.
+
+Rows name the folder their image or received file was saved in. Loading the history
+rewrites those paths to the folder in use (`externalize_images`).
+
+**Which folders are allowed.** A picked folder that is empty, or already holds the app's
+data, is used itself. In any other, the app makes `Orange Copy Paste`. `vet_data` refuses:
+
+- a folder inside the data or log folder in use, or inside the installation folder
+- a folder the app cannot write to, or a drive without the space
+- on Windows, a network folder, where SQLite's write-ahead log is not safe
+
+**A folder that is not there**, such as on a drive that is not connected: the app waits
+10 seconds, then asks whether to try again. On No it offers the standard folder, which
+clears `data`, or closes. A missing log folder falls back to `{app_data}/logs` for that
+run.
+
+#### The identifier-rename migration
 
 **Temporary migration.** The identifier was `com.spect.orange-copy-paste` up to v0.3.7;
 v0.3.8 renamed it.
@@ -2947,6 +3007,42 @@ v0.3.8 renamed it.
 rename alone would point a renamed build at an empty folder and an empty profile, and
 the user's history, notes, settings and on-screen preferences would look wiped. The
 old files would be orphaned, not gone.
+
+### 7.4 The Windows installer's window
+
+The installer is tauri's NSIS one, with the app's own window in front of its pages. There
+is no second program: the app draws that window too (`src-tauri/src/setup/`).
+
+1. Before the first page, `ShowSetupWindow` in `windows/installer-hooks.nsh` unpacks the
+   app to the installer's temporary folder and runs it with `--setup-window <installer>`.
+2. The window asks for the three folders. The checks are the ones Settings uses
+   (`folders::before_install`). On a PC that has the app or its data already, those folders
+   are shown but not asked for. Settings moves them.
+3. On Install, the window runs the same installer again with `/S /D=<folder>`. That closes
+   the app if it is open, copies the files, and makes the shortcuts and registry entries.
+   The button fills as the program file grows.
+4. The window writes `folders.json`, checks for WebView2, and offers the desktop shortcut
+   and Run on startup.
+5. It exits with 0, and the first installer quits without showing a page.
+
+**If the window cannot be used**, it exits with another code and the standard NSIS pages
+show instead. That happens when Direct2D fails, when a screen reader runs and in high
+contrast mode, because a window drawn by hand has no controls to read aloud or recolor.
+
+**In-app updates never open it.** The updater passes `/P`, which the hook lets through, and
+NSIS updates in place as before. The same goes for a silent install (`/S`).
+
+**Run on startup.** The app turns it on at its first launch. When the user turned it off in
+the window, `no-run-on-startup` in the data folder tells that launch not to
+(`first_launch::runs_on_startup`), and is deleted there.
+
+**Uninstalling.** "Delete the application data" deletes the standard folder. For the folders
+a user chose, the uninstaller first runs the app with `--remove-data`, which deletes only
+what the app made.
+
+**Why Direct2D and not a page:** the app's pages need WebView2, which may be missing while
+it installs. **Why a second, silent run:** it is the install that updates already rely on, so
+there is one path to keep working.
 
 ---
 

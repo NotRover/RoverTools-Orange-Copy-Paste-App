@@ -125,7 +125,7 @@ pub fn clear_history(state: State<'_, AppState>, app: tauri::AppHandle) -> bool 
 }
 
 fn app_data_file(app: &tauri::AppHandle, name: &str) -> Option<std::path::PathBuf> {
-    Some(app.path().app_data_dir().ok()?.join(name))
+    Some(crate::folders::data_dir(app).ok()?.join(name))
 }
 
 fn get_settings_file_path(app: &tauri::AppHandle) -> Option<std::path::PathBuf> {

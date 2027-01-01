@@ -4,7 +4,8 @@
 //! The release profile is a Windows GUI build, so `eprintln!` goes nowhere: a
 //! failure that only prints is a failure nobody can diagnose from a user's
 //! machine. Everything worth knowing after the fact goes through the `log`
-//! macros instead, and this module writes them to `{app_data}/logs/app.log`.
+//! macros instead, and this module writes them to `app.log` in the log folder
+//! ([`crate::folders`] says where that is).
 //! In a debug build the same lines also reach stderr, so `tauri dev` shows them.
 //!
 //! One file, appended, rotated by size: at [`MAX_FILE_BYTES`] the file is
@@ -14,7 +15,7 @@
 //!
 //! Installed in two steps. [`init`] sets the logger before the Tauri builder
 //! runs, with stderr as its only output, so nothing is lost for want of a path;
-//! [`attach_file`] opens the file once `setup` knows the app data directory.
+//! [`attach_file`] opens the file once `setup` runs.
 //! Writes take the file lock with `try_lock`: the panic hook logs through here
 //! too, and a panic raised while this thread held the lock must not deadlock
 //! the hook that reports it.
@@ -26,7 +27,8 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// Folder under `{app_data}` that holds the log and its rotated copies.
+/// Folder in the data folder that holds the log and its rotated copies, unless the
+/// user chose another one.
 pub const LOG_DIR: &str = "logs";
 /// The live file; rotated copies are `app.log.1` and `app.log.2`.
 pub const LOG_FILE: &str = "app.log";
@@ -57,23 +59,90 @@ pub fn init() {
     }
 }
 
-/// Open `{app_data}/logs/app.log` and send every record there from now on.
-/// A directory or file that cannot be opened leaves stderr as the only output;
-/// the failure itself is printed, since there is nowhere else to put it.
-pub fn attach_file(app_data: &Path) {
+/// Open `app.log` in `dir` and send every record there from now on. A directory or
+/// file that cannot be opened returns `false` and leaves the output as it was; the
+/// failure itself is printed, since there may be nowhere else to put it.
+pub fn attach_file(dir: &Path) -> bool {
     let Some(logger) = LOGGER.get() else {
-        return;
+        return false;
     };
-    let dir = app_data.join(LOG_DIR);
-    match open_sink(&dir) {
-        Ok(sink) => *logger.sink.lock() = Some(sink),
-        Err(e) => log::info!(target: "log", "{} not opened: {e}", dir.join(LOG_FILE).display()),
+    match open_sink(dir) {
+        Ok(sink) => {
+            *logger.sink.lock() = Some(sink);
+            true
+        }
+        Err(e) => {
+            log::info!(target: "log", "{} not opened: {e}", dir.join(LOG_FILE).display());
+            false
+        }
     }
 }
 
-/// Where the log lives, for the Settings button that opens the folder.
-pub fn dir(app_data: &Path) -> PathBuf {
-    app_data.join(LOG_DIR)
+/// Carry the log on in `dir`, with the files it has so far. On an error it stays
+/// where it was.
+pub fn move_to(dir: &Path) -> std::io::Result<()> {
+    match LOGGER.get() {
+        Some(logger) => logger.move_to(dir),
+        None => Ok(()),
+    }
+}
+
+impl Logger {
+    fn move_to(&self, dir: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(dir)?;
+        let mut guard = self.sink.lock();
+        let old = guard.as_ref().map(|s| s.dir.clone());
+        // Closed first: Windows does not delete an open file.
+        *guard = None;
+        let moved = match &old {
+            Some(old) => carry(old, dir),
+            None => Ok(()),
+        };
+        let here = match (&moved, &old) {
+            (Err(_), Some(old)) => old,
+            _ => dir,
+        };
+        *guard = Some(open_sink(here)?);
+        moved
+    }
+}
+
+/// Copy the log files from `old` to `new`, then delete the old ones. An `app.log`
+/// that is in `new` already is carried on, and the old files stay.
+fn carry(old: &Path, new: &Path) -> std::io::Result<()> {
+    if new.join(LOG_FILE).exists() {
+        return Ok(());
+    }
+    let names = names_in(old);
+    for name in &names {
+        if let Err(e) = std::fs::copy(old.join(name), new.join(name)) {
+            for made in &names {
+                let _ = std::fs::remove_file(new.join(made));
+            }
+            return Err(e);
+        }
+    }
+    for name in &names {
+        let _ = std::fs::remove_file(old.join(name));
+    }
+    let _ = std::fs::remove_dir(old);
+    Ok(())
+}
+
+/// The log files that are in `dir`.
+fn names_in(dir: &Path) -> Vec<String> {
+    std::iter::once(LOG_FILE.to_string())
+        .chain((1..=KEPT_COPIES).map(|n| format!("{LOG_FILE}.{n}")))
+        .filter(|n| dir.join(n).is_file())
+        .collect()
+}
+
+/// Delete the log files in `dir`.
+#[cfg(windows)]
+pub fn remove_from(dir: &Path) {
+    for name in names_in(dir) {
+        let _ = std::fs::remove_file(dir.join(name));
+    }
 }
 
 fn open_sink(dir: &Path) -> std::io::Result<Sink> {
@@ -233,6 +302,36 @@ mod tests {
         let live = std::fs::read_to_string(dir.join("app.log")).unwrap();
         assert!(live.contains("second") && !live.contains("first"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The log goes on in the new folder with what it had, and one that is there
+    /// already is not written over.
+    #[test]
+    fn the_log_moves_with_its_files() {
+        let root = std::env::temp_dir().join(format!("rovertools-log-{}", uuid::Uuid::new_v4()));
+        let (old, new) = (root.join("old"), root.join("new"));
+        let logger = Logger { sink: Mutex::new(Some(open_sink(&old).unwrap())) };
+        let say = |text: &str| {
+            logger.log(&Record::builder().args(format_args!("{text}")).level(Level::Info).target("t").build())
+        };
+        std::fs::write(old.join("app.log.1"), "older").unwrap();
+        say("before");
+        logger.move_to(&new).unwrap();
+        say("after");
+        let text = std::fs::read_to_string(new.join("app.log")).unwrap();
+        assert!(text.contains("before") && text.contains("after"));
+        assert_eq!(std::fs::read_to_string(new.join("app.log.1")).unwrap(), "older");
+        assert!(!old.exists());
+
+        let third = root.join("third");
+        std::fs::create_dir_all(&third).unwrap();
+        std::fs::write(third.join("app.log"), "from long ago\n").unwrap();
+        logger.move_to(&third).unwrap();
+        say("here now");
+        let text = std::fs::read_to_string(third.join("app.log")).unwrap();
+        assert!(text.contains("from long ago") && text.contains("here now"));
+        drop(logger);
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]

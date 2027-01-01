@@ -147,7 +147,7 @@ A release is one workflow run in the workspace repository. Installed copies chec
 
 ## Where data is stored
 
-Everything lives in the app data folder: `%APPDATA%\io.github.notrover.orange-copy-paste\` on Windows, `~/.local/share/io.github.notrover.orange-copy-paste/` on Linux. That includes history, saved entries, notes, settings, images and attachments. The file layout is in [`docs/architecture.md`](docs/architecture.md). Interface-only preferences, such as theme, layout and sort, are kept in `localStorage` under `sc-*` keys.
+Everything lives in the app data folder: `%APPDATA%\io.github.notrover.orange-copy-paste\` on Windows, `~/.local/share/io.github.notrover.orange-copy-paste/` on Linux. That includes history, saved entries, notes, settings, images and attachments. You can choose another folder in Settings, under **Privacy and data**. The file layout is in [`docs/architecture.md`](docs/architecture.md). Interface-only preferences, such as theme, layout and sort, are kept in `localStorage` under `sc-*` keys.
 
 ## Contributing
 
