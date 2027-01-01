@@ -3,11 +3,12 @@
 
 .entry-card {
   --chip-h: 20px;
+  --edge: inset 0 0 0 0 transparent;
   break-inside: avoid;
   margin-bottom: 10px;
   border-radius: var(--radius-tile);
   background: var(--card);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--edge), var(--shadow-sm);
   overflow: hidden;
   /* No entrance animation: the list mounts a card each time it is scrolled to,
      so a fade would replay and a fast scroll would show only dark cards. */
@@ -39,7 +40,7 @@
 
 .entry-card:hover {
   background-color: var(--card-hover);
-  box-shadow: var(--shadow);
+  box-shadow: var(--edge), var(--shadow);
 }
 
 /* Entries and notes grow a little under the pointer. The number is what moves, not
@@ -85,11 +86,10 @@
   opacity: 1;
 }
 
-/* What is on the clipboard: orange fading in from the left edge, a layer
-   over the card's own surface. Two classes so the `.entry-card` background
-   shorthand cannot reset it. Several cards carry it after a bulk copy. */
-.entry-card.entry-card--in-clipboard {
-  background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
+/* What is on the clipboard: a thin orange edge. Several cards have it after a bulk copy.
+   Not while selecting, where an edge would read as a tick. */
+.entry-card--in-clipboard:not(.entry-card--selectable) {
+  --edge: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent);
 }
 
 /* A picture or a video sits in the card as a box of code does, as far from its edges. */

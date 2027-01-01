@@ -742,7 +742,7 @@
 }
 
 .sp-selectable.sp-selected {
-  background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
+  background-image: linear-gradient(90deg, var(--selected-glow), transparent 60%);
 }
 
 /* A row has somewhere to put the box: it is the first thing on the line,

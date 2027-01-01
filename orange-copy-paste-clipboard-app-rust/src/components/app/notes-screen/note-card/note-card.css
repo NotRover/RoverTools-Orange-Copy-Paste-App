@@ -241,7 +241,7 @@
 }
 
 .ns-card.ns-card--selected {
-  background-image: linear-gradient(90deg, var(--clip-glow), transparent 60%);
+  background-image: linear-gradient(90deg, var(--selected-glow), transparent 60%);
 }
 
 /* Cloud and group badges, matching the entry card's chip row. Notes had no
