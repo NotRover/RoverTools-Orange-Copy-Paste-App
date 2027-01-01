@@ -190,15 +190,14 @@
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  border: 1px solid transparent;
   border-radius: var(--radius-large);
   background: var(--fill);
-  padding: 5px 5px 5px 9px;
-  transition: border-color var(--speed-fast) ease;
+  padding: 6px 6px 6px 10px;
+  transition: box-shadow var(--speed-fast) ease;
 }
 
 .cmt-input-row:focus-within {
-  border-color: var(--accent);
+  box-shadow: var(--field-active);
 }
 
 .cmt-input-wrap {

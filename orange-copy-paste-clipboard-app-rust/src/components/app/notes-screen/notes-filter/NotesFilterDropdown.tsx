@@ -43,7 +43,6 @@ interface NotesCloudContext {
 /** Every key a notes filter is stored under, so a caller resetting them cannot
  *  fall behind a filter added later. Mirrors the clipboard screen's list. */
 const NOTES_FILTER_KEYS = [
-  "ns-f-search",
   "ns-f-pinned",
   "ns-f-labels",
   "ns-f-cloud",

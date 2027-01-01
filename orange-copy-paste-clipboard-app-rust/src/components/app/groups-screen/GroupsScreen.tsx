@@ -1476,7 +1476,7 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
   // switch, and coming back to an unfiltered feed with every day expanded
   // undoes work the user did on purpose.
   const [feedFilter, setFeedFilter] = useSticky<ContentKind>("sp-f-kind", "all");
-  const [search, setSearch] = useSticky("sp-f-search", "");
+  const [search, setSearch] = useState("");
   const [sort, setSort] = useState<SortMode>(
     () => (localStorage.getItem("groups-sort") as SortMode) ?? "newest",
   );

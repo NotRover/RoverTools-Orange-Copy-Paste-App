@@ -182,7 +182,6 @@ interface SearchFilterState {
 /** Every key a clipboard filter is stored under, listed next to the hooks that
  *  own them so a reset cannot fall behind a filter added later. */
 const FILTER_KEYS = [
-  "sc-f-search",
   "sc-f-cloud",
   "sc-f-share",
   "sc-f-groups",
@@ -236,7 +235,8 @@ export function useSearchFilter(
   // it - the chip row and Clear filters both say what is on. The dropdown
   // being open is not, since reopening itself on a return visit is not a
   // preference anyone expressed.
-  const [searchQuery, setSearchQuery] = useSticky("sc-f-search", "");
+  // Not kept, unlike the filters: a screen that is opened again starts with an empty search.
+  const [searchQuery, setSearchQuery] = useState("");
   const [cloudFilter, setCloudFilter] = useSticky<CloudFilter>(
     "sc-f-cloud",
     "any",

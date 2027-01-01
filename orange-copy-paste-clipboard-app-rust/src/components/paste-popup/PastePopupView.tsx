@@ -369,7 +369,7 @@ export const PastePopupView: React.FC<PastePopupViewProps> = (props) => {
       />
       {query && (
         <IconButton label="Clear search" data-tooltip-pos="below" onClick={() => props.onQuery("")}>
-          <CloseIcon size="small" />
+          <CloseIcon size="regular" />
         </IconButton>
       )}
       <DegradedPill />

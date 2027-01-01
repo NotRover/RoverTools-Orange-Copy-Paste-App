@@ -1,52 +1,53 @@
 import React, { useMemo } from "react";
-import { classifyFileEntry, type ClipboardEntry } from "../../../types";
+import { deriveDisplayKind, type ClipboardEntry, type DisplayKind } from "../../../types";
 import { CardPinIcon, CardStarIcon } from "../../cardIcons";
-import { TypeIcon, type ItemType } from "../../entry-types/EntryTypePill";
+import { inKindOrder, TYPE_LABELS, TypeIcon } from "../../entry-types/EntryTypePill";
 import "./StatusPill.css";
-
-const KINDS: { type: ItemType; name: string }[] = [
-  { type: "text", name: "text" },
-  { type: "html", name: "rich text" },
-  { type: "image", name: "images" },
-  { type: "files", name: "files" },
-];
-
-function countedAs(entry: ClipboardEntry): ItemType {
-  if (entry.type === "file")
-    return classifyFileEntry(entry.content) === "image" ? "image" : "files";
-  return entry.type;
-}
 
 const shown = (n: number) => n.toLocaleString("en-US");
 
-/** How many items the history holds: by type, pinned, saved and in all. Lies over
- *  the corner of the list and lets every click through. */
-const StatusPill: React.FC<{ entries: ClipboardEntry[] }> = ({ entries }) => {
+/** What is in the list: how many of each type, pinned, saved and in all. With a filter or
+ *  a search on, `entries` is what those leave of `total`. Lies over the corner of the
+ *  list and lets every click through. */
+const StatusPill: React.FC<{ entries: ClipboardEntry[]; total: number; filtered: boolean }> = ({
+  entries,
+  total,
+  filtered,
+}) => {
   const { kinds, pinned, saved } = useMemo(() => {
-    const n = { kinds: new Map<ItemType, number>(), pinned: 0, saved: 0 };
+    const counts = new Map<DisplayKind, number>();
+    let pinned = 0;
+    let saved = 0;
     for (const e of entries) {
-      const kind = countedAs(e);
-      n.kinds.set(kind, (n.kinds.get(kind) ?? 0) + 1);
-      if (e.pinned) n.pinned++;
-      if (e.labels?.includes("Saved")) n.saved++;
+      const kind = deriveDisplayKind(e);
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+      if (e.pinned) pinned++;
+      if (e.labels?.includes("Saved")) saved++;
     }
-    return n;
+    const kinds = [...counts].map(([key, n]) => ({ key, n })).sort(inKindOrder);
+    return { kinds, pinned, saved };
   }, [entries]);
   return (
-    <div className="status-pill" role="group" aria-label="Items in the history">
-      <div className="status-tile">
-        {KINDS.filter((k) => kinds.has(k.type)).map(({ type, name }) => (
-          <span
-            key={type}
-            className={`status-item type-tint--${type === "files" ? "file" : type}`}
-            role="img"
-            aria-label={`${kinds.get(type)} ${name}`}
-          >
-            <TypeIcon type={type} size="regular" />
-            {shown(kinds.get(type)!)}
-          </span>
-        ))}
-      </div>
+    <div
+      className="status-pill"
+      role="group"
+      aria-label={filtered ? "Items that match" : "Items in the history"}
+    >
+      {kinds.length > 0 && (
+        <div className="status-tile status-tile--kinds">
+          {kinds.map(({ key, n }) => (
+            <span
+              key={key}
+              className={`status-item type-tint--${key}`}
+              role="img"
+              aria-label={`${n} ${TYPE_LABELS[key]}`}
+            >
+              <TypeIcon type={key} size="regular" />
+              {shown(n)}
+            </span>
+          ))}
+        </div>
+      )}
       {pinned + saved > 0 && (
         <div className="status-tile">
           {pinned > 0 && (
@@ -73,7 +74,13 @@ const StatusPill: React.FC<{ entries: ClipboardEntry[] }> = ({ entries }) => {
       )}
       <div className="status-tile">
         <span className="status-item">
-          {shown(entries.length)} {entries.length === 1 ? "item" : "items"}
+          {filtered ? (
+            <span>
+              <span className="status-left">{shown(entries.length)}</span> of {shown(total)}
+            </span>
+          ) : (
+            `${shown(total)} ${total === 1 ? "item" : "items"}`
+          )}
         </span>
       </div>
     </div>

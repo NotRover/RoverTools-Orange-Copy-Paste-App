@@ -1,6 +1,7 @@
 /* What opens over the page: menus, popovers, dialogs, toasts and tooltips. One plain
    surface with no border, raised by a shadow. Only a menu with a Delete or several
-   kinds of action is split, into `ui-float-tiles`. When to use which: docs/design.md. */
+   kinds of action is split, into `ui-float-tiles`. The selection bar and toasts are joined
+   tiles of their own. When to use which: docs/design.md. */
 
 /* On the element that is placed. A drop shadow, because a box shadow would leave the
    gaps between the tiles brighter than what is around them. */
@@ -53,15 +54,6 @@
 /* One surface that is not split. */
 .ui-float.ui-float-tile {
   border-radius: var(--radius-tile);
-}
-
-/* A field lies in its tile, so it needs no line around it. */
-.ui-float .ui-field:not(:focus, [aria-invalid="true"]) {
-  border-color: transparent;
-}
-
-.ui-float .ui-field {
-  background: var(--fill);
 }
 
 /* ── Menu row ──────────────────────────────────────────────────── */

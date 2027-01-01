@@ -242,16 +242,16 @@
   min-width: 0;
   box-sizing: border-box;
   height: var(--control-large);
-  padding: 0 10px;
+  padding: 0 11px;
   font-family: inherit;
   font-size: var(--font-large);
   color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: var(--fill);
+  border: none;
   border-radius: var(--radius-regular);
   outline: none;
   transition:
-    border-color var(--speed-fast) ease,
+    background-color var(--speed-fast) ease,
     box-shadow var(--speed-fast) ease;
 }
 
@@ -259,9 +259,17 @@
   color: var(--text-muted);
 }
 
+.ui-field:hover:not(:focus, :disabled) {
+  background: var(--fill-hover);
+}
+
 .ui-field:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring-soft);
+  box-shadow: var(--field-active);
+}
+
+/* The cursor is in the accent in every field of the app. */
+:is(input, textarea) {
+  caret-color: var(--accent);
 }
 
 .ui-field:disabled {
@@ -270,7 +278,7 @@
 }
 
 .ui-field[aria-invalid="true"] {
-  border-color: var(--danger);
+  box-shadow: inset 0 0 0 1px var(--danger);
 }
 
 .ui-field--regular {
@@ -304,7 +312,11 @@
 }
 
 .ui-search:focus-within {
-  box-shadow: var(--focus-ring);
+  box-shadow: var(--field-active);
+}
+
+.ui-search:focus-within > svg {
+  color: var(--accent);
 }
 
 .ui-search svg {
@@ -331,20 +343,9 @@
   display: none;
 }
 
-.ui-search-clear {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-tiny);
-  cursor: pointer;
-}
-
-.ui-search-clear:hover {
-  color: var(--text);
-  background: var(--fill);
+/* The cross is as far from the end of the box as from its top. */
+.ui-search > .ui-btn {
+  margin-right: -5px;
 }
 
 .ui-search--xlarge {
@@ -671,9 +672,12 @@
   background: var(--fill-hover);
 }
 
-.ui-select-trigger:focus-visible,
-.ui-select.open .ui-select-trigger {
+.ui-select-trigger:focus-visible {
   box-shadow: var(--focus-ring);
+}
+
+.ui-select.open .ui-select-trigger {
+  box-shadow: var(--field-active);
 }
 
 .ui-select-chevron {

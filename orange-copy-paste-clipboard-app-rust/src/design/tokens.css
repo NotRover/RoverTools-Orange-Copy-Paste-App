@@ -16,6 +16,10 @@
   --card-hover: #292929;
   /* A floating panel made of joined tiles. Darker than a menu, so its tiles stand out. */
   --panel: #1a1a1a;
+  /* A toast: the other theme's colors, so that it stands out from any card. */
+  --toast: #ececec;
+  --toast-text: #1a1a1a;
+  --toast-danger: #c90f1d;
   --sidebar-bg: #111111;
   --border: #272727;
   --border-light: #333333;
@@ -53,6 +57,9 @@
   --card: #ffffff;
   --card-hover: #ffffff;
   --panel: #ffffff;
+  --toast: #2b2b2b;
+  --toast-text: #f4f4f4;
+  --toast-danger: #ff8085;
   --sidebar-bg: #e8e8e8;
   --border: #dcdcdc;
   --border-light: #c8c8c8;
@@ -100,9 +107,12 @@
   --danger-ink: var(--danger);
   /* Text and icons on any other solid colour: a red button, a badge, a photo. */
   --on-color: #fff;
-  /* Around the control the keyboard is on, and around a field being typed in. */
+  /* Around a button the keyboard is on. */
   --focus-ring: 0 0 0 2px var(--accent);
   --focus-ring-soft: 0 0 0 3px var(--accent-dim);
+  /* A field being typed in: one thin line along its inner edge, with no glow and no
+     fill. A shadow, so that nothing moves and it can be added to one the field already has. */
+  --field-active: inset 0 0 0 1px color-mix(in srgb, var(--accent) 65%, transparent);
 }
 
 [data-theme="light"] {

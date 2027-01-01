@@ -840,7 +840,11 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
           </SteadyScroll>
         )}
       </div>
-      <StatusPill entries={entries} />
+      <StatusPill
+        entries={sf.filteredEntries}
+        total={sf.totalCount}
+        filtered={sf.isFiltering}
+      />
     </div>
   );
 };

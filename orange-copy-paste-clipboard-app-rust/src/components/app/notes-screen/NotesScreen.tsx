@@ -106,7 +106,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   onBulkRemoveLabel,
 }) => {
   const [editingId, setEditingId] = useState<string | null>(openedId ?? null);
-  const [search, setSearch] = useSticky("ns-f-search", "");
+  const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
   const multiSelect = useMultiSelect();

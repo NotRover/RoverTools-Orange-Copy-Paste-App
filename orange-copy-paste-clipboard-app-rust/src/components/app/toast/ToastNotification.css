@@ -1,23 +1,20 @@
-/* Toast container */
+/* A message at the bottom of the window: joined tiles, as the selection bar, in the colors
+   of the other theme. It lies over cards, and has to be seen at once. Its shadow is in
+   design/floating.css. */
 
-.toast.ui-float-tile {
+.toast {
   position: absolute;
-  bottom: 44px;
+  /* Clear of the counter in the corner. */
+  bottom: 52px;
   left: 50%;
   transform: translateX(-50%);
   /* Above the menus and popovers: picking a row shows a toast while the menu
      is still open. */
   z-index: 1300;
-  flex-direction: row;
-  align-items: center;
-  gap: 14px;
-  /* One height, with or without an action beside the words. */
-  min-width: 200px;
-  min-height: 42px;
-  padding: 0 7px 0 15px;
-  /* The bar along its lower edge keeps to its corners. */
-  overflow: hidden;
-  white-space: nowrap;
+  display: flex;
+  gap: var(--gap-joined);
+  width: max-content;
+  max-width: min(520px, calc(100% - 32px));
   animation: toast-in var(--speed-slow) ease;
 }
 
@@ -26,62 +23,89 @@
     opacity: 0;
     transform: translateX(-50%) translateY(10px);
   }
-  to {
-    opacity: 1;
-    transform: translateX(-50%) translateY(0);
-  }
 }
 
-/* Message */
+.toast > .toast-tile {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  height: auto;
+  min-height: 42px;
+  border-radius: var(--radius-tiny);
+  background: var(--toast);
+  color: var(--toast-text);
+  font-size: var(--font-large);
+}
+
+.toast > .toast-tile:first-child {
+  border-top-left-radius: var(--radius-tile);
+  border-bottom-left-radius: var(--radius-tile);
+}
+
+.toast > .toast-tile:last-child {
+  border-top-right-radius: var(--radius-tile);
+  border-bottom-right-radius: var(--radius-tile);
+}
+
+/* ── The message ── */
 
 .toast-msg {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 9px;
-  padding-right: 8px;
-  font-size: var(--font-large);
+  min-width: 0;
+  gap: 10px;
+  padding: 8px 16px 8px 14px;
   font-weight: var(--weight-medium);
+  line-height: 1.35;
+}
+
+/* A long one, such as why an item did not sync, goes on to a second line. */
+.toast-words {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .toast-icon {
   display: inline-flex;
-  align-items: center;
-  color: var(--text-secondary);
   flex-shrink: 0;
+  color: color-mix(in srgb, var(--toast-text) 70%, var(--toast));
 }
 
 .toast-problem {
-  color: var(--danger);
+  color: var(--toast-danger);
 }
 
-/*  Action button  */
+/* ── The button, which is the timer too ── */
 
-/* Two classes, to win over the button's own color. */
-.toast .toast-action,
-.toast .toast-action:hover {
-  color: var(--accent);
+.toast > .toast-action {
+  position: relative;
+  isolation: isolate;
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--accent) 72%, #000);
+  color: var(--on-color);
 }
 
-/* Timer progress bar */
+.toast > .toast-action.toast-action:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent) 84%, #000);
+  color: var(--on-color);
+}
 
-.toast-bar {
+.toast > .toast-action:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--on-color);
+}
+
+/* Behind the word, in front of the button's own color. */
+.toast-timer {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  width: 100%;
+  inset: 0;
+  z-index: -1;
   background: var(--accent);
   transform-origin: left;
-  /* duration is set via inline style from the component */
-  animation: toast-bar-drain 5s linear forwards;
+  animation: toast-drain linear forwards;
 }
 
-/* animationDuration is injected inline; this handles the keyframe */
-@keyframes toast-bar-drain {
-  from {
-    transform: scaleX(1);
-  }
+@keyframes toast-drain {
   to {
     transform: scaleX(0);
   }

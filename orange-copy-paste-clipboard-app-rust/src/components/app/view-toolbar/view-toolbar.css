@@ -122,7 +122,7 @@
 .vt-title {
   display: block;
   width: calc(100% + 8px);
-  border: 1px solid transparent;
+  border: none;
   background: transparent;
   border-radius: var(--radius-regular);
   corner-shape: squircle;
@@ -133,11 +133,10 @@
   outline: none;
   line-height: 1.25;
   letter-spacing: -0.02em;
-  padding: 1px 8px;
+  padding: 2px 9px;
   text-overflow: ellipsis;
   margin-left: -8px;
   transition:
-    border-color var(--speed-regular) ease,
     background var(--speed-regular) ease,
     box-shadow var(--speed-regular) ease;
 }
@@ -148,10 +147,9 @@
   background: var(--tint);
 }
 
-.vt-title:focus {
+.vt-title:focus:not(:read-only) {
   background: var(--tint);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: var(--focus-ring-soft);
+  box-shadow: var(--field-active);
 }
 
 .vt-title::placeholder {

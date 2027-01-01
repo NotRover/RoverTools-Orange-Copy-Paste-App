@@ -223,8 +223,8 @@
   height: var(--tb-h);
   box-sizing: border-box;
   /* Segoe UI sits low in its line; the bottom space centers it. */
-  padding: 0 28px 2px 30px;
-  border: 1px solid transparent;
+  padding: 0 29px 2px 31px;
+  border: none;
   border-radius: var(--radius-large);
   background: var(--surface-raised);
   color: var(--text);
@@ -238,55 +238,20 @@
   color: color-mix(in srgb, var(--text-secondary) 80%, transparent);
 }
 
-.cs-inline-search-input:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring-soft);
+/* A query is set: the field stays marked after focus leaves, so a filtered
+   list is never mistaken for the whole history. */
+.cs-inline-search-input:focus,
+.cs-inline-search--active .cs-inline-search-input {
+  box-shadow: var(--shadow-edge), var(--field-active);
 }
 
-/* A query is set: keep the field marked after focus leaves, so a filtered
-   list is never mistaken for the whole history. */
 .cs-inline-search--active .cs-inline-search-input {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface-raised));
-  color: var(--text);
   font-weight: var(--weight-medium);
 }
 
-.cs-inline-search--active .cs-inline-search-input:focus {
-  box-shadow: var(--focus-ring-soft);
-}
-
-.cs-inline-search--active .cs-inline-search-clear {
-  background: var(--accent);
-  color: var(--on-color);
-}
-
-.cs-inline-search--active .cs-inline-search-clear:hover {
-  filter: brightness(1.15);
-}
-
-.cs-inline-search-clear {
+.cs-inline-search > .cs-inline-search-clear {
   position: absolute;
-  right: 6px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 16px;
-  height: 16px;
-  border: none;
-  border-radius: 50%;
-  background: var(--border);
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--speed-regular) ease;
-  padding: 0;
-}
-
-.cs-inline-search-clear:hover {
-  background: var(--accent);
-  color: var(--on-color);
+  right: 3px;
 }
 
 /* A narrow bar, such as the Groups feed between its two panels: the controls
@@ -319,9 +284,6 @@
     padding: 0 26px 2px 28px;
   }
 
-  .cs-inline-search-clear {
-    right: 5px;
-  }
 }
 
 /* Too narrow for one line: the search gets a line of its own. */

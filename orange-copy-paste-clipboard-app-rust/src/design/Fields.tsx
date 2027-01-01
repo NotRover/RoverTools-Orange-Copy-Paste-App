@@ -2,6 +2,7 @@ import React, { useRef, useState } from "react";
 import { useClickOutside } from "../hooks/useClickOutside";
 import { ChevronDownIcon, CloseIcon, SearchIcon } from "../components/icons";
 import { MenuItem, MenuTile } from "./Menu";
+import { IconButton } from "./Button";
 import "./controls.css";
 
 /** A one-line text box. `mono` is for text that is copied exactly, such as a
@@ -43,14 +44,9 @@ export const SearchField: React.FC<{
       }}
     />
     {value && (
-      <button
-        type="button"
-        className="ui-search-clear"
-        aria-label="Clear search"
-        onClick={() => onChange("")}
-      >
-        <CloseIcon />
-      </button>
+      <IconButton label="Clear search" onClick={() => onChange("")}>
+        <CloseIcon size="regular" />
+      </IconButton>
     )}
   </label>
 );

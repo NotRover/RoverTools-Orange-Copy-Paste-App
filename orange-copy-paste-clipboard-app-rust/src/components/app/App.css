@@ -236,52 +236,6 @@ textarea {
   border-bottom: 1px solid var(--border);
 }
 
-.search-input {
-  width: 100%;
-  padding: 8px 34px 8px 34px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xlarge);
-  background: var(--surface);
-  color: var(--text);
-  font-size: var(--font-large);
-  font-family: inherit;
-  outline: none;
-  transition: all var(--speed-regular) ease;
-  box-shadow: var(--shadow-sm);
-}
-
-.search-input::placeholder {
-  color: var(--text-muted);
-}
-
-.search-input:focus {
-  border-color: var(--accent);
-  box-shadow: var(--focus-ring-soft);
-}
-
-.search-clear {
-  position: absolute;
-  right: 9px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: var(--control-small);
-  height: var(--control-small);
-  border: none;
-  border-radius: 50%;
-  background: var(--border);
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--speed-regular) ease;
-}
-
-.search-clear:hover {
-  background: var(--accent);
-  color: var(--on-color);
-}
-
 /*  Degraded mode  */
 
 .app-degraded {

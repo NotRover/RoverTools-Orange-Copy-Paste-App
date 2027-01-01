@@ -13,6 +13,7 @@ import {
   SearchIcon,
   CloseIcon,
 } from "../../icons";
+import { IconButton } from "../../../design/Button";
 import { IconSwitch } from "../../../design/Fields";
 import { MenuItem, MenuTile } from "../../../design/Menu";
 import "./Topbar.css";
@@ -61,15 +62,17 @@ const Topbar: React.FC<TopbarProps> = ({
           onChange={(e) => onSearchChange(e.target.value)}
         />
         {searchQuery && (
-          <button
+          <IconButton
+            label="Clear search"
             className="cs-inline-search-clear"
+            data-tooltip-pos="below"
             onClick={() => {
               onSearchChange("");
               inputRef.current?.focus();
             }}
           >
-            <CloseIcon size="small" />
-          </button>
+            <CloseIcon size="regular" />
+          </IconButton>
         )}
       </div>
 

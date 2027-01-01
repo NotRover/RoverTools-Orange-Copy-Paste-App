@@ -25,6 +25,10 @@
   user-select: text;
 }
 
+.pp-box:focus-within > .pp-search-icon {
+  color: var(--accent);
+}
+
 .pp-search::placeholder { color: var(--text-secondary); }
 
 /* The search box where it is a tile of its own. */
@@ -35,7 +39,7 @@
   transition: box-shadow var(--speed-fast) ease;
 }
 
-.pp-box.pop-tile:focus-within { box-shadow: var(--focus-ring); }
+.pp-box.pop-tile:focus-within { box-shadow: var(--tile-shadow, 0 0 transparent), var(--field-active); }
 
 .pp-find {
   flex-shrink: 0;
