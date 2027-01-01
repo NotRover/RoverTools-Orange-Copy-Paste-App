@@ -19,8 +19,10 @@ export const ICON_SIZES = {
   medium: 14,
   /** The top bar, section headings, and an icon that stands alone in a row. */
   large: 16,
-  /** The sidebar, and an icon that leads a card. */
+  /** An icon that leads a card, and the lists of Settings and the guide. */
   xlarge: 20,
+  /** The sidebar. */
+  nav: 24,
   /** An empty panel. */
   panel: 28,
   /** An empty screen. */

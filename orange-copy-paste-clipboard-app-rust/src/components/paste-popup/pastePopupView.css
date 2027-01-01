@@ -61,17 +61,30 @@
 }
 
 /* Its scrollbar is in the space beside it, so the items keep the width of what is above
-   them. The line under the last one needs its two pixels too. */
+   them. The two pixels around them are for the one that grows. */
 .pp-list {
   flex: 1;
   min-width: 0;
-  margin: 0 -6px -2px 0;
-  padding: 0 2px 2px 0;
+  margin: -2px -6px -2px -2px;
+  padding: 2px;
   scrollbar-gutter: stable;
 }
 
 /* The selected one, like an open group in the list of groups. */
-.pp-item.pop-tile { transition: background var(--speed-fast) ease; }
+.pp-item.pop-tile {
+  transition:
+    scale var(--speed-regular) var(--ease-out),
+    background var(--speed-fast) ease;
+}
+
+/* The selected one is the one under the pointer, or where the arrow keys are. A row is
+   wider than a card, so the same few pixels are a smaller part of it. */
+.pp-item[aria-selected="true"] { scale: 1.006; }
+.pp-card[aria-selected="true"] { scale: 1.015; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-item.pp-item { scale: none; }
+}
 
 .pp .pp-item.pop-tile[aria-selected="true"] {
   background: color-mix(in srgb, var(--accent) 13%, var(--tile));

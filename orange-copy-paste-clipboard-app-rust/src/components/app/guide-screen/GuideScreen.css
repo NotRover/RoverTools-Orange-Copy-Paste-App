@@ -1,0 +1,163 @@
+/* The guide: the panes of Settings, with a page of steps in place of rows. */
+
+/* The names are short, and the pictures need the room. Past 652px these are larger than
+   they were taken. */
+.guide-layout {
+  grid-template-columns: 196px minmax(0, 652px);
+  justify-content: center;
+}
+
+/* The list stays in view as the page scrolls, so all of it has to fit. */
+.guide-layout .set-nav-list {
+  max-height: calc(100vh - 80px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+@media (max-height: 640px) {
+  .guide-layout .set-nav-item {
+    height: var(--control-large);
+  }
+}
+
+@media (max-height: 500px) {
+  .guide-layout .set-nav-item {
+    height: var(--control-regular);
+  }
+}
+
+@media (max-width: 760px) {
+  .guide-layout {
+    grid-template-columns: 158px minmax(0, 1fr);
+  }
+}
+
+.guide-topic {
+  min-width: 0;
+}
+
+.guide-topic .set-section-name {
+  min-height: 0;
+  margin: 6px 0 0;
+}
+
+.guide-lead {
+  margin: 4px 0 0;
+  font-size: var(--font-xlarge);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+.guide-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 12px 0 0;
+  padding-left: 20px;
+  font-size: var(--font-large);
+  line-height: 1.5;
+  color: var(--text);
+}
+
+.guide-facts li::marker {
+  color: var(--accent);
+}
+
+.guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* The picture with an even edge, as on an image card, and the words under it. */
+.guide-step {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 12px;
+  padding: 6px 6px 16px;
+  background: var(--card);
+  border-radius: var(--radius-tile);
+  box-shadow: var(--shadow-edge);
+}
+
+.guide-step img {
+  grid-column: 1 / -1;
+  display: block;
+  width: 100%;
+  height: auto;
+  background: var(--bg);
+  border-radius: var(--radius-regular);
+}
+
+.guide-number {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-left: 8px;
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
+  color: var(--accent);
+  background: var(--accent-dim-strong);
+  border-radius: var(--radius-regular);
+}
+
+.guide-words {
+  padding-right: 10px;
+}
+
+.guide-words > * {
+  margin: 0;
+}
+
+.guide-words .ui-row-desc {
+  margin-top: 2px;
+  line-height: 1.55;
+}
+
+/* ── Keys ──────────────────────────────────────────────────────── */
+
+.guide-keys {
+  display: inline-flex;
+  flex-shrink: 0;
+  gap: 3px;
+}
+
+.guide-key {
+  padding: 0 6px;
+  font-family: inherit;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  line-height: 18px;
+  color: var(--text);
+  white-space: nowrap;
+  background: var(--fill);
+  border-radius: var(--radius-tiny);
+}
+
+.guide-key-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+  padding: 6px 14px;
+  font-size: var(--font-large);
+  color: var(--text);
+}
+
+/* ── What to do next ───────────────────────────────────────────── */
+
+.guide-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* On its own side, whether or not there is a screen to open. */
+.guide-foot .ui-btn:not(.ui-btn--primary) {
+  margin-left: auto;
+}

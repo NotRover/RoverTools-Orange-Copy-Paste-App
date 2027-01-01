@@ -43,11 +43,12 @@ const Sidebar: React.FC<SidebarProps> = ({
     syncState === "offline"   ? "var(--amber)" :
                                 "var(--gray)";
 
-  const syncTooltip =
-    syncState === "connected" ? "Groups - Synced" :
-    syncState === "syncing"   ? "Groups - Syncing..." :
-    syncState === "offline"   ? "Groups - Signed in, cannot reach the server" :
-                                "Groups - Not signed in";
+  // The dot is a color only, so its meaning is said to a screen reader.
+  const groupsLabel =
+    syncState === "connected" ? "Groups, synced" :
+    syncState === "syncing"   ? "Groups, syncing" :
+    syncState === "offline"   ? "Groups, cannot reach the server" :
+                                "Groups, not signed in";
 
   return (
   <aside className="sidebar">
@@ -59,8 +60,8 @@ const Sidebar: React.FC<SidebarProps> = ({
             ? "/Smart Clipboard Logo Dark.svg"
             : "/Smart Clipboard Logo.svg"
         }
-        width="30"
-        height="30"
+        width="32"
+        height="32"
         alt="Orange Copy Paste"
       />
     </div>
@@ -92,9 +93,9 @@ const Sidebar: React.FC<SidebarProps> = ({
       <button
         className={`nav-btn nav-btn--groups ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}
         onClick={() => onNavigate("groups")}
-        aria-label={syncTooltip}
+        aria-label={groupsLabel}
         aria-current={groupsActive ? "page" : undefined}
-        data-tooltip={syncTooltip}
+        data-tooltip="Groups"
         data-tooltip-pos="right"
       >
         <GroupStack signedIn={signedIn} dotColor={syncColor} />
@@ -118,14 +119,14 @@ const Sidebar: React.FC<SidebarProps> = ({
       </button>
 
       <button
-        className={`nav-btn ${screen === "shortcuts" ? "active" : ""}`}
-        onClick={() => onNavigate("shortcuts")}
-        aria-label="Shortcuts"
-        aria-current={screen === "shortcuts" ? "page" : undefined}
-        data-tooltip="Shortcuts"
+        className={`nav-btn ${screen === "guide" ? "active" : ""}`}
+        onClick={() => onNavigate("guide")}
+        aria-label="Guide"
+        aria-current={screen === "guide" ? "page" : undefined}
+        data-tooltip="Guide"
         data-tooltip-pos="right"
       >
-        <NavIcon name="shortcuts" />
+        <NavIcon name="guide" />
       </button>
 
       {/* The badge lives here rather than on the account button: invites are

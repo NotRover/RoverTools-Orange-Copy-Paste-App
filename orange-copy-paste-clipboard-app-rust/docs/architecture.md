@@ -210,7 +210,7 @@ src/
 │   │   ├── groups-screen/      # Groups: shared feed + group management/settings
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
 │   │   ├── settings-screen/    # User preferences + Cloud Sync controls
-│   │   ├── shortcuts-screen/   # Keyboard shortcut reference
+│   │   ├── guide-screen/       # Picture guide to the features, and the popup keys
 │   │   ├── card-menu/          # Right-click context menu (portal)
 │   │   ├── notifications/      # Notification centre popout (bell)
 │   │   ├── status-pill/        # Entry count summary bar
@@ -2293,7 +2293,7 @@ Vite is configured for a **multi-page build** (five separate HTML entry points -
 | copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | Section 5.6, frameless |
 | paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | Section 5.6, frameless |
 | notification | `src/components/notifications/notification.html` | `Notification.tsx` | 320x104, frameless |
-| splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 340x76, frameless  |
+| splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 320x122, frameless |
 
 Dev server runs on port 1420 (fixed for Tauri dev mode).
 
@@ -2312,7 +2312,7 @@ interface ClipboardEntry {
   name?: string; // e.g. "Image Mar 17, 2:45 PM"
 }
 
-type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
+type AppScreen = "clipboard" | "notes" | "groups" | "guide" | "account" | "settings";
 type AppTheme = "dark" | "light";
 ```
 
@@ -2591,9 +2591,11 @@ you own.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
 
-#### Shortcuts Screen (`ShortcutsScreen.tsx`)
+#### Guide Screen (`GuideScreen.tsx`)
 
-Read-only reference page showing all keyboard shortcuts (the two popup shortcuts as the user set them, via `useHotkeys`), organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Labels, System Labels, Search & Filter.
+What the app can do, opened from the question mark in the sidebar, or from the Clipboard screen while it is empty. Two panes, as in Settings: the topics on the left (`SectionList` in `SettingsNav.tsx`), and the steps of the open one on the right, each with a picture, then a list of the smaller features (`more`). Everything it says is in `guide-screen/topics.tsx`. The popup shortcuts are drawn as the user set them (`useHotkeys`), and so are the keys of each popup (`popup_keys`) and what a click on a card does (`useCardClickAction`).
+
+The pictures are screenshots of the app with made-up data, `public/guide/<picture>-dark.webp` and `-light.webp`, 1280x680. They do not follow the app, so retake the ones that show a part you change.
 
 ### 5.6 Popups
 
@@ -2967,7 +2969,7 @@ On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so
 | Window       | Size    | Properties                                                                                              |
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------- |
 | main         | 920x560 | Resizable (min 640x440), frameless, initially hidden (shown by window-state restore), dark bg `#0e0e0e` |
-| splash       | 340x76  | Frameless, transparent, no shadow, always-on-top, skip taskbar, not focusable, initially hidden (`tauri.conf.json`) |
+| splash       | 320x122 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not focusable, initially hidden (`tauri.conf.json`) |
 | copy-popup   | Section 5.6 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
 | paste-popup  | Section 5.6 | Same as copy-popup                                                                                      |
 | notification | 320x104 | Same as copy-popup, plus `ignore_cursor_events`, positioned at bottom-right of screen                   |

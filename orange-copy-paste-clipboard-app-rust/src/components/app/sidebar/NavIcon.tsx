@@ -16,7 +16,7 @@ import {
 const NAV_ICONS = {
   clipboard: ClipboardIcon,
   notes: NotesIcon,
-  shortcuts: QuestionMarkIcon,
+  guide: QuestionMarkIcon,
   light: SunIcon,
   dark: MoonIcon,
   add: PlusIcon,
@@ -32,7 +32,7 @@ export const NavIcon: React.FC<{ name: NavIconName; turn?: boolean }> = ({ name,
   const Icon = NAV_ICONS[name];
   return (
     <span className={`nav-icon nav-icon--${name}${turn ? " nav-icon--turn" : ""}`} aria-hidden>
-      <Icon size="xlarge" />
+      <Icon size="nav" />
     </span>
   );
 };

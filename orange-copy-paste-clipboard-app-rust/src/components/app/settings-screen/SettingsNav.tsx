@@ -9,6 +9,39 @@ export interface SettingsSection {
   Icon: React.ComponentType<{ size?: IconSize }>;
 }
 
+/** The names of the pages, one of them open. Settings and the guide have one. */
+export const SectionList: React.FC<{
+  sections: SettingsSection[];
+  /** None, while a search shows several. */
+  active?: string;
+  marked?: string[];
+  onSelect: (id: string) => void;
+}> = ({ sections, active, marked = [], onSelect }) => (
+  <div className="set-nav-list">
+    {sections.map(({ id, label, Icon }) => (
+      <button
+        key={id}
+        type="button"
+        className={`set-nav-item${active === id ? " active" : ""}`}
+        onClick={() => onSelect(id)}
+        aria-current={active === id ? "page" : undefined}
+      >
+        <Icon size="xlarge" />
+        {label}
+        {marked.includes(id) && (
+          <span
+            className="set-nav-mark"
+            data-tooltip="Holds a setting changed from the default"
+            data-tooltip-pos="right"
+          >
+            *
+          </span>
+        )}
+      </button>
+    ))}
+  </div>
+);
+
 /**
  * The left side of Settings: a search box, and one entry per section. Picking
  * one shows its page. While a search is on, no entry is lit; picking one ends
@@ -32,32 +65,15 @@ const SettingsNav: React.FC<{
         value={query}
         onChange={onQuery}
       />
-      <div className="set-nav-list">
-        {sections.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={`set-nav-item${!searching && active === id ? " active" : ""}`}
-            onClick={() => {
-              onQuery("");
-              onSelect(id);
-            }}
-            aria-current={!searching && active === id ? "page" : undefined}
-          >
-            <Icon size="xlarge" />
-            {label}
-            {marked.includes(id) && (
-              <span
-                className="set-nav-mark"
-                data-tooltip="Holds a setting changed from the default"
-                data-tooltip-pos="right"
-              >
-                *
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <SectionList
+        sections={sections}
+        active={searching ? undefined : active}
+        marked={marked}
+        onSelect={(id) => {
+          onQuery("");
+          onSelect(id);
+        }}
+      />
     </nav>
   );
 };

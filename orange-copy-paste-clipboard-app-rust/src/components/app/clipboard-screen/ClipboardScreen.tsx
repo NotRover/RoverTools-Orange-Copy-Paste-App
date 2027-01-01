@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../design/Button";
 import type { ClipboardEntry } from "../../../types";
 import { EntryCard } from "./entry-card/EntryCard";
 import {
@@ -151,6 +152,7 @@ interface ClipboardScreenProps {
   /** An entry another screen opened. `onOpenedDone` goes back there. */
   openedId?: string;
   onOpenedDone?: () => void;
+  onOpenGuide?: () => void;
   onCopy: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
@@ -180,6 +182,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   entries,
   openedId,
   onOpenedDone,
+  onOpenGuide,
   onCopy,
   onDelete,
   onPin,
@@ -532,6 +535,7 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         <p className="empty-subtitle">
           Press <strong>{keysLabel(hotkeys.copy.keys)}</strong> to capture anything here.
         </p>
+        {onOpenGuide && <Button onClick={onOpenGuide}>Open the guide</Button>}
       </div>
     );
   }

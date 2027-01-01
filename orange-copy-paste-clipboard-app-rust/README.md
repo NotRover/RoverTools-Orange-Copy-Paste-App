@@ -95,7 +95,7 @@ src/                               the interface (React)
 |  |  |- groups-screen/            shared feed: groups, invites, members, per-group rules
 |  |  |- account-screen/           sign-in, sync mode, devices, storage
 |  |  |- settings-screen/          preferences, and the section styles other screens share
-|  |  `- shortcuts-screen/         hotkey reference
+|  |  `- guide-screen/             picture guide to the features
 |  |- copy-popup/  paste-popup/    the two popups, each its own window
 |  `- notifications/  splash/      notification and splash windows
 |- design/                         named colors and sizes, shared controls

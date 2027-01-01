@@ -5,7 +5,8 @@
   bottom: 12px;
   /* As far in from the edge of the cards as from the bottom. */
   right: 46px;
-  z-index: 10;
+  /* Over the cards, and under what opens from the top bar. */
+  z-index: 5;
   display: flex;
   gap: var(--gap-joined);
   max-width: calc(100% - 92px);

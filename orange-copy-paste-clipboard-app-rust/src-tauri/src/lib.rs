@@ -1286,13 +1286,15 @@ pub fn run() {
             // the default location first. Reuses the same corner math and margin
             // as the app's notification toast.
             //
-            // Keep 340x76 in sync with the splash window size in tauri.conf.json.
+            // The window is 320x122 (tauri.conf.json) and keeps about 25px clear around
+            // the card for its shadow (splash.css). 19 of those may run past the margin,
+            // so that the card itself lies 17px from the right and 19px from the bottom.
             let state = app.state::<AppState>();
             let show  = state.show_splash.load(Ordering::Relaxed);
             let ah = app.handle().clone();
             if show {
                 if let Some(w) = ah.get_webview_window("splash") {
-                    let (px, py) = crate::runtime::platform::notification_position(340, 76);
+                    let (px, py) = crate::runtime::platform::notification_position(320 - 19, 122 - 19);
                     let _ = w.set_position(crate::runtime::platform::position_at(px, py));
                     let _ = w.show();
                     // Non-interactive: never blocks a click in the corner it

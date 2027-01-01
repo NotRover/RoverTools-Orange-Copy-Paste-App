@@ -71,8 +71,6 @@ import inkHighlighterData from "@iconify-icons/material-symbols/ink-highlighter-
 import iosShareData from "@iconify-icons/material-symbols/ios-share-rounded";
 import keyData from "@iconify-icons/material-symbols/key-rounded";
 import keyboardArrowDownData from "@iconify-icons/material-symbols/keyboard-arrow-down-rounded";
-import keyboardData from "@iconify-icons/material-symbols/keyboard-rounded";
-import labelImportantData from "@iconify-icons/material-symbols/label-important-rounded";
 import lightModeData from "@iconify-icons/material-symbols/light-mode-rounded";
 import linkData from "@iconify-icons/material-symbols/link-rounded";
 import lockData from "@iconify-icons/material-symbols/lock-rounded";
@@ -185,8 +183,6 @@ export const CloudAlertIcon = materialIcon(cloudAlertData);
 export const ClipboardIcon = materialIcon(assignmentData);
 export const ClipboardPasteIcon = materialIcon(contentPasteGoData);
 export const TagIcon = materialIcon(sellData);
-export const SystemLabelsIcon = materialIcon(labelImportantData);
-export const KeyboardIcon = materialIcon(keyboardData);
 export const BoltIcon = materialIcon(boltData);
 export const GearIcon = materialIcon(settingsData);
 export const TuneIcon = materialIcon(tuneData);

@@ -1,5 +1,28 @@
 /* The popup shown under the choice of its layout. */
 
+/* No room beside the label: the choices get a line of their own. */
+@media (max-width: 1000px) {
+  .popup-layout-head {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+}
+
+/* And here "Preview on top" takes two lines. */
+@media (max-width: 760px) {
+  .popup-layout-head .ui-seg {
+    grid-auto-columns: minmax(0, 1fr);
+    height: var(--control-large);
+  }
+
+  .popup-layout-head .ui-seg-option {
+    padding: 0 4px;
+    line-height: 1.2;
+    white-space: normal;
+  }
+}
+
 .popup-stage {
   container-type: inline-size;
   display: flex;

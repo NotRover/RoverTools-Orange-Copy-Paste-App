@@ -34,7 +34,7 @@ import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
 import type { ItemRef } from "./account-screen/NotSynced";
 import SettingsScreen from "./settings-screen/SettingsScreen";
-import ShortcutsScreen from "./shortcuts-screen/ShortcutsScreen";
+import GuideScreen from "./guide-screen/GuideScreen";
 import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
@@ -89,7 +89,7 @@ const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
   groups: "Groups",
-  shortcuts: "Shortcuts",
+  guide: "Guide",
   account: "Account",
   settings: "Settings",
 };
@@ -330,6 +330,14 @@ const App: React.FC = () => {
     );
   }, [screen]);
   const backToAccount = useCallback(() => setScreen("account"), []);
+  /** Goes to a screen. The three with items on them are where the app opens next time. */
+  const openScreen = useCallback((s: AppScreen) => {
+    setScreen(s);
+    if (s === "clipboard" || s === "notes" || s === "groups") {
+      localStorage.setItem("sc-last-screen", s);
+    }
+  }, []);
+  const openGuide = useCallback(() => openScreen("guide"), [openScreen]);
   const didRecoverLabelsRef = useRef(false);
   // Whether any history read has landed yet, or startup gave up without one.
   const historyLoadRef = useRef<"loading" | "loaded" | "failed">("loading");
@@ -1546,12 +1554,7 @@ const App: React.FC = () => {
             return !v;
           });
         }}
-        onNavigate={(s) => {
-          setScreen(s);
-          if (s === "clipboard" || s === "notes" || s === "groups") {
-            localStorage.setItem("sc-last-screen", s);
-          }
-        }}
+        onNavigate={openScreen}
         onToggleTheme={toggleTheme}
       />
 
@@ -1668,15 +1671,10 @@ const App: React.FC = () => {
             restoringSession={restoringSession}
             resetCode={resetCode}
             onResetCodeConsumed={() => setResetCode(null)}
-            onNavigate={(s) => {
-              setScreen(s);
-              if (s === "clipboard" || s === "notes" || s === "groups") {
-                localStorage.setItem("sc-last-screen", s);
-              }
-            }}
+            onNavigate={openScreen}
           />
-        ) : screen === "shortcuts" ? (
-          <ShortcutsScreen />
+        ) : screen === "guide" ? (
+          <GuideScreen theme={theme} onNavigate={openScreen} />
         ) : screen === "groups" ? (
           <GroupsScreen
             entries={entries}
@@ -1714,6 +1712,7 @@ const App: React.FC = () => {
             entries={entries}
             openedId={openedItem?.type === "clipboard" ? openedItem.id : undefined}
             onOpenedDone={backToAccount}
+            onOpenGuide={openGuide}
             onCopy={handleCopy}
             onDelete={handleDelete}
             onPin={handlePin}

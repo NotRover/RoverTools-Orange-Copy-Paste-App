@@ -56,7 +56,7 @@ export interface Note {
   labels: string[];
 }
 
-export type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
+export type AppScreen = "clipboard" | "notes" | "groups" | "guide" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
 export type AppTheme = "dark" | "light";

@@ -15,23 +15,30 @@ const EDGE = 6;
 /** Above and under it: the edge, its chips, and the edge again on both sides of them. */
 const CHIN = 3 * EDGE + 20;
 /** The line with the names of picture files, and the gap under it. */
-const FILE_NAMES = 21.2;
+const FILE_NAMES = 22.6;
 
 /** How text is set in a card: its font, line height, and what is beside it. */
 const WORDS = {
-  text: { font: '13px "Segoe UI", sans-serif', line: 18.85, sides: 26, around: 2 },
-  html: { font: '13px "Segoe UI", sans-serif', line: 18.2, sides: 26, around: 6 },
-  code: { font: '12px "Cascadia Code", "Fira Code", Consolas, monospace', line: 17.4, sides: 40, around: 18 },
-  address: { font: '12px "Segoe UI", sans-serif', line: 16.8, sides: 64, around: 18.2 },
+  text: { font: '14px "Segoe UI", sans-serif', line: 20.3, sides: 26, around: 2 },
+  html: { font: '14px "Segoe UI", sans-serif', line: 19.6, sides: 26, around: 6 },
+  code: { font: '13px "Cascadia Code", "Fira Code", Consolas, monospace', line: 18.85, sides: 40, around: 18 },
+  address: { font: '13px "Segoe UI", sans-serif', line: 18.2, sides: 64, around: 19.6 },
 };
 type Words = (typeof WORDS)[keyof typeof WORDS];
 
+const SENTENCES =
+  "The meeting moved to Thursday at 3 pm, please bring the signed forms. There is more to read in the next part, so take your time and write back when you can.";
+/** An address has no spaces, and more wide characters. */
+const ADDRESS =
+  "https://www.example.com/news/2027/how-to-plan-a-garden?utm_source=mail&utm_campaign=spring&id=4f8a2c91";
+
 const charWidths = new Map<string, number>();
-/** One character on average, from a sentence with the usual mix of letters. */
-function charWidth({ font }: Words): number {
+/** One character on average, from a sample with the usual mix of letters. */
+function charWidth(as: Words): number {
+  const { font } = as;
   let w = charWidths.get(font);
   if (w === undefined) {
-    const sample = "The meeting moved to Thursday at 3 pm, please bring the signed forms.";
+    const sample = as === WORDS.address ? ADDRESS : SENTENCES;
     const ctx = document.createElement("canvas").getContext("2d");
     if (ctx) ctx.font = font;
     w = ctx ? ctx.measureText(sample).width / sample.length : 6.6;
@@ -76,7 +83,7 @@ export function estimateCardHeight(
   size?: ImageSize | null,
 ): number {
   const base = FRAME + GAP;
-  if (entry.secret) return base + 50;
+  if (entry.secret) return base + 51;
   switch (entry.type) {
     case "text": {
       const link = linkParts(entry.content);
@@ -87,7 +94,7 @@ export function estimateCardHeight(
     case "html":
       return (
         base +
-        Math.min(130, textHeight(htmlPlainText(entry.content).slice(0, 600), width, WORDS.html))
+        Math.min(140, textHeight(htmlPlainText(entry.content).slice(0, 600), width, WORDS.html))
       );
     case "image":
       return GAP + CHIN + Math.min(MEDIA_MAX, size ? ((width - 2 * EDGE) * size[1]) / size[0] : 160);
@@ -97,7 +104,7 @@ export function estimateCardHeight(
       const strip = files.length > 1 && pictures ? (width - 2 * EDGE) / Math.min(3, pictures) : 0;
       if (pictures === files.length) return GAP + CHIN + FILE_NAMES + (strip || 160);
       if (files.length === 1 && isVideoFile(files[0])) return GAP + CHIN + FILE_NAMES + 150;
-      return base + 32 * Math.min(4, files.length) - 2 + (strip && strip - 2);
+      return base + 34 * Math.min(4, files.length) - 2 + (strip && strip - 2);
     }
   }
 }

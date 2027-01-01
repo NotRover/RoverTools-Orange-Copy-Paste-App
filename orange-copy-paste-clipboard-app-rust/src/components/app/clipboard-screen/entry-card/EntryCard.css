@@ -14,6 +14,7 @@
   position: relative;
   cursor: pointer;
   transition:
+    --grow var(--speed-slow) var(--ease-out),
     box-shadow var(--speed-regular) ease,
     background-color var(--speed-fast) ease;
 }
@@ -39,6 +40,35 @@
 .entry-card:hover {
   background-color: var(--card-hover);
   box-shadow: var(--shadow);
+}
+
+/* Entries and notes grow a little under the pointer. The number is what moves, not
+   `scale` itself: that would give the card its own layer, and in the columns of the
+   notes list Chromium paints such a layer partly in the next column. */
+@property --grow {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
+
+:is(.entry-card, .ns-card) {
+  scale: var(--grow);
+}
+
+:is(.entry-card, .ns-card):hover {
+  --grow: 1.012;
+}
+
+/* As wide as the screen, so the same few pixels are a smaller part of it. */
+:is(.entry-single, .ns-grid--single) :is(.entry-card, .ns-card):hover {
+  --grow: 1.006;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-card.entry-card,
+  .ns-card.ns-card {
+    scale: none;
+  }
 }
 
 /* Over the corner of a card that is pointed at. Notes have it too. */
@@ -226,7 +256,7 @@
 .card-text {
   margin: 0;
   padding: 2px 3px 0;
-  font-size: var(--font-large);
+  font-size: var(--font-xlarge);
   line-height: 1.45;
   color: var(--text);
   word-break: break-word;
@@ -239,14 +269,14 @@
   border-radius: var(--radius-regular);
   background: color-mix(in srgb, var(--bg) 62%, var(--card));
   font-family: var(--family-mono);
-  font-size: var(--font-regular);
+  font-size: var(--font-large);
 }
 
 /* What the picture files above it are called. */
 .card-text--file-names {
   padding-top: 0;
   color: var(--text-secondary);
-  font-size: var(--font-regular);
+  font-size: var(--font-large);
   font-weight: var(--weight-medium);
   line-height: 1.35;
   white-space: nowrap;
@@ -283,7 +313,7 @@
 .card-link-words > b {
   overflow: hidden;
   color: var(--text);
-  font-size: var(--font-large);
+  font-size: var(--font-xlarge);
   font-weight: var(--weight-strong);
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -297,7 +327,7 @@
   -webkit-line-clamp: 12;
   overflow: hidden;
   color: var(--text-secondary);
-  font-size: var(--font-regular);
+  font-size: var(--font-large);
   word-break: break-all;
 }
 
@@ -315,12 +345,12 @@
   align-items: center;
   gap: 7px;
   min-width: 0;
-  height: 30px;
+  height: 32px;
   padding: 0 10px;
   border-radius: var(--radius-tiny);
   background: var(--fill);
   color: var(--text);
-  font-size: var(--font-regular);
+  font-size: var(--font-xlarge);
 }
 
 .card-file > svg {
@@ -350,12 +380,12 @@
 
 .card-html-preview {
   padding: 2px 3px 0;
-  font-size: var(--font-large);
+  font-size: var(--font-xlarge);
   line-height: 1.4;
   color: var(--text);
   word-break: break-word;
   overflow: hidden;
-  max-height: 130px;
+  max-height: 140px;
   position: relative;
 }
 
@@ -377,7 +407,7 @@
 
 /* Fades only where it is cut off. */
 .card-html-preview--faded {
-  mask-image: linear-gradient(#000 100px, transparent 130px);
+  mask-image: linear-gradient(#000 110px, transparent 140px);
 }
 
 .card-html-preview img {
@@ -410,7 +440,7 @@
 
 .card-html-preview table {
   border-collapse: collapse;
-  font-size: var(--font-note);
+  font-size: var(--font-regular);
 }
 
 .card-html-preview td,
@@ -429,7 +459,7 @@
 .card-html-preview pre,
 .card-html-preview code {
   font-family: var(--family-mono);
-  font-size: var(--font-note);
+  font-size: var(--font-regular);
   background: var(--surface-hover);
   border-radius: var(--radius-tiny);
   padding: 1px 3px;

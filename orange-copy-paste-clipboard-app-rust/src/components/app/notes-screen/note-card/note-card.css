@@ -12,6 +12,7 @@
   position: relative;
   cursor: pointer;
   transition:
+    --grow var(--speed-slow) var(--ease-out),
     box-shadow var(--speed-regular) ease,
     background-color var(--speed-fast) ease;
   animation: nsCardFadeIn var(--speed-regular) ease-out;

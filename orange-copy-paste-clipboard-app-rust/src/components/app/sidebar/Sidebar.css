@@ -1,7 +1,7 @@
 /* Sidebar */
 
 .sidebar {
-  width: 58px;
+  width: 62px;
   flex-shrink: 0;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
@@ -61,8 +61,8 @@
   --nav-hue: #8f8f8f;
   --nav-ink: color-mix(in srgb, var(--nav-hue) 72%, #fff);
   --nav-ink-hover: color-mix(in srgb, var(--nav-hue) 48%, #fff);
-  width: 38px;
-  height: 38px;
+  width: 42px;
+  height: 42px;
   border: none;
   border-radius: var(--radius-large);
   background: transparent;
@@ -153,7 +153,7 @@
 /* Each icon moves once as its screen opens, in its own way. */
 .nav-btn.active .nav-icon--clipboard { animation: nav-squash 0.34s ease-out; }
 .nav-btn.active .nav-icon--notes { animation: nav-tilt 0.36s ease-out; }
-.nav-btn.active .nav-icon--shortcuts { animation: nav-tap 0.3s ease-out; }
+.nav-btn.active .nav-icon--guide { animation: nav-tap 0.3s ease-out; }
 .nav-btn.active .nav-icon--settings { animation: nav-turn 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
 .nav-btn.active .nav-icon--bell {
   animation: nav-ring 0.5s ease-out;
@@ -235,13 +235,13 @@
    sidebar's own colour keeps overlapping tiles apart. */
 .nav-group-tile {
   position: absolute;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: var(--radius-small);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: var(--font-note);
+  font-size: var(--font-regular);
   box-shadow: 0 0 0 1.5px var(--sidebar-bg);
   /* The group avatar's soft tint, mixed over the sidebar rather than see-through
      so overlapping tiles stay clean. In light theme the icon is darkened so pale
@@ -264,10 +264,10 @@
 }
 
 .nav-group-tile--one {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border-radius: var(--radius-small);
-  font-size: var(--font-xlarge);
+  font-size: var(--font-heading);
 }
 
 /* Unread notifications on the bell. Dark digits in dark theme and a deeper
@@ -330,6 +330,23 @@
 @keyframes sidebar-sync-pulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.45; }
+}
+
+/* The shortest window has no room between the buttons. Their tiles stay 6px apart. */
+@media (max-height: 500px) {
+  .sidebar {
+    padding: 8px 0 6px;
+  }
+
+  .sidebar-logo,
+  .sidebar-divider {
+    margin-bottom: 6px;
+  }
+
+  .sidebar-nav,
+  .sidebar-bottom {
+    gap: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

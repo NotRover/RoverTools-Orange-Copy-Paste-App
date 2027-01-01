@@ -108,7 +108,7 @@ export const PopupLayoutRow: React.FC<{ popup: "copy" | "paste" }> = ({ popup })
 
   return (
     <div className="ui-row ui-row--stack">
-      <div className="ui-row-header">
+      <div className="ui-row-header popup-layout-head">
         <RowInfo label="Layout" changed={layout !== DEFAULT_LAYOUTS[popup]} />
         <Segmented
           label={`Layout of the ${popup} popup`}

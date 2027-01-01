@@ -1,7 +1,7 @@
-/*  Settings screen — shared screen shell, its section list and the page header.
+/*  Settings screen — shared screen shell, and its section list.
     Rows, buttons and fields come from src/design.
-    AccountScreen.tsx imports this file for the .settings-screen scroll shell
-    and its two columns. */
+    AccountScreen.tsx and GuideScreen.tsx import this file for the .settings-screen
+    scroll shell and its two columns. */
 
 .settings-screen {
   flex: 1;
@@ -152,39 +152,6 @@
   display: block;
 }
 
-/* ── Page header (shared: scr-*) ───────────────────────────────── */
-
-.scr-head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.scr-eyebrow {
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--accent);
-}
-
-.scr-title {
-  margin: 0;
-  font-size: var(--font-title);
-  font-weight: var(--weight-bold);
-  letter-spacing: -0.3px;
-  color: var(--text);
-}
-
-.scr-subtitle {
-  margin: 0;
-  font-size: var(--font-large);
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
 /* ── A page: its name, then blocks of joined tiles ─────────────── */
 
 .set-section {
@@ -225,33 +192,6 @@
 
 .settings-layout--search .set-section-name {
   min-height: 0;
-}
-
-/* The heading of a group of rows on the Shortcuts screen. */
-.set-section-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.set-section-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-small);
-  color: var(--accent);
-  background: var(--accent-dim);
-  flex-shrink: 0;
-}
-
-.set-section-title {
-  margin: 0;
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  letter-spacing: -0.1px;
-  color: var(--text-secondary);
 }
 
 /* One button per sound. */

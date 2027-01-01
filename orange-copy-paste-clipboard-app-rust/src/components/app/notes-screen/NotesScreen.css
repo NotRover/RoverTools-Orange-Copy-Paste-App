@@ -90,6 +90,8 @@
 }
 
 .ns-grid {
+  /* The centered layouts would otherwise be as narrow as their text. */
+  width: 100%;
   padding: 8px 14px 14px;
   columns: 2;
   column-gap: 10px;

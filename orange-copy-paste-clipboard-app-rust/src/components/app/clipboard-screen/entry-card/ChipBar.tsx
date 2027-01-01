@@ -107,9 +107,12 @@ const ChipBar: React.FC<ChipBarProps> = ({
     const chipContainer = footerChipsRef.current;
     if (!chipContainer || !hasOptional) return;
 
+    // Not the rectangle on screen: that one grows with the card under the pointer.
+    const widthOf = (node: HTMLElement | null): number => (node ? node.offsetWidth + 1 : 0);
+
     const ownerNode = ownerMeasureRef.current;
     const ownerWidth = ownerNode
-      ? Math.ceil(ownerNode.getBoundingClientRect().width) + CHIP_GAP_PX
+      ? widthOf(ownerNode) + CHIP_GAP_PX
       : 0;
     const containerWidth = chipContainer.clientWidth - ownerWidth;
     if (containerWidth <= 0) {
@@ -117,9 +120,6 @@ const ChipBar: React.FC<ChipBarProps> = ({
       setVisibleLabelCount(0);
       return;
     }
-
-    const widthOf = (node: Element | null): number =>
-      node ? Math.ceil(node.getBoundingClientRect().width) : 0;
 
     // Type chip always visible
     const typeWidth = widthOf(typeMeasureRef.current);

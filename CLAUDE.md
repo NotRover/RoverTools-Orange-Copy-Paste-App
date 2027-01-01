@@ -84,8 +84,8 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `components/app/notes-screen/NotesScreen.tsx` — notes CRUD/editor, grouping, bulk actions.
 - `components/app/groups-screen/GroupsScreen.tsx` — Groups: shared feed, create/join, invites, members, per-group auto-copy and send filters.
 - `components/app/account-screen/AccountScreen.tsx` — sync auth (login/signup/Google), cloud sync mode (realtime/manual), devices/presence, storage. No sharing UI - that lives on the Groups screen.
-- `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the shared `scr-*`/`set-section-*` styles other screens reuse.
-- `components/app/shortcuts-screen/ShortcutsScreen.tsx` — hotkey reference.
+- `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the two-pane `settings-*`/`set-*` styles Account and the guide reuse.
+- `components/app/guide-screen/GuideScreen.tsx` — picture guide to the features; its text is in `topics.tsx`, its screenshots in `public/guide/`.
 - `components/paste-popup/PastePopup.tsx`, `components/copy-popup/CopyPopup.tsx` — quick-paste + capture popups.
 - `types.ts` — shared TS types (entries, notes, sync/group/session/device shapes).
 
@@ -177,7 +177,7 @@ What you need before you have read any of it — shapes and prohibitions, no val
 - Tauri commands return `Result<T, String>` — surface errors as strings, don't panic in command paths.
 - Rust → Frontend: events are namespaced `domain:event` in kebab-case (`clipboard:new-entry`, `sync:history-merged`, `sync:status-changed`). Match that shape for new events and update both sides together.
 - Shared TS shapes live in `src/types.ts`; keep them in sync with the serde structs they mirror.
-- Screens keep their own CSS next to the component; buttons, fields, switches and rows come from `src/design/`, and the shared page header from `settings-screen/SettingsScreen.css`.
+- Screens keep their own CSS next to the component; buttons, fields, switches and rows come from `src/design/`, and the shared two-pane layout from `settings-screen/SettingsScreen.css`.
 
 ### Design system (client app)
 

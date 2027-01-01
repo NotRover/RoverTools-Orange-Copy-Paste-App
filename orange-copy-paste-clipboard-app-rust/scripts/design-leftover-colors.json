@@ -10,6 +10,5 @@
   "src/components/copy-popup/copyPopup.css": 2,
   "src/components/entry-types/entryTypes.css": 12,
   "src/components/entry-types/fileEntryList.css": 23,
-  "src/components/notifications/notification.css": 3,
-  "src/components/splash/splash.css": 15
+  "src/components/notifications/notification.css": 3
 }
