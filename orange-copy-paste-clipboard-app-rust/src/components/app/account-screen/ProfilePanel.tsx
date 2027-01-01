@@ -59,11 +59,11 @@ const ItemsInfo: React.FC = () => (
 /** Who is signed in, how syncing stands and how full the account is. */
 export const ProfilePanel: React.FC<{
   user: SyncUser;
-  status: { kind: string; label: string };
+  status: { kind: string; label: string; tip?: string };
   /** The paid plan's name, if there is one. */
   plan: string | null;
   /** Lines under the status. The ones with `warn` need the user's attention. */
-  notes: { text: string; warn?: boolean }[];
+  notes: { text: string; warn?: boolean; tip?: string }[];
   /** Null until the server has answered once. */
   quota: SyncQuota | null;
   refreshing: boolean;
@@ -102,11 +102,13 @@ export const ProfilePanel: React.FC<{
       <h2 className="acct-name" title={name}>
         {name}
       </h2>
-      <p className={`acct-status acct-status--${status.kind}`}>{status.label}</p>
+      <p className={`acct-status acct-status--${status.kind}`}>
+        <span data-tooltip={status.tip}>{status.label}</span>
+      </p>
       {plan && <p className="acct-note">{plan} plan</p>}
       {notes.map((n) => (
         <p key={n.text} className={`acct-note${n.warn ? " acct-note--warn" : ""}`}>
-          {n.text}
+          <span data-tooltip={n.tip}>{n.text}</span>
         </p>
       ))}
 

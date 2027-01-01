@@ -59,7 +59,7 @@ const ClipEmbedView: React.FC<NodeViewProps> = ({ node }) => {
           <AttachmentCard
             kind={entryKind(entry)}
             title={entryTitle(entry)}
-            meta={entryMeta(entry)}
+            {...entryMeta(entry)}
             actions={[copyAction(() => copy(entry.id), copied === entry.id)]}
           >
             <EntryBody entry={entry} />

@@ -692,60 +692,12 @@
   right: 0;
   top: calc(100% + 4px);
   min-width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-regular);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  padding: 3px;
-  gap: 1px;
   z-index: 100;
+}
+
+.ui-select-list > .ui-float-tile {
   max-height: 230px;
   overflow-y: auto;
-  animation: uiSelectIn var(--speed-fast) ease;
-}
-
-@keyframes uiSelectIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.ui-select-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: inherit;
-  font-size: var(--font-large);
-  font-weight: var(--weight-medium);
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-small);
-  padding: 6px 10px;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-  white-space: nowrap;
-}
-
-.ui-select-option:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.ui-select-option.active {
-  color: var(--accent);
-  background: var(--accent-dim);
 }
 
 /* ── Switch, and the ones under it ─────────────────────────────── */
@@ -941,10 +893,9 @@
   padding: 8px 8px 12px;
   text-align: left;
   white-space: normal;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xlarge);
-  box-shadow: var(--shadow);
+  background: var(--tile);
+  border-radius: var(--radius-tile);
+  filter: drop-shadow(var(--shadow-float));
 }
 
 .ui-info-card--open {

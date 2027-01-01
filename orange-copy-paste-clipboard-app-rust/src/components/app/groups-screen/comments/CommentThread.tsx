@@ -11,13 +11,14 @@ import { listen } from "@tauri-apps/api/event";
 import { TrashIcon, SendIcon, CloseIcon } from "../../../icons";
 
 import type { GroupComment, GroupMember } from "../../../../types";
-import { timeAgo } from "../../../../types";
+import { timeAgo, whenText } from "../../../../types";
 import { userError } from "../../../../userError";
 import { UserAvatar } from "../../../UserAvatar";
 import { IconButton } from "../../../../design/Button";
 import { deferDestructive, toastError } from "../../toast/toastBus";
 import { usePendingRemovals } from "../../../../hooks/pendingRemoval";
 import { commentsKey, kept, useKept } from "../../../../kept";
+import { MenuItem } from "../../../../design/Menu";
 import "./CommentThread.css";
 
 /** A mention as it is written into the body: `@[Ada Lovelace](uuid)`.
@@ -331,31 +332,30 @@ const Composer: React.FC<{
   return (
     <div className="cmt-composer">
       {picking && (
-        <div className="cmt-picker" role="listbox">
+        <div className="cmt-picker ui-float ui-float-tile" role="listbox">
           {candidates.map((m, i) => (
-            <button
+            <MenuItem
               key={m.user_id}
-              type="button"
               role="option"
               aria-selected={i === highlight}
-              className={`cmt-picker-row${i === highlight ? " cmt-picker-row--on" : ""}`}
+              at={i === highlight}
+              icon={
+                <UserAvatar
+                  className="cmt-avatar cmt-avatar--sm"
+                  url={m.avatar_url}
+                  label={m.display_name || ""}
+                  glyphSize="small"
+                />
+              }
+              end={m.online && <span className="cmt-online" aria-label="Online" />}
               onMouseEnter={() => setHighlight(i)}
               onMouseDown={(e) => {
                 e.preventDefault();
                 insert(m);
               }}
             >
-              <UserAvatar
-                className="cmt-avatar cmt-avatar--sm"
-                url={m.avatar_url}
-                label={m.display_name || ""}
-                glyphSize="small"
-              />
-              <span className="cmt-picker-name">
-                {m.display_name || "Member"}
-              </span>
-              {m.online && <span className="cmt-online" aria-label="Online" />}
-            </button>
+              {m.display_name || "Member"}
+            </MenuItem>
           ))}
         </div>
       )}
@@ -601,9 +601,9 @@ const CommentThread: React.FC<{
         <span className="cmt-head-title">Comments</span>
         {shown.length > 0 && <span className="cmt-head-n">{shown.length}</span>}
         {onClose && (
-          <button className="cmt-close" onClick={onClose} aria-label="Close">
+          <IconButton className="cmt-close" label="Close" onClick={onClose}>
             <CloseIcon size="small" />
-          </button>
+          </IconButton>
         )}
       </div>
 
@@ -644,7 +644,9 @@ const CommentThread: React.FC<{
                 <div className="cmt-main">
                   <div className="cmt-meta">
                     <span className="cmt-author">{name}</span>
-                    <span className="cmt-time">{timeAgo(c.created_at)}</span>
+                    <span className="cmt-time" data-tooltip={whenText("Sent", c.created_at)}>
+                      {timeAgo(c.created_at)}
+                    </span>
                     {(c.is_mine || isOwner) && (
                       <IconButton
                         className="cmt-del"

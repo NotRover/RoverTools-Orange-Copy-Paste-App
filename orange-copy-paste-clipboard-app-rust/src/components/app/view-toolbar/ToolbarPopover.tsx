@@ -5,6 +5,7 @@
 // it is the open one.
 
 import React, { useEffect, useLayoutEffect, useRef } from "react";
+import { MenuTile } from "../../../design/Menu";
 import "./view-toolbar.css";
 
 /** Kept free between a panel and the edge of the open item. */
@@ -20,8 +21,7 @@ interface ToolbarPopoverProps {
   trigger: React.ReactNode;
   /** Which edge of the trigger the panel lines up with. */
   align?: "left" | "right";
-  /** `vt-popover--menu` for a column of rows, `vt-popover--panel` for a card
-   *  with its own layout. Extra classes size the specific panel. */
+  /** Sizes the surface that holds the children. */
   panelClassName?: string;
   children: React.ReactNode;
 }
@@ -90,26 +90,15 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
       {open && (
         <div
           ref={panelRef}
-          className={`vt-popover vt-popover--${align}${
-            panelClassName ? " " + panelClassName : ""
-          }`}
+          className={`vt-popover vt-popover--${align} ui-float`}
         >
-          {children}
+          <div className="ui-float-tiles">
+            <MenuTile className={panelClassName}>{children}</MenuTile>
+          </div>
         </div>
       )}
     </div>
   );
 };
-
-/** One row of a `vt-popover--menu`. */
-export const MenuItem: React.FC<
-  React.ComponentProps<"button"> & { active?: boolean }
-> = ({ active, ...rest }) => (
-  <button
-    type="button"
-    className={`vt-popover-item${active ? " vt-popover-item--active" : ""}`}
-    {...rest}
-  />
-);
 
 export default ToolbarPopover;

@@ -7,8 +7,9 @@ import {
   isImageFile,
   resolveImageSrc,
   thumbSrc,
+  timeAgo,
+  whenText,
 } from "../../types";
-import { sharedNow } from "../../clock";
 import type { PasteLayout } from "../../popupLayouts";
 import { Button, IconButton, JoinedButtons } from "../../design/Button";
 import { IconSwitch } from "../../design/Fields";
@@ -85,14 +86,6 @@ export interface PastePopupViewProps {
   onTyping: (typing: boolean) => void;
   onTogglePreview: () => void;
   onClose: () => void;
-}
-
-function age(ts: number): string {
-  const diff = sharedNow() - ts;
-  if (diff < 60_000) return "now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
-  return `${Math.floor(diff / 86_400_000)}d`;
 }
 
 /** The number key that pastes an item. Nothing with the keyboard controls off. */
@@ -284,7 +277,8 @@ const Item = memo<ItemProps>((props) => {
 });
 
 const ItemBody: React.FC<ItemProps> = ({ entry, index, layout, selected, previewOpen, peek, keys, on }) => {
-  const ago = age(entry.timestamp);
+  const ago = timeAgo(entry.timestamp);
+  const when = whenText("Copied", entry.timestamp);
   if (layout === "preview") {
     return (
       <>
@@ -293,7 +287,7 @@ const ItemBody: React.FC<ItemProps> = ({ entry, index, layout, selected, preview
         <span className="pp-title pop-cut">{entryLine(entry)}</span>
         {entry.secret && <SecretLine entry={entry} peek={false} />}
         <Pinned entry={entry} />
-        <span className="pp-age">{ago}</span>
+        <span className="pp-age" data-tooltip={when}>{ago}</span>
       </>
     );
   }
@@ -310,7 +304,7 @@ const ItemBody: React.FC<ItemProps> = ({ entry, index, layout, selected, preview
           ) : (
             <>
               <EntryIcon entry={entry} size="small" />
-              <span className="pp-age pop-grow">{ago}</span>
+              <span className="pp-age pop-grow"><span data-tooltip={when}>{ago}</span></span>
               <Pinned entry={entry} />
             </>
           )}
@@ -324,7 +318,7 @@ const ItemBody: React.FC<ItemProps> = ({ entry, index, layout, selected, preview
       <div className="pop-grow">
         <div className="pp-title pop-cut">{entryLine(entry)}</div>
         <div className="pop-facts">
-          {typeName(entry)}, {ago}
+          <span data-tooltip={when}>{typeName(entry)}, {ago}</span>
           {entry.secret && <SecretLine entry={entry} peek={peek} />}
           <Pinned entry={entry} />
         </div>

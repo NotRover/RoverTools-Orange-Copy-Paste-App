@@ -115,32 +115,19 @@
 
 /* ── Popover ── */
 
-.sbacct-pop {
+.sbacct-pop.ui-float-tile {
   position: fixed;
   z-index: 1000;
-  width: 268px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow);
+  gap: 11px;
+  width: 276px;
+  padding: 12px;
   transform-origin: bottom left;
-  animation: sbacct-pop-in var(--speed-fast) var(--ease-out);
-}
-
-@keyframes sbacct-pop-in {
-  from { opacity: 0; transform: scale(0.95) translateX(-4px); }
-  to { opacity: 1; transform: none; }
 }
 
 .sbacct-pop-who {
   display: flex;
   align-items: center;
   gap: 10px;
-  min-width: 0;
 }
 
 .sbacct-pop-names {
@@ -177,16 +164,14 @@
 .sbacct-pop-section {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
   font-size: var(--font-regular);
   color: var(--text-secondary);
 }
 
 .sbacct-pop-heading {
-  font-size: var(--font-small);
+  font-size: var(--font-note);
   font-weight: var(--weight-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
   color: var(--text-muted);
 }
 
@@ -339,8 +324,9 @@
 
 .sbacct-usage-fill--high { background: var(--amber); }
 
-.sbacct-pop-hint {
-  margin-top: -2px;
+.sbacct-pop-foot {
+  display: flex;
+  flex-direction: column;
   font-size: var(--font-note);
   color: var(--text-muted);
 }

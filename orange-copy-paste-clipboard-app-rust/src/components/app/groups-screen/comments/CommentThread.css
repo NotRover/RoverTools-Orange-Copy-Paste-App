@@ -1,27 +1,26 @@
-/* Comments on an entry shared into a group.
-   Lives at the bottom of the detail panel, below the content it is about. */
+/* Comments on an entry shared into a group, in a panel of their own. Its surface is
+   in design/floating.css. */
 
+/* Nothing here is clipped: the mention list floats above the box it is typed in and
+   may reach past the panel's own edge. The list of comments clips itself. */
 .cmt-thread {
   display: flex;
+  flex: 1;
   flex-direction: column;
-  gap: 8px;
-  margin-top: 18px;
-  padding-top: 14px;
-  border-top: 1px solid var(--border);
+  min-height: 0;
 }
 
 .cmt-head {
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 6px;
+  padding: 3px 4px 3px 9px;
 }
 
 .cmt-head-title {
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-secondary);
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
 }
 
 .cmt-head-n {
@@ -33,6 +32,7 @@
 
 .cmt-note {
   margin: 0;
+  padding: 8px 9px 12px;
   font-size: var(--font-regular);
   color: var(--text-muted);
 }
@@ -127,7 +127,7 @@
   position: absolute;
   top: 0;
   right: 0;
-  background: var(--surface);
+  background: var(--tile);
   opacity: 0;
   transform: scale(0.85);
   transition:
@@ -149,7 +149,7 @@
    destructive the moment it is hovered reads as a warning about the comment. */
 .ui-btn.cmt-del:hover:not(:disabled),
 .ui-btn.cmt-del:focus-visible {
-  background: var(--danger-dim);
+  background: var(--danger-fill);
   color: var(--danger);
 }
 
@@ -182,19 +182,18 @@
 
 .cmt-composer {
   position: relative;
-  display: flex;
-  flex-direction: column;
-  margin-top: 4px;
+  flex-shrink: 0;
+  padding: 4px;
 }
 
 .cmt-input-row {
   display: flex;
   align-items: flex-end;
   gap: 6px;
-  border: 1px solid var(--border-light);
+  border: 1px solid transparent;
   border-radius: var(--radius-large);
-  background: var(--bg);
-  padding: 6px 6px 6px 9px;
+  background: var(--fill);
+  padding: 5px 5px 5px 9px;
   transition: border-color var(--speed-fast) ease;
 }
 
@@ -266,40 +265,13 @@
   left: 0;
   right: 0;
   z-index: 20;
-  max-height: 168px;
+  max-height: 158px;
   overflow-y: auto;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-large);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  padding: 3px;
 }
 
-.cmt-picker-row {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 5px 7px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-regular);
-  text-align: left;
-  cursor: pointer;
-}
-
-.cmt-picker-row--on {
-  background: var(--accent-dim);
-}
-
-.cmt-picker-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+/* It covers the comments, so it keeps a shadow of its own inside the panel. */
+.cmt-composer .cmt-picker.ui-float {
+  filter: drop-shadow(var(--shadow-float));
 }
 
 .cmt-online {
@@ -318,10 +290,9 @@
   flex: 1;
   min-height: 0;
   max-height: 240px;
+  padding: 6px 9px 10px;
   overflow-y: auto;
   overscroll-behavior: contain;
-  margin-right: -4px;
-  padding-right: 4px;
 }
 
 .cmt-more {
@@ -330,7 +301,7 @@
   padding: 4px 0;
   border: none;
   border-radius: var(--radius-regular);
-  background: var(--surface-hover);
+  background: var(--fill);
   color: var(--text-secondary);
   font-size: var(--font-note);
   cursor: pointer;
@@ -355,21 +326,6 @@
 
 .cmt-close {
   margin-left: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.cmt-close:hover {
-  background: var(--surface-hover);
-  color: var(--text);
 }
 
 /* Same bar the feed and the group panel draw: 4px, no track, a thumb in the

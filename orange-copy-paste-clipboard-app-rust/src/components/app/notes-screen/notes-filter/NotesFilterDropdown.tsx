@@ -4,15 +4,14 @@ import type { Note, Group } from "../../../../types";
 import { useSticky, useStickySet } from "../../../../hooks/useSticky";
 import { FilterIcon, PinIcon } from "../../../icons";
 import {
-  CardDivider,
-  ChipRow,
   CloudSection,
   DateSection,
   FilterCardShell,
-  FilterChip,
+  FilterSection,
   LabelChips,
-  OwnerChips,
-  SectionLabel,
+  OwnerTiles,
+  QuickTile,
+  QuickTiles,
   dateWindow,
 } from "../../clipboard-screen/search-filter/FilterParts";
 import type {
@@ -322,10 +321,10 @@ export function useNotesFilter(
       if (ownerFilter === "mine") out.push("Mine");
       else if (ownerFilter === "others") out.push("From others");
       if (cloudFilter !== "any") {
-        out.push(cloudFilter === "in" ? "In cloud" : "Local only");
+        out.push(cloudFilter === "in" ? "In cloud" : "Not in cloud");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not in a group");
       }
       for (const s of cloud.groups) {
         if (selectedGroupIds.has(s.id)) out.push(s.name);
@@ -426,10 +425,7 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
           total={nf.totalCount}
           activeCount={nf.activeFilterCount}
           onClear={nf.clearAll}
-          compact
-          /* Cloud is the tall section, so it takes the second column on its own
-           with the short date row under it; the labels chips balance it in
-           the first. Signed out there is no cloud, so it stays one column. */
+          onClose={() => nf.setFiltersOpen(false)}
           secondary={
             nf.cloud?.signedIn ? (
               <>
@@ -441,7 +437,6 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
                   setShareFilter={nf.setShareFilter}
                   selectedGroupIds={nf.selectedGroupIds}
                   toggleGroup={nf.toggleGroupFilter}
-                  count={nf.sectionCounts.cloud}
                   counts={{
                     inCloud: nf.optionCounts.inCloud,
                     localOnly: nf.optionCounts.localOnly,
@@ -450,25 +445,22 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
                     groups: nf.optionCounts.groups,
                   }}
                 />
-
-                <CardDivider />
-                {dateSection}
               </>
             ) : undefined
           }
         >
-          <div className="cs-card-section">
-            <SectionLabel name="Quick" count={nf.sectionCounts.quick} />
-            <ChipRow>
-              <FilterChip
+          <FilterSection name="Quick" count={nf.sectionCounts.quick}>
+            <QuickTiles>
+              <QuickTile
                 label="Pinned"
                 on={nf.pinnedOnly}
                 onToggle={() => nf.setPinnedOnly((v) => !v)}
                 count={nf.optionCounts.pinned}
+                hue="var(--accent)"
                 icon={<PinIcon size="regular" />}
               />
               {nf.cloud?.signedIn && (
-                <OwnerChips
+                <OwnerTiles
                   value={nf.ownerFilter}
                   set={nf.setOwnerFilter}
                   counts={{
@@ -477,34 +469,20 @@ const NotesFilterDropdown: React.FC<NotesFilterDropdownProps> = ({
                   }}
                 />
               )}
-            </ChipRow>
-          </div>
+            </QuickTiles>
+          </FilterSection>
+
+          {dateSection}
 
           {availableLabels.length > 0 && (
-            <>
-              <CardDivider />
-              <div className="cs-card-section">
-                <SectionLabel
-                  name="Labels"
-                  count={nf.sectionCounts.labels}
-                  hint="any label"
-                />
-                <LabelChips
-                  labels={availableLabels}
-                  selected={nf.selectedLabels}
-                  onToggle={nf.toggleLabel}
-                  counts={nf.optionCounts.labels}
-                />
-              </div>
-            </>
-          )}
-
-          {/* One column: date has nowhere else to go. */}
-          {!nf.cloud?.signedIn && (
-            <>
-              <CardDivider />
-              {dateSection}
-            </>
+            <FilterSection name="Labels" count={nf.sectionCounts.labels}>
+              <LabelChips
+                labels={availableLabels}
+                selected={nf.selectedLabels}
+                onToggle={nf.toggleLabel}
+                counts={nf.optionCounts.labels}
+              />
+            </FilterSection>
           )}
         </FilterCardShell>
       )}

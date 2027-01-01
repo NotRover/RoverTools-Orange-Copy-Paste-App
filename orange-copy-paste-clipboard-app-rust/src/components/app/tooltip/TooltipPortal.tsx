@@ -14,7 +14,7 @@ interface TipState {
 const GAP = 8;
 const SHOW_DELAY = 400; // ms before tooltip appears
 // Estimated tooltip dimensions used for boundary checks before the real element is measured
-const EST_H = 24;
+const EST_H = 27;
 const EST_W = 120;
 
 /**

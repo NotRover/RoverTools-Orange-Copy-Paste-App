@@ -24,7 +24,11 @@ body {
   gap: 5px;
   padding: 8px 14px;
   margin: 6px;
-  border-radius: var(--radius-large);
+  border-radius: var(--radius-tile);
+  color: var(--text);
+  background: var(--tile);
+  /* Close, since the window it is drawn in ends 6px away. */
+  box-shadow: var(--shadow-sm);
   font-family: var(--family-ui);
   font-size: var(--font-large);
   white-space: nowrap;
@@ -60,22 +64,6 @@ body {
   font-size: var(--font-regular);
   line-height: 1.35;
   opacity: 0.65;
-}
-
-/* Dark theme */
-.cn-container[data-theme="dark"] {
-  background: rgba(28, 28, 30, 0.92);
-  color: #e0e0e0;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.5);
-}
-
-/* Light theme */
-.cn-container[data-theme="light"] {
-  background: rgba(255, 255, 255, 0.95);
-  color: #333;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.12);
 }
 
 .cn-container svg {

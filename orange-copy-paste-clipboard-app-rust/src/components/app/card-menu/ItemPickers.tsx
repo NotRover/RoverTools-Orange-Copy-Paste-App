@@ -1,5 +1,6 @@
 import React from "react";
-import type { Group } from "../../../types";
+import { labelColor, type Group } from "../../../types";
+import { groupLook } from "../../../looks";
 import { MemberFaces } from "../groups-screen/MemberFaces";
 import { GroupAvatar } from "../groups-screen/GroupAvatar";
 import type { GroupPeople } from "../../../hooks/useGroupPeople";
@@ -35,6 +36,7 @@ export const LabelPicker: React.FC<{
       name,
       active: picked.includes(name),
       mark: <LabelIcon name={name} />,
+      hue: labelColor(name).fg,
       onPick: () => onToggle(name),
     }))}
     emptyText="No labels yet. Type a name to add one."
@@ -63,6 +65,7 @@ export const GroupPicker: React.FC<{
       key: group.id,
       name: group.name,
       active: picked.includes(group.id),
+      hue: groupLook(group.id, group.icon, group.color).color.fill,
       mark: (
         <GroupAvatar id={group.id} icon={group.icon} color={group.color} size="sm" />
       ),

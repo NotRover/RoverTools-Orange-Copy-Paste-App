@@ -20,7 +20,7 @@ import {
 } from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
-import type { AppNotification, NotificationKind } from "../../../types";
+import { timeAgo, type AppNotification, type NotificationKind, whenText } from "../../../types";
 import { isNotice } from "../notices/notice";
 import { Button, IconButton } from "../../../design/Button";
 import "./NotificationsPopout.css";
@@ -78,12 +78,7 @@ function dayLabel(ms: number): string {
 }
 
 function relativeTime(ms: number): string {
-  const secs = Math.max(0, Math.round((sharedNow() - ms) / 1000));
-  if (secs < 60) return "Just now";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} hr ago`;
+  if (sharedNow() - ms < DAY_MS) return timeAgo(ms);
   return new Date(ms).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -421,7 +416,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                     <p className="ntf-row-title">{n.title}</p>
                     {n.body && <p className="ntf-row-sub">{n.body}</p>}
                     <p className="ntf-row-meta">
-                      {relativeTime(n.created_at)}
+                      <span data-tooltip={whenText("Received", n.created_at)}>
+                        {relativeTime(n.created_at)}
+                      </span>
                       {n.resolved && (
                         <span className="ntf-resolved">{n.resolved}</span>
                       )}

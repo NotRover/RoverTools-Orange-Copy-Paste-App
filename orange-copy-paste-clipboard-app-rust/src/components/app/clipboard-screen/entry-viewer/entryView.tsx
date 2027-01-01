@@ -12,6 +12,7 @@ import React, {
   useState,
 } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import type { Fact } from "../../view-toolbar/ViewToolbar";
 import type { ClipboardEntry } from "../../../../types";
 import {
   deriveDisplayKind,
@@ -23,6 +24,7 @@ import {
   isImageFile,
   isVideoFile,
   resolveImageSrc,
+  whenText,
 } from "../../../../types";
 import { sanitizeHtml } from "../sanitize-html";
 import { FileEntryList } from "../../../entry-types/FileEntryList";
@@ -96,10 +98,16 @@ function absoluteTime(ts: number): string {
 }
 
 /** The second line of the head. The last ones go when there is no room. */
-export const entryFacts = (entry: ClipboardEntry, relTime: string): string[] =>
-  [mediaName(entry), absoluteTime(entry.timestamp), relTime, ...entryCounts(entry)].filter(
-    (fact): fact is string => !!fact,
-  );
+export const entryFacts = (entry: ClipboardEntry, relTime: string): Fact[] => {
+  const tip = whenText("Copied", entry.timestamp);
+  const facts = [
+    mediaName(entry),
+    { text: absoluteTime(entry.timestamp), tip },
+    { text: relTime, tip },
+    ...entryCounts(entry),
+  ];
+  return facts.filter((fact): fact is Fact => !!fact);
+};
 
 // -- Bodies, one per kind ----------------------------------------------
 

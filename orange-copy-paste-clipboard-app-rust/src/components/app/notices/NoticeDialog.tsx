@@ -5,6 +5,7 @@ import type { AppNotification } from "../../../types";
 import FormattedText from "./FormattedText";
 import "../../common/ConfirmDeleteDialog.css";
 import { Button } from "../../../design/Button";
+import "../../../design/floating.css";
 import "./notices.css";
 
 /** A notice in full. A critical one closes only by its button. */
@@ -72,7 +73,7 @@ const NoticeDialog: React.FC<{ notice: AppNotification; onClose: () => void }> =
         if (!critical && e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="notice-card" style={ready ? undefined : { visibility: "hidden" }}>
+      <div className="notice-card ui-float ui-float-tile" style={ready ? undefined : { visibility: "hidden" }}>
         <div className="notice-scroll">
           {image && <img className="notice-image" src={image} alt="" />}
           <h2 id="notice-title" className="notice-title">{title}</h2>

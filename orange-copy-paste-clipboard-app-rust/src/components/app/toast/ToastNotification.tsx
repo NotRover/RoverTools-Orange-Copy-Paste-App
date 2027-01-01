@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from "react";
 import { Button } from "../../../design/Button";
+import "../../../design/floating.css";
 import "./ToastNotification.css";
 
 // Types 
@@ -52,7 +53,7 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
   }, [duration]);
 
   return (
-    <div className="toast" role="status" aria-live="polite">
+    <div className="toast ui-float ui-float-tile" role="status" aria-live="polite">
       {/* Message row */}
       <span className="toast-msg">
         {icon && <span className="toast-icon">{icon}</span>}
@@ -61,7 +62,7 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
 
       {/* Action button */}
       {action && (
-        <Button kind="quiet" size="small" className="toast-action" onClick={action.onClick}>
+        <Button kind="quiet" size="regular" className="toast-action" onClick={action.onClick}>
           {action.icon}
           {action.label}
         </Button>
@@ -69,7 +70,7 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
 
       {/* Timer bar — hidden when duration is 0 */}
       {duration > 0 && (
-        <div
+        <span
           className="toast-bar"
           style={{ animationDuration: `${duration}ms` }}
         />

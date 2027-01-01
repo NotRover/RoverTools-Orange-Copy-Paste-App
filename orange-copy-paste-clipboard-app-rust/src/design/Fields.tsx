@@ -1,6 +1,7 @@
 import React, { useRef, useState } from "react";
 import { useClickOutside } from "../hooks/useClickOutside";
-import { CheckIcon, ChevronDownIcon, CloseIcon, SearchIcon } from "../components/icons";
+import { ChevronDownIcon, CloseIcon, SearchIcon } from "../components/icons";
+import { MenuItem, MenuTile } from "./Menu";
 import "./controls.css";
 
 /** A one-line text box. `mono` is for text that is copied exactly, such as a
@@ -194,21 +195,21 @@ export function Select<T extends string | number>({
         <ChevronDownIcon className="ui-select-chevron" />
       </button>
       {open && (
-        <div className="ui-select-list">
-          {options.map((o) => (
-            <button
-              key={o}
-              type="button"
-              className={`ui-select-option${o === value ? " active" : ""}`}
-              onClick={() => {
-                onChange(o);
-                setOpen(false);
-              }}
-            >
-              {o}
-              {o === value && <CheckIcon size="small" />}
-            </button>
-          ))}
+        <div className="ui-select-list ui-float ui-float-tiles">
+          <MenuTile>
+            {options.map((o) => (
+              <MenuItem
+                key={o}
+                chosen={o === value}
+                onClick={() => {
+                  onChange(o);
+                  setOpen(false);
+                }}
+              >
+                {o}
+              </MenuItem>
+            ))}
+          </MenuTile>
         </div>
       )}
     </div>

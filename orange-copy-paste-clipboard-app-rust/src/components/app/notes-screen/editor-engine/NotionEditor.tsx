@@ -521,7 +521,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 className="ee-table-handle-btn"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => runTableCommand("addRow")}
-                title="Add row below"
+                data-tooltip="Add row below"
               >
                 + Row
               </button>
@@ -531,7 +531,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 className="ee-table-handle-btn ee-table-handle-btn--del"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => runTableCommand("delRow")}
-                title="Delete current row"
+                data-tooltip="Delete current row"
               >
                 - Row
               </button>
@@ -546,7 +546,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 className="ee-table-handle-btn"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => runTableCommand("addCol")}
-                title="Add column to right"
+                data-tooltip="Add column to right"
               >
                 + Col
               </button>
@@ -556,7 +556,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 className="ee-table-handle-btn ee-table-handle-btn--del"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => runTableCommand("delCol")}
-                title="Delete current column"
+                data-tooltip="Delete current column"
               >
                 - Col
               </button>

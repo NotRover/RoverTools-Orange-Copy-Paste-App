@@ -262,7 +262,7 @@
 /* ── Color picker ────────────────────────────────────────────────── */
 
 .ns-color-picker {
-  padding: 6px;
+  padding: 9px;
 }
 
 .ns-color-grid {
@@ -303,7 +303,7 @@
 
 .ns-link-picker {
   width: 340px;
-  padding: 8px;
+  padding: 9px;
   gap: 6px;
 }
 
@@ -331,30 +331,33 @@
 .ns-ip {
   display: flex;
   flex: 1;
+  gap: 8px;
   min-height: 0;
+}
+
+.ns-ip-list-pane,
+.ns-ip-preview-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
 }
 
 /* ── Left: the list ──────────────────────────────────────────────── */
 
 .ns-ip-list-pane {
   width: 232px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
   min-height: 0;
 }
 
 .ns-ip-search-row {
-  padding: 8px;
-  border-bottom: 1px solid var(--border);
+  padding: 4px;
   flex-shrink: 0;
 }
 
 .ns-ip-list {
   flex: 1;
   overflow: hidden auto;
-  padding: 4px 5px 6px;
+  padding: 2px 0 0;
   min-height: 0;
 }
 
@@ -395,7 +398,7 @@
 }
 
 .ns-ip-row:hover {
-  background: var(--surface-hover);
+  background: var(--fill);
 }
 
 /* The highlighted row is what the preview is showing, so it needs to read
@@ -403,7 +406,7 @@
    text, no rail down the edge. */
 .ns-ip-row--on,
 .ns-ip-row--on:hover {
-  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  background: color-mix(in srgb, var(--accent) 14%, var(--tile));
 }
 
 .ns-ip-tile {
@@ -448,7 +451,7 @@
   min-width: 0;
   padding: 3px 7px 3px 5px;
   border-radius: var(--radius-small);
-  background: var(--surface-hover);
+  background: var(--fill);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
   line-height: 1.3;
@@ -479,9 +482,6 @@
 
 .ns-ip-preview-pane {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
   min-height: 0;
 }
 
@@ -489,8 +489,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  padding: 8px 10px;
-  border-bottom: 1px solid var(--border);
+  padding: 4px 6px 8px;
   flex-shrink: 0;
 }
 
@@ -513,6 +512,7 @@
   overflow: auto;
   padding: 16px;
   background: var(--bg);
+  border-radius: var(--radius-large);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -541,8 +541,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 10px;
-  border-top: 1px solid var(--border);
+  padding: 8px 4px 4px 6px;
   flex-shrink: 0;
 }
 
@@ -563,20 +562,18 @@
   .ns-ip-list-pane {
     flex: 1;
     width: auto;
-    border-right: none;
   }
 
   .ns-ip-preview-pane {
     flex: none;
     flex-direction: row;
     align-items: center;
-    border-top: 1px solid var(--border);
   }
 
   .ns-ip-head,
   .ns-ip-actions {
     flex: none;
-    border: none;
+    padding: 4px;
   }
 
   .ns-ip-actions {
@@ -592,21 +589,6 @@
 
 /* ── Export ──────────────────────────────────────────────────────── */
 
-.ns-export-menu {
-  min-width: 190px;
-  border-radius: var(--radius-large);
-}
-
-.ns-export-menu .vt-popover-item {
-  padding: 7px 11px;
-  border-radius: var(--radius-regular);
-  font-size: var(--font-regular);
-}
-
-.ns-export-menu .vt-popover-item svg {
-  opacity: 0.8;
-}
-
 .ns-export-anchor {
   position: relative;
   display: inline-flex;
@@ -617,17 +599,13 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  padding: 5px 11px;
-  border-radius: var(--radius-regular);
-  background: var(--surface);
-  border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--border));
-  color: var(--accent);
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
+  padding: 7px 12px;
+  border-radius: var(--radius-large);
+  background: var(--tile);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   white-space: nowrap;
-  box-shadow: var(--shadow);
   pointer-events: none;
-  animation: vtDropIn var(--speed-regular) ease-out;
   z-index: 250;
 }
 

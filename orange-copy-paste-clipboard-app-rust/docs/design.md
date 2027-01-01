@@ -13,7 +13,8 @@ The named colors, sizes and shared controls the app is drawn with, what each one
 |---|---|
 | `src/design/tokens.css` | Every named color, size and timing, for both themes. Each window imports it first |
 | `src/design/controls.css` | How the shared controls look. Their classes start with `ui-` |
-| `src/design/Button.tsx`, `Fields.tsx`, `Info.tsx`, `Rows.tsx` | The shared controls |
+| `src/design/floating.css` | How everything that opens over the page looks: menus, popovers, dialogs, toasts |
+| `src/design/Button.tsx`, `Fields.tsx`, `Info.tsx`, `Menu.tsx`, `Rows.tsx` | The shared controls |
 | `src/design/gallery.html` | A page that shows all of it in both themes. Development only |
 | `scripts/design-check.mjs` | The check in section 6 |
 
@@ -28,6 +29,7 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 | `--bg` | The page behind everything |
 | `--surface`, `--surface-hover` | A card, tile or panel on the page |
 | `--surface-raised` | A control that is a tile of its own on the page, such as the buttons of the top bar |
+| `--tile` | The surface of something that floats over the page, such as a menu |
 | `--sidebar-bg` | The Groups side panels, and the sidebar in dark. The sidebar sets its own in light |
 | `--border`, `--border-light` | A line between things, and a stronger one |
 | `--text`, `--text-secondary`, `--text-muted` | Names and content, then descriptions, then what can be missed |
@@ -44,7 +46,8 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 | `--secret` | Secret entries |
 | `--clip-glow` | The edge of the entry that is on the clipboard |
 | `--sb-rail` | The track of a scrollbar |
-| `--shadow-sm`, `--shadow` | A raised card, and a popup or menu |
+| `--shadow-sm`, `--shadow` | A raised card, and around a popup or the notifications |
+| `--shadow-float` | Around a menu, popover, dialog, toast or tooltip |
 | `--shadow-edge` | Under a button or tile that stands on the page. Nothing at its sides, so the gap in a joined block stays the color of the page |
 | `--focus-ring`, `--focus-ring-soft` | The control the keyboard is on, and a field being typed in |
 
@@ -91,7 +94,7 @@ The text inside a note keeps its own sizes, which follow the editor's zoom.
 
 | Name | For |
 |---|---|
-| `--radius-tiny` | Checkboxes, bars, the inner corners of joined tiles |
+| `--radius-tiny` | Checkboxes, bars, the inner corners of joined tiles on the page |
 | `--radius-small` | Small buttons, chips, menu items |
 | `--radius-regular` | Buttons, fields, the top bar |
 | `--radius-large` | Items of a list, notices |
@@ -149,7 +152,7 @@ The icon of an item type (text, image, secret and so on) comes from `TypeIcon` i
 | `SearchField` | A box that filters what is under it. Escape or its cross empties it. `xlarge` on a full screen, `large` in a side panel |
 | `Checkbox` | Ticking items in a list or a form |
 | `CheckMark` | The same box on a card or row that takes the click itself |
-| `Segmented` | One choice out of two to four, all in view, as joined tiles with the accent sliding to the chosen one. Use `small` in a filter panel, where each choice is as wide as its words |
+| `Segmented` | One choice out of two to four, all in view, as joined tiles with the accent sliding to the chosen one. Use `small` where each choice is as wide as its words |
 | `IconSwitch` | The same as icons, in joined squares. For a layout or a kind of item |
 | `Select` | One choice out of a longer list |
 | `Block` | Joined tiles that belong together, under a heading, with a `count` beside it where one helps. `small` is for a side panel |
@@ -159,6 +162,8 @@ The icon of an item type (text, image, secret and so on) comes from `TypeIcon` i
 | `IconTile` | The gray square an icon stands on at the start of a row |
 | `RowInfo` | The name and description of a row that holds another control. `synced`, here and on `ToggleRow`, puts a gray cloud after the name of a setting that syncs. Every synced setting drawn as a row has one; the list is in [`architecture.md`](architecture.md), "Settings Sync". The Manage Labels popup has none, by choice |
 | `InfoButton` | The small "?" beside a name that needs explaining. Pointing at it, pressing it or reaching it with the keyboard opens a card with a title and one or two short sentences, and a `picture` above them where one helps. It goes beside a row that is a button, not inside it |
+| `MenuTile` | One part of a right-click menu, inside an element with `ui-float-tiles`. A popup that is not split has `ui-float` and `ui-float-tile` on the element placed on the page |
+| `MenuItem` | A row in a `MenuTile`. `chosen` is the one picked from a list and is solid orange. `on` is one of several that are on, in its own `hue`. `danger` is red. `end` holds a count or an arrow. Use `aria-disabled` with a tooltip that says why, not `disabled` |
 | `TilePicture` | A picture for an `InfoButton`: item types as tiles in their own colors, in one group or in two that differ |
 
 `Button`, `IconButton`, `TextField` and `Segmented` take a `size` of `small`, `regular` or `large`, which are the heights in section 3.
@@ -184,8 +189,12 @@ These were tried, compared and decided. A change to one of them is the user's ca
 | Note editor | Joined tiles: the name with its labels and facts on the line under it, and every action as a small button on its own surface, in three joined groups (Labels, Pin and Export; zoom and full screen; Delete alone at the end), with a word on all but the view buttons while there is room, then a tile for each kind of tool, then the page. Each kind keeps its own color and its small label above the icons. The line count is at the bottom of the page tile. Full screen is a column 920 pixels wide in the middle of the window. The tools stay on one row at the usual width, and in two rows of three when the editor is narrow | Divider lines between the parts. The labels beside the buttons. Actions behind three dots, or without a surface. A page and tools as wide as a full screen window. The line count outside the tiles. All tools in one gray. Tools that float over the page. The less used tools in one Insert menu |
 | Opened item | A clipboard entry has the tiles of the note editor, without a title: on the first line its type, its labels and where it is (in the clipboard, in a group, synced), all as chips, with the name of a picture, the date, the age and the counts on a second line under them, then the actions, then the page. Copy is first and the only one in orange, then Labels, Pin, Save and Share in view, then how it is shown, then Delete alone at the end. Only marking as a secret, renaming a secret and the cloud are behind the "...". An item opened in Groups is the same, with the actions it allows and Comment after Copy. Its chips say "Shared" or "Received", and who it came from with their picture | A bar with a divider line, and a row of chips under it. The chips, the name or the date at the bottom of the page. The type or the name as a large title. Everything on one line. Every action but Copy behind the "..." |
 | Count of the history | Joined tiles that float over the bottom right of the entries list, and only there: the icon of a type in its color with its count, then how many are pinned and saved, then the total. A count of zero is left out | A bordered pill of gray words with dots between them. Showing it over an opened item. Only the total, with the rest on hover. How many were copied today |
-| Icon and color picker | Opens on All, with the name of each topic above its icons. A chip shows one topic, and a search looks in all of them. For a group it takes the place of the settings, with Cancel and Save always in view under it, and the header shows the choice before it is saved | A picker without a way back, or one that saves on every press for a group. All icons in one grid without topic names. Pages of icons with arrows instead of scrolling |
+| Age of an item | Two short units and no "ago": 3y 2m, 1m 2d, 4d 6h, 2h 5min, and "just now" under a minute. A unit that is zero is left out. Its tooltip has the full date and time, such as "Copied Friday, January 1, 2027 at 3:20 PM" | Days alone, such as 124d. Words, such as 4 months ago |
+| Filter panel | The same on Clipboard, Notes and Groups: accent headings over blocks of joined tiles, as in Settings, in two columns whose sections start level. Everything pressed in it has one height. A switch that is on is tinted, and with none on everything shows. The date alone is a row of joined choices. How many items are left, Clear and the way out stay in its head | A row that starts with Any and does not say any of what. Columns that start their sections at different heights. A column of groups as long as the list of them |
+| Labels card | The head and orange headings of the filter panel. The labels a person made come first, as tiles in their own colors, two to a line, each with its icon, name and number of items, and a press opens it. New label is the last tile, or a button under the list once it scrolls. The built-in ones are three joined rows at the end, which do nothing when pressed. New label and an opened label are a page in the same card: name, color and icon together, with the icon beside the name showing the choice | Both kinds in one list. The built-in ones as tiles. Each of a person's own on a row, with its icon on a tinted square. Theirs as small chips. A name field that is always there, with the look only after a label exists |
+| Icon and color picker | Opens on All, with the name of each topic above its icons. Three more filters, Work, Life and Signs, hold all of them between them, and a search looks in all. For a group it takes the place of the settings, with Cancel and Save always in view under it, and the header shows the choice before it is saved | A picker without a way back, or one that saves on every press for a group. All icons in one grid without topic names. A filter for each topic. Pages of icons with arrows instead of scrolling |
 | Popups | Picked in Settings: Tiles, Preview on top or Cards, and for copy also Compact. Copy starts on Tiles and paste on Cards. White tiles and buttons on the light ground. They open and react at once. Entries stand apart with a small gap. The selected one has the light orange tint and orange name of an open group, and keeps its shape. The number keys stay a quiet gray, on a card at the left of its bottom line. Pin, Copy and Delete are one joined group, and on a card they take the place of the type and the age. A picture on a card fills it down to one slim line, and in a row of Tiles it is as tall as the row. Ten number keys, unless the keyboard controls are off | One layout for everybody. A setting for how many number keys. A wide band under pictures. A darker gray ground. A dull, brownish red for Delete. A gray shade, an orange outline, or a shadow with rounder corners on the selected entry. Entries that touch. A handle to drag them by. A bar at the bottom with the buttons of the card under the pointer, and type filters, in Cards. An orange number on the selected entry. Compact for the paste popup |
+| What opens over the page | Menus, popovers, dialogs, toasts and tooltips are one plain surface with no border, raised by one soft shadow. Space and headings keep the parts of a panel apart, not lines. Only a right-click menu is split, by a hairline between kinds of action, with Delete alone at the end. The selection bar is the one that is joined tiles with open gaps, as the top bar above it: the count, the quick actions, what opens a list, Delete, and the way out. The fill under the pointer stays inside the surface | A row of large buttons on top of the menu. Lines between actions, with a highlight from edge to edge. An icon on a colored square in every row. Borders around menus. Joined tiles with gaps that show what is behind, in any other popup. A line under a search box or a heading |
 | Notifications | Joined tiles with a large soft icon in the corner. Unread ones are raised with a bold title and a dot, read ones sink into the panel with a gray title. Marked read only when the user says so | Blue or mustard icons, borders, badges behind icons, marking read on open |
 
 ---
@@ -234,7 +243,7 @@ Every screen and popup uses the shared controls for its buttons, fields, checkbo
 | Part | Why |
 |---|---|
 | Sidebar, title bar and top bar | Their look is settled in section 5 |
-| Menus, and the action tiles of the copy popup | A list of actions, some with a color per action |
+| The action tiles of the copy popup | A color per action |
 | Chips and tabs | They filter, or name what an item has, and show a count or a label's color |
 | List rows, group cards and the sections of Settings | The whole row is the button |
 | Note editor toolbar, note title and comment box | They are part of writing |

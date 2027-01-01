@@ -8,6 +8,7 @@ import type {
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
 import { Button } from "../../../design/Button";
 import { SearchField } from "../../../design/Fields";
+import { MenuItem, MenuTile } from "../../../design/Menu";
 import { Block, OpenRow, RowInfo, ToggleRow } from "../../../design/Rows";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import { UserAvatar } from "../../UserAvatar";
@@ -88,21 +89,18 @@ const Member: React.FC<{
         {(security || onRemove) && (
           <MoreMenu label={`Actions for ${member.display_name || "this member"}`}>
             {security && (
-              <button type="button" className="card-menu-item" onClick={toggleCode}>
-                <ShieldIcon />
-                <span>{codeOpen ? "Hide security code" : "Security code"}</span>
-              </button>
+              <MenuTile>
+                <MenuItem icon={<ShieldIcon />} onClick={toggleCode}>
+                  {codeOpen ? "Hide security code" : "Security code"}
+                </MenuItem>
+              </MenuTile>
             )}
-            {security && onRemove && <div className="card-menu-separator" />}
             {onRemove && (
-              <button
-                type="button"
-                className="card-menu-item card-menu-item--danger"
-                onClick={onRemove}
-              >
-                <BlockIcon />
-                <span>Remove from group</span>
-              </button>
+              <MenuTile>
+                <MenuItem danger icon={<BlockIcon />} onClick={onRemove}>
+                  Remove from group
+                </MenuItem>
+              </MenuTile>
             )}
           </MoreMenu>
         )}

@@ -37,7 +37,7 @@ export const ItemHead: React.FC<{
   labels?: string[];
   /** Chips after the labels: where the item is, and who it came from. */
   chips?: React.ReactNode;
-  facts: string[];
+  facts: Fact[];
   /** More buttons than a note has, so their words go sooner. */
   many?: boolean;
   actions?: React.ReactNode;
@@ -92,7 +92,7 @@ const HeadLabels: React.FC<{ labels: string[] }> = ({ labels }) => {
         <ToolbarPopover
           open={open}
           onClose={close}
-          panelClassName="vt-popover--menu vt-more-labels"
+          panelClassName="vt-more-labels"
           trigger={
             <button
               type="button"
@@ -117,14 +117,20 @@ const HeadLabels: React.FC<{ labels: string[] }> = ({ labels }) => {
   );
 };
 
+/** One of the facts in a head, with a tooltip where there is more to say. */
+export type Fact = string | { text: string; tip: string };
+
 /** Counts and times, dot-separated. */
-const ToolbarFacts: React.FC<{ facts: string[] }> = ({ facts }) => (
+const ToolbarFacts: React.FC<{ facts: Fact[] }> = ({ facts }) => (
   <div className="vt-facts">
-    {facts.map((f) => (
-      <span key={f} className="vt-fact">
-        {f}
-      </span>
-    ))}
+    {facts.map((f, i) => {
+      const { text, tip } = typeof f === "string" ? { text: f, tip: undefined } : f;
+      return (
+        <span key={i} className="vt-fact" data-tooltip={tip} data-tooltip-pos="below">
+          {text}
+        </span>
+      );
+    })}
   </div>
 );
 

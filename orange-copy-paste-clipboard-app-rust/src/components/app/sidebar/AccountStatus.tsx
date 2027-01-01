@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
 import { CloudUploadIcon, HistoryIcon } from "../../icons";
-import { formatBytes, timeAgo, usagePercent } from "../../../types";
+import { ageText, formatBytes, timeAgo, usagePercent, whenText } from "../../../types";
 import type { SyncDevice, SyncIndicator, SyncStatusInfo, SyncUsage, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
 import { KEPT, useKept } from "../../../kept";
@@ -38,7 +38,7 @@ function usageTone(used: number, limit: number): string {
 /** A round trip as three rising bars and the figure. */
 function PingBadge({ ms, title }: { ms: number; title: string }) {
   return (
-    <span className={`sbacct-ping sbacct-ping--${pingQuality(ms)}`} title={title}>
+    <span className={`sbacct-ping sbacct-ping--${pingQuality(ms)}`} data-tooltip={title}>
       <span className="sbacct-ping-bars" aria-hidden>
         <i />
         <i />
@@ -52,7 +52,7 @@ function PingBadge({ ms, title }: { ms: number; title: string }) {
 function UsageBar({ label, used, limit, text }: { label: string; used: number; limit: number; text: string }) {
   const pct = Math.min(100, (used / limit) * 100);
   return (
-    <div className="sbacct-usage" title={text}>
+    <div className="sbacct-usage" data-tooltip={text}>
       <div className="sbacct-usage-row">
         <span>{label}</span>
         <span className="sbacct-usage-num">{usagePercent(used, limit)}</span>
@@ -73,28 +73,9 @@ const STATE_LABEL: Record<Exclude<SyncIndicator, "signedOut">, string> = {
   offline: "Can't reach the server",
 };
 
-/** "just now", "5 min ago". `last_synced_at` is this machine's clock, so it is
- *  measured against this machine's clock, not the server-corrected one. */
-function since(ms: number): string {
-  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (s < 30) return "just now";
-  const m = Math.floor(s / 60);
-  if (m < 1) return `${s} seconds ago`;
-  if (m < 60) return `${m} min ago`;
-  const h = Math.floor(m / 60);
-  if (h < 24) return `${h} hr ago`;
-  return `${Math.floor(h / 24)} d ago`;
-}
-
-/** The same, to go beside an icon: "now", "55s", "5m". */
-function sinceShort(ms: number): string {
-  const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (s < 30) return "now";
-  if (s < 60) return `${s}s`;
-  if (s < 3600) return `${Math.floor(s / 60)}m`;
-  if (s < 86_400) return `${Math.floor(s / 3600)}h`;
-  return `${Math.floor(s / 86_400)}d`;
-}
+/** `last_synced_at` is this machine's clock, so its age is measured against this
+ *  machine's clock, not the server-corrected one. */
+const since = (ms: number) => ageText(ms, Date.now());
 
 /** One fact about syncing: an icon, a figure if it has one, and the words
  *  in its tooltip. */
@@ -104,7 +85,7 @@ function Fact({ icon: Icon, words, children }: {
   children?: React.ReactNode;
 }) {
   return (
-    <span className="sbacct-fact" role="img" aria-label={words} title={words}>
+    <span className="sbacct-fact" role="img" aria-label={words} data-tooltip={words}>
       <Icon size="regular" />
       {children}
     </span>
@@ -207,7 +188,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   // also counts the server's own work, so it read about twice as slow.
   const ping = syncState === "offline" ? null : thisDevice?.rtt_ms;
   const lastSynced = status?.last_synced_at;
-  const syncedWords = lastSynced ? `Synced ${since(lastSynced)}` : "Not synced yet";
+  const syncedWords = lastSynced ? whenText("Synced", lastSynced) : "Not synced yet";
   const waiting = status?.pending_count ?? 0;
 
   const retry = () => {
@@ -247,7 +228,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
         pos &&
         createPortal(
           <div
-            className="sbacct-pop"
+            className="sbacct-pop ui-float ui-float-tile"
             onMouseEnter={hoverIn}
             onMouseLeave={hoverOut}
             style={{ left: pos.left, bottom: pos.bottom }}
@@ -265,7 +246,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                 <div className="sbacct-pop-name-row">
                   <span className="sbacct-pop-name">{name}</span>
                   <Fact icon={HistoryIcon} words={syncedWords}>
-                    {lastSynced ? sinceShort(lastSynced) : "-"}
+                    {lastSynced ? since(lastSynced) : "-"}
                   </Fact>
                 </div>
                 {user?.email && user.email !== name && (
@@ -283,9 +264,9 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                   className={`sbacct-dev-dot sbacct-dev-dot--${syncState}`}
                   role="img"
                   aria-label={retrying ? "Reconnecting" : label}
-                  title={retrying ? "Reconnecting" : label}
+                  data-tooltip={retrying ? "Reconnecting" : label}
                 />
-                <span className="sbacct-dev-name sbacct-dev-name--this" title={`${thisName} (this device)`}>
+                <span className="sbacct-dev-name sbacct-dev-name--this" data-tooltip={`${thisName} (this device)`}>
                   {thisName}
                 </span>
                 {waiting > 0 && (
@@ -314,8 +295,11 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
                       title={`${d.device_name}'s round trip to the sync server, last measured by the server`}
                     />
                   ) : (
-                    <span className="sbacct-dev-seen">
-                      {d.online ? "Online" : `Seen ${timeAgo(d.last_seen_at).toLowerCase()}`}
+                    <span
+                      className="sbacct-dev-seen"
+                      data-tooltip={d.online ? undefined : whenText("Seen", d.last_seen_at)}
+                    >
+                      {d.online ? "Online" : `Seen ${timeAgo(d.last_seen_at)}`}
                     </span>
                   )}
                 </div>
@@ -347,13 +331,15 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
               </div>
             )}
 
-            {syncState === "offline" ? (
-              <Button kind="primary" size="regular" onClick={retry} disabled={retrying}>
-                {retrying ? "Retrying..." : "Retry now"}
-              </Button>
-            ) : (
-              <span className="sbacct-pop-hint">Click to open Account and sync</span>
-            )}
+            <div className="sbacct-pop-foot">
+              {syncState === "offline" ? (
+                <Button kind="primary" size="regular" onClick={retry} disabled={retrying}>
+                  {retrying ? "Retrying..." : "Retry now"}
+                </Button>
+              ) : (
+                "Click to open Account and sync"
+              )}
+            </div>
           </div>,
           document.body,
         )}

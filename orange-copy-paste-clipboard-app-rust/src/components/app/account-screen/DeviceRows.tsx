@@ -1,5 +1,5 @@
 import React from "react";
-import type { SyncDevice } from "../../../types";
+import { whenText, type SyncDevice } from "../../../types";
 import { Button } from "../../../design/Button";
 import { IconTile, OpenRow } from "../../../design/Rows";
 import {
@@ -27,7 +27,7 @@ function system(platform: string) {
 export const DeviceRows: React.FC<{
   devices: SyncDevice[];
   isOnline: (d: SyncDevice) => boolean;
-  /** "5m ago", or null when the time is not known. */
+  /** "5min", or null when the time is not known. */
   ago: (ts: number | null) => string | null;
   onRemove: (id: string) => void;
 }> = ({ devices, isOnline, ago, onRemove }) => (
@@ -54,7 +54,11 @@ export const DeviceRows: React.FC<{
             </IconTile>
           }
           label={d.device_name || "Unknown device"}
-          desc={facts.filter(Boolean).join(" - ")}
+          desc={
+            <span data-tooltip={!online && seen ? whenText("Last seen", d.last_seen_at!) : undefined}>
+              {facts.filter(Boolean).join(" - ")}
+            </span>
+          }
         >
           <div className="acct-device-body">
             <div className="acct-device-line">

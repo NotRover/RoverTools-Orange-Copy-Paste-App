@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { WarningIcon } from "../icons";
+import { TrashIcon } from "../icons";
 import { describeDelete, deleteMessage, type DeleteOrigin } from "../../confirmDelete";
 import { Button } from "../../design/Button";
 import { Checkbox } from "../../design/Fields";
+import "../../design/floating.css";
 import "./ConfirmDeleteDialog.css";
 
 interface Props {
@@ -117,14 +118,9 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="cdd-card">
-        <div className="cdd-head">
-          <span className="cdd-icon" aria-hidden="true">
-            <WarningIcon size="large" />
-          </span>
-          <div className="cdd-title">
-            {title ?? (plural ? `Delete ${count} items?` : "Delete this item?")}
-          </div>
+      <div className="cdd-card ui-float ui-float-tile">
+        <div className="cdd-title">
+          {title ?? (plural ? `Delete ${count} items?` : "Delete this item?")}
         </div>
         <div className="cdd-body">
           {message ??
@@ -138,26 +134,28 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
               ),
             )}
         </div>
-        <div className="cdd-footer">
-          {noOptOut ? (
-            <span />
-          ) : (
-            <label className="cdd-check">
-              <Checkbox
-                checked={dontAsk}
-                onChange={(e) => setDontAsk(e.target.checked)}
-              />
-              <span>Don't ask again</span>
-            </label>
-          )}
-          <div className="cdd-actions">
-            <Button kind="quiet" onClick={onCancel}>
-              Cancel
-            </Button>
-            <Button kind="danger" onClick={() => onConfirm(dontAsk)} autoFocus>
-              {confirmLabel}
-            </Button>
-          </div>
+        {!noOptOut && (
+          <label className="cdd-check">
+            <Checkbox
+              checked={dontAsk}
+              onChange={(e) => setDontAsk(e.target.checked)}
+            />
+            <span>Don't ask again</span>
+          </label>
+        )}
+        <div className="cdd-actions">
+          <Button size="regular" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            kind="danger"
+            size="regular"
+            onClick={() => onConfirm(dontAsk)}
+            autoFocus
+          >
+            {confirmLabel === "Delete" && <TrashIcon />}
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </div>,

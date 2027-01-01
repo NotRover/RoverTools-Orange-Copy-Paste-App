@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { IconButton } from "../../../design/Button";
+import "../../../design/floating.css";
 import { MoreIcon } from "../../icons";
 import { useToolbarMenu } from "../view-toolbar/ViewToolbar";
 import "../card-menu/CardMenu.css";
@@ -12,7 +13,7 @@ export interface MenuPos {
   above?: number;
 }
 
-/** A menu at a point, holding `card-menu-item` buttons. */
+/** A menu at a point, holding `MenuTile`s with rows. */
 export const ActionMenu: React.FC<{
   pos: MenuPos | null;
   onClose: () => void;
@@ -68,7 +69,7 @@ export const ActionMenu: React.FC<{
   return createPortal(
     <div
       ref={ref}
-      className="card-menu-dropdown"
+      className="card-menu ui-float ui-float-tiles"
       style={{ position: "fixed", left: pos.x, top: pos.y }}
       onClick={(e) => e.stopPropagation()}
       // The settings column lying over the feed closes on a press outside it,
@@ -100,7 +101,7 @@ export const MoreMenu: React.FC<{ label: string; children: React.ReactNode }> = 
         <MoreIcon size="large" />
       </IconButton>
       <ActionMenu pos={menu.pos} onClose={menu.close} alignRight>
-        <div onClick={menu.close}>{children}</div>
+        <div className="ui-float-tiles" onClick={menu.close}>{children}</div>
       </ActionMenu>
     </>
   );

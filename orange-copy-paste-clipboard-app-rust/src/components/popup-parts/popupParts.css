@@ -2,8 +2,6 @@
    here may reach outside `.pop`. */
 
 .pop {
-  /* A step lighter than the cards of a screen: a popup is small and read at a glance. */
-  --tile: color-mix(in srgb, var(--text) 9%, var(--bg));
   /* Opened to act on at once, so nothing in it takes its time. */
   --speed-regular: var(--speed-fast);
   --speed-slow: var(--speed-fast);
@@ -23,7 +21,6 @@
 
 /* White and raised on the light ground, buttons too. Darker grays look gloomy here. */
 [data-theme="light"] .pop {
-  --tile: var(--surface);
   --tile-shadow: var(--shadow-edge);
   --fill: var(--tile);
   --fill-hover: color-mix(in srgb, var(--text) 4%, var(--tile));

@@ -231,7 +231,7 @@ const Panel = React.forwardRef<
     return (
       <div
         ref={ref}
-        className="cmt-pop"
+        className="cmt-pop ui-float ui-float-tile"
         style={{ ...style, width: WIDTH, maxHeight: MAX_H }}
         role="dialog"
         aria-label="Comments"

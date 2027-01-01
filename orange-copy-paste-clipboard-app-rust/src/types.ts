@@ -637,20 +637,49 @@ export function formatBytes(bytes: number): string {
   return `${(mb / 1024).toFixed(1)} GB`;
 }
 
+/** How old something from `from` is at `to`, in the two largest units that fill:
+ *  "3y 2m", "1m 2d", "4d 6h", "2h 5min", and "just now" under a minute. `m` is months, so
+ *  minutes are `min`. Months are the calendar's, so the 5th to the 5th is "1m". */
+export function ageText(from: number, to: number): string {
+  const minutes = Math.floor((to - from) / 60_000);
+  if (minutes < 1) return "just now";
+
+  const start = new Date(from);
+  const end = new Date(to);
+  const monthsOn = (n: number) => {
+    const d = new Date(from);
+    d.setMonth(d.getMonth() + n);
+    // The 31st of a shorter month is its last day, not the 1st or so of the next.
+    if (d.getDate() !== start.getDate()) d.setDate(0);
+    return d.getTime();
+  };
+  let months =
+    (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  if (monthsOn(months) > to) months -= 1;
+
+  const hours = Math.floor(minutes / 60);
+  const parts: [number, string][] =
+    months >= 12
+      ? [[Math.floor(months / 12), "y"], [months % 12, "m"]]
+      : months > 0
+        ? [[months, "m"], [Math.floor((to - monthsOn(months)) / 86_400_000), "d"]]
+        : hours >= 24
+          ? [[Math.floor(hours / 24), "d"], [hours % 24, "h"]]
+          : [[hours, "h"], [minutes % 60, "min"]];
+  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n}${unit}`).join(" ");
+}
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+
+/** The exact moment behind an age, for its tooltip: "Copied Friday, August 28, 2026 at
+ *  3:04 PM". */
+export const whenText = (did: string, ts: number): string => `${did} ${WHEN.format(ts)}`;
+
 export function timeAgo(ts: number): string {
   // `sharedNow`, not `Date.now`: the stored time was corrected against the
   // server when it was written, so subtracting an uncorrected local clock from
   // it puts this machine's error straight back into the answer. See `clock.ts`.
-  const diff = sharedNow() - ts;
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 5) return "Just now";
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return ageText(ts, sharedNow());
 }
 
 export function truncateText(text: string, max = 180): string {

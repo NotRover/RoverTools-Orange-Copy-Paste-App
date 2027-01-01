@@ -1,20 +1,18 @@
+/* Small, so the words are all there is to it: the tile and the shadow of a menu. */
 .tooltip-bubble {
-  background: var(--surface-hover);
-  border: 1px solid var(--border-light);
-  /* Between muted and secondary: readable at 10.5px without shouting. */
-  color: color-mix(in srgb, var(--text-secondary) 65%, var(--text-muted));
+  background: var(--tile);
+  color: var(--text);
   font-size: var(--font-note);
-  font-weight: var(--weight-regular);
+  font-weight: var(--weight-medium);
   font-family: var(--family-ui);
   width: max-content;
   max-width: 260px;
-  padding: 3px 7px;
+  padding: 5px 9px;
   border-radius: var(--radius-regular);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
-  letter-spacing: 0.15px;
+  box-shadow: var(--shadow-float);
   line-height: 1.4;
-  opacity: 0.88;
-  animation: tooltip-in var(--speed-regular) cubic-bezier(0.2, 0, 0.2, 1) forwards;
+  overflow-wrap: anywhere;
+  animation: tooltip-in var(--speed-fast) var(--ease-out) forwards;
 }
 
 @keyframes tooltip-in {
@@ -23,7 +21,7 @@
     transform: var(--tt-transform) scale(0.96);
   }
   to {
-    opacity: 0.95;
+    opacity: 1;
     transform: var(--tt-transform) scale(1);
   }
 }

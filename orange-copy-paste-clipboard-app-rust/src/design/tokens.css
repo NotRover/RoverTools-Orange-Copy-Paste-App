@@ -35,6 +35,7 @@
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.35);
   --shadow-edge: 0 2px 2px -1px rgba(0, 0, 0, 0.45);
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  --shadow-float: 0 6px 22px rgba(0, 0, 0, 0.5);
 }
 
 /* ── Colours: light ───────────────────────────────────────────── */
@@ -64,6 +65,7 @@
   --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.07);
   --shadow-edge: 0 2px 2px -1px rgba(0, 0, 0, 0.1);
   --shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  --shadow-float: 0 4px 18px rgba(0, 0, 0, 0.16);
 }
 
 /* ── Colours made from the ones above ─────────────────────────── */
@@ -77,6 +79,8 @@
   --fill-hover: color-mix(in srgb, var(--text) 13%, transparent);
   /* A block of code or a quote inside text. */
   --tint: color-mix(in srgb, var(--text) 5%, transparent);
+  /* A tile of what opens over the page. Solid, and a step lighter than a card. */
+  --tile: color-mix(in srgb, var(--text) 10%, var(--bg));
   /* Text and icons on a solid accent tile. */
   --accent-ink: color-mix(in srgb, var(--accent) 14%, #000);
   /* A warning in words. Plain amber is too pale to read on white. */
@@ -94,6 +98,7 @@
 }
 
 [data-theme="light"] {
+  --tile: var(--surface);
   --accent-ink: #fff;
 }
 

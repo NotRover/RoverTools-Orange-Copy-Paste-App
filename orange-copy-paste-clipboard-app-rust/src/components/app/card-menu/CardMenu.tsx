@@ -20,6 +20,7 @@ import {
 } from "../../icons";
 import { useGroupPeople } from "../../../hooks/useGroupPeople";
 import { CLOUD_PROBLEM, GroupPicker, LabelPicker, shareProblem } from "./ItemPickers";
+import { MenuItem, MenuTile } from "../../../design/Menu";
 import "./CardMenu.css";
 
 interface CardMenuProps {
@@ -160,13 +161,13 @@ const CardMenu: React.FC<CardMenuProps> = ({
     // On the menu's right, or on its left where the right has no room.
     flyout.classList.toggle(
       "card-menu-side--left",
-      menuRight + 3 + flyout.offsetWidth > window.innerWidth,
+      menuRight + 4 + flyout.offsetWidth > window.innerWidth,
     );
 
-    // The search box sits level with the row (5px: the side menu's border and
-    // padding). Slides up when the list would run past the bottom.
+    // The search box sits level with the row (4px: the padding of its tile).
+    // Slides up when the list would run past the bottom.
     const rowTop = flyout.parentElement!.getBoundingClientRect().top;
-    const top = Math.min(-5, window.innerHeight - 8 - flyout.offsetHeight - rowTop);
+    const top = Math.min(-4, window.innerHeight - 8 - flyout.offsetHeight - rowTop);
     flyout.style.top = `${top}px`;
   }, [flyoutOpen]);
 
@@ -208,186 +209,155 @@ const CardMenu: React.FC<CardMenuProps> = ({
   return createPortal(
     <div
       ref={dropdownRef}
-      className="card-menu-dropdown"
+      className="card-menu ui-float ui-float-tiles"
       style={{ position: "fixed", left: anchorX, top: anchorY }}
       onClick={(e) => e.stopPropagation()}
     >
-      {showCopy && (
-        <button
-          className={`card-menu-item card-menu-item--copy${copied ? " card-menu-item--success" : ""}`}
-          onClick={closeAfter(onCopy)}
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-          <span>{copied ? "Copied!" : "Copy"}</span>
-        </button>
-      )}
-
-      {onSelect && (
-        <button
-          className="card-menu-item card-menu-item--select"
-          onClick={closeAfter(onSelect)}
-        >
-          <MultiSelectIcon />
-          <span>Select</span>
-        </button>
-      )}
-
-      <button
-        className={`card-menu-item card-menu-item--pin${isPinned ? " card-menu-item--pinned" : ""}`}
-        onClick={closeAfter(() => onPin(!isPinned))}
-      >
-        <PinIcon size="regular" filled={isPinned} />
-        <span>{isPinned ? "Unpin" : "Pin"}</span>
-      </button>
-
-      {showSave && (
-        <button
-          className={`card-menu-item card-menu-item--save${isSaved ? " card-menu-item--saved" : ""}`}
-          onClick={closeAfter(onToggleSave)}
-        >
-          <SaveStarIcon filled={isSaved} />
-          <span>{isSaved ? "Unsave" : "Save"}</span>
-        </button>
-      )}
-
-      {onToggleSecret && (
-        <button
-          className="card-menu-item"
-          onClick={closeAfter(onToggleSecret)}
-        >
-          <KeyIcon />
-          <span>{isSecret ? "Not a secret" : "Mark as secret"}</span>
-        </button>
-      )}
-
-      {onRename && (
-        <button className="card-menu-item" onClick={closeAfter(onRename)}>
-          <EditIcon />
-          <span>Rename</span>
-        </button>
-      )}
-
-      {/* Cloud copy. Sits above sharing because an item has to reach the
-          account before it can reach a group. */}
-      {onToggleCloud && (
-        <button
-          /* aria-disabled rather than disabled, for the same reason as the
-             share row: a disabled button fires no mouse events, so the tooltip
-             saying why would never appear. */
-          className={`card-menu-item${inCloud ? " card-menu-item--danger-soft" : ""}${cloudBlocked ? " card-menu-item--off" : ""}`}
-          aria-disabled={!!cloudBlocked}
-          data-tooltip={cloudBlocked ?? undefined}
-          data-tooltip-pos="left"
-          onClick={() => {
-            if (cloudBlocked) return;
-            onToggleCloud(!inCloud);
-            onClose();
-          }}
-        >
-          {inCloud ? <CloudOffIcon /> : <CloudUploadIcon />}
-          <span>{inCloud ? "Remove from cloud" : "Upload to cloud"}</span>
-        </button>
-      )}
-
-      {/* Share to group submenu */}
-      {showShare && (
-        <div className="card-menu-labels-wrapper">
-          <button
-            /* aria-disabled, not disabled: a disabled button fires no mouse
-               events, so the tooltip explaining why would never show. */
-            className={`card-menu-item${flyoutOpen === "groups" ? " card-menu-item--labels-toggle-active" : ""}${shareBlocked ? " card-menu-item--off" : ""}`}
-            aria-disabled={!!shareBlocked}
-            data-tooltip={shareBlocked ?? undefined}
-            data-tooltip-pos="left"
-            onClick={() => {
-              if (shareBlocked) return;
-              setFlyoutOpen((v) => (v === "groups" ? null : "groups"));
-            }}
+      {/* What is done most, then where it goes and what it is, then Delete. */}
+      <MenuTile>
+        {showCopy && (
+          <MenuItem
+            icon={copied ? <CheckIcon /> : <CopyIcon />}
+            style={copied ? { color: "var(--success)" } : undefined}
+            onClick={closeAfter(onCopy)}
           >
-            <ShareIcon />
-            <span style={{ flex: 1 }}>Share to group</span>
-            {/* A count, not a parenthetical: the number says how many groups this
-                item is already in, which is state rather than part of the label.
-                Always there, empty at zero, so the menu keeps its width. */}
-            <span className="card-menu-count">{itemGroupIds.length || ""}</span>
-            <ChevronRightIcon className="card-menu-chevron" />
-          </button>
-          {flyoutOpen === "groups" && (
-            <div
-              ref={flyoutRef}
-              className="card-menu-side"
-            >
-              <GroupPicker
-                groups={groups}
-                picked={itemGroupIds}
-                people={people}
-                onToggle={(id) => onToggleGroup?.(id)}
-              />
+            {copied ? "Copied!" : "Copy"}
+          </MenuItem>
+        )}
+
+        {/* View, for items that open on their own screen */}
+        {onView && (
+          <MenuItem icon={<ExpandIcon />} onClick={closeAfter(onView)}>
+            View
+          </MenuItem>
+        )}
+
+        {/* Expand / Collapse, for items that grow in place */}
+        {isExpandable && onToggleExpand && (
+          <MenuItem
+            icon={isExpanded ? <CollapseIcon /> : <ExpandIcon />}
+            onClick={closeAfter(onToggleExpand)}
+          >
+            {isExpanded ? "Collapse" : "Expand"}
+          </MenuItem>
+        )}
+
+        <MenuItem
+          icon={<PinIcon size="regular" filled={isPinned} />}
+          onClick={closeAfter(() => onPin(!isPinned))}
+        >
+          {isPinned ? "Unpin" : "Pin"}
+        </MenuItem>
+
+        {showSave && (
+          <MenuItem icon={<SaveStarIcon filled={isSaved} />} onClick={closeAfter(onToggleSave)}>
+            {isSaved ? "Unsave" : "Save"}
+          </MenuItem>
+        )}
+      </MenuTile>
+
+      {(showShare || hasLabels || onToggleCloud || onToggleSecret || onRename || onSelect) && (
+        <MenuTile>
+          {showShare && (
+            <div className="card-menu-wrap">
+              <MenuItem
+                icon={<ShareIcon />}
+                aria-disabled={!!shareBlocked}
+                aria-expanded={flyoutOpen === "groups"}
+                data-tooltip={shareBlocked ?? undefined}
+                data-tooltip-pos="left"
+                onClick={() => {
+                  if (shareBlocked) return;
+                  setFlyoutOpen((v) => (v === "groups" ? null : "groups"));
+                }}
+                end={
+                  <>
+                    {/* How many groups the item is already in. Always there, empty at
+                        zero, so the menu keeps its width. */}
+                    <span className="card-menu-count">{itemGroupIds.length || ""}</span>
+                    <ChevronRightIcon />
+                  </>
+                }
+              >
+                Share to group
+              </MenuItem>
+              {flyoutOpen === "groups" && (
+                <div ref={flyoutRef} className="card-menu-side ui-float ui-float-tile">
+                  <GroupPicker
+                    groups={groups}
+                    picked={itemGroupIds}
+                    people={people}
+                    onToggle={(id) => onToggleGroup?.(id)}
+                  />
+                </div>
+              )}
             </div>
           )}
-        </div>
-      )}
 
-      {/* Labels submenu */}
-      {hasLabels && (
-        <>
-          {/* <div className="card-menu-separator" /> */}
-          <div className="card-menu-labels-wrapper">
-            <button
-              className={`card-menu-item${flyoutOpen === "labels" ? " card-menu-item--labels-toggle-active" : ""}`}
-              onClick={() =>
-                setFlyoutOpen((v) => (v === "labels" ? null : "labels"))
-              }
+          {hasLabels && (
+            <div className="card-menu-wrap">
+              <MenuItem
+                icon={<TagIcon />}
+                aria-expanded={flyoutOpen === "labels"}
+                onClick={() => setFlyoutOpen((v) => (v === "labels" ? null : "labels"))}
+                end={<ChevronRightIcon />}
+              >
+                Labels
+              </MenuItem>
+              {flyoutOpen === "labels" && (
+                <div ref={flyoutRef} className="card-menu-side ui-float ui-float-tile">
+                  <LabelPicker
+                    available={availableLabels}
+                    picked={entryLabels}
+                    onToggle={onToggleLabel}
+                    onAdd={onAddLabel}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
+          {onToggleCloud && (
+            <MenuItem
+              icon={inCloud ? <CloudOffIcon /> : <CloudUploadIcon />}
+              aria-disabled={!!cloudBlocked}
+              data-tooltip={cloudBlocked ?? undefined}
+              data-tooltip-pos="left"
+              onClick={() => {
+                if (cloudBlocked) return;
+                onToggleCloud(!inCloud);
+                onClose();
+              }}
             >
-              <TagIcon />
-              <span style={{ flex: 1 }}>Labels</span>
-              <ChevronRightIcon className="card-menu-chevron" />
-            </button>
-            {flyoutOpen === "labels" && (
-              <div ref={flyoutRef} className="card-menu-side">
-                <LabelPicker
-                  available={availableLabels}
-                  picked={entryLabels}
-                  onToggle={onToggleLabel}
-                  onAdd={onAddLabel}
-                />
-              </div>
-            )}
-          </div>
-        </>
+              {inCloud ? "Remove from cloud" : "Upload to cloud"}
+            </MenuItem>
+          )}
+
+          {onToggleSecret && (
+            <MenuItem icon={<KeyIcon />} onClick={closeAfter(onToggleSecret)}>
+              {isSecret ? "Not a secret" : "Mark as secret"}
+            </MenuItem>
+          )}
+
+          {onRename && (
+            <MenuItem icon={<EditIcon />} onClick={closeAfter(onRename)}>
+              Rename
+            </MenuItem>
+          )}
+
+          {onSelect && (
+            <MenuItem icon={<MultiSelectIcon />} onClick={closeAfter(onSelect)}>
+              Select
+            </MenuItem>
+          )}
+        </MenuTile>
       )}
 
-      {/* Expand / Collapse, for items that grow in place */}
-      {isExpandable && onToggleExpand && (
-        <button
-          className="card-menu-item card-menu-item--view"
-          onClick={closeAfter(onToggleExpand)}
-        >
-          {isExpanded ? <CollapseIcon /> : <ExpandIcon />}
-          <span>{isExpanded ? "Collapse" : "Expand"}</span>
-        </button>
-      )}
-
-      {/* View, for items that open on their own screen */}
-      {onView && (
-        <button
-          className="card-menu-item card-menu-item--view"
-          onClick={closeAfter(onView)}
-        >
-          <ExpandIcon />
-          <span>View</span>
-        </button>
-      )}
-
-      <div className="card-menu-separator" />
-
-      <button
-        className="card-menu-item card-menu-item--danger"
-        onClick={closeAfter(onDelete)}
-      >
-        <TrashIcon />
-        <span>Delete</span>
-      </button>
+      <MenuTile>
+        <MenuItem danger icon={<TrashIcon />} onClick={closeAfter(onDelete)}>
+          Delete
+        </MenuItem>
+      </MenuTile>
     </div>,
     document.body,
   );

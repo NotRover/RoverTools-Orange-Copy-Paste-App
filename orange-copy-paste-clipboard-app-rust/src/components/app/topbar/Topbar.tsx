@@ -14,6 +14,7 @@ import {
   CloseIcon,
 } from "../../icons";
 import { IconSwitch } from "../../../design/Fields";
+import { MenuItem, MenuTile } from "../../../design/Menu";
 import "./Topbar.css";
 
 export const CLIPBOARD_LAYOUTS = ["tiles", "single", "list"] as const;
@@ -108,20 +109,22 @@ export const SortDropdown: React.FC<{
         <ChevronDownIcon className="sort-chevron" />
       </button>
       {open && (
-        <div className="sort-dropdown-menu">
-          {SORT_OPTIONS.map((s) => (
-            <button
-              key={s.id}
-              className={`sort-dropdown-item${sort === s.id ? " sort-dropdown-item--active" : ""}`}
-              onClick={() => {
-                onSortChange(s.id);
-                setOpen(false);
-              }}
-            >
-              <s.Icon />
-              <span>{s.label}</span>
-            </button>
-          ))}
+        <div className="sort-dropdown-menu ui-float ui-float-tiles">
+          <MenuTile>
+            {SORT_OPTIONS.map((s) => (
+              <MenuItem
+                key={s.id}
+                icon={<s.Icon />}
+                chosen={sort === s.id}
+                onClick={() => {
+                  onSortChange(s.id);
+                  setOpen(false);
+                }}
+              >
+                {s.label}
+              </MenuItem>
+            ))}
+          </MenuTile>
         </div>
       )}
     </div>

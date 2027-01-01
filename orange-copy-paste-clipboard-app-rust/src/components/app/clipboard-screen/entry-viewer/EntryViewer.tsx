@@ -42,7 +42,8 @@ import {
   TrashIcon,
 } from "../../../icons";
 import { ItemHead, ToolbarCopyButton } from "../../view-toolbar/ViewToolbar";
-import ToolbarPopover, { MenuItem } from "../../view-toolbar/ToolbarPopover";
+import ToolbarPopover from "../../view-toolbar/ToolbarPopover";
+import { MenuItem } from "../../../../design/Menu";
 import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
 import {
   EntryBody,
@@ -210,7 +211,7 @@ const EntryViewer: React.FC<{
               <ToolbarPopover
                 open={openMenu === "labels"}
                 onClose={closeMenu}
-                panelClassName="vt-popover--menu vt-picker"
+                panelClassName="vt-picker"
                 trigger={
                   <Button
                     size="regular"
@@ -259,7 +260,7 @@ const EntryViewer: React.FC<{
                 <ToolbarPopover
                   open={openMenu === "share"}
                   onClose={closeMenu}
-                  panelClassName="vt-popover--menu vt-picker"
+                  panelClassName="vt-picker"
                   trigger={
                     <Button
                       size="regular"
@@ -291,7 +292,6 @@ const EntryViewer: React.FC<{
                   open={openMenu === "more"}
                   onClose={closeMenu}
                   align="right"
-                  panelClassName="vt-popover--menu"
                   trigger={
                     <IconButton
                       kind="fill"
@@ -306,6 +306,7 @@ const EntryViewer: React.FC<{
                 >
                   {canBeSecret && (
                     <MenuItem
+                      icon={<KeyIcon />}
                       onClick={() => {
                         closeMenu();
                         invoke("entry_set_secret", {
@@ -314,23 +315,23 @@ const EntryViewer: React.FC<{
                         }).catch(console.error);
                       }}
                     >
-                      <KeyIcon />
                       {entry.secret ? "Not a secret" : "Mark as secret"}
                     </MenuItem>
                   )}
                   {entry.secret && (
                     <MenuItem
+                      icon={<EditIcon />}
                       onClick={() => {
                         closeMenu();
                         setRenaming(true);
                       }}
                     >
-                      <EditIcon />
                       Rename
                     </MenuItem>
                   )}
                   {onToggleCloud && (
                     <MenuItem
+                      icon={inCloud ? <CloudOffIcon /> : <CloudUploadIcon />}
                       aria-disabled={!signedIn}
                       data-tooltip={signedIn ? undefined : CLOUD_PROBLEM}
                       data-tooltip-pos="left"
@@ -340,7 +341,6 @@ const EntryViewer: React.FC<{
                         onToggleCloud(!inCloud);
                       }}
                     >
-                      {inCloud ? <CloudOffIcon /> : <CloudUploadIcon />}
                       {inCloud ? "Remove from cloud" : "Upload to cloud"}
                     </MenuItem>
                   )}

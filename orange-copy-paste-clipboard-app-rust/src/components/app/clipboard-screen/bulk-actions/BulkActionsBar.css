@@ -1,172 +1,95 @@
-/* ── Bulk Actions Popup – horizontal chip row ── */
+/* ── Bulk actions: joined tiles under the select button ── */
+/* Their surface and the rows of the lists are in design/floating.css. */
 
-/* Positioned absolutely below the .bulk-select-wrap in ClipboardScreen */
+/* It ends where the buttons joined to the select button end. */
+.ui-joined:has(> .bulk-select-wrap) {
+  position: relative;
+}
+
+.ui-joined > .bulk-select-wrap {
+  position: static;
+}
+
 .bulk-popup {
   position: absolute;
-  top: calc(100% + 6px);
+  top: calc(100% + 10px);
   right: 0;
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  padding: 4px 6px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow);
   z-index: 200;
+  display: flex;
+  gap: var(--gap-joined);
   white-space: nowrap;
-  animation: bulk-popup-in var(--speed-fast) var(--ease-out);
 }
 
-@keyframes bulk-popup-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
+.bulk-popup > .ui-float-tile {
+  flex-direction: row;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-tiny);
 }
 
-/* ── Count label ── */
+.bulk-popup > .ui-float-tile:first-child {
+  border-top-left-radius: var(--radius-tile);
+  border-bottom-left-radius: var(--radius-tile);
+}
+
+.bulk-popup > .ui-float-tile:last-child {
+  border-top-right-radius: var(--radius-tile);
+  border-bottom-right-radius: var(--radius-tile);
+}
+
+/* A screen that allows none of a tile's actions. */
+.bulk-popup > .ui-float-tile:empty {
+  display: none;
+}
+
+/* Delete is the whole tile. */
+.bulk-popup > .bulk-popup-danger {
+  align-items: stretch;
+  gap: var(--gap-joined);
+  padding: 0;
+  background: none;
+}
+
+.bulk-popup-danger > .ui-btn {
+  height: auto;
+  padding: 0 14px;
+  border-radius: var(--radius-tiny);
+}
 
 .bulk-popup-count {
-  font-size: var(--font-note);
-  font-weight: var(--weight-medium);
-  color: var(--text-muted);
-  padding: 0 4px;
-  white-space: nowrap;
+  padding: 0 8px;
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
 }
 
 .bulk-popup-count strong {
-  font-size: var(--font-regular);
-  font-weight: var(--weight-bold);
   color: var(--accent);
-  margin-right: 1px;
+  font-weight: var(--weight-bold);
+  font-variant-numeric: tabular-nums;
 }
 
-/* ── "Select all / Deselect all" ghost link ── */
-
-/* ── Vertical separator ── */
-
-.bulk-popup-vsep {
-  width: 1px;
-  height: 16px;
-  background: var(--border);
-  flex-shrink: 0;
-  margin: 0 2px;
-}
-
-/* ── Action chips ── */
-
-/* Chevron inside Labels chip */
 .bulk-popup-chevron {
   opacity: 0.55;
   transition: transform var(--speed-regular) ease;
 }
+
 .bulk-popup-chevron--open {
   transform: rotate(180deg);
 }
 
-/* ── Close button ── */
-
-/* ── Labels flyout dropdown ── */
+/* ── The lists its buttons open ── */
 
 .bulk-popup-labels-wrap {
   position: relative;
 }
 
-.bulk-popup-labels-flyout {
+.bulk-popup-flyout {
   position: absolute;
-  top: calc(100% + 6px);
+  /* Clear of the bar: 4px of its padding, then the gap. */
+  top: calc(100% + 10px);
   right: 0;
-  width: 190px;
-  padding: 8px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow);
+  width: 212px;
   z-index: 300;
-  animation: bulk-popup-in var(--speed-fast) var(--ease-out);
-}
-
-/* The one consequence a user cannot see from the label alone. */
-.bulk-popup-flyout-note {
-  /* The bar itself is nowrap so its chips stay on one line; a sentence in a
-     fixed-width panel has to wrap or it runs straight out of the box. */
-  white-space: normal;
-  overflow-wrap: anywhere;
-  margin: 6px 2px 0;
-  padding-top: 6px;
-  border-top: 1px solid var(--border);
-  font-size: var(--font-small);
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-.bulk-popup-flyout-header {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 2px 6px;
-  font-size: var(--font-small);
-  font-weight: var(--weight-bold);
-  letter-spacing: 0.5px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  border-bottom: 0.5px solid var(--border);
-  margin-bottom: 5px;
-}
-
-.bulk-popup-flyout-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  max-height: 160px;
-  overflow: hidden auto;
-}
-
-.bulk-popup-flyout-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px 3px 5px;
-  border: 1.5px solid transparent;
-  border-radius: var(--radius-regular);
-  background: var(--surface-hover);
-  font-size: var(--font-small);
-  font-weight: var(--weight-strong);
-  letter-spacing: 0.2px;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-  transition: filter var(--speed-fast) ease;
-}
-
-.bulk-popup-flyout-chip:hover {
-  filter: brightness(1.08);
-}
-
-/* Chip labels are capped because they sit inline in a wrapping grid. */
-.bulk-popup-flyout-name {
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Full-width rows are not chips: they own the whole line, so the label takes the
-   space it needs. Sharing the chip cap here is what clipped "Remove from cloud"
-   down to "Remove from ...". */
-.bulk-popup-row-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
 }
 
 /* ── Entry card selection styles (co-located) ── */
@@ -204,79 +127,23 @@
   pointer-events: none;
 }
 
-/* ── Share to group rows ── */
-/* A checklist, not chips: a group is somewhere the items go, and with several
-   items selected the check means "all of them are in it". */
-
-.bulk-popup-flyout-groups {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.bulk-popup-group-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 4px 6px;
-  border: none;
-  border-radius: var(--radius-small);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-/* Same as the card menu: shown, disabled, with the reason on hover. */
-.bulk-popup-group-row:disabled {
-  opacity: 0.45;
-  cursor: default;
-}
-
-.bulk-popup-group-row:disabled:hover {
-  background: transparent;
-}
-
-.bulk-popup-group-row:hover {
-  background: var(--surface-hover);
-}
-
-.bulk-popup-group-row--active {
-  color: var(--accent);
-}
-
-.bulk-popup-group-wait {
-  flex-shrink: 0;
-  margin-left: auto;
-  font-size: var(--font-tiny);
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  opacity: 0.8;
-}
-
-.bulk-popup-group-row--danger {
-  color: var(--danger);
-}
-
-.bulk-popup-group-row--danger:hover {
-  background: var(--danger-dim);
-}
-
 /* ── Narrow windows ──
  * With its words the bar is wider than the room beside the sidebar. Icons only:
  * the tooltips name them, and screen readers still get the words. */
 
-@media (max-width: 800px) {
+@media (max-width: 980px) {
   .bulk-popup-action > span {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+/* The smallest windows have room for the icons and the count, and little else. */
+@media (max-width: 720px) {
+  .bulk-popup-chevron {
+    display: none;
   }
 }

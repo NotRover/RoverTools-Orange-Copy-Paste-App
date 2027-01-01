@@ -1,31 +1,23 @@
 /* Toast container */
 
-.toast {
+.toast.ui-float-tile {
   position: absolute;
   bottom: 44px;
   left: 50%;
   transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 9px 10px 9px 14px;
-  /* Every toast is the same size and sits in the same place, whether or not it
-     carries an Undo button: the button is taller than the message alone, so
-     without this a delete toast stood a few pixels higher than a plain one. */
-  box-sizing: border-box;
-  min-height: 42px;
-  background: var(--surface);
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-large);
-  box-shadow:
-    0 4px 24px rgba(0, 0, 0, 0.35),
-    0 1px 4px rgba(0, 0, 0, 0.2);
   /* Above the menus and popovers: picking a row shows a toast while the menu
      is still open. */
   z-index: 1300;
-  white-space: nowrap;
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+  /* One height, with or without an action beside the words. */
+  min-width: 200px;
+  min-height: 42px;
+  padding: 0 7px 0 15px;
+  /* The bar along its lower edge keeps to its corners. */
   overflow: hidden;
-  min-width: 220px;
+  white-space: nowrap;
   animation: toast-in var(--speed-slow) ease;
 }
 
@@ -44,26 +36,30 @@
 
 .toast-msg {
   display: flex;
+  flex: 1;
   align-items: center;
-  gap: 7px;
+  gap: 9px;
+  padding-right: 8px;
   font-size: var(--font-large);
   font-weight: var(--weight-medium);
-  color: var(--text-secondary);
-  flex: 1;
 }
 
 .toast-icon {
   display: inline-flex;
   align-items: center;
-  color: var(--danger);
+  color: var(--text-secondary);
   flex-shrink: 0;
+}
+
+.toast-problem {
+  color: var(--danger);
 }
 
 /*  Action button  */
 
 /* Two classes, to win over the button's own color. */
-.toast .toast-action {
-  font-size: var(--font-regular);
+.toast .toast-action,
+.toast .toast-action:hover {
   color: var(--accent);
 }
 

@@ -1,205 +1,49 @@
-/* ── Card Menu ─────────────────────────────────────────────────────────── */
+/* The menu of a card. Its tiles and rows are in design/floating.css. */
 
-/* Dropdown panel (position: fixed applied via inline style) */
-
-.card-menu-dropdown {
+.card-menu {
   z-index: 1000;
   /* Its own width even when it opens at the window edge, so it is measured
      at full size before it is moved back in. */
   width: max-content;
   min-width: 142px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow);
-  padding: 4px;
-  display: flex;
-  flex-direction: column;
+  transform-origin: top left;
+}
+
+/* A right-click menu is solid, and a hairline splits its kinds of action. */
+.card-menu {
+  background: linear-gradient(var(--fill-hover), var(--fill-hover)) var(--tile);
+  border-radius: var(--radius-tile);
+}
+
+.card-menu,
+.card-menu .ui-float-tiles {
   gap: 1px;
-  animation: card-menu-pop var(--speed-fast) var(--ease-out);
-  /* Stays visible even if card hover is lost */
-  transform-origin: top right;
 }
 
-@keyframes card-menu-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.92) translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-/* Menu items */
-
-.card-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 9px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-regular);
-  font-weight: var(--weight-medium);
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.card-menu-item:hover {
-  background: var(--surface-hover);
-}
-
-/* Copy button — always green-tinted on hover */
-.card-menu-item--copy:hover {
-  background: color-mix(in srgb, var(--green) 8%, transparent);
-  color: var(--success);
-}
-
-/* Copy active (just copied) */
-.card-menu-item--success {
-  color: var(--success);
-}
-
-.card-menu-item--success:hover {
-  background: color-mix(in srgb, var(--green) 13%, transparent);
-  color: var(--success);
-}
-
-/* Pin button — always accent-tinted on hover */
-.card-menu-item--pin:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Pin active (currently pinned or just pinned) */
-.card-menu-item--pinned {
-  color: var(--accent);
-}
-
-.card-menu-item--pinned:hover {
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-}
-
-/* Save button */
-.card-menu-item--save:hover {
-  background: color-mix(in srgb, var(--green) 12%, transparent);
-  color: var(--green);
-}
-
-.card-menu-item--saved {
-  color: var(--green);
-}
-
-.card-menu-item--saved:hover {
-  background: color-mix(in srgb, var(--green) 18%, transparent);
-  color: var(--green);
-}
-
-.card-menu-item--danger {
-  color: var(--danger);
-}
-
-.card-menu-item--danger:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
-/* Removing the cloud copy is undoable (the local item stays, and it can be
-   uploaded again), so it warns on hover rather than sitting permanently red
-   like Delete. */
-.card-menu-item--danger-soft:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
-}
-
-/* View button */
-
-.card-menu-item--view:hover,
-.card-menu-item--select:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Separator */
-
-.card-menu-separator {
-  height: 0.5px;
-  background: var(--border);
-  margin: 3px 4px;
-}
-
-/* Labels toggle button */
-
-.card-menu-labels-wrapper {
-  position: relative;
-}
-
-/* Present but not usable: still hoverable, so it can say why. */
-.card-menu-item--off,
-.card-menu-item--off:hover {
-  color: var(--text-muted);
-  background: transparent;
-  cursor: default;
-}
-
-.card-menu-item--labels-toggle-active {
-  background: var(--surface-hover);
-}
-
-/* How many groups the item is already in. Sits between the label and the
-   chevron as a quiet count. */
+/* How many groups the item is already in. Room for two digits, so a changing
+   count does not resize the menu. */
 .card-menu-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  /* Room for two digits, so a changing count does not resize the menu. */
   min-width: 2ch;
-  margin-right: 3px;
   color: var(--accent);
-  font-size: var(--font-regular);
   font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
-  line-height: normal;
-}
-
-.card-menu-item--off .card-menu-count {
-  color: var(--text-muted);
-}
-
-.card-menu-chevron {
-  opacity: 0.5;
-}
-
-.card-menu-item--off .card-menu-chevron {
-  opacity: 0.4;
+  text-align: right;
 }
 
 /* ── Side menu: labels, or the groups to share to ── */
-/* Looks like the menu it opens from. CardMenu.tsx sets its side and its top. */
 
+.card-menu-wrap {
+  position: relative;
+}
+
+/* CardMenu.tsx sets its side and its top. */
 .card-menu-side {
   position: absolute;
-  /* 5px of the menu's own padding and border, then a 3px gap. */
+  /* 4px of the tile it opens from, then a 4px gap. */
   left: calc(100% + 8px);
   width: 212px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow);
-  padding: 4px;
   z-index: 1001;
   transform-origin: top left;
-  animation: card-menu-pop var(--speed-fast) var(--ease-out);
 }
 
 .card-menu-side--left {
@@ -208,100 +52,26 @@
   transform-origin: top right;
 }
 
-.card-menu-search {
+/* A search box over its rows, with no line between. */
+.card-menu-picker {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  height: var(--control-regular);
-  padding: 0 9px;
-  border-radius: var(--radius-regular);
-  background: var(--surface-hover);
-  color: var(--text-muted);
-}
-
-.card-menu-search input {
-  flex: 1;
-  min-width: 0;
-  padding: 0;
-  border: none;
-  outline: none;
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-regular);
-  font-family: inherit;
-}
-
-.card-menu-search input::placeholder {
-  color: var(--text-muted);
+  flex-direction: column;
+  gap: 4px;
+  min-height: 0;
 }
 
 .card-menu-picks {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 240px;
-  margin-top: 4px;
+  max-height: 252px;
   overflow: hidden auto;
 }
 
-.card-menu-pick {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  width: 100%;
-  min-height: 28px;
-  padding: 3px 9px;
-  border: none;
-  border-radius: var(--radius-regular);
-  background: transparent;
-  color: var(--text);
-  font-size: var(--font-regular);
-  font-weight: var(--weight-medium);
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.card-menu-pick:hover,
-.card-menu-pick--cursor {
-  background: var(--surface-hover);
-}
-
-.card-menu-pick--active {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.card-menu-pick--active:hover,
-.card-menu-pick--active.card-menu-pick--cursor {
-  background: var(--accent-dim-strong);
-}
-
-.card-menu-pick .group-avatar {
+.card-menu-picks .group-avatar {
   width: 22px;
   height: 22px;
   margin-left: -3px;
   font-size: var(--font-large);
 }
 
-.card-menu-pick-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 .card-menu-pick-wait {
-  flex-shrink: 0;
-  color: var(--text-muted);
   font-size: var(--font-small);
-}
-
-.card-menu-pick-note {
-  margin: 0;
-  padding: 6px 9px;
-  color: var(--text-muted);
-  font-size: var(--font-note);
 }

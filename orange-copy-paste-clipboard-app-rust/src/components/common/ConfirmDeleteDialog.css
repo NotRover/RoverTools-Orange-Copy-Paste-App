@@ -25,49 +25,17 @@
   }
 }
 
-.cdd-card {
+.cdd-card.ui-float-tile {
+  gap: 7px;
   width: 100%;
-  max-width: 390px;
-  display: flex;
-  flex-direction: column;
-  gap: 13px;
-  padding: 16px 18px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xlarge);
-  box-shadow: var(--shadow);
-  animation: cddPop var(--speed-regular) var(--ease-out);
-}
-
-@keyframes cddPop {
-  from {
-    opacity: 0;
-    transform: scale(0.97) translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
-.cdd-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-
-.cdd-icon {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  color: var(--danger);
+  max-width: 380px;
+  padding: 18px 18px 14px 20px;
 }
 
 .cdd-title {
   font-size: var(--font-xlarge);
   font-weight: var(--weight-bold);
-  line-height: 1.25;
-  color: var(--text);
+  line-height: 1.3;
 }
 
 .cdd-body {
@@ -83,20 +51,12 @@
   font-weight: var(--weight-strong);
 }
 
-.cdd-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-top: 1px;
-  padding-top: 13px;
-  border-top: 1px solid var(--border);
-}
-
 .cdd-check {
   display: flex;
   align-items: center;
-  gap: 7px;
+  align-self: flex-start;
+  gap: 8px;
+  margin-top: 7px;
   font-size: var(--font-regular);
   color: var(--text-secondary);
   cursor: pointer;
@@ -110,7 +70,7 @@
 
 .cdd-actions {
   display: flex;
-  gap: 8px;
-  margin-left: auto;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 9px;
 }
-

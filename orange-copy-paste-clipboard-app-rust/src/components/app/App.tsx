@@ -222,21 +222,27 @@ const WindowControls: React.FC = () => {
       <button
         className="win-btn win-btn--min"
         onClick={() => win.minimize()}
-        title="Minimise"
+        aria-label="Minimise"
+        data-tooltip="Minimise"
+        data-tooltip-pos="below"
       >
         <MinimizeIcon />
       </button>
       <button
         className="win-btn win-btn--max"
         onClick={() => (maximized ? win.unmaximize() : win.maximize())}
-        title={maximized ? "Restore" : "Maximise"}
+        aria-label={maximized ? "Restore" : "Maximise"}
+        data-tooltip={maximized ? "Restore" : "Maximise"}
+        data-tooltip-pos="below"
       >
         {maximized ? <RestoreIcon /> : <MaximizeIcon />}
       </button>
       <button
         className="win-btn win-btn--close"
         onClick={() => win.close()}
-        title="Close"
+        aria-label="Close"
+        data-tooltip="Close"
+        data-tooltip-pos="below"
       >
         <WindowCloseIcon />
       </button>
@@ -300,9 +306,9 @@ function toastGlyph(glyph: ToastGlyph | undefined, tone?: string) {
     case "pin":
       return <PinIcon size="regular" />;
     case "warning":
-      return <WarningIcon />;
+      return <WarningIcon className="toast-problem" />;
     case "cloud-off":
-      return <CloudAlertIcon />;
+      return <CloudAlertIcon className="toast-problem" />;
     default:
       return <CloudIcon />;
   }

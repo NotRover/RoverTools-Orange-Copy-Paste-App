@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState } from "react";
-import { labelColor } from "../../../../types";
 import type { Group } from "../../../../types";
 import {
   TrashIcon,
@@ -16,9 +15,9 @@ import {
   ShareIcon,
 } from "../../../icons";
 import { Button, IconButton } from "../../../../design/Button";
-import { CheckMark } from "../../../../design/Fields";
+import { MenuItem, MenuTile } from "../../../../design/Menu";
+import { GroupPicker, LabelPicker } from "../../card-menu/ItemPickers";
 import "./BulkActionsBar.css";
-import { LabelIcon } from "../../../LabelIcon";
 
 interface BulkActionsBarProps {
   selectedCount: number;
@@ -168,293 +167,241 @@ const BulkActionsBar: React.FC<BulkActionsBarProps> = ({
   const canShare = groups.length > 0 && !!onBulkToggleGroup;
 
   return (
-    <div className="bulk-popup">
-      {/* Selection info — left side */}
-      <span className="bulk-popup-count">
-        <strong>{selectedCount}</strong> selected
-      </span>
+    <div className="bulk-popup ui-float">
+      <MenuTile>
+        <span className="bulk-popup-count">
+          <strong>{selectedCount}</strong> selected
+        </span>
 
-      <Button kind="quiet" size="small" onClick={allSelected ? onDeselectAll : onSelectAll}>
-        {allSelected ? "Deselect all" : "Select all"}
-      </Button>
+        <Button kind="quiet" size="regular" onClick={allSelected ? onDeselectAll : onSelectAll}>
+          {allSelected ? "Deselect all" : "Select all"}
+        </Button>
+      </MenuTile>
 
-      {/* Thin rule */}
-      <div className="bulk-popup-vsep" />
+      <MenuTile>
+        {/* Copy chip: one clipboard payload for the whole selection. Disabled,
+            with a reason, when the selection mixes text and files. Uses
+            aria-disabled (not the native attribute) so the reason tooltip still
+            shows on hover. */}
+        {onBulkCopy && (
+          <Button
+            kind="quiet"
+            size="regular"
+            className="bulk-popup-action"
+            onClick={() => {
+              if (copyDisabledReason) return;
+              onBulkCopy();
+              onExitSelectMode();
+            }}
+            aria-disabled={!!copyDisabledReason}
+            data-tooltip={copyDisabledReason ?? "Copy selected"}
+            data-tooltip-pos="below"
+          >
+            <CopyIcon />
+            <span>Copy</span>
+          </Button>
+        )}
 
-      {/* Copy chip: one clipboard payload for the whole selection. Disabled,
-          with a reason, when the selection mixes text and files. Uses
-          aria-disabled (not the native attribute) so the reason tooltip still
-          shows on hover. */}
-      {onBulkCopy && (
+        {/* Pin chip */}
+        {onBulkTogglePin && (
         <Button
           kind="quiet"
-          size="small"
+          size="regular"
           className="bulk-popup-action"
-          onClick={() => {
-            if (copyDisabledReason) return;
-            onBulkCopy();
-            onExitSelectMode();
-          }}
-          aria-disabled={!!copyDisabledReason}
-          data-tooltip={copyDisabledReason ?? "Copy selected"}
+          aria-pressed={allPinned}
+          onClick={thenExit(onBulkTogglePin)}
+          data-tooltip={allPinned ? "Unpin selected" : "Pin selected"}
           data-tooltip-pos="below"
         >
-          <CopyIcon />
-          <span>Copy</span>
+          <PinIcon size="regular" filled={allPinned} />
+          <span>{allPinned ? "Pinned" : "Pin"}</span>
         </Button>
-      )}
+        )}
 
-      {/* Pin chip */}
-      {onBulkTogglePin && (
-      <Button
-        kind="quiet"
-        size="small"
-        className="bulk-popup-action"
-        aria-pressed={allPinned}
-        onClick={thenExit(onBulkTogglePin)}
-        data-tooltip={allPinned ? "Unpin selected" : "Pin selected"}
-        data-tooltip-pos="below"
-      >
-        <PinIcon size="regular" filled={allPinned} />
-        <span>{allPinned ? "Pinned" : "Pin"}</span>
-      </Button>
-      )}
+        {/* Save chip */}
+        {onBulkToggleSave && (
+        <Button
+          kind="quiet"
+          size="regular"
+          className="bulk-popup-action"
+          aria-pressed={allSaved}
+          onClick={thenExit(onBulkToggleSave)}
+          data-tooltip={allSaved ? "Unsave selected" : "Save selected"}
+          data-tooltip-pos="below"
+        >
+          <SaveStarIcon filled={allSaved} />
+          <span>{allSaved ? "Saved" : "Save"}</span>
+        </Button>
+        )}
+      </MenuTile>
 
-      {/* Save chip */}
-      {onBulkToggleSave && (
-      <Button
-        kind="quiet"
-        size="small"
-        className="bulk-popup-action"
-        aria-pressed={allSaved}
-        onClick={thenExit(onBulkToggleSave)}
-        data-tooltip={allSaved ? "Unsave selected" : "Save selected"}
-        data-tooltip-pos="below"
-      >
-        <SaveStarIcon filled={allSaved} />
-        <span>{allSaved ? "Saved" : "Save"}</span>
-      </Button>
-      )}
+      <MenuTile>
+        {/* Labels chip + flyout */}
+        {hasLabels && (
+          <div className="bulk-popup-labels-wrap" ref={labelsWrapRef}>
+            <Button
+              kind="quiet"
+              size="regular"
+              className="bulk-popup-action"
+              aria-haspopup
+              aria-expanded={labelsOpen}
+              onClick={() => setLabelsOpen((v) => !v)}
+              data-tooltip="Assign labels"
+              data-tooltip-pos="below"
+            >
+              <TagIcon />
+              <span>Labels</span>
+              <ChevronDownIcon
+                className={`bulk-popup-chevron${labelsOpen ? " bulk-popup-chevron--open" : ""}`}
+              />
+            </Button>
 
-      {/* Labels chip + flyout */}
-      {hasLabels && (
-        <div className="bulk-popup-labels-wrap" ref={labelsWrapRef}>
-          <Button
-            kind="quiet"
-            size="small"
-            className="bulk-popup-action"
-            aria-haspopup
-            aria-expanded={labelsOpen}
-            onClick={() => setLabelsOpen((v) => !v)}
-            data-tooltip="Assign labels"
-            data-tooltip-pos="below"
-          >
-            <TagIcon />
-            <span>Labels</span>
-            <ChevronDownIcon
-              className={`bulk-popup-chevron${labelsOpen ? " bulk-popup-chevron--open" : ""}`}
-            />
-          </Button>
-
-          {labelsOpen && (
-            <div className="bulk-popup-labels-flyout">
-              <div className="bulk-popup-flyout-header">
-                <TagIcon />
-                <span>Assign Labels</span>
+            {labelsOpen && (
+              <div className="bulk-popup-flyout ui-float ui-float-tile">
+                <LabelPicker
+                  available={availableLabels}
+                  picked={commonLabels}
+                  onToggle={(label) => {
+                    ticked.current = true;
+                    if (commonLabels.includes(label)) onBulkRemoveLabel?.(label);
+                    else onBulkAddLabel?.(label);
+                  }}
+                />
               </div>
-              <div className="bulk-popup-flyout-chips">
-                {availableLabels.map((label) => {
-                  const active = commonLabels.includes(label);
-                  const gc = labelColor(label);
-                  return (
-                    <button
-                      key={label}
-                      className="bulk-popup-flyout-chip"
-                      style={{
-                        background: active ? gc.bg : undefined,
-                        color: gc.fg,
-                      }}
-                      onClick={() => {
-                        ticked.current = true;
-                        if (active) onBulkRemoveLabel?.(label);
-                        else onBulkAddLabel?.(label);
-                      }}
-                    >
-                      <LabelIcon name={label} />
-                      <span className="bulk-popup-flyout-name">{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
-      {/* Share to group chip + flyout */}
-      {canShare && (
-        <div className="bulk-popup-labels-wrap" ref={groupsWrapRef}>
-          <Button
-            kind="quiet"
-            size="small"
-            className="bulk-popup-action"
-            aria-haspopup
-            aria-expanded={groupsOpen}
-            onClick={() => setGroupsOpen((v) => !v)}
-            data-tooltip="Share with a group"
-            data-tooltip-pos="below"
-          >
-            <ShareIcon />
-            <span>Share</span>
-            <ChevronDownIcon
-              className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
-            />
-          </Button>
+        {/* Share to group chip + flyout */}
+        {canShare && (
+          <div className="bulk-popup-labels-wrap" ref={groupsWrapRef}>
+            <Button
+              kind="quiet"
+              size="regular"
+              className="bulk-popup-action"
+              aria-haspopup
+              aria-expanded={groupsOpen}
+              onClick={() => setGroupsOpen((v) => !v)}
+              data-tooltip="Share with a group"
+              data-tooltip-pos="below"
+            >
+              <ShareIcon />
+              <span>Share</span>
+              <ChevronDownIcon
+                className={`bulk-popup-chevron${groupsOpen ? " bulk-popup-chevron--open" : ""}`}
+              />
+            </Button>
 
-          {groupsOpen && (
-            <div className="bulk-popup-labels-flyout">
-              <div className="bulk-popup-flyout-header">
-                <ShareIcon />
-                <span>Share to group</span>
+            {groupsOpen && (
+              <div className="bulk-popup-flyout ui-float ui-float-tile">
+                <GroupPicker
+                  groups={groups}
+                  picked={commonGroupIds}
+                  people={null}
+                  onToggle={(id) => {
+                    ticked.current = true;
+                    onBulkToggleGroup?.(id, !commonGroupIds.includes(id));
+                  }}
+                />
               </div>
-              <div className="bulk-popup-flyout-groups">
-                {groups.map((group) => {
-                  const active = commonGroupIds.includes(group.id);
-                  // Same rule as the card menu: no key yet means queued, not
-                  // blocked.
-                  const waiting = !group.has_key;
-                  return (
-                    <button
-                      key={group.id}
-                      className={`bulk-popup-group-row${active ? " bulk-popup-group-row--active" : ""}${waiting ? " bulk-popup-group-row--waiting" : ""}`}
-                      data-tooltip={
-                        waiting
-                          ? "Waiting for this group's key. Your choice is kept and sent when it arrives."
-                          : undefined
-                      }
-                      data-tooltip-pos={waiting ? "left" : undefined}
-                      onClick={() => {
-                        ticked.current = true;
-                        onBulkToggleGroup?.(group.id, !active);
-                      }}
-                    >
-                      <CheckMark checked={active} />
-                      <span className="bulk-popup-row-label">{group.name}</span>
-                      {waiting && (
-                        <span className="bulk-popup-group-wait">waiting</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
 
-      {/* Cloud chip: upload the selection, or take it back off the server. */}
-      {(onBulkSync || onBulkUnsync) && (
-        <div className="bulk-popup-labels-wrap" ref={cloudWrapRef}>
-          <Button
-            kind="quiet"
-            size="small"
-            className="bulk-popup-action"
-            aria-haspopup
-            aria-expanded={cloudOpen}
-            onClick={() => setCloudOpen((v) => !v)}
-            data-tooltip="Upload or remove from your account"
-            data-tooltip-pos="below"
-          >
-            <CloudIcon />
-            <span>Cloud</span>
-            <ChevronDownIcon
-              className={`bulk-popup-chevron${cloudOpen ? " bulk-popup-chevron--open" : ""}`}
-            />
-          </Button>
+        {/* Cloud chip: upload the selection, or take it back off the server. */}
+        {(onBulkSync || onBulkUnsync) && (
+          <div className="bulk-popup-labels-wrap" ref={cloudWrapRef}>
+            <Button
+              kind="quiet"
+              size="regular"
+              className="bulk-popup-action"
+              aria-haspopup
+              aria-expanded={cloudOpen}
+              onClick={() => setCloudOpen((v) => !v)}
+              data-tooltip="Upload or remove from your account"
+              data-tooltip-pos="below"
+            >
+              <CloudIcon />
+              <span>Cloud</span>
+              <ChevronDownIcon
+                className={`bulk-popup-chevron${cloudOpen ? " bulk-popup-chevron--open" : ""}`}
+              />
+            </Button>
 
-          {cloudOpen && (
-            <div className="bulk-popup-labels-flyout">
-              <div className="bulk-popup-flyout-header">
-                <CloudIcon />
-                <span>Cloud copy</span>
-              </div>
-              <div className="bulk-popup-flyout-groups">
-                <button
-                  className="bulk-popup-group-row"
+            {cloudOpen && (
+              <div className="bulk-popup-flyout ui-float ui-float-tile">
+                <MenuItem
+                  icon={<CloudUploadIcon />}
                   onClick={() => {
                     onBulkSync?.();
                     setCloudOpen(false);
                     onExitSelectMode();
                   }}
                 >
-                  <CloudUploadIcon />
-                  <span className="bulk-popup-row-label">Upload to cloud</span>
-                </button>
-                <button
-                  className="bulk-popup-group-row bulk-popup-group-row--danger"
+                  Upload to cloud
+                </MenuItem>
+                <MenuItem
+                  danger
+                  icon={<CloudOffIcon />}
                   onClick={() => {
                     onBulkUnsync?.();
                     setCloudOpen(false);
                     onExitSelectMode();
                   }}
                 >
-                  <CloudOffIcon />
-                  <span className="bulk-popup-row-label">
-                    Remove from cloud
-                  </span>
-                </button>
+                  Remove from cloud
+                </MenuItem>
+                {/* The one consequence the words alone do not show. */}
+                <p className="ui-menu-note">
+                  Removing takes these off your other devices too. The copies here stay.
+                </p>
               </div>
-              <p className="bulk-popup-flyout-note">
-                Removing takes these off your other devices too. The copies here
-                stay.
-              </p>
-            </div>
-          )}
-        </div>
-      )}
+            )}
+          </div>
+        )}
+      </MenuTile>
 
-      {(onBulkRemoveFromGroup || onBulkDelete) && (
-        <div className="bulk-popup-vsep" />
-      )}
+      <MenuTile className="bulk-popup-danger">
+        {/* Remove from group: not a delete. Whoever shared each item keeps it. */}
+        {onBulkRemoveFromGroup && (
+          <Button
+            kind="danger"
+            size="regular"
+            className="bulk-popup-action"
+            onClick={thenExit(onBulkRemoveFromGroup)}
+            data-tooltip="Remove selected from this group"
+            data-tooltip-pos="below"
+          >
+            <BlockIcon />
+            <span>Remove</span>
+          </Button>
+        )}
 
-      {/* Remove from group: not a delete. Whoever shared each item keeps it. */}
-      {onBulkRemoveFromGroup && (
-        <Button
-          kind="danger"
-          size="small"
-          className="bulk-popup-action"
-          onClick={thenExit(onBulkRemoveFromGroup)}
-          data-tooltip="Remove selected from this group"
+        {onBulkDelete && (
+          <Button
+            kind="danger"
+            size="regular"
+            className="bulk-popup-action"
+            onClick={thenExit(onBulkDelete)}
+            data-tooltip="Delete selected"
+            data-tooltip-pos="below"
+          >
+            <TrashIcon />
+            <span>Delete</span>
+          </Button>
+        )}
+      </MenuTile>
+
+      <MenuTile>
+        <IconButton
+          size="regular"
+          label="Exit selection mode"
           data-tooltip-pos="below"
+          onClick={onExitSelectMode}
         >
-          <BlockIcon />
-          <span>Remove</span>
-        </Button>
-      )}
-
-      {/* Delete */}
-      {onBulkDelete && (
-        <Button
-          kind="danger"
-          size="small"
-          className="bulk-popup-action"
-          onClick={thenExit(onBulkDelete)}
-          data-tooltip="Delete selected"
-          data-tooltip-pos="below"
-        >
-          <TrashIcon />
-          <span>Delete</span>
-        </Button>
-      )}
-
-      {/* Close */}
-      <IconButton
-        label="Exit selection mode"
-        data-tooltip-pos="below"
-        onClick={onExitSelectMode}
-      >
-        <CloseIcon size="small" />
-      </IconButton>
+          <CloseIcon size="small" />
+        </IconButton>
+      </MenuTile>
     </div>
   );
 };

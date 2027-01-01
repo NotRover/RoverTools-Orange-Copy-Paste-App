@@ -25,6 +25,7 @@ import type {
 import {
   coalesce,
   timeAgo,
+  whenText,
   truncateText,
   htmlPlainText,
   htmlFragment,
@@ -102,12 +103,11 @@ import "../clipboard-screen/search-filter/SearchFilter.css";
 import {
   ALL_DISPLAY_KINDS,
   ActiveFilterStrip,
-  CardDivider,
-  ChipRow,
   DateSection,
   FilterCardShell,
-  OwnerChips,
-  SectionLabel,
+  FilterSection,
+  OwnerTiles,
+  QuickTiles,
   TypeGrid,
   dateWindow,
 } from "../clipboard-screen/search-filter/FilterParts";
@@ -129,6 +129,7 @@ import {
   shouldConfirmGroupRemove,
   disableGroupRemoveConfirm,
 } from "../../../confirmDelete";
+import { MenuItem, MenuTile } from "../../../design/Menu";
 import { ActionMenu, type MenuPos } from "./ActionMenu";
 import { ContentSegment, type ContentKind } from "./ContentSegment";
 import { GroupList, type FootRow } from "./GroupList";
@@ -312,41 +313,37 @@ const FeedCardMenu: React.FC<{
 
   return (
     <ActionMenu pos={pos} onClose={onClose} alignRight={alignRight}>
-      {onCopy && (
-        <button
-          className={`card-menu-item card-menu-item--copy${copied ? " card-menu-item--success" : ""}`}
-          onClick={closeAfter(onCopy)}
-        >
-          {copied ? <CheckIcon /> : <CopyIcon />}
-          <span>{copied ? "Copied!" : "Copy"}</span>
-        </button>
+      {(onCopy || onOpen) && (
+        <MenuTile>
+          {onCopy && (
+            <MenuItem
+              icon={copied ? <CheckIcon /> : <CopyIcon />}
+              style={copied ? { color: "var(--success)" } : undefined}
+              onClick={closeAfter(onCopy)}
+            >
+              {copied ? "Copied!" : "Copy"}
+            </MenuItem>
+          )}
+          {onOpen && (
+            <MenuItem icon={<ExpandIcon />} onClick={closeAfter(onOpen)}>
+              Open
+            </MenuItem>
+          )}
+        </MenuTile>
       )}
-      {onOpen && (
-        <button className="card-menu-item" onClick={closeAfter(onOpen)}>
-          <ExpandIcon />
-          <span>Open</span>
-        </button>
-      )}
-      {(onCopy || onOpen) && (onRemove || onDeleteForMe) && (
-        <div className="card-menu-separator" />
-      )}
-      {onRemove && (
-        <button
-          className="card-menu-item card-menu-item--danger-soft"
-          onClick={closeAfter(onRemove)}
-        >
-          <BlockIcon />
-          <span>Remove from group</span>
-        </button>
-      )}
-      {onDeleteForMe && (
-        <button
-          className="card-menu-item card-menu-item--danger"
-          onClick={closeAfter(onDeleteForMe)}
-        >
-          <TrashIcon />
-          <span>Delete for me</span>
-        </button>
+      {(onRemove || onDeleteForMe) && (
+        <MenuTile>
+          {onRemove && (
+            <MenuItem danger icon={<BlockIcon />} onClick={closeAfter(onRemove)}>
+              Remove from group
+            </MenuItem>
+          )}
+          {onDeleteForMe && (
+            <MenuItem danger icon={<TrashIcon />} onClick={closeAfter(onDeleteForMe)}>
+              Delete for me
+            </MenuItem>
+          )}
+        </MenuTile>
       )}
     </ActionMenu>
   );
@@ -480,38 +477,26 @@ const FeedFilterDropdown: React.FC<{
           total={sf.total}
           activeCount={sf.activeFilterCount}
           onClear={sf.clearAll}
+          onClose={() => sf.setFiltersOpen(false)}
         >
-          <div className="cs-card-section">
-            <SectionLabel
-              name="Quick"
-              count={sf.ownerFilter === "any" ? 0 : 1}
-            />
-            <ChipRow>
-              <OwnerChips
+          <FilterSection name="Quick" count={sf.ownerFilter === "any" ? 0 : 1}>
+            <QuickTiles>
+              <OwnerTiles
                 value={sf.ownerFilter}
                 set={sf.setOwnerFilter}
                 counts={sf.ownerCounts}
               />
-            </ChipRow>
-          </div>
-          <CardDivider />
+            </QuickTiles>
+          </FilterSection>
           {feedFilter !== "notes" && (
-            <>
-              <div className="cs-card-section">
-                <SectionLabel
-                  name="Type"
-                  count={sf.selectedKinds.size}
-                  hint="all types"
-                />
-                <TypeGrid
-                  kinds={ALL_DISPLAY_KINDS}
-                  selected={sf.selectedKinds}
-                  onToggle={sf.toggleKind}
-                  counts={sf.kindCounts}
-                />
-              </div>
-              <CardDivider />
-            </>
+            <FilterSection name="Type" count={sf.selectedKinds.size}>
+              <TypeGrid
+                kinds={ALL_DISPLAY_KINDS}
+                selected={sf.selectedKinds}
+                onToggle={sf.toggleKind}
+                counts={sf.kindCounts}
+              />
+            </FilterSection>
           )}
           <DateSection
             preset={sf.datePreset}
@@ -724,7 +709,7 @@ const RemovedRow: React.FC<{
       <span className="sp-removed-text">{removedText(item, byMe, remover, incoming, what)}</span>
       <span
         className="sp-removed-time"
-        data-tooltip={new Date(item.marker.deleted_at).toLocaleString()}
+        data-tooltip={whenText("Removed", item.marker.deleted_at)}
         data-tooltip-pos="left"
       >
         {timeAgo(item.marker.deleted_at)}
@@ -925,7 +910,7 @@ const ClipFeedCard: React.FC<{
             clientId={entry.id}
             entryType="clipboard"
           />
-          <span className="sp-list-time">
+          <span className="sp-list-time" data-tooltip={whenText("Copied", entry.timestamp)}>
             {timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
           </span>
           {!selecting && (
@@ -1040,7 +1025,7 @@ const ClipFeedCard: React.FC<{
                 Copied
               </span>
             ) : (
-              <span className="card-time">
+              <span className="card-time" data-tooltip={whenText("Copied", entry.timestamp)}>
                 {timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
               </span>
             )}
@@ -1145,7 +1130,7 @@ const NoteFeedCard: React.FC<{
             )}
           </div>
           <CommentChip mark={comments} clientId={note.id} entryType="note" />
-          <span className="sp-list-time">
+          <span className="sp-list-time" data-tooltip={whenText("Edited", note.updated_at)}>
             {timeAgoFor(note.updated_at, `note:${note.id}`)}
           </span>
         </div>
@@ -1214,6 +1199,7 @@ const NoteFeedCard: React.FC<{
             </div>
             <span
               className={`ns-card-time${note.pinned ? " ns-card-time--pinned" : ""}`}
+              data-tooltip={whenText("Edited", note.updated_at)}
             >
               {note.pinned && <CardPinIcon size="regular" />}
               {timeAgoFor(note.updated_at, `note:${note.id}`)}
@@ -1287,7 +1273,12 @@ const ReadOnlyNotePanel: React.FC<{
             />
           }
           labels={note.labels}
-          facts={[`Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`]}
+          facts={[
+            {
+              text: `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+              tip: whenText("Edited", note.updated_at),
+            },
+          ]}
           actions={
             <>
               <CommentButton mark={comments} clientId={note.id} entryType="note" />

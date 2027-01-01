@@ -104,18 +104,17 @@
 .vt-head-actions .vt-zoom > .ui-btn { background: var(--fill); }
 .vt-head-actions .vt-zoom > .ui-btn:hover { background: var(--fill-hover); }
 
-.vt-popover.vt-picker { width: 212px; }
+.vt-picker { width: 212px; }
 
 /* Off, with a tooltip that says why. Its group stays one block. */
 .vt-head .ui-joined .ui-btn[aria-disabled="true"] {
   background: var(--fill);
 }
 
-.vt-popover.vt-more-labels {
+.vt-more-labels {
   flex-flow: row wrap;
   gap: 4px;
   width: max-content;
-  min-width: 0;
   max-width: 240px;
   padding: 7px;
 }
@@ -346,37 +345,21 @@
 
 /* ── Popover ─────────────────────────────────────────────────────── */
 
-/* One anchored panel for everything the toolbar opens. `--menu` is a column
-   of rows; `--panel` is a card that lays itself out. The specific pickers
-   below only set width and internals. */
-
-@keyframes vtDropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
+/* One anchored panel for everything the toolbar opens. The specific pickers
+   only set width and internals. */
 
 .vt-popover-wrap {
   position: relative;
   display: inline-flex;
 }
 
+/* Its tiles and rows are in design/floating.css. */
 .vt-popover {
   position: absolute;
   top: calc(100% + 6px);
   z-index: 350;
-  display: flex;
-  flex-direction: column;
+  min-width: 150px;
   overflow: hidden auto;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  animation: vtDropIn var(--speed-regular) ease-out;
 }
 
 .vt-popover--left {
@@ -385,63 +368,4 @@
 
 .vt-popover--right {
   right: 0;
-}
-
-.vt-popover--menu {
-  min-width: 150px;
-  padding: 4px;
-  border-radius: var(--radius-regular);
-  gap: var(--gap-joined);
-}
-
-.vt-popover--panel {
-  border-radius: var(--radius-xlarge);
-}
-
-.vt-popover-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  border-radius: var(--radius-small);
-  padding: 5px 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.vt-popover-item > svg {
-  flex-shrink: 0;
-}
-
-.vt-popover-item:hover {
-  background: var(--accent-dim);
-  color: var(--text);
-}
-
-.vt-popover-item[aria-disabled="true"],
-.vt-popover-item[aria-disabled="true"]:hover {
-  color: var(--text-secondary);
-  background: transparent;
-  opacity: 0.45;
-  cursor: default;
-}
-
-.vt-popover-item--active {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.vt-popover-sep {
-  height: 1px;
-  background: var(--border);
-  margin: 2px 4px;
 }

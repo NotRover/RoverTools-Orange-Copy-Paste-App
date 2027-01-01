@@ -334,11 +334,10 @@
   display: inline-flex;
   align-items: center;
   gap: 1px;
-  padding: 2px;
-  border-radius: var(--radius-small);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  padding: 3px;
+  border-radius: var(--radius-regular);
+  background: var(--tile);
+  box-shadow: var(--shadow-float);
 }
 .ee-table-controls--row {
   flex-direction: row;
@@ -733,9 +732,9 @@
   animation: eeEmbedSlide var(--speed-regular) var(--ease-out);
 }
 .ee-hovercard .ee-card {
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.16),
-    0 1px 4px rgba(0, 0, 0, 0.08);
+  border-color: transparent;
+  background: var(--tile);
+  box-shadow: var(--shadow-float);
 }
 .ee-hovercard .ee-card-body {
   max-height: 240px;
@@ -781,11 +780,10 @@
   position: absolute;
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
+  padding: 3px;
   border-radius: var(--radius-regular);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  background: var(--tile);
+  box-shadow: var(--shadow-float);
   line-height: normal;
 }
 .ee-image-tools {
@@ -811,7 +809,7 @@
   cursor: pointer;
 }
 .ee-image-size:hover {
-  background: var(--surface-hover);
+  background: var(--fill);
   color: var(--text);
 }
 .ee-image-size--on,

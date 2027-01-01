@@ -47,12 +47,12 @@ function describe(
       open: { type: "note", id },
       icon: "notes",
       name: note.title.trim() || "Untitled note",
-      about: `Note, edited ${timeAgo(note.updated_at).toLowerCase()}`,
+      about: `Note, edited ${timeAgo(note.updated_at)}`,
       paths: [],
     };
   if (!entry) return { id, name: label, about: "Not on this device", paths: [] };
 
-  const copied = `copied ${timeAgo(entry.timestamp).toLowerCase()}`;
+  const copied = `copied ${timeAgo(entry.timestamp)}`;
   const open: ItemRef = { type: "clipboard", id };
   if (isSecret(entry))
     return { id, open, icon: "secret", name: secretTitle(entry), about: `Secret, ${copied}`, paths: [] };
@@ -135,7 +135,7 @@ const Items: React.FC<{ items: Failed[]; onOpen: (item: ItemRef) => void }> = ({
   const previews = useImagePreviews(
     items.flatMap(({ picture }) => (picture && "path" in picture ? [picture.path] : [])),
   );
-  /** "Image, copied 3h ago, 2.4 MB". A folder has no size, nor what holds one. */
+  /** "Image, copied 3h 5min, 2.4 MB". A folder has no size, nor what holds one. */
   const facts = ({ about, paths }: Failed) => {
     const sizes = paths.map((p) => stats[p]?.size ?? NaN);
     const bytes = sizes.reduce((sum, size) => sum + size, 0);

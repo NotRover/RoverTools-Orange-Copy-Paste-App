@@ -1,4 +1,3 @@
-import { sharedNow } from "../../../clock";
 import React, {
   useCallback,
   useEffect,
@@ -28,7 +27,7 @@ import {
   readStatus,
   readUsage,
 } from "../../../reads";
-import { coalesce, deriveDisplayKind, formatBytes } from "../../../types";
+import { coalesce, deriveDisplayKind, formatBytes, timeAgo, whenText } from "../../../types";
 import { userError } from "../../../userError";
 import { inKindOrder, TYPE_LABELS } from "../../entry-types/EntryTypePill";
 import { showOnlyKinds } from "../clipboard-screen/search-filter/SearchFilter";
@@ -818,17 +817,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
   };
 
   // ── Helpers ─────────────────────────────────────────────────────
-  const formatLastSynced = (ts: number | null) => {
-    if (!ts) return null;
-    const diff = sharedNow() - ts;
-    // Lowercase because every caller embeds it mid-sentence ("last seen ...").
-    if (diff < 60_000) return "just now";
-    const mins = Math.floor(diff / 60_000);
-    if (mins < 60) return `${mins}m ago`;
-    const hrs = Math.floor(mins / 60);
-    if (hrs < 24) return `${hrs}h ago`;
-    return `${Math.floor(hrs / 24)}d ago`;
-  };
+  const formatLastSynced = (ts: number | null) => (ts ? timeAgo(ts) : null);
 
   const accountPlan = syncStatus?.plan;
   const status = !syncStatus
@@ -848,6 +837,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
       ? {
           kind: "connected",
           label: lastSynced ? `Synced ${formatLastSynced(lastSynced)}` : "Synced",
+          tip: lastSynced ? whenText("Synced", lastSynced) : undefined,
         }
       : syncStatus.pending_count > 0
         ? { kind: "pending", label: `${syncStatus.pending_count} pending` }
@@ -1047,7 +1037,7 @@ Keep this. It is the only way back into your synced items if you forget your pas
   // What the panel says under the status, the most pressing first.
   const halted = haltedText(syncStatus);
   const pending = syncStatus?.pending_count ?? 0;
-  const panelNotes: { text: string; warn?: boolean }[] = [];
+  const panelNotes: { text: string; warn?: boolean; tip?: string }[] = [];
   if (halted) panelNotes.push({ text: halted, warn: true });
   if (accountPlan?.in_grace)
     panelNotes.push({
@@ -1060,7 +1050,10 @@ Keep this. It is the only way back into your synced items if you forget your pas
     });
   // The last sync matters most while there is no connection.
   if (lastSynced && status.kind !== "connected")
-    panelNotes.push({ text: `Last sync ${formatLastSynced(lastSynced)}` });
+    panelNotes.push({
+      text: `Last sync ${formatLastSynced(lastSynced)}`,
+      tip: whenText("Synced", lastSynced),
+    });
 
   const handleDismissSkipped = async () => {
     try {

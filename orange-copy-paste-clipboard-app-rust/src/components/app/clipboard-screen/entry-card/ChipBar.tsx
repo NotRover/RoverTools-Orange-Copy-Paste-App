@@ -9,7 +9,7 @@ import type { ClipboardEntry } from "../../../../types";
 import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "./OwnerChip";
-import { deriveDisplayKind, labelColor } from "../../../../types";
+import { deriveDisplayKind, labelColor, whenText } from "../../../../types";
 import {
   PinIcon,
   SaveIcon,
@@ -471,7 +471,10 @@ const ChipBar: React.FC<ChipBarProps> = ({
             Copied
           </span>
         ) : (
-          <span className="card-time card-time--pinned">
+          <span
+            className="card-time card-time--pinned"
+            data-tooltip={whenText("Copied", entry.timestamp)}
+          >
             {entry.pinned && <CardPinIcon size="regular" />}
             {relTime}
           </span>

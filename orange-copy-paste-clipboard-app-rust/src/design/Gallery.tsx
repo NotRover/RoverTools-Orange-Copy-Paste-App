@@ -5,6 +5,7 @@ import { ICON_SIZES, type IconSize } from "../materialIcon";
 import { Button, IconButton, JoinedButtons } from "./Button";
 import { CheckMark, Checkbox, SearchField, IconSwitch, Segmented, Select, TextField } from "./Fields";
 import { InfoButton, InfoCard, TilePicture } from "./Info";
+import { MenuItem, MenuTile } from "./Menu";
 import { Block, IconTile, OpenRow, RowInfo, SubToggle, ToggleRow } from "./Rows";
 import tokensCss from "./tokens.css?raw";
 import "./tokens.css";
@@ -116,6 +117,31 @@ const Controls: React.FC = () => {
             ]}
             onChange={setMode}
           />
+        </div>
+      </Part>
+      <Part title="Menus">
+        <div className="gal-line">
+          <div className="ui-float ui-float-tiles">
+            <MenuTile>
+              <MenuItem icon={<EditIcon />}>Edit</MenuItem>
+              <MenuItem icon={<PlusIcon />} end="2">Add</MenuItem>
+              <MenuItem icon={<PlusIcon />} aria-disabled>Off</MenuItem>
+            </MenuTile>
+            <MenuTile>
+              <MenuItem danger icon={<TrashIcon />}>Delete</MenuItem>
+            </MenuTile>
+          </div>
+          <div className="ui-float ui-float-tiles">
+            <MenuTile>
+              <MenuItem chosen>Chosen</MenuItem>
+              <MenuItem on hue="var(--blue)">On, in its color</MenuItem>
+              <MenuItem>Not on</MenuItem>
+            </MenuTile>
+          </div>
+          <div className="ui-float ui-float-tile">
+            <MenuItem>One surface</MenuItem>
+            <p className="ui-menu-note">For everything that is not split</p>
+          </div>
         </div>
       </Part>
       <Part title="Fields">

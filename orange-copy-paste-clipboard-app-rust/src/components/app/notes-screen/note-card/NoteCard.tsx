@@ -1,6 +1,6 @@
 import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
-import { labelColor } from "../../../../types";
+import { labelColor, whenText } from "../../../../types";
 import {
   CardNotSyncedIcon,
   CardPinIcon,
@@ -156,7 +156,10 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               )}
             </span>
           )}
-          <span className="ns-card-time ns-card-time--pinned">
+          <span
+            className="ns-card-time ns-card-time--pinned"
+            data-tooltip={whenText("Edited", note.updated_at)}
+          >
             {note.pinned && <CardPinIcon size="regular" />}
             {relTime}
           </span>

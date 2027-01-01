@@ -9,7 +9,7 @@ import React, {
 } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Note, ClipboardEntry } from "../../../../types";
-import { fileNameFromPath, labelColor } from "../../../../types";
+import { fileNameFromPath, labelColor, whenText } from "../../../../types";
 import { timeAgoFor } from "../../../../hooks/useRelativeTime";
 import {
   PaperclipIcon,
@@ -86,7 +86,8 @@ import {
 } from "../../view-toolbar/ViewToolbar";
 import { LabelIcon } from "../../../LabelIcon";
 import { LabelPicker } from "../../card-menu/ItemPickers";
-import ToolbarPopover, { MenuItem } from "../../view-toolbar/ToolbarPopover";
+import ToolbarPopover from "../../view-toolbar/ToolbarPopover";
+import { MenuItem } from "../../../../design/Menu";
 import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
 import { Segmented, TextField } from "../../../../design/Fields";
 import "./note-editor.css";
@@ -225,7 +226,8 @@ const SwatchGrid: React.FC<{
         key={c.value ?? "none"}
         className={`ns-color-swatch${c.value ? "" : " ns-color-swatch--none"}`}
         style={c.value ? { background: c.value } : undefined}
-        title={c.label}
+        aria-label={c.label}
+        data-tooltip={c.label}
         onClick={() => onPick(c.value)}
       >
         {c.value == null && <span>x</span>}
@@ -264,7 +266,7 @@ const EmbedPreview: React.FC<{
         <AttachmentCard
           kind={entryKind(row.entry)}
           title={entryTitle(row.entry)}
-          meta={entryMeta(row.entry)}
+          {...entryMeta(row.entry)}
         >
           <EntryBody entry={row.entry} />
         </AttachmentCard>
@@ -837,7 +839,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
           facts={[
             `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
             `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
-            `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+            {
+              text: `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+              tip: whenText("Edited", note.updated_at),
+            },
           ]}
           actions={<>
             {/* What you do with the note, how you look at it, and Delete on
@@ -847,7 +852,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 open={openMenu === "labels"}
                 onClose={closeMenu}
                 align="left"
-                panelClassName="vt-popover--menu vt-picker"
+                panelClassName="vt-picker"
                 trigger={
                   <Button
                     size="regular"
@@ -889,7 +894,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   open={openMenu === "export"}
                   onClose={closeMenu}
                   align="left"
-                  panelClassName="vt-popover--menu ns-export-menu"
                   trigger={
                     <Button
                       size="regular"
@@ -905,18 +909,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     </Button>
                   }
                 >
-                  <MenuItem onClick={handleExportMarkdown}>
-                    <DownloadIcon />
+                  <MenuItem icon={<DownloadIcon />} onClick={handleExportMarkdown}>
                     Save as .md
                   </MenuItem>
-                  <div className="vt-popover-sep" />
-                  <MenuItem onClick={handleCopyMarkdown}>
-                    <CopyIcon />
+                  <MenuItem icon={<CopyIcon />} onClick={handleCopyMarkdown}>
                     Copy as Markdown
                   </MenuItem>
                 </ToolbarPopover>
                 {exportToast && (
-                  <div className="ns-export-toast">{exportToast}</div>
+                  <div className="ns-export-toast ui-float">{exportToast}</div>
                 )}
               </div>
             </JoinedButtons>
@@ -1026,7 +1027,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "color"}
               onClose={closeMenu}
-              panelClassName="vt-popover--panel ns-color-picker"
+              panelClassName="ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.textColor ? " ns-fmt-btn--active" : ""}`}
@@ -1048,7 +1049,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "highlight"}
               onClose={closeMenu}
-              panelClassName="vt-popover--panel ns-color-picker"
+              panelClassName="ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.highlight ? " ns-fmt-btn--active" : ""}`}
@@ -1075,7 +1076,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "heading"}
               onClose={closeMenu}
-              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${isHeading ? " ns-fmt-btn--active" : ""}`}
@@ -1090,11 +1090,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               {HEADINGS.map(({ level, label, Icon }) => (
                 <MenuItem
+                  icon={<Icon size="regular" />}
                   key={level}
-                  active={preferredHeadingLevel === level}
+                  chosen={preferredHeadingLevel === level}
                   onClick={() => applyHeadingLevel(level)}
                 >
-                  <Icon size="regular" />
                   <span className={`vt-heading-size-text vt-heading-size-text--h${level}`}>
                     {label}
                   </span>
@@ -1114,7 +1114,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "callout"}
               onClose={closeMenu}
-              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${bk === "callout" ? " ns-fmt-btn--active" : ""}`}
@@ -1129,10 +1128,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               {CALLOUT_TONES.map((opt) => (
                 <MenuItem
+                  icon={<span className={`ns-callout-swatch ns-callout-swatch--${opt.tone}`} />}
                   key={opt.tone}
                   onClick={() => pick({ kind: "callout", tone: opt.tone })}
                 >
-                  <span className={`ns-callout-swatch ns-callout-swatch--${opt.tone}`} />
                   {opt.label}
                 </MenuItem>
               ))}
@@ -1177,7 +1176,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "lists"}
               onClose={closeMenu}
-              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${listActive ? " ns-fmt-btn--active" : ""}`}
@@ -1190,12 +1188,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 </button>
               }
             >
-              <MenuItem active={bk === "ul"} onClick={() => pick({ kind: "bulletList" })}>
-                <BulletListIcon />
+              <MenuItem icon={<BulletListIcon />} chosen={bk === "ul"} onClick={() => pick({ kind: "bulletList" })}>
                 Bullet list
               </MenuItem>
-              <MenuItem active={bk === "ol"} onClick={() => pick({ kind: "orderedList" })}>
-                <NumberedListIcon />
+              <MenuItem icon={<NumberedListIcon />} chosen={bk === "ol"} onClick={() => pick({ kind: "orderedList" })}>
                 Numbered list
               </MenuItem>
             </ToolbarPopover>
@@ -1203,7 +1199,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "align"}
               onClose={closeMenu}
-              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${active.align && active.align !== "left" ? " ns-fmt-btn--active" : ""}`}
@@ -1218,11 +1213,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             >
               {ALIGNMENTS.map(({ value, label, Icon }) => (
                 <MenuItem
+                  icon={<Icon size="regular" />}
                   key={value}
-                  active={alignValue === value}
+                  chosen={alignValue === value}
                   onClick={() => pick({ kind: "align", value })}
                 >
-                  <Icon size="regular" />
                   {label}
                 </MenuItem>
               ))}
@@ -1235,7 +1230,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               open={openMenu === "link"}
               onClose={closeMenu}
               align="right"
-              panelClassName="vt-popover--panel ns-link-picker"
+              panelClassName="ns-link-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${openMenu === "link" ? " ns-fmt-btn--active" : ""}`}
@@ -1299,7 +1294,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               open={openMenu === "embed"}
               onClose={closeMenu}
               align="right"
-              panelClassName="vt-popover--panel ns-embed-picker"
+              panelClassName="ns-embed-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${openMenu === "embed" ? " ns-fmt-btn--active" : ""}`}
@@ -1448,7 +1443,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   <span className="ns-ip-row-text">
                                     {entryTitle(row.entry, 64)}
                                   </span>
-                                  <span className="ns-ip-row-meta">
+                                  <span
+                                    className="ns-ip-row-meta"
+                                    data-tooltip={whenText("Copied", row.entry.timestamp)}
+                                  >
                                     {timeAgoFor(
                                       row.entry.timestamp,
                                       `clipboard:${row.entry.id}`,

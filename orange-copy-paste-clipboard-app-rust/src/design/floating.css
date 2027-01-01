@@ -1,0 +1,221 @@
+/* What opens over the page: menus, popovers, dialogs, toasts and tooltips. One plain
+   surface with no border, raised by a shadow. Only a menu with a Delete or several
+   kinds of action is split, into `ui-float-tiles`. When to use which: docs/design.md. */
+
+/* On the element that is placed. A drop shadow, because a box shadow would leave the
+   gaps between the tiles brighter than what is around them. */
+.ui-float {
+  color: var(--text);
+  filter: drop-shadow(var(--shadow-float));
+  animation: ui-float-in var(--speed-fast) var(--ease-out);
+}
+
+/* One opened from another is already inside its shadow. */
+.ui-float .ui-float {
+  filter: none;
+}
+
+@keyframes ui-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+
+.ui-float-tiles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-joined);
+  min-height: 0;
+}
+
+.ui-float-tile {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  min-width: 0;
+  padding: 4px;
+  background: var(--tile);
+}
+
+/* Only the outer corners are round, so the line between two tiles is straight. */
+.ui-float-tiles > .ui-float-tile:first-child {
+  border-top-left-radius: var(--radius-tile);
+  border-top-right-radius: var(--radius-tile);
+}
+
+.ui-float-tiles > .ui-float-tile:last-child {
+  border-bottom-left-radius: var(--radius-tile);
+  border-bottom-right-radius: var(--radius-tile);
+}
+
+/* One surface that is not split. */
+.ui-float.ui-float-tile {
+  border-radius: var(--radius-tile);
+}
+
+/* A field lies in its tile, so it needs no line around it. */
+.ui-float .ui-field:not(:focus, [aria-invalid="true"]) {
+  border-color: transparent;
+}
+
+.ui-float .ui-field {
+  background: var(--fill);
+}
+
+/* ── Menu row ──────────────────────────────────────────────────── */
+
+.ui-menu-item {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 9px;
+  border: none;
+  outline: none;
+  /* The corner of the tile less its padding, so a fill follows the curve. */
+  border-radius: var(--radius-large);
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  line-height: 16px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background var(--speed-fast) ease;
+}
+
+/* A picture taller than the words does not make its row taller. */
+.ui-menu-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin: -4px 0;
+  color: var(--text-secondary);
+}
+
+.ui-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ui-menu-end {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 3px;
+  margin: -4px 0;
+  color: var(--text-muted);
+}
+
+.ui-menu-item:hover,
+.ui-menu-item--at,
+.ui-menu-item[aria-expanded="true"] {
+  background: var(--fill);
+}
+
+.ui-menu-item:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+
+/* The one that is chosen. */
+.ui-menu-item--chosen,
+.ui-menu-item--chosen:hover {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+/* One of several that are on, in its own color. */
+.ui-menu-item--on {
+  color: var(--menu-hue, var(--accent));
+  background: color-mix(in srgb, var(--menu-hue, var(--accent)) 14%, transparent);
+}
+
+/* Toward the text color, since a person can pick a pale one. */
+.ui-menu-item--on .ui-menu-label {
+  color: color-mix(in srgb, var(--menu-hue, var(--accent)) 60%, var(--text));
+}
+
+.ui-menu-item--on:hover,
+.ui-menu-item--on.ui-menu-item--at {
+  background: color-mix(in srgb, var(--menu-hue, var(--accent)) 22%, transparent);
+}
+
+.ui-menu-item--danger {
+  color: var(--danger);
+}
+
+.ui-menu-item--danger:hover {
+  background: var(--danger-dim);
+}
+
+:is(.ui-menu-item--chosen, .ui-menu-item--on, .ui-menu-item--danger) .ui-menu-icon {
+  color: inherit;
+}
+
+.ui-menu-tick {
+  color: var(--menu-hue, var(--accent));
+}
+
+.ui-menu-item--chosen .ui-menu-tick {
+  color: var(--accent-ink);
+}
+
+/* Off, with a tooltip that says why: a disabled button shows no tooltip. */
+.ui-menu-item[aria-disabled="true"],
+.ui-menu-item[aria-disabled="true"]:hover {
+  color: var(--text-muted);
+  background: transparent;
+  cursor: default;
+}
+
+.ui-menu-item[aria-disabled="true"] .ui-menu-icon {
+  color: inherit;
+}
+
+/* A sentence under the rows. */
+.ui-menu-note {
+  margin: 0;
+  padding: 6px 9px;
+  color: var(--text-muted);
+  font-size: var(--font-note);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* A search box over the rows. */
+.ui-menu-search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--control-regular);
+  padding: 0 9px;
+  border-radius: var(--radius-large);
+  background: var(--fill);
+  color: var(--text-muted);
+}
+
+.ui-menu-search input {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-size: var(--font-regular);
+  font-family: inherit;
+}
+
+.ui-menu-search input::placeholder {
+  color: var(--text-muted);
+}

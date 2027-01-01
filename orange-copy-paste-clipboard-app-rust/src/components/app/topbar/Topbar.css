@@ -191,64 +191,8 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 120px;
-  padding: 4px;
-  border-radius: var(--radius-large);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  min-width: 134px;
   z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  animation: sortDropIn var(--speed-fast) ease-out;
-}
-
-@keyframes sortDropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.sort-dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: var(--radius-regular);
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  cursor: pointer;
-  letter-spacing: 0.2px;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.sort-dropdown-item:hover {
-  background: var(--accent-dim);
-  color: var(--text);
-}
-
-.sort-dropdown-item--active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-
-.sort-dropdown-item--active:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent);
 }
 
 /* Inline compact search */

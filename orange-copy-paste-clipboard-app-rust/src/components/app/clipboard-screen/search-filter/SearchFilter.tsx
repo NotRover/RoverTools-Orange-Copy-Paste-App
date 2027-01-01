@@ -15,15 +15,14 @@ import { FilterIcon, SearchXIcon, SaveStarIcon, KeyIcon } from "../../../icons";
 import { SECRET_LABEL, secretTitle } from "../../../entry-types/SecretContent";
 import {
   ALL_DISPLAY_KINDS,
-  CardDivider,
-  ChipRow,
   CloudSection,
   DateSection,
   FilterCardShell,
-  FilterChip,
+  FilterSection,
   LabelChips,
-  OwnerChips,
-  SectionLabel,
+  OwnerTiles,
+  QuickTile,
+  QuickTiles,
   TypeGrid,
   dateWindow,
 } from "./FilterParts";
@@ -490,10 +489,10 @@ export function useSearchFilter(
     }
     if (cloud?.signedIn) {
       if (cloudFilter !== "any") {
-        out.push(cloudFilter === "in" ? "In cloud" : "Local only");
+        out.push(cloudFilter === "in" ? "In cloud" : "Not in cloud");
       }
       if (shareFilter !== "any") {
-        out.push(shareFilter === "shared" ? "In a group" : "Not shared");
+        out.push(shareFilter === "shared" ? "In a group" : "Not in a group");
       }
       for (const s of cloud.groups) {
         if (selectedGroupIds.has(s.id)) out.push(s.name);
@@ -586,19 +585,14 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
   );
 
   const labelsSection = labels.length > 0 && (
-    <div className="cs-card-section">
-      <SectionLabel
-        name="Labels"
-        count={sf.sectionCounts.labels}
-        hint="any label"
-      />
+    <FilterSection name="Labels" count={sf.sectionCounts.labels}>
       <LabelChips
         labels={labels}
         selected={sf.selectedFilterLabels}
         onToggle={sf.toggleFilterLabel}
         counts={sf.optionCounts.labels}
       />
-    </div>
+    </FilterSection>
   );
 
   /* Only worth a second column when there is enough to put in it: signed out
@@ -627,6 +621,7 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
           total={sf.totalCount}
           activeCount={sf.activeFilterCount}
           onClear={sf.clearAllFilters}
+          onClose={() => sf.setFiltersOpen(false)}
           secondary={
             splitColumns ? (
               <>
@@ -641,7 +636,6 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                     setShareFilter={sf.setShareFilter}
                     selectedGroupIds={sf.selectedGroupIds}
                     toggleGroup={sf.toggleGroupFilter}
-                    count={sf.sectionCounts.cloud}
                     counts={{
                       inCloud: sf.optionCounts.inCloud,
                       localOnly: sf.optionCounts.localOnly,
@@ -652,46 +646,41 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                   />
                 )}
 
-                {labelsSection && (
-                  <>
-                    <CardDivider />
-                    {labelsSection}
-                  </>
-                )}
+                {labelsSection}
               </>
             ) : undefined
           }
         >
           {/* Quick: the one-off switches, which were split across two
               sections at opposite ends of the card. */}
-          <div className="cs-card-section">
-            <SectionLabel name="Quick" count={sf.sectionCounts.quick} />
-            <ChipRow>
-              <FilterChip
+          <FilterSection name="Quick" count={sf.sectionCounts.quick}>
+            <QuickTiles>
+              <QuickTile
                 label="Pinned"
                 on={sf.pinnedOnly}
                 onToggle={() => sf.setPinnedOnly((v) => !v)}
                 count={sf.optionCounts.pinned}
+                hue="var(--accent)"
                 icon={PinIconElement}
               />
-              <FilterChip
+              <QuickTile
                 label="Saved"
                 on={sf.selectedFilterLabels.has(SAVED_LABEL)}
                 onToggle={() => sf.toggleFilterLabel(SAVED_LABEL)}
                 count={sf.optionCounts.saved}
-                color={{ bg: "color-mix(in srgb, var(--green) 16%, transparent)", fg: "var(--green)" }}
+                hue="var(--green)"
                 icon={<SaveStarIcon filled />}
               />
-              <FilterChip
+              <QuickTile
                 label="Secrets"
                 on={sf.selectedFilterLabels.has(SECRET_LABEL)}
                 onToggle={() => sf.toggleFilterLabel(SECRET_LABEL)}
                 count={sf.optionCounts.secret}
-                color={{ bg: "color-mix(in srgb, var(--secret) 16%, transparent)", fg: "var(--secret)" }}
+                hue="var(--secret)"
                 icon={<KeyIcon />}
               />
               {sf.cloud?.signedIn && (
-                <OwnerChips
+                <OwnerTiles
                   value={sf.ownerFilter}
                   set={sf.setOwnerFilter}
                   counts={{
@@ -700,25 +689,18 @@ export const FilterDropdown: React.FC<FilterDropdownProps> = ({
                   }}
                 />
               )}
-            </ChipRow>
-          </div>
+            </QuickTiles>
+          </FilterSection>
 
-          <CardDivider />
-          <div className="cs-card-section">
-            <SectionLabel
-              name="Type"
-              count={sf.sectionCounts.kinds}
-              hint="all types"
-            />
+          <FilterSection name="Type" count={sf.sectionCounts.kinds}>
             <TypeGrid
               kinds={ALL_DISPLAY_KINDS}
               selected={sf.selectedKinds}
               onToggle={sf.toggleKind}
               counts={sf.optionCounts.kinds}
             />
-          </div>
+          </FilterSection>
 
-          <CardDivider />
           {dateSection}
         </FilterCardShell>
       )}

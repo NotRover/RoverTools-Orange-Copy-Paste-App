@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ActivityIcon, RefreshIcon } from "../../icons";
-import { NAVIGATE_EVENT } from "../../../types";
+import { ageText, NAVIGATE_EVENT } from "../../../types";
 import type {
   BackendProfile,
   BackendTestReport,
@@ -33,14 +33,7 @@ const formatBytes = (n: number) => {
 const formatTime = (ms: number | null | undefined) =>
   ms == null ? "-" : new Date(ms).toLocaleString();
 
-const ago = (ms: number | null | undefined) => {
-  if (ms == null) return "-";
-  const s = Math.max(0, Math.round((Date.now() - ms) / 1000));
-  if (s < 60) return `${s}s ago`;
-  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
-  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
-  return `${Math.floor(s / 86400)}d ago`;
-};
+const ago = (ms: number | null | undefined) => (ms == null ? "-" : ageText(ms, Date.now()));
 
 const PING_COUNT = 5;
 
@@ -549,7 +542,7 @@ const DeveloperTools: React.FC<{
                 label="WebSocket"
                 value={
                   status.ws_connected
-                    ? `connected ${ago(status.ws.connected_since)}`
+                    ? `connected for ${ago(status.ws.connected_since)}`
                     : status.ws.last_disconnect
                       ? `down since ${formatTime(status.ws.last_disconnect)}`
                       : "not connected"

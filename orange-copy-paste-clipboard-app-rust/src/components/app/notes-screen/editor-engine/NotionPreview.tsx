@@ -195,7 +195,7 @@ function renderNode(
       return (
         <span key={key} className="ee-embed">
           {entry ? (
-            <AttachmentCard kind={entryKind(entry)} title={entryTitle(entry)} meta={entryMeta(entry)} compact />
+            <AttachmentCard kind={entryKind(entry)} title={entryTitle(entry)} {...entryMeta(entry)} compact />
           ) : (
             <AttachmentCard kind="missing" title={entryTitle(undefined)} meta={`was ${kindLabel("text")}`} compact missing />
           )}
