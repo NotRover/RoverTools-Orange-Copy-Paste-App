@@ -15,7 +15,8 @@
   color: var(--text);
   background: var(--bg);
   border-radius: var(--radius-popup);
-  box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  /* The window is only 6px larger on each side. A wider shadow is cut off there and shows as a square. */
+  box-shadow: var(--shadow-sm), 0 0 0 1px var(--border);
   font-size: var(--font-large);
 }
 

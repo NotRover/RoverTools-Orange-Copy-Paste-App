@@ -53,7 +53,7 @@ The gallery reads the names out of `tokens.css`, so a new name shows up in it by
 | `--selected-glow` | The fade on a selected card, from its left edge |
 | `--sb-rail` | The track of a scrollbar, seen under the pointer |
 | `--sb-thumb`, `--sb-thumb-hover` | A scrollbar, and the same under the pointer |
-| `--shadow-sm`, `--shadow` | A raised card, and around a popup or the notifications |
+| `--shadow-sm`, `--shadow` | A raised card, and around the notifications. The copy and paste popups take `--shadow-sm`: their window is only 6px larger than they are, and a wider shadow is cut off into a square |
 | `--shadow-float` | Around a menu, popover, dialog, toast or tooltip |
 | `--shadow-edge` | Under a button or tile that stands on the page. Nothing at its sides, so the gap in a joined block stays the color of the page |
 | `--focus-ring`, `--focus-ring-soft` | The control the keyboard is on |
