@@ -153,7 +153,8 @@
 .ui-joined > :last-child { --joined-end: var(--radius-large); }
 
 .ui-joined > .ui-btn,
-.ui-icon-switch-option {
+.ui-icon-switch-option,
+.ui-seg-option {
   border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
 }
 
@@ -165,13 +166,15 @@
 
 /* ── Icon switch ───────────────────────────────────────────────── */
 
-.ui-icon-switch {
+.ui-icon-switch,
+.ui-seg {
   position: relative;
   isolation: isolate;
 }
 
-/* Over the squares and under their icons. */
-.ui-icon-switch::before {
+/* Over the tiles and under what is on them. */
+.ui-icon-switch::before,
+.ui-seg::before {
   content: "";
   position: absolute;
   inset: 0 auto 0 0;
@@ -186,11 +189,13 @@
   pointer-events: none;
 }
 
-.ui-icon-switch:has(> :first-child[aria-pressed="true"])::before {
+.ui-icon-switch:has(> :first-child[aria-pressed="true"])::before,
+.ui-seg:has(> :first-child[aria-pressed="true"])::before {
   border-radius: var(--radius-large) var(--radius-tiny) var(--radius-tiny) var(--radius-large);
 }
 
-.ui-icon-switch:has(> :last-child[aria-pressed="true"])::before {
+.ui-icon-switch:has(> :last-child[aria-pressed="true"])::before,
+.ui-seg:has(> :last-child[aria-pressed="true"])::before {
   border-radius: var(--radius-tiny) var(--radius-large) var(--radius-large) var(--radius-tiny);
 }
 
@@ -406,65 +411,66 @@
 
 /* ── Segmented ─────────────────────────────────────────────────── */
 
-/* Equal columns, so that one fill can slide from choice to choice. `--count`
-   and `--at` come from the component. */
+/* The icon switch with words. Equal columns, so that one fill can slide from choice to
+   choice. */
 .ui-seg {
-  position: relative;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 1fr;
-  flex-shrink: 0;
-  box-sizing: border-box;
   height: var(--control-large);
-  padding: 3px;
-  border-radius: var(--radius-regular);
-  background: var(--fill);
-}
-
-.ui-seg::before {
-  content: "";
-  position: absolute;
-  inset: 3px auto 3px 3px;
-  width: calc((100% - 6px) / var(--count));
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-  transform: translateX(calc(100% * var(--at)));
-  transition: transform var(--speed-slow) var(--ease-move);
 }
 
 .ui-seg-option {
-  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 5px;
-  padding: 0 12px;
+  padding: 0 14px;
+  border: none;
+  outline: none;
   font-family: inherit;
   font-size: var(--font-large);
   font-weight: var(--weight-medium);
   white-space: nowrap;
   color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: var(--radius-small);
+  background: var(--fill);
   cursor: pointer;
-  outline: none;
-  transition: color var(--speed-fast) ease;
+  transition:
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
 }
 
 .ui-seg-option:hover {
   color: var(--text);
+  background: var(--fill-hover);
 }
 
 .ui-seg-option:focus-visible {
   box-shadow: var(--focus-ring);
 }
 
-.ui-seg-option[aria-pressed="true"] {
-  color: var(--accent);
+.ui-seg-option[aria-pressed="true"],
+.ui-seg-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
 }
 
-/* Uneven columns, so the fill belongs to each choice and does not slide. */
+.ui-seg-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ui-seg--regular {
+  height: var(--control-regular);
+}
+
+.ui-seg--regular .ui-seg-option {
+  padding: 0 12px;
+  font-size: var(--font-regular);
+}
+
+/* Uneven columns that wrap, so the fill belongs to each choice and does not slide. */
 .ui-seg--small {
   display: flex;
   flex-wrap: wrap;
@@ -477,27 +483,19 @@
 
 .ui-seg--small .ui-seg-option {
   flex: 1 1 auto;
-  gap: 4px;
   height: var(--control-small);
-  padding: 0 6px;
+  padding: 0 7px;
+  border-radius: var(--radius-small);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
-  transition:
-    color var(--speed-fast) ease,
-    background var(--speed-fast) ease;
+}
+
+.ui-seg--small .ui-seg-label {
+  gap: 4px;
 }
 
 .ui-seg--small .ui-seg-option[aria-pressed="true"] {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-}
-
-.ui-seg--regular {
-  height: var(--control-regular);
-}
-
-.ui-seg--regular .ui-seg-option {
-  padding: 0 10px;
-  font-size: var(--font-regular);
+  background: var(--accent);
 }
 
 /* ── Rows ──────────────────────────────────────────────────────── */

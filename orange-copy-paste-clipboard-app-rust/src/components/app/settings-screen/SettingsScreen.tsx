@@ -1,6 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { readSlots } from "../../../types";
 import {
   BellIcon,
   BoltIcon,
@@ -27,10 +26,11 @@ import { configureSounds, playCue } from "../../../sounds";
 import { parseNotes, hasParsedNotes } from "../update-banner/parseNotes";
 import DeveloperTools from "./DeveloperTools";
 import { SecretFormatsRow } from "./SecretFormats";
+import { PopupLayoutRow } from "./PopupLayoutRow";
+import { DEFAULT_LAYOUTS, useLayoutChoice, type PopupLayout } from "../../../popupLayouts";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
 import SettingsNav, { type SettingsSection } from "./SettingsNav";
 import { Button } from "../../../design/Button";
-import { Select } from "../../../design/Fields";
 import { Block, RowInfo, SubToggle, ToggleRow } from "../../../design/Rows";
 import { Section, ShortcutRow } from "./SettingRows";
 import { readHotkeys, useHotkeys } from "../../../hooks/useHotkeys";
@@ -38,8 +38,6 @@ import { KEPT, keep, useKept } from "../../../kept";
 import { readSettings, useSwitch } from "./settingReads";
 import type { HotkeysConfig } from "../../../types";
 import "./SettingsScreen.css";
-
-const SLOT_OPTIONS = [3, 4, 5, 6, 7, 8, 9, 10];
 
 // The four cues a user cannot trigger on demand from this screen. Copying and
 // pasting are left out: their own switches play them when turned on.
@@ -86,13 +84,15 @@ const DEFAULTS = {
   soundPaste: false,
   copyPopup: true,
   pastePopup: true,
-  pasteSlots: 3,
+  copyLayout: DEFAULT_LAYOUTS.copy as PopupLayout,
+  pasteLayout: DEFAULT_LAYOUTS.paste as PopupLayout,
   keepHistory: true,
   clickToView: false,
   autosave: true,
   moveRepeats: true,
   keepPasswordManagerCopies: true,
   pasteKeepOpenAfterCopy: true,
+  popupKeys: true,
   encryptAtRest: false,
   autoCheckUpdates: true,
   autoInstallUpdates: true,
@@ -104,7 +104,8 @@ const DEFAULTS = {
 
 const SettingsScreen: React.FC = () => {
   // ── General settings ───────────────────────────────────────────
-  const [pasteSlots, setPasteSlots] = useState(readSlots);
+  const [copyLayout] = useLayoutChoice("copy");
+  const [pasteLayout] = useLayoutChoice("paste");
   const [keepHistory, setKeepHistory] = useSwitch("keep_history");
   // Encryption at rest: the setting, whether the key is in use this launch,
   // and the in-flight rewrite of every row (seconds on a large history).
@@ -133,6 +134,7 @@ const SettingsScreen: React.FC = () => {
   // False: click copies, double click views. True: the two swap over.
   const [clickToView, setClickToView] = useKept(CLICK_TO_VIEW, false);
   const [pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy] = useSwitch("paste_keep_open_after_copy");
+  const [popupKeys, setPopupKeys] = useSwitch("popup_keys");
 
   // ── Sound and OS notifications ─────────────────────────────────
   const [sound, setSound] = useSwitch("sound");
@@ -155,11 +157,6 @@ const SettingsScreen: React.FC = () => {
   useEffect(readSettings, []);
 
   // ── General settings handlers ───────────────────────────────────
-  const handleSlotsChange = (val: number) => {
-    setPasteSlots(val);
-    localStorage.setItem("sc-paste-slots", String(val));
-  };
-
   const toggleBoolSetting = (
     current: boolean,
     setter: (v: boolean) => void,
@@ -317,9 +314,9 @@ const SettingsScreen: React.FC = () => {
     closeToTray, runOnStartup, startMinimized, showSplash, showSyncBadges,
     confirmSyncDelete, confirmGroupRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
-    sound, soundCopy, soundPaste, copyPopup, pastePopup, pasteSlots,
+    sound, soundCopy, soundPaste, copyPopup, pastePopup, copyLayout, pasteLayout,
     keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
-    pasteKeepOpenAfterCopy, encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
+    pasteKeepOpenAfterCopy, popupKeys, encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
   };
   // Settings Linux does not show cannot mark a section as changed there: a
   // value roamed in from another device would light a dot nothing explains.
@@ -331,7 +328,7 @@ const SettingsScreen: React.FC = () => {
   const changedSections = [
     differs("closeToTray", "runOnStartup", "startMinimized", "showSplash") && "set-general",
     differs("keepHistory", "autosave", "moveRepeats", "clickToView", "showSyncBadges") && "set-clipboard",
-    (differs("copyPopup", "pastePopup", "pasteSlots", "pasteKeepOpenAfterCopy")
+    (differs("copyPopup", "pastePopup", "copyLayout", "pasteLayout", "pasteKeepOpenAfterCopy", "popupKeys")
       || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault) && "set-popups",
     differs(
       "osNotifications", "notificationEnabled", "notifCopy", "notifPaste",
@@ -485,11 +482,13 @@ const SettingsScreen: React.FC = () => {
               />
               <ShortcutRow
                 label="Copy shortcut"
+                desc="Use any keys you like."
                 hotkey={hotkeys.copy}
                 onRecord={(acc) => setShortcut("copy", acc)}
                 onReset={() => void setShortcut("copy", null)}
               />
               {hotkeyWarning("copy")}
+              <PopupLayoutRow popup="copy" />
             </Block>
             <Block title="Quick paste">
               <ToggleRow
@@ -501,32 +500,29 @@ const SettingsScreen: React.FC = () => {
               />
               <ShortcutRow
                 label="Quick paste shortcut"
-                desc={pastePopup ? undefined : "Turn on the quick paste popup to use it."}
+                desc={pastePopup ? "Use any keys you like." : "Turn on the quick paste popup to use it."}
                 hotkey={hotkeys.paste}
                 disabled={!pastePopup}
                 onRecord={(acc) => setShortcut("paste", acc)}
                 onReset={() => void setShortcut("paste", null)}
               />
               {hotkeyWarning("paste")}
-              <div className="ui-row">
-                <RowInfo
-                  label="Number keys"
-                  desc="How many items you can paste with one key."
-                  changed={pasteSlots !== DEFAULTS.pasteSlots}
-                />
-                <Select
-                  label="Number keys"
-                  value={pasteSlots}
-                  options={SLOT_OPTIONS}
-                  onChange={handleSlotsChange}
-                />
-              </div>
+              <PopupLayoutRow popup="paste" />
               <ToggleRow
                 label="Stay open after copying"
                 desc="Pasting still closes the popup."
                 active={pasteKeepOpenAfterCopy}
                 defaultActive={DEFAULTS.pasteKeepOpenAfterCopy}
                 onToggle={() => toggleBoolSetting(pasteKeepOpenAfterCopy, setPasteKeepOpenAfterCopy, "paste_keep_open_after_copy")}
+              />
+            </Block>
+            <Block title="Both popups">
+              <ToggleRow
+                label="Keyboard controls"
+                desc="Use the popups without a mouse. Off, keys only search and close."
+                active={popupKeys}
+                defaultActive={DEFAULTS.popupKeys}
+                onToggle={() => toggleBoolSetting(popupKeys, setPopupKeys, "popup_keys")}
               />
             </Block>
           </Section>

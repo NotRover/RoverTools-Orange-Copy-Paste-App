@@ -130,7 +130,7 @@
 /* One tile per row, a hair apart. The outer corners are rounder than the inner
    ones, so the rows of a day read as one block. */
 .ntf-row {
-  --tile: color-mix(in srgb, var(--surface) 55%, var(--bg));
+  --tile: color-mix(in srgb, var(--text) 4%, var(--bg));
   position: relative;
   display: flex;
   padding: 10px 10px 10px 12px;
@@ -140,9 +140,11 @@
   transition: background var(--speed-fast) ease;
 }
 
-/* Unread rows sit on the full card colour; read ones sink towards the panel. */
-.ntf-row.unread {
-  --tile: var(--surface);
+[data-theme="light"] .ntf-row { --tile: color-mix(in srgb, var(--text) 2%, var(--bg)); }
+
+/* Unread rows are raised; read ones sink into the panel. */
+.ntf-row.ntf-row.unread {
+  --tile: var(--surface-raised);
 }
 
 .ntf-row + .ntf-row {
@@ -159,14 +161,13 @@
   border-bottom-right-radius: var(--radius-tile);
 }
 
-/* One hover colour for read and unread, clear of both tiles and of the panel. */
 .ntf-row:hover {
-  background: color-mix(in srgb, var(--text) 8%, var(--surface));
+  background: color-mix(in srgb, var(--text) 8%, var(--tile));
 }
 
 /* Stronger, as the light panel is itself a pale grey the tile would vanish into. */
 [data-theme="light"] .ntf-row:hover {
-  background: color-mix(in srgb, var(--text) 12%, var(--surface));
+  background: color-mix(in srgb, var(--text) 12%, var(--tile));
 }
 
 /* Rows that lead somewhere. Not every row does - a sync warning has nowhere to
@@ -193,9 +194,9 @@
 }
 
 /* The tile alone is easy to miss in a long feed, so the title carries the state
-   too. Read rows stay at the default weight, which is what makes the two
-   distinguishable at a glance. */
+   too: bold and bright, where a read one is regular and gray. */
 .ntf-row.unread .ntf-row-title {
+  color: var(--text);
   font-weight: var(--weight-strong);
 }
 
@@ -236,7 +237,7 @@
 .ntf-row-title {
   font-size: var(--font-regular);
   line-height: 1.45;
-  color: var(--text);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 

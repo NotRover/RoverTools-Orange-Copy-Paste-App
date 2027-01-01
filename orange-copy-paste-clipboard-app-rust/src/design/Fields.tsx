@@ -96,7 +96,7 @@ export function Segmented<T extends string>({
     <div
       role="group"
       aria-label={label}
-      className={`ui-seg ui-seg--${size}`}
+      className={`ui-joined ui-seg ui-seg--${size}`}
       style={
         {
           "--count": options.length,
@@ -114,7 +114,7 @@ export function Segmented<T extends string>({
           data-tooltip={o.name}
           onClick={() => onChange(o.value)}
         >
-          {o.label}
+          <span className="ui-seg-label">{o.label}</span>
         </button>
       ))}
     </div>

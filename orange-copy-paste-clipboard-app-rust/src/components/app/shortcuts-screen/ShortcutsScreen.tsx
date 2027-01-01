@@ -14,6 +14,7 @@ import { useHotkeys } from "../../../hooks/useHotkeys";
 import type { HotkeysConfig } from "../../../types";
 // Reuses the shared scr-* page header and set-section-* heading styles.
 import "../settings-screen/SettingsScreen.css";
+import { useSwitch } from "../settings-screen/settingReads";
 import "./ShortcutsScreen.css";
 
 // Data
@@ -54,37 +55,48 @@ const globalSection = (hotkeys: HotkeysConfig): ShortcutSection => ({
   ],
 });
 
-const SECTIONS: ShortcutSection[] = [
+const KEYS_OFF = "The other keys are off in Settings, under Popups.";
+
+/** With the keyboard controls off in Settings, only searching and closing are left. */
+const popupSections = (keysOn: boolean): ShortcutSection[] => [
   {
     title: "Paste Popup",
     icon: <ClipboardPasteIcon size="large" />,
-    entries: [
-      { keys: ["Type"], description: "Search the whole list" },
+    entries: keysOn ? [
+      { keys: ["Type"], description: "A letter starts a search of the whole list" },
       {
         keys: ["1-9, 0"],
-        description: "Paste a numbered slot (while the search box is empty)",
+        description: "Paste one of the first ten items. In the search box, digits are typed",
       },
       { keys: ["Up", "Down"], description: "Move through the list" },
       { keys: ["Enter"], description: "Paste selected entry" },
       { keys: [ALT, "Enter"], description: "Paste and remove from Recent" },
       { keys: ["Hold " + ALT], description: "See the selected secret" },
       { keys: ["Tab"], description: "Toggle Recent / Pinned" },
-      { keys: ["Space"], description: "Show / hide the preview (search box empty)" },
+      { keys: ["Space"], description: "Show / hide the preview, in the Tiles layout" },
       { keys: ["Esc"], description: "Close popup" },
+    ] : [
+      { keys: ["Type"], description: "Starts a search of the whole list" },
+      { keys: ["Esc"], description: `Close popup. ${KEYS_OFF}` },
     ],
   },
   {
     title: "Copy Popup",
     icon: <CopyIcon size="large" />,
-    entries: [
+    entries: keysOn ? [
       { keys: ["P"], description: "Pin / unpin the copied entry" },
       { keys: ["S"], description: "Save / unsave the copied entry" },
       { keys: ["G"], description: "Open the label picker" },
       { keys: ["K"], description: "Mark the copied entry as a secret, or not" },
       { keys: ["Del"], description: "Delete from history" },
       { keys: ["Esc"], description: "Close the open picker, or the popup" },
+    ] : [
+      { keys: ["Esc"], description: `Close the open picker, or the popup. ${KEYS_OFF}` },
     ],
   },
+];
+
+const SECTIONS: ShortcutSection[] = [
   {
     title: "Clipboard cards",
     icon: <ClipboardIcon size="large" />,
@@ -189,7 +201,8 @@ const SECTIONS: ShortcutSection[] = [
 
 const ShortcutsScreen: React.FC = () => {
   const hotkeys = useHotkeys();
-  const sections = [globalSection(hotkeys), ...SECTIONS];
+  const [popupKeys] = useSwitch("popup_keys");
+  const sections = [globalSection(hotkeys), ...popupSections(popupKeys), ...SECTIONS];
   return (
   <div className="shortcuts-screen">
     <div className="shortcuts-inner">

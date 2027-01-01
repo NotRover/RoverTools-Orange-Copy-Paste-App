@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { isMac } from "../../../platform";
+import { EditIcon } from "../../icons";
 
 /** `KeyboardEvent.code` values that are only a modifier. */
 const MODIFIER_CODES = new Set([
@@ -124,7 +125,14 @@ const ShortcutRecorder: React.FC<{
       {shown.map((k) => (
         <kbd key={k} className="set-shortcut-key">{k}</kbd>
       ))}
-      {recording && <span className="set-shortcut-prompt">{held.length ? "..." : "Press keys"}</span>}
+      {recording ? (
+        <span className="set-shortcut-prompt">{held.length ? "..." : "Press your keys"}</span>
+      ) : (
+        <span className="set-shortcut-change">
+          <EditIcon size="regular" />
+          Change
+        </span>
+      )}
     </button>
   );
 };

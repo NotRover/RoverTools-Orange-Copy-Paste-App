@@ -1,0 +1,28 @@
+/* The page of a popup window. The window is see-through: what shows is `.pop`. */
+
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+  user-select: none;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html,
+body {
+  background: transparent !important;
+  overflow: hidden;
+}
+
+body {
+  /* Room for the shadow. `WINDOW_EDGE` in CopyPopup.tsx and in popup_state.rs. */
+  padding: 6px;
+  font-family: var(--family-ui);
+  font-size: var(--font-large);
+  -webkit-font-smoothing: antialiased;
+}

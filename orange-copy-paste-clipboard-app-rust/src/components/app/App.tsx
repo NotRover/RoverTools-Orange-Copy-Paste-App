@@ -160,7 +160,6 @@ const ROAMING_STORAGE: Record<string, StorageSetting> = {
 const FORMERLY_ROAMING_STORAGE: StorageSetting[] = [
   { key: "sc-layout", valid: isClipboardLayout },
   { key: "sc-sort", valid: isSortMode },
-  { key: "sc-paste-slots", valid: (v) => /^\d+$/.test(v) && +v >= 3 && +v <= 10 },
 ];
 
 // Values an older build roamed ("" layouts) are removed once, so every

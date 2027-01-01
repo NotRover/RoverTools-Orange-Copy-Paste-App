@@ -37,7 +37,6 @@ import descriptionData from "@iconify-icons/material-symbols/description-rounded
 import desktopWindowsData from "@iconify-icons/material-symbols/desktop-windows-rounded";
 import downloadData from "@iconify-icons/material-symbols/download-rounded";
 import draftData from "@iconify-icons/material-symbols/draft-rounded";
-import dragIndicatorData from "@iconify-icons/material-symbols/drag-indicator-rounded";
 import editData from "@iconify-icons/material-symbols/edit-rounded";
 import errorData from "@iconify-icons/material-symbols/error-rounded";
 import fileCopyData from "@iconify-icons/material-symbols/file-copy-rounded";
@@ -149,7 +148,6 @@ export const ExpandIcon = materialIcon(openInFullData, "regular", true);
 export const CollapseIcon = materialIcon(closeFullscreenData, "regular", true);
 export const MultiSelectIcon = materialIcon(selectCheckBoxData, "regular", true);
 export const MoreIcon = materialIcon(moreHorizData);
-export const GripIcon = materialIcon(dragIndicatorData);
 export const ZoomInIcon = materialIcon(zoomInData);
 export const ZoomOutIcon = materialIcon(zoomOutData);
 

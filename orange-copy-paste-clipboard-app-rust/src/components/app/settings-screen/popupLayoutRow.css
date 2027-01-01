@@ -1,0 +1,48 @@
+/* The popup shown under the choice of its layout. */
+
+.popup-stage {
+  container-type: inline-size;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 10px 0 8px;
+  overflow: hidden;
+  background: var(--fill);
+  border-radius: var(--radius-large);
+}
+
+/* One height for every layout, so the rows below stay put when it changes. */
+.popup-stage--copy { height: 236px; }
+.popup-stage--paste { height: 400px; }
+
+.popup-sample {
+  flex-shrink: 0;
+  width: 376px;
+  animation: popup-sample-in var(--speed-regular) var(--ease-out);
+}
+
+@keyframes popup-sample-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* The width of the real window without the space around it (popup_state.rs). */
+/* As tall as whole items take. */
+.popup-sample--paste-tiles { height: 352px; }
+.popup-sample--paste-preview { height: 364px; }
+
+.popup-sample--paste-tiles { width: 556px; }
+.popup-sample--paste-preview { width: 420px; }
+.popup-sample--paste-cards { width: 520px; height: 272px; }
+
+.popup-sample ::-webkit-scrollbar-thumb { background: none; }
+
+@container (max-width: 580px) {
+  .popup-sample { zoom: 0.8; }
+}
+
+@container (max-width: 460px) {
+  .popup-sample { zoom: 0.62; }
+}

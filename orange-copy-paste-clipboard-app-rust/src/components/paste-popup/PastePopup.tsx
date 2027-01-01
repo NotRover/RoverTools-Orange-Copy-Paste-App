@@ -1,5 +1,6 @@
-import { sharedNow, startClock } from "../../clock";
+import { startClock } from "../../clock";
 import React, {
+  startTransition,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -9,124 +10,56 @@ import React, {
 } from "react";
 import { useSecretMatches } from "../../hooks/useSecretMatches";
 import ReactDOM from "react-dom/client";
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ClipboardEntry, AppTheme } from "../../types";
-import {
-  deriveDisplayKind,
-  fileCount,
-  fileNameFromPath,
-  labelColor,
-  htmlPlainText,
-  isImageFile as isImagePath,
-  isUrl,
-  filePaths as getFilePaths,
-  readSlots,
-  readTheme,
-  resolveImageSrc,
-  thumbSrc,
-} from "../../types";
-import { EntryTypePill, SaveIcon } from "../entry-types/EntryTypePill";
-import {
-  SecretContent,
-  SecretMask,
-  SecretPill,
-  secretTitle,
-  useSecretReveal,
-} from "../entry-types/SecretContent";
-import { DegradedPill } from "../DegradedPill";
-import {
-  CloseIcon,
-  PinIcon,
-  CopyIcon,
-  TrashIcon,
-  SearchIcon,
-  GripIcon,
-  HelpIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
-  SidePanelIcon,
-} from "../icons";
-import { CardPinIcon } from "../cardIcons";
+import { readTheme } from "../../types";
+import { DEFAULT_LAYOUTS, type PasteLayout } from "../../popupLayouts";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import {
   shouldConfirmDelete,
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
 import "../../design/tokens.css";
-import { Button, IconButton } from "../../design/Button";
+import "../popup-parts/popupWindow.css";
 import "./pastePopup.css";
 import { installWebviewGuards } from "../../webview-guards";
-import { usePopupDrag } from "../../hooks/usePopupDrag";
-import { LabelIcon } from "../LabelIcon";
+import TooltipPortal from "../app/tooltip/TooltipPortal";
+import { entryText } from "../popup-parts/PopupParts";
+import {
+  CARD_COLUMNS,
+  NUMBER_KEYS,
+  PastePopupView,
+  type PasteTab,
+} from "./PastePopupView";
 
-type Tab = "recent" | "pinned";
-
-// Window widths — must match Rust PASTE_POPUP_W / PASTE_POPUP_W_WIDE.
-const BASE_W = 388;
-const WIDE_W = 540;
-
-// Height budget (logical px). The body flexes between the search bar and the
-// hint row; these figures decide how tall the *window* is asked to be so the
-// list shows as many rows as it has (up to a cap) without leaving dead group.
-// The native side shows the window at this size before React measures it, from
-// a copy of these: change `PASTE_*` in src-tauri/src/state/popup_state.rs too.
-const CHROME_H = 140; // header + search + hints + container/body padding
-const ITEM_H = 44; // row min-height (40) + gap (3) + border
-const LIST_MAX_H = 10 * ITEM_H; // cap; fits all ten number-keyed rows, scrolls past
-const MIN_LIST_H = 84;
-const PREVIEW_MIN_H = 286; // keep the panel tall enough for the boxy media + actions
-
-function relativeTime(ts: number): string {
-  const diff = sharedNow() - ts;
-  if (diff < 60_000) return "now";
-  if (diff < 3_600_000) return `${Math.floor(diff / 60_000)}m`;
-  if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)}h`;
-  return `${Math.floor(diff / 86_400_000)}d`;
-}
-
-/** Badge label: 1-9, 0 for slot 10 */
-function badgeLabel(index: number): string {
-  return index === 9 ? "0" : String(index + 1);
-}
+/** How long the pointer rests on an item before it is selected, in the layouts where
+ *  the way to the buttons leads over other items. */
+const REST_MS = 50;
 
 interface PastePayload {
   recent: ClipboardEntry[];
   pinned: ClipboardEntry[];
-}
-
-/** Plain, searchable text for an entry (what the user sees / can match on). */
-function entryText(entry: ClipboardEntry): string {
-  // A secret is listed by its name; its hidden text is matched by Rust
-  // (`useSecretMatches`), never brought here.
-  if (entry.secret) return secretTitle(entry);
-  if (entry.type === "html") return htmlPlainText(entry.content);
-  if (entry.type === "file")
-    return getFilePaths(entry.content).map(fileNameFromPath).join(" ");
-  if (entry.type === "image") return entry.name ?? "image";
-  return entry.content;
-}
-
-/** One-line preview for a list row. */
-function rowPreview(entry: ClipboardEntry, max = 64): string {
-  const line = entryText(entry).replace(/[\r\n]+/g, " ").trim();
-  return line.length > max ? line.slice(0, max) + "..." : line;
+  layout: PasteLayout;
+  preview_open: boolean;
+  keys: boolean;
 }
 
 const PastePopup: React.FC = () => {
-  const { onMouseDown: onHeaderDrag, isDragging } = usePopupDrag("paste-popup");
   const [recentAll, setRecentAll] = useState<ClipboardEntry[]>([]);
   const [pinnedAll, setPinnedAll] = useState<ClipboardEntry[]>([]);
   const [visible, setVisible] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(readTheme);
-  const [tab, setTab] = useState<Tab>("recent");
+  const [tab, setTab] = useState<PasteTab>("recent");
+  const [layout, setLayout] = useState<PasteLayout>(DEFAULT_LAYOUTS.paste);
   const [selectedIdx, setSelectedIdx] = useState(0);
-  const [slots, setSlots] = useState(readSlots);
   const [query, setQuery] = useState("");
+  // The search box has the keyboard. Digits are typed then, and paste otherwise.
+  const [typing, setTyping] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(true);
-  // Set by the toggle when it opens the panel, so only that open slides in.
-  const [previewEnter, setPreviewEnter] = useState(false);
+  // The keyboard controls, from Settings. Off, keys only search and close.
+  const [keys, setKeys] = useState(true);
   // Alt held: the selected secret shows its text until the key comes up.
   const [altHeld, setAltHeld] = useState(false);
   useEffect(() => {
@@ -148,15 +81,17 @@ const PastePopup: React.FC = () => {
   // When true (default), copying an entry from the popup leaves it open so you
   // can copy or act on another; a plain paste still closes it.
   const [keepOpenAfterCopy, setKeepOpenAfterCopy] = useState(true);
-  // Bumped on every show so the resize below re-applies the current width even
-  // when the popup was closed via the global shortcut (which hides the window
-  // without changing any React state, so no other dep would change).
+  // Bumped on every show, so each one starts at the top of the list.
   const [showNonce, setShowNonce] = useState(0);
+  // How many entries the popup opened with. The window is sized for them and keeps
+  // that size while they are searched.
+  const [openedWith, setOpenedWith] = useState(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const rowRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const rowRefs = useRef<Record<string, HTMLElement | null>>({});
   const listRef = useRef<HTMLDivElement>(null);
   // True for the render that opens the popup and its first painted frame;
-  // see `.paste-container.opening` in the stylesheet.
+  // see `.pp--opening` in the stylesheet.
   const [opening, setOpening] = useState(false);
   // Whether the last selection change came from the keyboard. Only then should
   // the list auto-scroll to follow it — on hover the row must stay put under
@@ -168,15 +103,11 @@ const PastePopup: React.FC = () => {
   const secretHits = useSecretMatches(query, source);
   const entries = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return source;
     return source.filter(
-      (e) => entryText(e).toLowerCase().includes(q) || (e.secret != null && secretHits.has(e.id)),
+      (e) =>
+        !q || entryText(e).toLowerCase().includes(q) || (e.secret != null && secretHits.has(e.id)),
     );
   }, [source, query, secretHits]);
-
-  // Number-key range: honour the user's paste-slots setting (3-10), capped at
-  // the ten digit keys. Rows past this are reachable by arrow / scroll / search.
-  const numbered = Math.min(slots, 10);
 
   // Keep the selection inside the (possibly filtered) list.
   useEffect(() => {
@@ -185,14 +116,12 @@ const PastePopup: React.FC = () => {
 
   const selected = entries[selectedIdx];
 
-  // Resize the window to fit the content (and the current width).
+  // Rust showed the window at this size; asked again in case it changed monitors, and
+  // when the preview opens or closes.
   useEffect(() => {
     if (!visible) return;
-    const listH = entries.length > 0 ? Math.min(entries.length * ITEM_H, LIST_MAX_H) : MIN_LIST_H;
-    const bodyH = previewOpen ? Math.max(listH, PREVIEW_MIN_H) : listH;
-    const width = previewOpen ? WIDE_W : BASE_W;
-    invoke("resize_paste_popup", { width, height: CHROME_H + bodyH }).catch(console.error);
-  }, [visible, entries.length, previewOpen, showNonce]);
+    invoke("resize_paste_popup", { layout, count: openedWith, previewOpen }).catch(console.error);
+  }, [visible, layout, openedWith, previewOpen, showNonce]);
 
   // Bring the selected row into view as the selection moves — but only for
   // keyboard moves, so hovering a clipped row doesn't scroll it out from under
@@ -201,6 +130,11 @@ const PastePopup: React.FC = () => {
     if (!selected || !keyboardNav.current) return;
     rowRefs.current[selected.id]?.scrollIntoView({ block: "nearest" });
   }, [selected]);
+
+  // On the page, so a tooltip has it too.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   // Sync theme across windows.
   useEffect(() => {
@@ -211,23 +145,9 @@ const PastePopup: React.FC = () => {
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  // Read the preview preference once, and refresh volatile prefs on each show.
-  useEffect(() => {
-    let cancelled = false;
-    invoke<boolean | null>("get_setting", { key: "paste_preview_open" })
-      .then((v) => {
-        if (!cancelled && v !== null) setPreviewOpen(v === true);
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
   useEffect(() => {
     if (visible) {
       setTheme(readTheme());
-      setSlots(readSlots());
       // Re-read on each show so a change made in Settings takes effect on the
       // next open (the popup window stays mounted between shows).
       invoke<boolean | null>("get_setting", { key: "paste_keep_open_after_copy" })
@@ -235,8 +155,6 @@ const PastePopup: React.FC = () => {
           if (v !== null) setKeepOpenAfterCopy(v === true);
         })
         .catch(() => {});
-      // Focus the search field so typing filters immediately.
-      requestAnimationFrame(() => searchRef.current?.focus());
     }
   }, [visible]);
 
@@ -248,11 +166,14 @@ const PastePopup: React.FC = () => {
       if (cancelled) return;
       setRecentAll(event.payload.recent);
       setPinnedAll(event.payload.pinned);
+      setLayout(event.payload.layout);
+      setPreviewOpen(event.payload.preview_open);
+      setKeys(event.payload.keys);
+      setOpenedWith(event.payload.recent.length);
       setSelectedIdx(0);
       setTab("recent");
       setQuery("");
       setOpening(true);
-      setPreviewEnter(false);
       setVisible(true);
       setShowNonce((n) => n + 1);
     }).then((fn) => {
@@ -271,9 +192,12 @@ const PastePopup: React.FC = () => {
   useLayoutEffect(() => {
     if (showNonce === 0) return;
     if (listRef.current) listRef.current.scrollTop = 0;
+    // On the list, not in the search box, so that the number keys paste at once.
+    rootRef.current?.focus({ preventScroll: true });
     let second = 0;
     const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setOpening(false));
+      // Draws the rest of a long list, and gives way to a key pressed meanwhile.
+      second = requestAnimationFrame(() => startTransition(() => setOpening(false)));
     });
     return () => {
       cancelAnimationFrame(first);
@@ -289,9 +213,6 @@ const PastePopup: React.FC = () => {
     win
       .listen("tauri://blur", () => {
         if (cancelled) return;
-        // A header drag is an OS move loop that blurs this window; ignore that
-        // blur so the drag does not dismiss the popup. Real click-aways close.
-        if (isDragging()) return;
         setVisible(false);
         invoke("close_paste_popup").catch(console.error);
       })
@@ -303,7 +224,7 @@ const PastePopup: React.FC = () => {
       cancelled = true;
       unlisten?.();
     };
-  }, [isDragging]);
+  }, []);
 
   const handleClose = useCallback(() => {
     setVisible(false);
@@ -372,76 +293,128 @@ const PastePopup: React.FC = () => {
     [performDelete],
   );
 
-  const switchTab = useCallback((t: Tab) => {
-    keyboardNav.current = true; // scroll the new tab's list back to the top
-    setTab(t);
+  const toTop = () => {
+    keyboardNav.current = true;
     setSelectedIdx(0);
+  };
+  const switchTab = useCallback((t: PasteTab) => {
+    toTop();
+    setTab(t);
   }, []);
 
   const togglePreview = useCallback(() => {
     setPreviewOpen((v) => {
-      const next = !v;
-      invoke("set_setting", { key: "paste_preview_open", value: next }).catch(
-        console.error,
-      );
-      setPreviewEnter(next);
-      return next;
+      invoke("set_setting", { key: "paste_preview_open", value: !v }).catch(console.error);
+      return !v;
     });
-    requestAnimationFrame(() => searchRef.current?.focus());
   }, []);
 
-  // Keyboard model — see the design's "empty field pastes" rule: while the
-  // search box is empty, digits paste the numbered rows and Group toggles the
-  // preview; once there's a query, those keys type into it instead.
+  // Hovering selects. After a short rest in Preview on top, where the way to the buttons
+  // leads over other entries.
+  const rest = useRef<{ index: number; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const handleHover = useCallback(
+    (index: number | null) => {
+      if (index !== null && rest.current?.index === index) return;
+      if (rest.current) clearTimeout(rest.current.timer);
+      rest.current = null;
+      if (index === null) return;
+      const select = () => {
+        rest.current = null;
+        keyboardNav.current = false;
+        setSelectedIdx(index);
+      };
+      if (layout !== "preview") select();
+      else rest.current = { index, timer: setTimeout(select, REST_MS) };
+    },
+    [layout],
+  );
+  // A key pressed meanwhile wins.
+  const move = useCallback(
+    (by: number) => {
+      handleHover(null);
+      keyboardNav.current = true;
+      setSelectedIdx((i) => {
+        const to = i + by;
+        if (to >= 0 && to < entries.length) return to;
+        // One at a time goes round; a whole row of cards stops at the end.
+        if (Math.abs(by) === 1) return (to + entries.length) % entries.length;
+        return i;
+      });
+    },
+    [entries.length, handleHover],
+  );
+
+  // The popup opens on the list: digits paste, Space opens the preview, and a letter
+  // goes to the search box and starts a search. In the search box every key types, until
+  // Up or Down goes back to the list. With the keyboard controls off, every key types.
   useEffect(() => {
     if (!visible) return;
     const handler = (e: KeyboardEvent) => {
       // The confirm dialog owns the keyboard while it is up (it handles its own
       // Escape); nothing here should paste or navigate underneath it.
       if (confirmEntry) return;
-      const empty = query.length === 0;
 
       if (e.key === "Alt") {
         // Alone, Alt would move focus to the window menu on Windows.
         e.preventDefault();
-        if (!e.repeat) setAltHeld(true);
+        if (keys && !e.repeat) setAltHeld(true);
         return;
       }
 
-      if (empty && /^[0-9]$/.test(e.key)) {
-        const num = e.key === "0" ? 10 : parseInt(e.key, 10);
-        if (num <= numbered && num <= entries.length) {
-          e.preventDefault();
-          const entry = entries[num - 1];
-          if (e.altKey) handlePasteAndPop(entry.id);
-          else handlePaste(entry.id);
+      if (e.key === "Escape") {
+        e.preventDefault();
+        handleClose();
+        return;
+      }
+
+      // The key itself then lands in the search box.
+      const startSearch = () => {
+        if (
+          !typing &&
+          !e.ctrlKey && !e.metaKey && !e.altKey &&
+          (e.key.length === 1 || (e.key === "Backspace" && query))
+        ) {
+          searchRef.current?.focus();
         }
+      };
+      if (!keys) {
+        // Space and Enter press the button that Tab went to.
+        if (e.key !== " ") startSearch();
         return;
       }
 
+      if (!typing && /^[0-9]$/.test(e.key) && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const entry = entries[e.key === "0" ? NUMBER_KEYS - 1 : Number(e.key) - 1];
+        if (!entry) return;
+        if (e.altKey) handlePasteAndPop(entry.id);
+        else handlePaste(entry.id);
+        return;
+      }
+
+      const down = layout === "cards" ? CARD_COLUMNS : 1;
       switch (e.key) {
         case "Tab":
           e.preventDefault();
           switchTab(tab === "recent" ? "pinned" : "recent");
           break;
         case " ":
-          if (empty) {
+          if (!typing) {
             e.preventDefault();
-            togglePreview();
+            if (layout === "tiles") togglePreview();
           }
-          break;
+          return;
         case "ArrowDown":
-          e.preventDefault();
-          if (entries.length > 0) {
-            keyboardNav.current = true;
-            setSelectedIdx((i) => (i + 1) % entries.length);
-          }
-          break;
         case "ArrowUp":
           e.preventDefault();
-          if (entries.length > 0) {
-            keyboardNav.current = true;
-            setSelectedIdx((i) => (i - 1 + entries.length) % entries.length);
+          if (typing) rootRef.current?.focus({ preventScroll: true });
+          if (entries.length > 0) move(e.key === "ArrowDown" ? down : -down);
+          break;
+        case "ArrowLeft":
+        case "ArrowRight":
+          if (!typing && layout === "cards" && entries.length > 0) {
+            e.preventDefault();
+            move(e.key === "ArrowRight" ? 1 : -1);
           }
           break;
         case "Enter":
@@ -451,20 +424,21 @@ const PastePopup: React.FC = () => {
             else handlePaste(selected.id);
           }
           break;
-        case "Escape":
-          e.preventDefault();
-          handleClose();
-          break;
+        default:
+          startSearch();
       }
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
   }, [
     visible,
+    keys,
     confirmEntry,
     entries,
     selected,
-    numbered,
+    layout,
+    typing,
+    move,
     query,
     tab,
     handlePaste,
@@ -474,240 +448,44 @@ const PastePopup: React.FC = () => {
     togglePreview,
   ]);
 
-  const recentCount = recentAll.length;
-  const pinnedCount = pinnedAll.length;
-
-  const stop = (e: React.MouseEvent) => e.preventDefault();
-
   return (
     <div
-      className={`paste-container${visible ? " visible" : ""}${opening ? " opening" : ""}${previewOpen ? " paste-container--wide" : ""}`}
+      ref={rootRef}
+      tabIndex={-1}
+      className={`paste-window${visible ? " visible" : ""}`}
       data-theme={theme}
     >
-      {/* Header */}
-      <div className="paste-header" onMouseDown={onHeaderDrag}>
-        <GripIcon
-          className="paste-grip"
-          aria-hidden="true"
-        />
-        <div className="paste-header-left">
-          <span className="paste-title">Quick Paste</span>
-          <span className="paste-count">{entries.length}</span>
-          <DegradedPill />
-        </div>
-        <div
-          className="paste-help"
-          tabIndex={0}
-          role="button"
-          aria-label="How to use quick paste"
-          onMouseDown={stop}
-        >
-          <HelpIcon aria-hidden="true" />
-          <div className="paste-help-pop" role="tooltip">
-            <span className="paste-help-title">How to use</span>
-            <ul className="paste-help-list">
-              <li>
-                <b>Click</b> any entry to paste it
-              </li>
-              <li>
-                <b>1-9, 0</b> paste the numbered rows
-              </li>
-              <li>
-                <b>Hover</b> a row to pin, copy, or delete
-              </li>
-              <li>
-                <b>Group</b> shows or hides the preview
-              </li>
-              <li>
-                <b>Hold Alt</b> to see a secret on the selected row
-              </li>
-              <li>
-                <b>Esc</b> closes this window
-              </li>
-            </ul>
-          </div>
-        </div>
-        <div className="paste-tabs">
-          <button
-            className={`paste-tab${tab === "recent" ? " paste-tab--active" : ""}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              switchTab("recent");
-            }}
-          >
-            Recent
-            {recentCount > 0 && <span className="paste-tab-count">{recentCount}</span>}
-          </button>
-          <button
-            className={`paste-tab${tab === "pinned" ? " paste-tab--active" : ""}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              switchTab("pinned");
-            }}
-          >
-            Pinned
-            {pinnedCount > 0 && <span className="paste-tab-count">{pinnedCount}</span>}
-          </button>
-        </div>
-        <IconButton
-          kind="fill"
-          label="Preview"
-          aria-pressed={previewOpen}
-          data-tip={previewOpen ? "Hide preview (Group)" : "Show preview (Group)"}
-          onMouseDown={stop}
-          onClick={togglePreview}
-        >
-          <SidePanelIcon filled={previewOpen} />
-        </IconButton>
-        <IconButton
-          kind="fill"
-          label="Close"
-          data-tip="Close (Esc)"
-          onMouseDown={stop}
-          onClick={handleClose}
-        >
-          <CloseIcon size="small" />
-        </IconButton>
-      </div>
-
-      {/* Search */}
-      <div className="paste-search">
-        <SearchIcon />
-        <input
-          ref={searchRef}
-          className="paste-search-input"
-          type="text"
-          placeholder={`Search ${source.length} clip${source.length === 1 ? "" : "s"}...`}
-          value={query}
-          spellCheck={false}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setSelectedIdx(0);
-          }}
-        />
-        {query && (
-          <button
-            className="paste-search-clear"
-            onMouseDown={stop}
-            onClick={() => {
-              setQuery("");
-              searchRef.current?.focus();
-            }}
-          >
-            <CloseIcon size="small" />
-          </button>
-        )}
-      </div>
-
-      {/* Body: list (+ preview) */}
-      <div className="paste-body">
-        {entries.length === 0 ? (
-          <div className="paste-empty">
-            <SearchIcon size="panel" />
-            <span>{query ? "No matches" : tab === "pinned" ? "No pinned items" : "No recent items"}</span>
-          </div>
-        ) : (
-          <div className="paste-list" ref={listRef}>
-            {entries.map((entry, index) => (
-              <button
-                key={entry.id}
-                ref={(el) => {
-                  rowRefs.current[entry.id] = el;
-                }}
-                className={`paste-item${index === selectedIdx ? " paste-item--selected" : ""}`}
-                onMouseEnter={() => {
-                  keyboardNav.current = false;
-                  setSelectedIdx(index);
-                }}
-                onMouseDown={(e) => {
-                  e.preventDefault();
-                  handlePaste(entry.id);
-                }}
-              >
-                <span className={`paste-key-badge${index >= numbered ? " paste-key-badge--none" : ""}`}>
-                  {index < numbered ? badgeLabel(index) : ""}
-                </span>
-
-                {entry.type === "image" ? (
-                  <img
-                    className="paste-thumb"
-                    src={thumbSrc(entry, convertFileSrc)}
-                    alt=""
-                    draggable={false}
-                  />
-                ) : entry.secret ? (
-                  <SecretPill />
-                ) : (
-                  <EntryTypePill
-                    kind={deriveDisplayKind(entry)}
-                    count={fileCount(entry)}
-                  />
-                )}
-
-                <span className="paste-row-preview">{rowPreview(entry)}</span>
-                {entry.secret && (
-                  <RowSecret
-                    entry={entry}
-                    peek={altHeld && index === selectedIdx}
-                  />
-                )}
-
-                <span className="paste-item-meta">
-                  {entry.pinned && <CardPinIcon className="paste-pin-icon" />}
-                  <span className="paste-item-time">{relativeTime(entry.timestamp)}</span>
-                </span>
-
-                {/* Inline actions on hover / selection */}
-                <span className="paste-row-actions">
-                  <span
-                    className={`paste-ia paste-ia--pin${entry.pinned ? " is-on" : ""}`}
-                    title={entry.pinned ? "Unpin" : "Pin"}
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handlePin(entry);
-                    }}
-                  >
-                    <PinIcon size="regular" filled={entry.pinned} />
-                  </span>
-                  <span
-                    className="paste-ia paste-ia--copy"
-                    title="Copy without pasting"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleCopyOnly(entry.id);
-                    }}
-                  >
-                    <CopyIcon />
-                  </span>
-                  <span
-                    className="paste-ia paste-ia--danger"
-                    title="Delete"
-                    onMouseDown={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleDelete(entry);
-                    }}
-                  >
-                    <TrashIcon />
-                  </span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-
-        {previewOpen && selected && <PreviewPanel entry={selected} enter={previewEnter} peek={altHeld} onPaste={handlePaste} onPin={handlePin} onCopy={handleCopyOnly} onDelete={handleDelete} stop={stop} />}
-      </div>
-
-      {/* Hints */}
-      <div className="paste-hints">
-        <span className="paste-hint"><kbd>1-{numbered === 10 ? "0" : numbered}</kbd> paste</span>
-        <span className="paste-hint"><kbd><ArrowUpIcon size="small" />Up</kbd><kbd><ArrowDownIcon size="small" />Dn</kbd> move</span>
-        <span className="paste-hint"><kbd>Enter</kbd> paste</span>
-        <span className="paste-hint"><kbd>type</kbd> search</span>
-      </div>
+      <PastePopupView
+        layout={layout}
+        entries={entries}
+        selected={selectedIdx}
+        total={source.length}
+        tab={tab}
+        query={query}
+        previewOpen={previewOpen}
+        keys={keys}
+        typing={typing}
+        peek={altHeld}
+        opening={opening}
+        searchRef={searchRef}
+        listRef={listRef}
+        rowRef={(id, el) => {
+          rowRefs.current[id] = el;
+        }}
+        onHover={handleHover}
+        onPaste={handlePaste}
+        onPin={(e) => void handlePin(e)}
+        onCopy={handleCopyOnly}
+        onDelete={(e) => void handleDelete(e)}
+        onTab={switchTab}
+        onQuery={(q) => {
+          toTop();
+          setQuery(q);
+        }}
+        onTyping={setTyping}
+        onTogglePreview={togglePreview}
+        onClose={handleClose}
+      />
 
       <ConfirmDeleteDialog
         open={!!confirmEntry}
@@ -720,201 +498,7 @@ const PastePopup: React.FC = () => {
           if (entry) void performDelete(entry);
         }}
       />
-    </div>
-  );
-};
-
-/** A secret row's mask, which shows the text while Alt is held on it. */
-const RowSecret: React.FC<{ entry: ClipboardEntry; peek: boolean }> = ({
-  entry,
-  peek,
-}) => {
-  const reveal = useSecretReveal(entry.id);
-  const { peek: show, hide } = reveal;
-  useEffect(() => {
-    if (peek) show();
-    else hide();
-  }, [peek, show, hide]);
-  return (
-    <span className="paste-row-secret">
-      {reveal.text !== null ? (
-        <span className="paste-row-secret-text">
-          {reveal.text.replace(/[\r\n]+/g, " ")}
-        </span>
-      ) : (
-        <SecretMask hint={entry.secret} compact />
-      )}
-    </span>
-  );
-};
-
-interface PreviewProps {
-  entry: ClipboardEntry;
-  enter: boolean;
-  /** Alt held: a secret shows its text. */
-  peek: boolean;
-  onPaste: (id: string) => void;
-  onPin: (entry: ClipboardEntry) => void;
-  onCopy: (id: string) => void;
-  onDelete: (entry: ClipboardEntry) => void;
-  stop: (e: React.MouseEvent) => void;
-}
-
-const PreviewPanel: React.FC<PreviewProps> = ({ entry, enter, peek, onPaste, onPin, onCopy, onDelete, stop }) => {
-  const files = entry.type === "file" ? getFilePaths(entry.content) : [];
-  const firstFile = files[0] ?? "";
-  const isImg = entry.type === "image";
-  const isFileImg = entry.type === "file" && files.length === 1 && isImagePath(firstFile);
-  const showsImage = isImg || isFileImg;
-  // Full name shown under an image preview. Captured images are file-backed on
-  // disk (content is a path); legacy inline data-URL images have no filename.
-  const imageFileName = isFileImg
-    ? fileNameFromPath(firstFile)
-    : isImg && !entry.content.startsWith("data:")
-      ? fileNameFromPath(entry.content)
-      : null;
-
-  // Natural image size, filled in on load. Shown in the corner badge, so it is
-  // reset per entry to avoid flashing the previous image's size.
-  const [dims, setDims] = useState<string | null>(null);
-  useEffect(() => {
-    setDims(null);
-  }, [entry.id]);
-  const onImgLoad = useCallback((e: React.SyntheticEvent<HTMLImageElement>) => {
-    const img = e.currentTarget;
-    if (img.naturalWidth && img.naturalHeight) {
-      setDims(`${img.naturalWidth} x ${img.naturalHeight}`);
-    }
-  }, []);
-
-
-  const kindLabel = deriveDisplayKind(entry);
-  // The size/count sits in a corner badge on the preview box, not in the pill
-  // row, so the row is only pills (type + Saved + labels).
-  let measure: string | null = null;
-  const isLink = entry.type === "text" && isUrl(entry.content.trim());
-  if (entry.secret) {
-    // A secret's length stays hidden.
-  } else if (entry.type === "text" || entry.type === "html") {
-    const plain = entry.type === "html" ? htmlPlainText(entry.content) : entry.content;
-    measure = `${plain.length} chars`;
-  } else if (entry.type === "file") {
-    measure = `${files.length} file${files.length === 1 ? "" : "s"}`;
-  } else if (showsImage && dims) {
-    measure = dims;
-  }
-
-  // One line of chips: the type pill leads, then Saved and the custom labels.
-  // Only the first few are shown; the rest collapse into a "+N" whose tooltip
-  // names them, so the row never wraps.
-  const chips: { key: string; label: string; node: React.ReactNode }[] = [
-    entry.secret
-      ? { key: "type", label: "Secret", node: <SecretPill /> }
-      : { key: "type", label: kindLabel, node: <EntryTypePill kind={kindLabel} /> },
-  ];
-  if (isLink) {
-    chips.push({ key: "link", label: "link", node: <span className="paste-preview-metabit">link</span> });
-  }
-  if (entry.labels.includes("Saved")) {
-    chips.push({
-      key: "saved",
-      label: "Saved",
-      node: (
-        <span className="paste-preview-saved">
-          {SaveIcon}
-          Saved
-        </span>
-      ),
-    });
-  }
-  for (const g of entry.labels.filter((g) => g !== "Saved" && g !== "Secret")) {
-    const gc = labelColor(g);
-    chips.push({
-      key: `g:${g}`,
-      label: g,
-      node: (
-        <span className="paste-preview-label" style={{ background: gc.bg, color: gc.fg }}>
-          <LabelIcon name={g} size="small" />
-          <span className="paste-preview-label-label">{g}</span>
-        </span>
-      ),
-    });
-  }
-  const MAX_CHIPS = 3;
-  const shownChips = chips.slice(0, MAX_CHIPS);
-  const hiddenChips = chips.slice(MAX_CHIPS);
-
-  return (
-    <div className={`paste-preview${enter ? " paste-preview--enter" : ""}`} onMouseDown={stop}>
-      <div className="paste-preview-kind">Preview</div>
-      <div className={`paste-preview-media${showsImage ? " paste-preview-media--image" : ""}`}>
-        {isImg ? (
-          <img className="paste-preview-img" src={resolveImageSrc(entry.content, convertFileSrc)} alt="" draggable={false} onLoad={onImgLoad} />
-        ) : isFileImg ? (
-          <img className="paste-preview-img" src={convertFileSrc(firstFile)} alt="" draggable={false} onLoad={onImgLoad} />
-        ) : entry.type === "file" ? (
-          <div className="paste-preview-files">
-            {files.map((f) => (
-              <div key={f} className="paste-preview-file">
-                {fileNameFromPath(f)}
-              </div>
-            ))}
-          </div>
-        ) : entry.secret ? (
-          <div className="paste-preview-secret">
-            <div className="paste-preview-secret-title">{secretTitle(entry)}</div>
-            <SecretContent entry={entry} variant="full" peek={peek} />
-          </div>
-        ) : (
-          <div className="paste-preview-text">
-            {entry.type === "html" ? htmlPlainText(entry.content) : entry.content}
-          </div>
-        )}
-        {measure && <span className="paste-preview-measure">{measure}</span>}
-      </div>
-
-      {imageFileName && (
-        <div className="paste-preview-filename">{imageFileName}</div>
-      )}
-
-      <div className="paste-preview-meta">
-        {shownChips.map((c) => (
-          <React.Fragment key={c.key}>{c.node}</React.Fragment>
-        ))}
-        {hiddenChips.length > 0 && (
-          <span
-            className="paste-preview-more"
-            title={hiddenChips.map((c) => c.label).join(", ")}
-          >
-            +{hiddenChips.length}
-          </span>
-        )}
-      </div>
-
-      <Button
-        kind="primary"
-        size="regular"
-        className="paste-preview-paste"
-        onMouseDown={stop}
-        onClick={() => onPaste(entry.id)}
-      >
-        Paste <kbd>Enter</kbd>
-      </Button>
-      <div className="paste-preview-actions">
-        <button className={`paste-pa paste-pa--pin${entry.pinned ? " is-on" : ""}`} title={entry.pinned ? "Unpin" : "Pin"} onMouseDown={stop} onClick={() => onPin(entry)}>
-          <span>{entry.pinned ? "Unpin" : "Pin"}</span>
-          <PinIcon size="regular" filled={entry.pinned} />
-        </button>
-        <button className="paste-pa paste-pa--copy" title="Copy without pasting" onMouseDown={stop} onClick={() => onCopy(entry.id)}>
-          <span>Copy</span>
-          <CopyIcon />
-        </button>
-        <span className="paste-pa-divider" />
-        <button className="paste-pa paste-pa--danger" title="Delete" onMouseDown={stop} onClick={() => onDelete(entry)}>
-          <span>Delete</span>
-          <TrashIcon />
-        </button>
-      </div>
+      <TooltipPortal />
     </div>
   );
 };

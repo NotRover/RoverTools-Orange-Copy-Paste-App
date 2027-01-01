@@ -127,13 +127,12 @@
   background: var(--danger-fill-hover);
 }
 
-/* The edge of each block in light, where white is as light as it gets. */
-.layout-toggle-wrap .ui-joined,
-.cs-toolbar-left > .cs-tb-btn:not(:focus-visible),
-.cs-toolbar-right > .cs-tb-btn:not(:focus-visible),
+/* The edge of each button in light, where white is as light as it gets. Under every
+   button and not around the block, so that the gaps are the color of the page. */
+.cs-tb-btn:not(:focus-visible),
+.layout-toggle-wrap .ui-icon-switch-option:not(:focus-visible),
 .cs-inline-search-input {
-  border-radius: var(--radius-large);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-edge);
 }
 
 /* The bar is on the page, not on a tile, so its squares are tiles themselves. */

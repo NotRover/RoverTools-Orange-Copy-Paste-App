@@ -33,7 +33,7 @@ flowchart TB
     subgraph views["Webview windows — React"]
         direction LR
         main["Main Window<br/>920x560"]:::view
-        copyp["Copy Popup<br/>340x260"]:::view
+        copyp["Copy Popup"]:::view
         pastep["Paste Popup"]:::view
     end
 
@@ -221,16 +221,21 @@ src/
 │   ├── splash/                 # SplashScreen (startup)
 │   ├── copy-popup/
 │   │   ├── copy-popup.html     # Copy popup HTML entry
-│   │   ├── CopyPopup.tsx       # Copy confirmation popup (preview, pin, delete)
-│   │   └── copyPopup.css
+│   │   ├── CopyPopup.tsx       # Copy confirmation popup: its state, keys and window
+│   │   ├── CopyPopupView.tsx   # How it looks, in its four layouts
+│   │   ├── copyPopup.css
+│   │   └── copyPopupView.css
+│   ├── popup-parts/            # What both popups draw alike, and the page of their windows
 │   ├── notifications/
 │   │   ├── notification.html   # Copy/paste notification HTML entry
 │   │   ├── Notification.tsx    # Notification component ("Copied"/"Pasted")
 │   │   └── notification.css
 │   └── paste-popup/
 │       ├── paste-popup.html    # Paste popup HTML entry
-│       ├── PastePopup.tsx      # Quick paste popup (keyboard slots, tabs)
-│       └── pastePopup.css
+│       ├── PastePopup.tsx      # Quick paste popup: its state, keys and window
+│       ├── PastePopupView.tsx  # How it looks, in its four layouts
+│       ├── pastePopup.css
+│       └── pastePopupView.css
 ```
 
 ---
@@ -2033,8 +2038,8 @@ Ctrl+C into Ctrl+Alt+C.
 
 Creates popup windows at startup (hidden, off-screen, frameless, transparent, always-on-top, skip-taskbar):
 
-- **copy-popup** (340x260) - Copy confirmation with preview.
-- **paste-popup** (360x540) - Quick paste list with keyboard shortcuts.
+- **copy-popup** (388 wide, as tall as what it shows) - Copy confirmation with preview.
+- **paste-popup** (sized by `paste_popup_size` in `popup_state.rs` for its layout and number of entries) - Quick paste list with keyboard shortcuts.
 - **notification** (320x104) - Brief "Copied"/"Pasted" toast at bottom-right of screen.
 
 **Hiding**: `hide_popup()` moves the window to `(-9999, -9999)` **before** calling `hide()`. **Why:** an invisible window left in place would intercept mouse clicks on the content underneath.
@@ -2103,8 +2108,7 @@ frontend drives popup sizing and reveal through these.
 | `close_copy_popup` | Hide the copy popup |
 | `close_paste_popup` | Hide the paste popup |
 | `resize_copy_popup` | Resize the copy popup, re-clamped to its monitor |
-| `resize_paste_popup` | Resize the paste popup, re-clamped to its monitor |
-| `clamp_popup` | Snap a dragged popup back onto its monitor |
+| `resize_paste_popup` | Size the paste popup for a layout, a number of entries and an open or closed preview, re-clamped to its monitor |
 | `close_notification` | Hide the copy/paste notification toast |
 | `close_splash` | Close the startup splash from its own webview |
 | `splash_set_updating` | Splash reports it is mid auto-update (holds the close timer) |
@@ -2285,8 +2289,8 @@ Vite is configured for a **multi-page build** (five separate HTML entry points -
 | Window       | Entry HTML                                       | Entry Component    | Dimensions         |
 | ------------ | ------------------------------------------------ | ------------------ | ------------------ |
 | main         | `src/components/app/index.html`                  | `App.tsx`          | 920x560, resizable |
-| copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | 340x260, frameless |
-| paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | 360x540, frameless |
+| copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | Section 5.6, frameless |
+| paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | Section 5.6, frameless |
 | notification | `src/components/notifications/notification.html` | `Notification.tsx` | 320x104, frameless |
 | splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 340x76, frameless  |
 
@@ -2495,7 +2499,6 @@ under Updates, below their switch, while `developer_mode` is on.
 
 Among its settings (the screen is the full list):
 
-- **`Number keys`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
 - **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or group entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
@@ -2505,6 +2508,8 @@ Among its settings (the screen is the full list):
 - **`Start minimized`**: launch hidden in the tray, except on the very first launch. On in a new install, off when unset. Setting `start_minimized`.
 - **`In-app popup`**: master switch (`notification`) plus one each for the copy and paste notifications (`notif_copy`, `notif_paste`).
 - **`Copy popup`** / **`Quick paste popup`** and their shortcut rows: the popup switches and the press-to-record shortcuts (`ShortcutRecorder.tsx`), all written through the `hotkeys_*` commands (section 4.7, `hotkeys.rs`).
+- **`Layout`**, one for each popup: `tiles`, `preview`, `cards`, or for the copy popup also `compact`, per device. A saved choice that is no longer offered counts as the default. Settings `copy_popup_layout` (default `tiles`) and `paste_popup_layout` (default `cards`). The popup under the choice is the real one with made-up entries (`PopupLayoutRow.tsx`, section 5.6).
+- **`Keyboard controls`**: on by default, per device, for both popups. Off, keys only search and close, and the numbers on the entries are gone (section 5.6). Setting `popup_keys`.
 - **`Sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
 - **`Encrypt history and notes`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
 
@@ -2587,28 +2592,39 @@ Read-only reference page showing all keyboard shortcuts (the two popup shortcuts
 
 ### 5.6 Popups
 
+Each popup is split in two. `CopyPopup.tsx` and `PastePopup.tsx` hold the state, the keys and the window. `CopyPopupView.tsx` and `PastePopupView.tsx` only draw what they are given, in the layout picked, so Settings shows the same components as a preview. What both draw alike is in `popup-parts/`. The layout, and whether the keyboard controls are on, come with the event that opens a popup, read from `settings.json` in `hotkeys.rs`, so the first frame is already the right one.
+
 #### Copy Popup (`CopyPopup.tsx`)
 
-Shown after the copy shortcut (default Ctrl+Shift+C) near the cursor, unless the copy popup is off in Settings. Displays:
+Shown after the copy shortcut (default Ctrl+Shift+C) near the cursor, unless the copy popup is off in Settings. It shows:
 
-- Type badge (Image / Text / N Files).
-- Content preview (text truncated to 200 chars, image thumbnail, file names).
-- Pin and Delete action buttons.
-- Auto-dismisses on blur (`tauri://blur`), Esc key, or close button.
+- What was copied: its type and length, its text up to 200 characters, a picture or video, or a mask for a secret.
+- The labels and groups it is in.
+- Pin, Labels, Secret (text only), Share and Delete. Labels and Share open a list of chips in place of the preview, or under the bar in `compact`.
 
-Listens to `clipboard:copied` event from Rust.
+It listens to `clipboard:copied`. It measures itself once it has drawn, and a picture once it has loaded, then asks for that height in `present_copy_popup`, so it never changes size in view. A later change, such as an open list, goes through `resize_copy_popup`. It closes on blur (`tauri://blur`), Esc or its close button.
 
 #### Paste Popup (`PastePopup.tsx`)
 
-Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the paste popup is off in Settings. Displays:
+Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the paste popup is off in Settings. It lists the recent or the pinned entries.
 
-- **Tabs**: Recent / Pinned.
-- **Numbered slots** (1-9, 0): Press number key to instantly paste that entry.
-- Arrow key navigation + Enter to paste selected.
-- Expandable file entries for multi-file items.
-- Dynamic resize via `invoke("resize_paste_popup", { width, height })`.
+Keys depend on where the keyboard is. The popup opens on the list, not in the search box:
 
-Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
+| Key | On the list | In the search box |
+| --- | --- | --- |
+| 1 to 9, then 0 | Pastes one of the first ten entries; with Alt, also removes it from Recent | Typed |
+| A letter | Goes to the search box and starts a search | Typed |
+| Space | Opens or closes the preview in `tiles` | Typed |
+| Up, Down | Moves the selection, by a row of three in `cards` | The same, and goes back to the list |
+| Left, Right | Moves the selection in `cards` | Moves the text cursor |
+| Enter | Pastes the selected entry; with Alt, also removes it from Recent | The same |
+| Tab | Switches between recent and pinned | The same |
+
+With `Keyboard controls` off in Settings, every letter and digit goes to the search box, Esc closes, and no other key in this table does anything. The same switch turns off the letter keys of the copy popup.
+
+Pointing at an entry selects it at once in `tiles` and `cards`, which put its buttons on the entry itself, and after a short rest in `preview`, where the way to the buttons leads over other entries.
+
+It listens to `paste-popup:entries`. Rust sizes the window before it shows, with `paste_popup_size`, for up to ten entries; more of them scroll. Searching does not change the size. The first entries are drawn before the popup shows and the rest right after, and an entry is drawn again only when it changes, as there can be 200. It closes on blur or Esc.
 
 ### 5.7 UI Components
 
@@ -2833,7 +2849,6 @@ image or received-files folder is deleted once the write dropping its row has la
 | Theme preference   | `localStorage.sc-theme`                | `"dark"` or `"light"`                                            | On toggle                | On mount           |
 | Layout preference  | `localStorage.sc-layout`               | `"tiles"` or `"list"`                                            | On change                | On mount           |
 | Sort preference    | `localStorage.sc-sort`                 | `"newest"` / `"oldest"` / `"a-z"` / `"z-a"` / `"type"`           | On change                | On mount           |
-| Paste slot count   | `localStorage.sc-paste-slots`          | `"3"` - `"10"`                                                   | On change                | On popup show      |
 | Label names        | `localStorage.sc-labels`               | JSON string array                                                | On label edits           | On mount           |
 | Label colors       | `localStorage.sc-label-colors`         | JSON object (`label -> LOOK_COLORS key`, or a palette index from before) | On color change | On render |
 | Label icons        | `localStorage.sc-label-icons`          | JSON object (`label -> LOOK_ICONS key` or `dot`); unset shows `tag` | On icon change           | On render          |
@@ -2948,8 +2963,8 @@ On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------- |
 | main         | 920x560 | Resizable (min 640x440), frameless, initially hidden (shown by window-state restore), dark bg `#0e0e0e` |
 | splash       | 340x76  | Frameless, transparent, no shadow, always-on-top, skip taskbar, not focusable, initially hidden (`tauri.conf.json`) |
-| copy-popup   | 340x260 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
-| paste-popup  | 360x540 | Same as copy-popup                                                                                      |
+| copy-popup   | Section 5.6 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
+| paste-popup  | Section 5.6 | Same as copy-popup                                                                                      |
 | notification | 320x104 | Same as copy-popup, plus `ignore_cursor_events`, positioned at bottom-right of screen                   |
 
 ### 8.2 Permissions (capabilities/default.json)

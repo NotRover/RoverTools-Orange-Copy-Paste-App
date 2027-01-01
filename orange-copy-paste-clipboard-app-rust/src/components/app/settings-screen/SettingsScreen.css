@@ -262,7 +262,7 @@
   gap: 6px;
 }
 
-/* Shortcut recorder: the keys as chips; click to record a new combo. */
+/* Shortcut recorder: the keys as chips, and a word that says they can be changed. */
 .set-shortcut-wrap {
   display: flex;
   align-items: center;
@@ -290,9 +290,27 @@
   outline: none;
 }
 
-.set-shortcut:hover:not(:disabled) .set-shortcut-key {
+.set-shortcut:hover:not(:disabled) :is(.set-shortcut-key, .set-shortcut-change) {
   background: var(--fill-hover);
 }
+
+/* Says that the keys are the user's to change. */
+.set-shortcut-change {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-regular);
+  margin-left: 6px;
+  padding: 0 11px 0 9px;
+  color: var(--text);
+  background: var(--fill);
+  border-radius: var(--radius-regular);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  transition: background var(--speed-fast) ease;
+}
+
+.set-shortcut-change svg { color: var(--text-secondary); }
 
 .set-shortcut:focus-visible,
 .set-shortcut.recording {

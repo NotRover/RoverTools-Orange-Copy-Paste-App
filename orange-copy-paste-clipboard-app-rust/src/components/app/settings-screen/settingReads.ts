@@ -5,6 +5,7 @@ import {
   CONFIRM_GROUP_REMOVE_KEY,
   CONFIRM_SYNC_DELETE_KEY,
 } from "../../../confirmDelete";
+import { DEFAULT_LAYOUTS, LAYOUT_SETTINGS } from "../../../popupLayouts";
 import { readClickToView } from "../../../hooks/useCardClickAction";
 
 /* What the Settings screen shows, read ahead of time so every switch is drawn
@@ -24,6 +25,7 @@ const SWITCHES: Record<string, boolean> = {
   move_repeats: true,
   keep_password_manager_copies: true,
   paste_keep_open_after_copy: true,
+  popup_keys: true,
   show_splash: true,
   show_sync_badges: true,
   developer_mode: false,
@@ -49,6 +51,10 @@ export function readSettings(): void {
     void readInto(`local:${key}`, async () => (await setting<boolean>(key)) ?? unset);
   }
   void readClickToView();
+  for (const popup of ["copy", "paste"] as const) {
+    const key = LAYOUT_SETTINGS[popup];
+    void readInto(`local:${key}`, async () => (await setting(key)) ?? DEFAULT_LAYOUTS[popup]);
+  }
   void readInto("local:beta_channel", async () => (await setting("update_channel")) === "beta");
   void readInto("local:encryption_active", () => invoke<boolean>("storage_encryption_active"));
   void readInto("local:autostart", () => invoke<boolean>("get_autostart"));
