@@ -486,7 +486,7 @@ impl Vault {
         for s in shares {
             let i = held.groups.entry(s.group).or_default();
             i.on_row = true;
-            i.seq = i.seq.max(s.seq);
+            i.shared(s.seq, h.updated_at_ms);
             i.key_number = s.key_number;
             i.share = s.bytes;
         }

@@ -28,8 +28,8 @@
   height: 100%;
   border-radius: 50%;
   overflow: hidden;
-  font-size: 8px;
-  font-weight: 650;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   background: color-mix(in srgb, var(--group-hue) 22%, transparent);
   color: color-mix(in srgb, var(--group-hue) 88%, #fff);
 }
@@ -52,12 +52,12 @@
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #22c55e;
+  background: var(--green);
 }
 
 .mf-more {
   margin-left: 1px;
-  font-size: 10px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   color: var(--text-muted);
 }

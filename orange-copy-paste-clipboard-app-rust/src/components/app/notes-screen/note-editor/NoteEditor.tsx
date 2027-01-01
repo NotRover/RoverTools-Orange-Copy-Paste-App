@@ -7,43 +7,47 @@ import React, {
   useRef,
   useState,
 } from "react";
-import {
-  IconAlignCenter,
-  IconAlignLeft,
-  IconAlignRight,
-  IconBlockquote,
-  IconBold,
-  IconBulb,
-  IconCards,
-  IconChevronDown,
-  IconCode,
-  IconCopy,
-  IconDownload,
-  IconH1,
-  IconH2,
-  IconH3,
-  IconHighlight,
-  IconItalic,
-  IconLink,
-  IconList,
-  IconListCheck,
-  IconListNumbers,
-  IconLock,
-  IconMinus,
-  IconPalette,
-  IconSourceCode,
-  IconStrikethrough,
-  IconTable,
-  IconUnderline,
-} from "@tabler/icons-react";
 import { invoke } from "@tauri-apps/api/core";
 import type { Note, ClipboardEntry } from "../../../../types";
-import { fileNameFromPath, labelColor } from "../../../../types";
+import { fileNameFromPath, whenText } from "../../../../types";
 import { timeAgoFor } from "../../../../hooks/useRelativeTime";
 import {
   PaperclipIcon,
   ExpandIcon,
   CollapseIcon,
+  AlignCenterIcon,
+  AlignLeftIcon,
+  AlignRightIcon,
+  QuoteIcon,
+  BoldIcon,
+  CheckIcon,
+  CloseIcon,
+  InfoIcon,
+  CardStackIcon,
+  ChevronDownIcon,
+  CodeIcon,
+  CopyIcon,
+  DownloadIcon,
+  ExportIcon,
+  Heading1Icon,
+  Heading2Icon,
+  Heading3Icon,
+  HighlighterIcon,
+  ItalicIcon,
+  LinkIcon,
+  BulletListIcon,
+  ChecklistIcon,
+  NumberedListIcon,
+  LockIcon,
+  PinIcon,
+  TagIcon,
+  TrashIcon,
+  DividerIcon,
+  PaletteIcon,
+  CodeBlockIcon,
+  StrikethroughIcon,
+  TableIcon,
+  UnderlineIcon,
 } from "../../../icons";
 import {
   deriveNoteTitle,
@@ -77,20 +81,18 @@ import {
 } from "../editor-engine";
 import {
   TEXT_ZOOM_STEPS,
-  ToolbarFacts,
-  ToolbarMoreButton,
+  ItemHead,
   ToolbarZoom,
-  ViewToolbar,
   stepZoom,
-  useToolbarMenu,
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
-import { LabelIcon } from "../../../LabelIcon";
-// The note's own right-click menu, anchored under the bar's button rather
-// than at a cursor - the same thing the clipboard and Groups reading panels
-// do with theirs.
-import CardMenu from "../../card-menu/CardMenu";
-import ToolbarPopover from "./ToolbarPopover";
+import { LabelPicker } from "../../card-menu/ItemPickers";
+import ToolbarPopover from "../../view-toolbar/ToolbarPopover";
+import { MenuItem } from "../../../../design/Menu";
+import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
+import { Segmented, TextField } from "../../../../design/Fields";
+import "../../../../design/panel.css";
+import "../../groups-screen/GroupAvatar.css";
 import "./note-editor.css";
 import { MOD } from "../../../../platform";
 
@@ -132,10 +134,10 @@ const HIGHLIGHT_COLORS: Swatch[] = [
 
 type HeadingLevel = 1 | 2 | 3;
 
-const HEADINGS: { level: HeadingLevel; label: string; Icon: typeof IconH1 }[] = [
-  { level: 1, label: "Heading 1", Icon: IconH1 },
-  { level: 2, label: "Heading 2", Icon: IconH2 },
-  { level: 3, label: "Heading 3", Icon: IconH3 },
+const HEADINGS: { level: HeadingLevel; label: string; Icon: typeof Heading1Icon }[] = [
+  { level: 1, label: "Heading 1", Icon: Heading1Icon },
+  { level: 2, label: "Heading 2", Icon: Heading2Icon },
+  { level: 3, label: "Heading 3", Icon: Heading3Icon },
 ];
 
 const CALLOUT_TONES: { tone: CalloutTone; label: string }[] = [
@@ -146,15 +148,17 @@ const CALLOUT_TONES: { tone: CalloutTone; label: string }[] = [
   { tone: "neutral", label: "Neutral" },
 ];
 
-const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof IconAlignLeft }[] = [
-  { value: "left", label: "Align left", Icon: IconAlignLeft },
-  { value: "center", label: "Align center", Icon: IconAlignCenter },
-  { value: "right", label: "Align right", Icon: IconAlignRight },
+const ALIGNMENTS: { value: AlignValue; label: string; Icon: typeof AlignLeftIcon }[] = [
+  { value: "left", label: "Align left", Icon: AlignLeftIcon },
+  { value: "center", label: "Align center", Icon: AlignCenterIcon },
+  { value: "right", label: "Align right", Icon: AlignRightIcon },
 ];
 
 /** Every panel the toolbar can have open. One at a time, by construction. */
 type MenuId =
   | "export"
+  | "labels"
+  | "more-labels"
   | "color"
   | "highlight"
   | "heading"
@@ -217,20 +221,35 @@ interface NoteEditorProps {
 
 const SwatchGrid: React.FC<{
   colors: Swatch[];
+  /** The color at the caret. */
+  value: string | undefined;
+  /** The colors are all pale. */
+  pale?: boolean;
   onPick: (value: string | null) => void;
-}> = ({ colors, onPick }) => (
+}> = ({ colors, value, pale, onPick }) => (
   <div className="ns-color-grid">
-    {colors.map((c) => (
-      <button
-        key={c.value ?? "none"}
-        className={`ns-color-swatch${c.value ? "" : " ns-color-swatch--none"}`}
-        style={c.value ? { background: c.value } : undefined}
-        title={c.label}
-        onClick={() => onPick(c.value)}
-      >
-        {c.value == null && <span>x</span>}
-      </button>
-    ))}
+    {colors.map((c) => {
+      const on = c.value !== null && c.value === value;
+      return (
+        <button
+          key={c.value ?? "none"}
+          type="button"
+          className={[
+            "group-look-swatch",
+            !c.value && "ns-color-none",
+            pale && "ns-color-pale",
+            on && "is-on",
+          ].filter(Boolean).join(" ")}
+          style={c.value ? { background: c.value } : undefined}
+          aria-label={c.label}
+          aria-pressed={on}
+          data-tooltip={c.label}
+          onClick={() => onPick(c.value)}
+        >
+          {!c.value ? <CloseIcon /> : on && <CheckIcon size="1em" />}
+        </button>
+      );
+    })}
   </div>
 );
 
@@ -264,7 +283,7 @@ const EmbedPreview: React.FC<{
         <AttachmentCard
           kind={entryKind(row.entry)}
           title={entryTitle(row.entry)}
-          meta={entryMeta(row.entry)}
+          {...entryMeta(row.entry)}
         >
           <EntryBody entry={row.entry} />
         </AttachmentCard>
@@ -276,7 +295,7 @@ const EmbedPreview: React.FC<{
     <span className="ee-embed">
       <AttachmentCard
         kind="label"
-        icon={<info.Icon size={12} />}
+        icon={<info.Icon size="regular" />}
         kindClassName={info.className}
         kindStyle={info.style}
         title={info.label}
@@ -288,19 +307,7 @@ const EmbedPreview: React.FC<{
   );
 };
 
-const MenuItem: React.FC<{
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}> = ({ active, onClick, children }) => (
-  <button
-    className={`ns-popover-item${active ? " ns-popover-item--active" : ""}`}
-    onClick={onClick}
-  >
-    {children}
-  </button>
-);
-
+/** One of the note's labels. It only reports: the Labels button changes them. */
 // ── Component ─────────────────────────────────────────────────────────────
 
 const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -337,10 +344,11 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
   const [openMenu, setOpenMenu] = useState<MenuId | null>(null);
   const closeMenu = useCallback(() => setOpenMenu(null), []);
-  const toggleMenu = useCallback(
-    (id: MenuId) => setOpenMenu((prev) => (prev === id ? null : id)),
-    [],
-  );
+  const toggleMenu = useCallback((id: MenuId) => {
+    // The button's hint would cover the menu.
+    document.dispatchEvent(new Event("tooltip:hide"));
+    setOpenMenu((prev) => (prev === id ? null : id));
+  }, []);
 
   const [preferredHeadingLevel, setPreferredHeadingLevel] =
     useState<HeadingLevel>(1);
@@ -511,8 +519,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
     [note.id, note.labels, onSetLabels],
   );
 
-  const menu = useToolbarMenu();
-
   // Reading size for the note itself. Persisted, because how big you like your
   // text is a way of working rather than a property of one note - the same
   // reasoning as the full-screen preference above it.
@@ -539,12 +545,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   );
   const zoomReset = useCallback(() => applyZoom(1), [applyZoom]);
 
-  // Not while the overflow menu is open: its own rows do not zoom, and a menu
-  // that swallowed the keys would be a worse surprise than one that ignores them.
-  useZoomKeys(
-    { in: zoomIn, out: zoomOut, reset: zoomReset },
-    menu.isOpen,
-  );
+  useZoomKeys({ in: zoomIn, out: zoomOut, reset: zoomReset });
 
   // ── Export ────────────────────────────────────────────────────────────
 
@@ -815,11 +816,18 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
   );
 
   const caret = (id: MenuId) => (
-    <IconChevronDown
-      size={11}
+    <ChevronDownIcon
+      size="regular"
       className={`ns-fmt-btn-caret${openMenu === id ? " ns-fmt-btn-caret--open" : ""}`}
     />
   );
+
+  // Full screen leaves room beside the page, and the wheel scrolls it from there
+  // too.
+  const scrollFromSides = (e: React.WheelEvent<HTMLDivElement>) => {
+    if (e.target !== e.currentTarget) return;
+    e.currentTarget.querySelector(".ee-rich-shell")?.scrollBy({ top: e.deltaY });
+  };
 
   const linkKeys = (e: React.KeyboardEvent) => {
     if (e.key === "Enter") insertLink(linkUrl, linkText);
@@ -827,54 +835,113 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
   return (
     <div className="ns-editor-shell">
-      <div className="ns-editor">
-        {/* The bar. Same shape as an opened clipboard entry and an opened item
-            in a group: the way out, then what you are looking at, then what you
-            can do with it. */}
-        <ViewToolbar
+      <div className="ns-editor vt-panel" onWheel={scrollFromSides}>
+        {/* Joined tiles: the note's name with what can be done with it, the
+            tools, and the page. */}
+        <ItemHead
           onBack={handleClose}
           backLabel="Close"
-          actions={
-            <>
-              {/* Relative wrapper so the toast hangs under the button; the bar
-                  itself is not a positioning context. */}
-              <div className="ns-export-anchor">
+          name={
+            <input
+              ref={titleRef}
+              className="vt-title"
+              placeholder="Note title"
+              defaultValue={initialTitle}
+              key={note.id}
+              readOnly={readOnly}
+              onChange={scheduleSave}
+            />
+          }
+          labels={note.labels}
+          facts={[
+            `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
+            `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
+            {
+              text: `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+              tip: whenText("Edited", note.updated_at),
+            },
+          ]}
+          actions={<>
+            {/* What you do with the note, how you look at it, and Delete on
+                its own at the end. */}
+            <JoinedButtons>
               <ToolbarPopover
-                open={openMenu === "export"}
+                open={openMenu === "labels"}
                 onClose={closeMenu}
-                align="right"
-                panelClassName="ns-popover--menu ns-export-menu"
+                align="left"
+                panelClassName="vt-picker"
                 trigger={
-                  <button
-                    className={`vt-btn${openMenu === "export" ? " vt-btn--on" : ""}`}
-                    onClick={() => toggleMenu("export")}
+                  <Button
+                    size="regular"
+                    aria-label="Labels"
+                    onClick={() => toggleMenu("labels")}
                     aria-haspopup="menu"
-                    aria-expanded={openMenu === "export"}
-                    data-tooltip="Save the note out, or copy it as Markdown"
+                    aria-expanded={openMenu === "labels"}
+                    data-tooltip={openMenu === "labels" ? undefined : "Add or remove labels"}
                     data-tooltip-pos="below"
                   >
-                    <IconDownload size={13} />
-                    Export
-                  </button>
+                    <TagIcon />
+                    <span className="vt-word vt-word--wide">Labels</span>
+                  </Button>
                 }
               >
-                <MenuItem onClick={handleExportMarkdown}>
-                  <IconDownload size={12} />
-                  Save as .md
-                </MenuItem>
-                <div className="ns-popover-sep" />
-                <MenuItem onClick={handleCopyMarkdown}>
-                  <IconCopy size={12} />
-                  Copy as Markdown
-                </MenuItem>
+                <LabelPicker
+                  available={availableLabels}
+                  picked={note.labels}
+                  onToggle={toggleLabel}
+                  onAdd={onAddLabel}
+                />
               </ToolbarPopover>
-              {exportToast && (
-                <div className="ns-export-toast">{exportToast}</div>
-              )}
-              </div>
 
-              {/* How big the note reads. Ctrl and plus or minus do the same,
-                  and Ctrl and nought puts it back. */}
+              <Button
+                size="regular"
+                aria-label="Pin"
+                aria-pressed={note.pinned}
+                onClick={() => onPin(note.id, !note.pinned)}
+                data-tooltip={note.pinned ? "Unpin" : "Pin to the top"}
+                data-tooltip-pos="below"
+              >
+                <PinIcon size="regular" filled={note.pinned} />
+                <span className="vt-word vt-word--wide">Pin</span>
+              </Button>
+
+              {/* Relative wrapper so the toast hangs under the button. */}
+              <div className="ns-export-anchor">
+                <ToolbarPopover
+                  open={openMenu === "export"}
+                  onClose={closeMenu}
+                  align="left"
+                  trigger={
+                    <Button
+                      size="regular"
+                      aria-label="Export"
+                      onClick={() => toggleMenu("export")}
+                      aria-haspopup="menu"
+                      aria-expanded={openMenu === "export"}
+                      data-tooltip={openMenu === "export" ? undefined : "Save as a file, or copy as Markdown"}
+                      data-tooltip-pos="below"
+                    >
+                      <ExportIcon />
+                      <span className="vt-word">Export</span>
+                    </Button>
+                  }
+                >
+                  <MenuItem icon={<DownloadIcon />} onClick={handleExportMarkdown}>
+                    Save as .md
+                  </MenuItem>
+                  <MenuItem icon={<CopyIcon />} onClick={handleCopyMarkdown}>
+                    Copy as Markdown
+                  </MenuItem>
+                </ToolbarPopover>
+                {exportToast && (
+                  <div className="ns-export-toast ui-float">{exportToast}</div>
+                )}
+              </div>
+            </JoinedButtons>
+
+            <JoinedButtons>
+              {/* How big the note reads. Ctrl and plus or minus do the same, and
+                  Ctrl and nought puts it back. */}
               <ToolbarZoom
                 label={`${Math.round(zoom * 100)}%`}
                 atDefault={zoom === 1}
@@ -885,85 +952,38 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               />
 
               {onToggleFullscreen && (
-                <button
-                  className="vt-btn"
+                <IconButton
+                  kind="fill"
+                  size="regular"
+                  label={fullscreen ? "Minimize" : "Maximize"}
                   onClick={onToggleFullscreen}
-                  aria-pressed={fullscreen}
-                  data-tooltip={
-                    fullscreen
-                      ? "Bring the notes list back"
-                      : "Hide the notes list and fill the window"
-                  }
                   data-tooltip-pos="below"
                 >
-                  {fullscreen ? (
-                    <>
-                      <CollapseIcon size={13} /> Collapse
-                    </>
-                  ) : (
-                    <>
-                      <ExpandIcon size={13} /> Expand
-                    </>
-                  )}
-                </button>
+                  {fullscreen ? <CollapseIcon /> : <ExpandIcon />}
+                </IconButton>
               )}
+            </JoinedButtons>
 
-              <span className="vt-sep" aria-hidden="true" />
-
-              {/* Pin, labels and delete live in here: the note's own
-                  right-click menu rather than a rebuilt copy of it. */}
-              <ToolbarMoreButton menu={menu} />
-            </>
-          }
-        >
-          <ToolbarFacts
-            facts={[
-              `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
-              `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
-              `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
-            ]}
-          />
-        </ViewToolbar>
-
-        {/* Title, and the labels it is in. The chips only report: the menu
-            above is where they are changed. */}
-        <div className="ns-title-row">
-          <input
-            ref={titleRef}
-            className="ns-title-input"
-            placeholder="Note title"
-            defaultValue={initialTitle}
-            key={note.id}
-            readOnly={readOnly}
-            onChange={scheduleSave}
-          />
-          {note.labels.length > 0 && (
-            <div className="ns-title-labels">
-              {note.labels.slice(0, 3).map((g) => {
-                const c = labelColor(g);
-                return (
-                  <span
-                    key={g}
-                    className="ns-editor-label-chip"
-                    style={{ background: c.bg, color: c.fg }}
-                  >
-                    <LabelIcon name={g} size={12} />
-                    <span className="ns-chip-label">{g}</span>
-                  </span>
-                );
-              })}
-              {note.labels.length > 3 && (
-                <span className="ns-title-labels-more">
-                  +{note.labels.length - 3}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+            <Button
+              kind="danger"
+              size="regular"
+              aria-label="Delete"
+              onClick={() => {
+                onDelete(note.id);
+                onBack();
+              }}
+              data-tooltip="Delete this note"
+              data-tooltip-pos="below"
+            >
+              <TrashIcon />
+              <span className="vt-word vt-word--wide">Delete</span>
+            </Button>
+          </>}
+        />
 
         {readOnly && (
           <div className="ns-readonly-bar">
-            <IconLock size={12} />
+            <LockIcon />
             <span>
               {ownerName ? `${ownerName} shared this note.` : "Shared with you."}{" "}
               Only they can edit it.
@@ -983,7 +1003,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Bold (${MOD}+B)`}
               data-tooltip-pos="below"
             >
-              <IconBold size={13} />
+              <BoldIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.italic ? " ns-fmt-btn--active" : ""}`}
@@ -991,7 +1011,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Italic (${MOD}+I)`}
               data-tooltip-pos="below"
             >
-              <IconItalic size={13} />
+              <ItalicIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.underline ? " ns-fmt-btn--active" : ""}`}
@@ -999,7 +1019,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Underline (${MOD}+U)`}
               data-tooltip-pos="below"
             >
-              <IconUnderline size={13} />
+              <UnderlineIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.strike ? " ns-fmt-btn--active" : ""}`}
@@ -1007,7 +1027,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Strikethrough"
               data-tooltip-pos="below"
             >
-              <IconStrikethrough size={13} />
+              <StrikethroughIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.code ? " ns-fmt-btn--active" : ""}`}
@@ -1015,7 +1035,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip={`Inline code (${MOD}+E)`}
               data-tooltip-pos="below"
             >
-              <IconCode size={13} />
+              <CodeIcon />
             </button>
           </div>
 
@@ -1024,7 +1044,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "color"}
               onClose={closeMenu}
-              panelClassName="ns-popover--panel ns-color-picker"
+              panelClassName="ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.textColor ? " ns-fmt-btn--active" : ""}`}
@@ -1033,12 +1053,13 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip-pos="below"
                   style={active.textColor ? { color: active.textColor } : undefined}
                 >
-                  <IconPalette size={13} />
+                  <PaletteIcon />
                 </button>
               }
             >
               <SwatchGrid
                 colors={TEXT_COLORS}
+                value={active.textColor}
                 onPick={(value) => pick({ kind: "textColor", value })}
               />
             </ToolbarPopover>
@@ -1046,7 +1067,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "highlight"}
               onClose={closeMenu}
-              panelClassName="ns-popover--panel ns-color-picker"
+              panelClassName="ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.highlight ? " ns-fmt-btn--active" : ""}`}
@@ -1057,12 +1078,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     active.highlight ? { background: active.highlight } : undefined
                   }
                 >
-                  <IconHighlight size={13} />
+                  <HighlighterIcon />
                 </button>
               }
             >
               <SwatchGrid
                 colors={HIGHLIGHT_COLORS}
+                value={active.highlight}
+                pale
                 onPick={(value) => pick({ kind: "highlight", value })}
               />
             </ToolbarPopover>
@@ -1073,7 +1096,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "heading"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${isHeading ? " ns-fmt-btn--active" : ""}`}
@@ -1081,19 +1103,19 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Heading size"
                   data-tooltip-pos="below"
                 >
-                  <HeadingIcon size={14} />
+                  <HeadingIcon size="regular" />
                   {caret("heading")}
                 </button>
               }
             >
               {HEADINGS.map(({ level, label, Icon }) => (
                 <MenuItem
+                  icon={<Icon size="regular" />}
                   key={level}
-                  active={preferredHeadingLevel === level}
+                  chosen={preferredHeadingLevel === level}
                   onClick={() => applyHeadingLevel(level)}
                 >
-                  <Icon size={13} />
-                  <span className={`ns-heading-size-text ns-heading-size-text--h${level}`}>
+                  <span className={`vt-heading-size-text vt-heading-size-text--h${level}`}>
                     {label}
                   </span>
                 </MenuItem>
@@ -1106,13 +1128,12 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Quote"
               data-tooltip-pos="below"
             >
-              <IconBlockquote size={13} />
+              <QuoteIcon />
             </button>
 
             <ToolbarPopover
               open={openMenu === "callout"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${bk === "callout" ? " ns-fmt-btn--active" : ""}`}
@@ -1120,17 +1141,18 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Callout"
                   data-tooltip-pos="below"
                 >
-                  <IconBulb size={13} />
+                  <InfoIcon />
                   {caret("callout")}
                 </button>
               }
             >
               {CALLOUT_TONES.map((opt) => (
                 <MenuItem
+                  icon={<span className="ns-callout-icon" data-callout={opt.tone} />}
                   key={opt.tone}
+                  chosen={active.calloutTone === opt.tone}
                   onClick={() => pick({ kind: "callout", tone: opt.tone })}
                 >
-                  <span className={`ns-callout-swatch ns-callout-swatch--${opt.tone}`} />
                   {opt.label}
                 </MenuItem>
               ))}
@@ -1142,7 +1164,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Code block"
               data-tooltip-pos="below"
             >
-              <IconSourceCode size={13} />
+              <CodeBlockIcon />
             </button>
             <button
               className={`ns-fmt-btn${bk === "todo" || bk === "todoChecked" ? " ns-fmt-btn--active" : ""}`}
@@ -1150,7 +1172,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Checklist"
               data-tooltip-pos="below"
             >
-              <IconListCheck size={13} />
+              <ChecklistIcon />
             </button>
             <button
               className={`ns-fmt-btn${active.inTable ? " ns-fmt-btn--active" : ""}`}
@@ -1158,7 +1180,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Insert table"
               data-tooltip-pos="below"
             >
-              <IconTable size={13} />
+              <TableIcon />
             </button>
             <button
               className="ns-fmt-btn"
@@ -1166,7 +1188,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Horizontal rule"
               data-tooltip-pos="below"
             >
-              <IconMinus size={13} />
+              <DividerIcon />
             </button>
           </div>
 
@@ -1175,7 +1197,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "lists"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${listActive ? " ns-fmt-btn--active" : ""}`}
@@ -1183,17 +1204,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Lists"
                   data-tooltip-pos="below"
                 >
-                  <IconList size={13} />
+                  <BulletListIcon />
                   {caret("lists")}
                 </button>
               }
             >
-              <MenuItem active={bk === "ul"} onClick={() => pick({ kind: "bulletList" })}>
-                <IconList size={13} />
+              <MenuItem icon={<BulletListIcon />} chosen={bk === "ul"} onClick={() => pick({ kind: "bulletList" })}>
                 Bullet list
               </MenuItem>
-              <MenuItem active={bk === "ol"} onClick={() => pick({ kind: "orderedList" })}>
-                <IconListNumbers size={13} />
+              <MenuItem icon={<NumberedListIcon />} chosen={bk === "ol"} onClick={() => pick({ kind: "orderedList" })}>
                 Numbered list
               </MenuItem>
             </ToolbarPopover>
@@ -1201,7 +1220,6 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "align"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${active.align && active.align !== "left" ? " ns-fmt-btn--active" : ""}`}
@@ -1209,18 +1227,18 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Alignment"
                   data-tooltip-pos="below"
                 >
-                  <AlignIcon size={13} />
+                  <AlignIcon />
                   {caret("align")}
                 </button>
               }
             >
               {ALIGNMENTS.map(({ value, label, Icon }) => (
                 <MenuItem
+                  icon={<Icon size="regular" />}
                   key={value}
-                  active={alignValue === value}
+                  chosen={alignValue === value}
                   onClick={() => pick({ kind: "align", value })}
                 >
-                  <Icon size={13} />
                   {label}
                 </MenuItem>
               ))}
@@ -1233,7 +1251,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               open={openMenu === "link"}
               onClose={closeMenu}
               align="right"
-              panelClassName="ns-popover--panel ns-link-picker"
+              panelClassName="ns-link-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${openMenu === "link" ? " ns-fmt-btn--active" : ""}`}
@@ -1241,33 +1259,34 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Insert link"
                   data-tooltip-pos="below"
                 >
-                  <IconLink size={12} />
+                  <LinkIcon />
                 </button>
               }
             >
-              <input
-                className="ns-picker-input"
+              <TextField
+                size="regular"
                 placeholder="Display text (optional)"
                 value={linkText}
                 onChange={(e) => setLinkText(e.target.value)}
                 onKeyDown={linkKeys}
               />
               <div className="ns-link-picker-row">
-                <input
-                  className="ns-picker-input"
+                <TextField
+                  size="regular"
                   placeholder="https://..."
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
                   onKeyDown={linkKeys}
                   autoFocus
                 />
-                <button
-                  className="ns-link-insert-btn"
+                <Button
+                  kind="primary"
+                  size="regular"
                   onClick={() => insertLink(linkUrl, linkText)}
                   disabled={!linkUrl.trim()}
                 >
                   Insert
-                </button>
+                </Button>
               </div>
             </ToolbarPopover>
 
@@ -1279,7 +1298,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip="Attach image or file"
               data-tooltip-pos="below"
             >
-              <PaperclipIcon size={12} />
+              <PaperclipIcon />
             </button>
             <input
               ref={attachInputRef}
@@ -1289,16 +1308,14 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             />
           </div>
 
-          {/* Clipboard insert. Its own group, so the shared divider rule sets
-              it apart, and a labelled pill rather than a nineteenth icon:
-              this is the feature the app is built around and it was reading
-              as one more formatting control. */}
+          {/* Clipboard insert. Its own group: this is the feature the app is
+              built around and it was reading as one more formatting control. */}
           <div className="ns-fmt-group ns-fmt-group--clip" data-label="Clipboard">
             <ToolbarPopover
               open={openMenu === "embed"}
               onClose={closeMenu}
               align="right"
-              panelClassName="ns-popover--panel ns-embed-picker"
+              panelClassName="ns-embed-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${openMenu === "embed" ? " ns-fmt-btn--active" : ""}`}
@@ -1306,7 +1323,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   data-tooltip="Insert a clipboard entry or a label"
                   data-tooltip-pos="below"
                 >
-                  <IconCards size={15} />
+                  <CardStackIcon size="large" />
                   {caret("embed")}
                 </button>
               }
@@ -1314,8 +1331,8 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               <div className="ns-ip">
                 <div className="ns-ip-list-pane">
                   <div className="ns-ip-search-row">
-                    <input
-                      className="ns-picker-input ns-ip-search"
+                    <TextField
+                      size="regular"
                       placeholder="Search clipboard and labels"
                       value={embedSearch}
                       onChange={(e) => {
@@ -1352,7 +1369,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                       <>
                         {labelRows.length > 0 && (
                           <div role="group" aria-label="Labels">
-                            <div className="ns-ip-section">Labels</div>
+                            <div className="ns-ip-section ui-panel-heading">Labels</div>
                             {labelRows.map((row, i) => {
                               if (row.kind !== "label") return null;
                               const info = labelInfos.get(row.name);
@@ -1375,34 +1392,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   onClick={() => setEmbedIndex(idx)}
                                   onDoubleClick={() => insertRow(row, embedForm)}
                                 >
-                                  {info && info.className ? (
-                                    // Pinned and Saved keep their own icon,
-                                    // the way the label manager lists them.
-                                    <>
-                                      <span
-                                        className={`ns-ip-tile ${info.className}`}
-                                      >
-                                        <info.Icon size={11} />
-                                      </span>
-                                      <span className="ns-ip-row-text">
-                                        {row.label}
-                                      </span>
-                                    </>
-                                  ) : (
-                                    // A user label reads as the same dot chip
-                                    // it has on the clipboard screen.
-                                    <span className="ns-ip-chip-wrap">
-                                      <span
-                                        className="ns-ip-chip"
-                                        style={{ color: labelColor(row.name).fg }}
-                                      >
-                                        <LabelIcon name={row.name} size={12} />
-                                        <span className="ns-ip-chip-name">
-                                          {row.label}
-                                        </span>
-                                      </span>
+                                  {info && (
+                                    <span
+                                      className={`ee-card-tile ee-card-tile--sm ${info.className ?? ""}`}
+                                      style={info.style}
+                                    >
+                                      <info.Icon size="small" />
                                     </span>
                                   )}
+                                  <span className="ns-ip-row-text">{row.label}</span>
                                   <span className="ns-ip-row-meta">
                                     {info?.entries.length ?? 0}
                                   </span>
@@ -1413,9 +1411,9 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                         )}
                         {entryRows.length > 0 && (
                           <div role="group" aria-label="Clipboard">
-                            <div className="ns-ip-section">
-                              <span>Clipboard</span>
-                              <span className="ns-ip-section-count">
+                            <div className="ns-ip-section ui-panel-heading">
+                              Clipboard
+                              <span className="ui-panel-count">
                                 {entryRows.length.toLocaleString()}
                               </span>
                             </div>
@@ -1441,13 +1439,16 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                                   onClick={() => setEmbedIndex(idx)}
                                   onDoubleClick={() => insertRow(row, embedForm)}
                                 >
-                                  <span className={`ns-ip-tile ee-kind--${kind}`}>
-                                    <KindIcon kind={kind} size={11} />
+                                  <span className={`ee-card-tile ee-card-tile--sm ee-kind--${kind}`}>
+                                    <KindIcon kind={kind} size="small" />
                                   </span>
                                   <span className="ns-ip-row-text">
                                     {entryTitle(row.entry, 64)}
                                   </span>
-                                  <span className="ns-ip-row-meta">
+                                  <span
+                                    className="ns-ip-row-meta"
+                                    data-tooltip={whenText("Copied", row.entry.timestamp)}
+                                  >
                                     {timeAgoFor(
                                       row.entry.timestamp,
                                       `clipboard:${row.entry.id}`,
@@ -1465,24 +1466,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
                 <div className="ns-ip-preview-pane">
                   <div className="ns-ip-head">
-                    <div
-                      className="ns-ip-form"
-                      role="radiogroup"
-                      aria-label="Insert as"
-                    >
-                      {EMBED_FORMS.map((f) => (
-                        <button
-                          key={f.value}
-                          type="button"
-                          role="radio"
-                          aria-checked={embedForm === f.value}
-                          className={`ns-ip-form-btn${embedForm === f.value ? " ns-ip-form-btn--on" : ""}`}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => setEmbedForm(f.value)}
-                        >
-                          {f.label}
-                        </button>
-                      ))}
+                    {/* The caret stays in the search box while a format is picked. */}
+                    <div className="ns-ip-form" onMouseDown={(e) => e.preventDefault()}>
+                      <Segmented
+                        size="small"
+                        label="Insert as"
+                        value={embedForm}
+                        options={EMBED_FORMS}
+                        onChange={setEmbedForm}
+                      />
                     </div>
                     <span className="ns-ip-form-hint">
                       {
@@ -1508,15 +1500,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     <span className="ns-ip-kbd-hint">
                       Enter inserts at the caret
                     </span>
-                    <button
-                      type="button"
-                      className="ns-ip-insert"
+                    <Button
+                      kind="primary"
+                      size="regular"
                       disabled={!activeRow}
                       onMouseDown={(e) => e.preventDefault()}
                       onClick={() => insertRow(activeRow, embedForm)}
                     >
                       Insert {embedForm}
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </div>
@@ -1530,61 +1522,39 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             click targets with them. The scrollbar is on this element too, so
             zoom scaled that as well; dividing the two sizes App.css exposes by
             the same factor cancels it. */}
-        <div
-          className="ns-editor-content"
-          style={
-            zoom === 1
-              ? undefined
-              : ({
-                  zoom,
-                  "--sb-size": `${12 / zoom}px`,
-                  "--sb-inset": `${2 / zoom}px`,
-                } as React.CSSProperties)
-          }
-        >
-          <NotionEditor
-            ref={editorRef}
-            noteId={note.id}
-            initialContent={initialContent}
-            entries={entries}
-            onChange={handleEditorChange}
-            onSelectionChange={refreshActive}
-            onStatsChange={setStats}
-            readOnly={readOnly}
-          />
-        </div>
+        <div className="vt-page">
+          <div
+            className="ns-editor-content"
+            style={
+              zoom === 1
+                ? undefined
+                : ({
+                    zoom,
+                    "--sb-size": `${12 / zoom}px`,
+                    "--sb-inset": `${2 / zoom}px`,
+                  } as React.CSSProperties)
+            }
+          >
+            <NotionEditor
+              ref={editorRef}
+              noteId={note.id}
+              initialContent={initialContent}
+              entries={entries}
+              onChange={handleEditorChange}
+              onSelectionChange={refreshActive}
+              onStatsChange={setStats}
+              readOnly={readOnly}
+            />
+          </div>
 
-        {/* Footer: the one thing that is about where the caret is rather than
-            what the note is. Word and character counts sit in the bar. */}
-        <div className="ns-editor-footer">
-          <span className="ns-editor-footer-stats">
-            Ln {stats.line} / {stats.blocks}{" "}
-            {stats.blocks === 1 ? "block" : "blocks"}
-          </span>
+          {/* Where the caret is. */}
+          <div className="ns-editor-footer">
+            <span className="ns-editor-footer-stats">
+              Ln {stats.line} / {stats.blocks}{" "}
+              {stats.blocks === 1 ? "block" : "blocks"}
+            </span>
+          </div>
         </div>
-
-        <CardMenu
-          open={menu.isOpen}
-          anchorX={menu.pos?.x ?? 0}
-          anchorY={menu.pos?.y ?? 0}
-          onClose={menu.close}
-          isPinned={note.pinned}
-          isSaved={false}
-          copied={false}
-          showCopy={false}
-          showSave={false}
-          onCopy={() => {}}
-          onToggleSave={() => {}}
-          onDelete={() => {
-            onDelete(note.id);
-            onBack();
-          }}
-          onPin={(shouldPin) => onPin(note.id, shouldPin)}
-          availableLabels={availableLabels}
-          entryLabels={note.labels}
-          onAddLabel={onAddLabel}
-          onToggleLabel={toggleLabel}
-        />
       </div>
     </div>
   );

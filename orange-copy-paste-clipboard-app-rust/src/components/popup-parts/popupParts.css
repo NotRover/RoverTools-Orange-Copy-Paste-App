@@ -1,0 +1,238 @@
+/* What the copy and the paste popup share. Also drawn inside Settings, so nothing
+   here may reach outside `.pop`. */
+
+.pop {
+  /* Opened to act on at once, so nothing in it takes its time. */
+  --speed-regular: var(--speed-fast);
+  --speed-slow: var(--speed-fast);
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-blocks);
+  width: 100%;
+  padding: 8px;
+  color: var(--text);
+  background: var(--bg);
+  border-radius: var(--radius-popup);
+  box-shadow: var(--shadow), 0 0 0 1px var(--border);
+  font-size: var(--font-large);
+}
+
+/* White and raised on the light ground, buttons too. Darker grays look gloomy here. */
+[data-theme="light"] .pop {
+  --tile-shadow: var(--shadow-edge);
+  --fill: var(--tile);
+  --fill-hover: color-mix(in srgb, var(--text) 4%, var(--tile));
+}
+
+[data-theme="light"] .pop .pop-tile {
+  --fill: color-mix(in srgb, var(--text) 7%, transparent);
+  --fill-hover: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+[data-theme="light"] .pop-line:not(.pop-tile, .pop-tile *) :is(.ui-btn, .ui-icon-switch-option) {
+  box-shadow: var(--tile-shadow);
+}
+
+/* A line of buttons that fills its width, so no hole is left before the last one. */
+.pop-fill > .ui-joined,
+.pop-fill > .ui-joined > .ui-btn { flex: 1 1 auto; }
+
+/* One block of joined tiles from edge to edge. */
+.pop--tiles { gap: var(--gap-joined); }
+
+.pop-tile {
+  background: var(--tile);
+  box-shadow: var(--tile-shadow, none);
+  border-radius: var(--radius-tiny);
+}
+
+.pop-tile--top {
+  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-tiny) var(--radius-tiny);
+}
+
+/* A tile that stands alone. */
+.pop-tile--solo {
+  border-radius: var(--radius-xlarge);
+}
+
+.pop-line {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-blocks);
+  min-width: 0;
+}
+
+.pop-grow {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ── The mark of an item: its type, or a small picture of it ───── */
+
+.pop-mark {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  overflow: hidden;
+  color: var(--type-color);
+  background: color-mix(in srgb, var(--type-color) 16%, var(--tile));
+  border-radius: var(--radius-regular);
+}
+
+.pop-mark--large {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-large);
+}
+
+.pop-mark img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* The icon alone. */
+.pop-type {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--type-color);
+}
+
+/* ── Words ─────────────────────────────────────────────────────── */
+
+.pop-name {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+
+.pop-facts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: var(--chip-h);
+  font-size: var(--font-note);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.pop-cut {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pop-text {
+  margin: 0;
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
+  line-height: 1.5;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.pop-text--large { font-size: var(--font-large); }
+
+/* ── Chips ─────────────────────────────────────────────────────── */
+
+.pop-chips {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.pop-chip {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--chip-h);
+  max-width: 120px;
+  padding: 0 7px;
+  border: none;
+  border-radius: var(--radius-small);
+  font-family: inherit;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+  color: var(--text-secondary);
+  background: var(--fill);
+}
+
+.pop-chip svg { flex-shrink: 0; }
+
+.pop-chip--good {
+  color: var(--success);
+  background: var(--success-dim);
+}
+
+/* One to click, in the lists of labels and groups. */
+.pop-chip--pick {
+  height: 26px;
+  max-width: 180px;
+  padding: 0 10px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-regular);
+  cursor: pointer;
+  outline: none;
+  transition: background var(--speed-fast) ease;
+}
+
+.pop-chip--pick:hover { filter: brightness(1.15); }
+[data-theme="light"] .pop-chip--pick:hover { filter: brightness(0.95); }
+.pop-chip--pick:focus-visible { box-shadow: var(--focus-ring); }
+
+/* ── The key that pastes an item ───────────────────────────────── */
+
+.pop-key {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--radius-small);
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
+  color: var(--text-secondary);
+  background: var(--fill);
+  transition: opacity var(--speed-fast) ease;
+}
+
+.pop-key--none { background: none; }
+
+/* ── Scrolling parts ───────────────────────────────────────────── */
+
+.pop-scroll {
+  min-height: 0;
+  overflow: hidden auto;
+}
+
+.pop-scroll::-webkit-scrollbar { width: 4px; }
+
+.pop-scroll::-webkit-scrollbar-thumb {
+  background: var(--sb-thumb);
+  border-radius: var(--radius-tiny);
+}
+
+.pop-scroll::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
+
+/* ── A secret ──────────────────────────────────────────────────── */
+
+.pop-secret-line {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: var(--font-regular);
+}
+
+.pop-secret-line svg { color: var(--secret); }

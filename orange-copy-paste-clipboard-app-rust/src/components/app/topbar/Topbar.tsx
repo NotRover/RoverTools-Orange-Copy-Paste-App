@@ -13,6 +13,9 @@ import {
   SearchIcon,
   CloseIcon,
 } from "../../icons";
+import { IconButton } from "../../../design/Button";
+import { IconSwitch } from "../../../design/Fields";
+import { MenuItem, MenuTile } from "../../../design/Menu";
 import "./Topbar.css";
 
 export const CLIPBOARD_LAYOUTS = ["tiles", "single", "list"] as const;
@@ -49,7 +52,7 @@ const Topbar: React.FC<TopbarProps> = ({
       </div>
 
       <div className={`cs-inline-search${searchQuery ? " cs-inline-search--active" : ""}`}>
-        <SearchIcon size={11} className="cs-inline-search-icon" />
+        <SearchIcon size="large" className="cs-inline-search-icon" />
         <input
           ref={inputRef}
           type="text"
@@ -59,15 +62,17 @@ const Topbar: React.FC<TopbarProps> = ({
           onChange={(e) => onSearchChange(e.target.value)}
         />
         {searchQuery && (
-          <button
+          <IconButton
+            label="Clear search"
             className="cs-inline-search-clear"
+            data-tooltip-pos="below"
             onClick={() => {
               onSearchChange("");
               inputRef.current?.focus();
             }}
           >
-            <CloseIcon size={8} />
-          </button>
+            <CloseIcon size="regular" />
+          </IconButton>
         )}
       </div>
 
@@ -88,6 +93,7 @@ export const SortDropdown: React.FC<{
 }> = ({ sort, onSortChange }) => {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const current = SORT_OPTIONS.find((s) => s.id === sort);
 
   useClickOutside(ref, open, () => setOpen(false));
 
@@ -99,27 +105,29 @@ export const SortDropdown: React.FC<{
           if (!open) document.dispatchEvent(new Event("tooltip:hide"));
           setOpen((v) => !v);
         }}
-        data-tooltip={`Sort: ${SORT_OPTIONS.find((s) => s.id === sort)?.label}`}
+        data-tooltip={`Sort: ${current?.label}`}
         data-tooltip-pos="below"
       >
-        {SORT_OPTIONS.find((s) => s.id === sort)?.icon}
+        {current && <current.Icon size="large" />}
         <ChevronDownIcon className="sort-chevron" />
       </button>
       {open && (
-        <div className="sort-dropdown-menu">
-          {SORT_OPTIONS.map((s) => (
-            <button
-              key={s.id}
-              className={`sort-dropdown-item${sort === s.id ? " sort-dropdown-item--active" : ""}`}
-              onClick={() => {
-                onSortChange(s.id);
-                setOpen(false);
-              }}
-            >
-              {s.icon}
-              <span>{s.label}</span>
-            </button>
-          ))}
+        <div className="sort-dropdown-menu ui-float ui-float-tiles">
+          <MenuTile>
+            {SORT_OPTIONS.map((s) => (
+              <MenuItem
+                key={s.id}
+                icon={<s.Icon />}
+                chosen={sort === s.id}
+                onClick={() => {
+                  onSortChange(s.id);
+                  setOpen(false);
+                }}
+              >
+                {s.label}
+              </MenuItem>
+            ))}
+          </MenuTile>
         </div>
       )}
     </div>
@@ -143,50 +151,27 @@ export const LayoutSegment: React.FC<{
   showSingle,
   tilesLabel = "Tiles view",
   listLabel = "Grid view",
-  listIcon = <GridIcon size={12} />,
-}) => {
-  const sliderTransform = showSingle
-    ? layout === "single"
-      ? "translateX(200%)"
-      : layout === "list"
-        ? "translateX(100%)"
-        : "translateX(0)"
-    : layout === "list"
-      ? "translateX(100%)"
-      : "translateX(0)";
-
-  return (
-    <div className={`cs-layout-segment${showSingle ? " cs-layout-segment--3" : ""}`}>
-      <div className="cs-layout-slider" style={{ transform: sliderTransform }} />
-      <button
-        className={`cs-layout-seg-btn${layout === "tiles" ? " cs-layout-seg-btn--active" : ""}`}
-        onClick={() => onLayoutChange("tiles")}
-        data-tooltip={tilesLabel}
-        data-tooltip-pos="below"
-      >
-        <TilesIcon size={12} />
-      </button>
-      <button
-        className={`cs-layout-seg-btn${layout === "list" ? " cs-layout-seg-btn--active" : ""}`}
-        onClick={() => onLayoutChange("list")}
-        data-tooltip={listLabel}
-        data-tooltip-pos="below"
-      >
-        {listIcon}
-      </button>
-      {showSingle && (
-        <button
-          className={`cs-layout-seg-btn${layout === "single" ? " cs-layout-seg-btn--active" : ""}`}
-          onClick={() => onLayoutChange("single")}
-          data-tooltip="Single column"
-          data-tooltip-pos="below"
-        >
-          <SingleColumnIcon size={12} />
-        </button>
-      )}
-    </div>
-  );
-};
+  listIcon = <GridIcon size="large" />,
+}) => (
+  <IconSwitch
+    label="Layout"
+    value={layout}
+    options={[
+      { value: "tiles", name: tilesLabel, icon: <TilesIcon size="large" /> },
+      { value: "list", name: listLabel, icon: listIcon },
+      ...(showSingle
+        ? [
+            {
+              value: "single" as const,
+              name: "Single column",
+              icon: <SingleColumnIcon size="large" />,
+            },
+          ]
+        : []),
+    ]}
+    onChange={onLayoutChange}
+  />
+);
 
 export const LabelsButton: React.FC<{
   availableLabels: string[];
@@ -222,7 +207,7 @@ export const LabelsButton: React.FC<{
         data-tooltip="Labels"
         data-tooltip-pos="below"
       >
-        <TagIcon size={13} strokeWidth={2} />
+        <TagIcon size="large" />
         {availableLabels.length > 0 && (
           <span className="cs-tb-badge">{availableLabels.length}</span>
         )}

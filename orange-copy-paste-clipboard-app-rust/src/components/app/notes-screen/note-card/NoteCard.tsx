@@ -1,14 +1,22 @@
 import React from "react";
 import type { ClipboardEntry, Note } from "../../../../types";
-import { labelColor } from "../../../../types";
-import { CheckIcon, PinIcon, TrashIcon } from "../../../icons";
-import { REFUSED_HINT, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
+import { labelColor, whenText } from "../../../../types";
+import {
+  CardNotSyncedIcon,
+  CardPinIcon,
+  CardShareIcon,
+  CardSyncedIcon,
+  CardTrashIcon,
+  CardUploadIcon,
+} from "../../../cardIcons";
+import { useRefusalHint, type EntrySyncState } from "../../../../hooks/useEntrySyncStates";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
 import OwnerChip from "../../clipboard-screen/entry-card/OwnerChip";
-import { deriveNoteTitle } from "../notes-utils";
 import { useRelativeTime } from "../../../../hooks/useRelativeTime";
-import NotePreview from "../NotePreview";
-import { IconCloudCheck, IconCloudOff, IconCloudUp, IconShare } from "@tabler/icons-react";
+import { NoteCardText } from "./NoteCardText";
+import { IconButton } from "../../../../design/Button";
+import { CheckMark } from "../../../../design/Fields";
+import "../../clipboard-screen/entry-card/EntryCard.css";
 import "./note-card.css";
 import { LabelIcon } from "../../../LabelIcon";
 
@@ -45,8 +53,8 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
   sharedGroupNames = [],
   owner,
 }) => {
-  const content = note.content ?? "";
   const relTime = useRelativeTime(note.updated_at, `note:${note.id}`);
+  const refusalHint = useRefusalHint(`note:${note.id}`);
 
   return (
     <div
@@ -71,35 +79,11 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
         onOpen(note.id);
       }}
     >
-      {isSelecting && (
-        <span className="ns-card-checkbox">
-          <CheckIcon size={10} strokeWidth={3} />
-        </span>
-      )}
+      {isSelecting && <CheckMark className="card-check" checked={!!isSelected} />}
       <div className="ns-card-body">
-        <div className="ns-card-title">
-          {deriveNoteTitle(note.title, note.content)}
-        </div>
-        {note.content && (
-          <div
-            className={[
-              "ns-card-preview",
-              isExpanded && "ns-card-preview--expanded",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-          >
-            <NotePreview content={content} entries={entries} />
-          </div>
-        )}
+        <NoteCardText note={note} entries={entries} expanded={isExpanded} />
         <div className="ns-card-footer">
           <div className="ns-card-chips">
-            {note.pinned && (
-              <span className="ns-chip ns-chip--pinned">
-                <PinIcon size={9} />
-                <span className="ns-chip-label">Pinned</span>
-              </span>
-            )}
             {owner && <OwnerChip owner={owner} />}
             {note.labels.map((g) => {
               const c = labelColor(g);
@@ -109,7 +93,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
                   className="ns-chip"
                   style={{ background: c.bg, color: c.fg }}
                 >
-                  <LabelIcon name={g} size={12} />
+                  <LabelIcon name={g} size="small" />
                   <span className="ns-chip-label">{g}</span>
                 </span>
               );
@@ -123,7 +107,7 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
               className="ns-card-sync ns-card-sync--shared"
               data-tooltip={`Shared to group${sharedGroupNames.length > 1 ? "s" : ""}: ${sharedGroupNames.join(", ")}`}
             >
-              <IconShare size={15} />
+              <CardShareIcon size="medium" />
               {sharedGroupNames.length > 1 && (
                 <span className="ns-card-sync-count">
                   {sharedGroupNames.length}
@@ -138,36 +122,46 @@ const NoteCardImpl: React.FC<NoteCardProps> = ({
                 syncState === "synced"
                   ? "Synced"
                   : syncState === "refused"
-                    ? REFUSED_HINT
+                    ? refusalHint
                     : "Sync pending"
               }
             >
               {syncState === "synced" ? (
-                <IconCloudCheck size={15} />
+                <CardSyncedIcon size="medium" />
               ) : syncState === "refused" ? (
-                <IconCloudOff size={15} />
+                <CardNotSyncedIcon size="medium" />
               ) : (
-                <IconCloudUp size={15} />
+                <CardUploadIcon size="medium" />
               )}
             </span>
           )}
-          <span className="ns-card-time ns-card-time--pinned">
-            {note.pinned && <PinIcon size={9} filled />}
+          <span
+            className="ns-card-time"
+            data-tooltip={whenText("Edited", note.updated_at)}
+          >
+            {note.pinned && (
+              <span className="card-pin" role="img" aria-label="Pinned">
+                <CardPinIcon size="regular" />
+              </span>
+            )}
             {relTime}
           </span>
         </div>
       </div>
-      <button
-        className="ns-card-delete"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete(note.id);
-        }}
-        data-tooltip="Delete"
-        data-tooltip-pos="left"
-      >
-        <TrashIcon size={10} />
-      </button>
+      {!isSelecting && (
+        <IconButton
+          kind="danger"
+          label="Delete"
+          className="card-delete"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(note.id);
+          }}
+          data-tooltip-pos="left"
+        >
+          <CardTrashIcon />
+        </IconButton>
+      )}
     </div>
   );
 };

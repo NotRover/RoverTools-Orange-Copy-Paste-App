@@ -1,0 +1,70 @@
+/* The form that makes a group, in the left column of the Groups screen. */
+
+.ng-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ng-name > :last-child {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Smaller than in the picker, so that they are three lines at most. */
+.gl-form .group-look-colors {
+  grid-template-columns: repeat(auto-fill, 22px);
+  gap: 6px;
+}
+
+.gl-form .group-look-swatch {
+  width: 22px;
+  height: 22px;
+}
+
+@container (max-width: 260px) {
+  .gl-form .group-look-colors { grid-template-columns: repeat(8, 1fr); }
+
+  .gl-form .group-look-swatch {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1;
+  }
+}
+
+/* It lies on a card, so a shade off it. */
+.gl-form .ui-search { background: var(--fill); }
+
+/* The icons scroll, in the height that leaves everything else in the column in view:
+   `--rest` is the height of that. The scrollbar lies in the space beside the form. */
+.gl-form .group-look-found {
+  --rest: 394px;
+  --sb-size: 8px;
+  --sb-inset: 1px;
+  --room: clamp(76px, 100cqh - var(--rest), 400px);
+  min-height: min(220px, var(--room));
+  max-height: var(--room);
+  margin: 0 -10px 0 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+/* In a low window the other rows, which are for something else, make room. */
+@container (max-height: 520px) {
+  .gl--making .gl-add .ui-open-row:not([open]) { display: none; }
+  .gl-form .group-look-found { --rest: 294px; }
+}
+
+/* Its rows are higher when this is the whole screen. */
+.gl--alone .gl-form .group-look-found { --rest: 440px; }
+
+@container (max-height: 520px) {
+  .gl--alone .gl-form .group-look-found { --rest: 310px; }
+}
+
+/* A line about what went wrong takes room too. */
+.gl-error ~ .gl-add .group-look-found { --rest: 440px; }
+
+/* The form always fits, so the column itself has nothing to scroll. */
+.gl--making:has(.group-look-found) { overflow: hidden; }

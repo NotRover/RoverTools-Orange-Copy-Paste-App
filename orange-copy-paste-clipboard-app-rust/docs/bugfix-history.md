@@ -1923,3 +1923,28 @@ account. It listens for the sync and sign-out events.
 in from another computer.
 
 **Invariant to keep**: **every reload of the Account screen reads all of it.**
+
+## #51 - The account card and the Account screen showed different counts
+
+**Symptom.** Storage read 99% on the sidebar card and 100% on the Account screen. The Cloud bar
+said 1742 items beside "1,743 rows used". The Clipboard row said "2723 of them synced from this
+device" under a total of 1740.
+
+**Cause.** Three separate ones.
+
+- Each place rounded the share by its own rule.
+- The limits and the breakdown by kind were two reads with two ages, one minute and five. The
+  Account screen counted again when the number of synced items changed, so an item going from
+  waiting to synced did not trigger it.
+- The "of them" line counted every item this device has a sync state for. That includes what other
+  members shared into a group, which the server counts on their account.
+
+**Fix.** `readUsage` in `reads.ts` reads both answers and keeps them as one value, and
+`usagePercent` in `types.ts` is the only rounding. The line now counts the account's own synced
+items that this device holds, and says so. The screen counts again when any sync state changes.
+
+**How a regression is caught.** By hand: with items shared by someone else in a group, no "of
+them" figure is above its total, and the card and the screen show the same percentages.
+
+**Invariant to keep**: **a count from this device's sync record leaves out what other members
+wrote before it stands beside a count from the server.**

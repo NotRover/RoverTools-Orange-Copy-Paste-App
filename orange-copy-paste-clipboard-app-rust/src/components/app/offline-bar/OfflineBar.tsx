@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { IconCloudOff, IconX } from "@tabler/icons-react";
+import { CloudOffIcon, CloseIcon } from "../../icons";
 import type { SyncStatusInfo } from "../../../types";
+import { Button, IconButton } from "../../../design/Button";
 import "./offlineBar.css";
 
 const SUSPENDED_TEXT =
@@ -65,7 +66,7 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
 
   return (
     <div className="offline-bar" role="status">
-      <IconCloudOff size={15} className="offline-bar-icon" />
+      <CloudOffIcon size="large" className="offline-bar-icon" />
       <span className="offline-bar-text">
         {halted}
         {!halted && <strong>Can't reach the sync server.</strong>}{" "}
@@ -73,19 +74,17 @@ export const OfflineBar: React.FC<{ offline: boolean }> = ({ offline }) => {
           ? `${pending} change${pending === 1 ? "" : "s"} will upload when it's back.`
           : "Your changes are kept here until it's back."}
       </span>
-      <button type="button" className="offline-bar-retry" onClick={retry} disabled={retrying}>
+      <Button size="small" onClick={retry} disabled={retrying}>
         {retrying ? "Retrying..." : "Retry"}
-      </button>
-      <button
-        type="button"
-        className="offline-bar-close"
-        aria-label="Hide until the connection changes"
+      </Button>
+      <IconButton
+        label="Hide until the connection changes"
         data-tooltip="Hide"
         data-tooltip-pos="left"
         onClick={() => setDismissed(true)}
       >
-        <IconX size={13} />
-      </button>
+        <CloseIcon />
+      </IconButton>
     </div>
   );
 };

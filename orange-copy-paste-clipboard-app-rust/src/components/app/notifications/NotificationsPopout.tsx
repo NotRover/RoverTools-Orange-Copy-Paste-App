@@ -2,18 +2,27 @@ import { sharedNow } from "../../../clock";
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
+import type { IconProps } from "../../../materialIcon";
 import {
-  IconAlarm,
-  IconAlertCircle,
-  IconCircleCheck,
-  IconSpeakerphone,
-  IconUsers,
-} from "@tabler/icons-react";
-import { BellIcon } from "../../icons";
+  AddPeopleIcon,
+  AddPersonIcon,
+  BellIcon,
+  ChatIcon,
+  CheckIcon,
+  ClockIcon,
+  CloseIcon,
+  CloudAlertIcon,
+  GroupsIcon,
+  KeyIcon,
+  MegaphoneIcon,
+  PasteOffIcon,
+  SendCancelIcon,
+} from "../../icons";
 import { deferDestructive } from "../toast/toastBus";
 import { usePendingRemovals } from "../../../hooks/pendingRemoval";
-import type { AppNotification, NotificationKind } from "../../../types";
+import { timeAgo, type AppNotification, type NotificationKind, whenText } from "../../../types";
 import { isNotice } from "../notices/notice";
+import { Button, IconButton } from "../../../design/Button";
 import "./NotificationsPopout.css";
 
 interface NotificationsPopoutProps {
@@ -69,12 +78,7 @@ function dayLabel(ms: number): string {
 }
 
 function relativeTime(ms: number): string {
-  const secs = Math.max(0, Math.round((sharedNow() - ms) / 1000));
-  if (secs < 60) return "Just now";
-  const mins = Math.round(secs / 60);
-  if (mins < 60) return `${mins} min ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours} hr ago`;
+  if (sharedNow() - ms < DAY_MS) return timeAgo(ms);
   return new Date(ms).toLocaleString(undefined, {
     month: "short",
     day: "numeric",
@@ -83,18 +87,26 @@ function relativeTime(ms: number): string {
   });
 }
 
-function glyphFor(kind: NotificationKind) {
-  switch (kind) {
+/** The row's icon and the tone that colours it. The kind decides, then the id's
+ * prefix where one kind covers several subjects. */
+function glyphFor(n: AppNotification): { Icon: React.FC<IconProps>; tone: string } {
+  const about = (prefix: string) => n.id.startsWith(prefix);
+  switch (n.kind) {
     case "group_invite":
-      return { icon: <IconUsers size={15} />, tone: "accent" };
+      return { Icon: n.data.request_id ? AddPersonIcon : AddPeopleIcon, tone: "invite" };
     case "group_activity":
-      return { icon: <IconCircleCheck size={15} />, tone: "good" };
+      return { Icon: about("group-comment:") ? ChatIcon : GroupsIcon, tone: "group" };
     case "sync_warning":
-      return { icon: <IconAlertCircle size={15} />, tone: "warn" };
+      return about("security-code:") || about("group-key-rejected:")
+        ? { Icon: KeyIcon, tone: "danger" }
+        : { Icon: SendCancelIcon, tone: "sync" };
     case "announcement":
-      return { icon: <IconSpeakerphone size={15} />, tone: "accent" };
+      return { Icon: MegaphoneIcon, tone: "news" };
     default:
-      return { icon: <IconAlarm size={15} />, tone: "plain" };
+      if (about("reminder:storage")) return { Icon: CloudAlertIcon, tone: "sync" };
+      if (about("reminder:manual-queue")) return { Icon: ClockIcon, tone: "sync" };
+      if (about("clipboard-")) return { Icon: PasteOffIcon, tone: "plain" };
+      return { Icon: BellIcon, tone: "plain" };
   }
 }
 
@@ -114,29 +126,6 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   const [shown, setShown] = useState(PAGE_SIZE);
   // Invite ids with a request in flight, so a double-click cannot send two.
   const [busy, setBusy] = useState<string[]>([]);
-
-  // Rows that were unread when the popout opened. They keep their unread
-  // styling for as long as it is open - marking them read under the cursor
-  // makes the list flicker and loses the user's place - and are flushed when it
-  // closes, which is the point the user has actually seen them.
-  //
-  // Keyed on `open` alone, and on the close edge rather than in the click
-  // handler, so every route out counts once: the bell, a click outside, Escape,
-  // and a parent that closes the popout on its own. Recomputing as items arrive
-  // would mark a notification read that landed while the user was looking away.
-  const seenRef = useRef<string[]>([]);
-  useEffect(() => {
-    if (open) {
-      seenRef.current = items.filter((n) => !n.read).map((n) => n.id);
-      return;
-    }
-    const ids = seenRef.current;
-    seenRef.current = [];
-    if (ids.length > 0) {
-      invoke("notifications_mark_read", { ids }).catch(() => {});
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -283,8 +272,15 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   };
 
   const dismiss = (id: string) => {
-    seenRef.current = seenRef.current.filter((x) => x !== id);
     invoke("notifications_dismiss", { id })
+      .then(onRefresh)
+      .catch(() => {});
+  };
+
+  const markRead = (id: string) => {
+    // The button goes away under the pointer, and its tooltip with it.
+    document.dispatchEvent(new Event("tooltip:hide"));
+    invoke("notifications_mark_read", { ids: [id] })
       .then(onRefresh)
       .catch(() => {});
   };
@@ -297,19 +293,20 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
         <span className="ntf-title">Notifications</span>
         <div className="ntf-head-actions">
           {unreadCount > 0 && (
-            <button
-              className="ntf-link"
-              onClick={() => {
-                seenRef.current = [];
-                invoke("notifications_mark_all_read").then(onRefresh).catch(() => {});
-              }}
+            <Button
+              kind="quiet"
+              size="small"
+              onClick={() =>
+                void invoke("notifications_mark_all_read").then(onRefresh).catch(() => {})
+              }
             >
               Mark all read
-            </button>
+            </Button>
           )}
           {items.some((n) => n.read) && (
-            <button
-              className="ntf-link"
+            <Button
+              kind="quiet"
+              size="small"
               onClick={() => {
                 deferDestructive(
                   "Read notifications cleared",
@@ -327,7 +324,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
               }}
             >
               Clear read
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -363,7 +360,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
       <div className="ntf-list">
         {labels.length === 0 && (
           <div className="ntf-empty">
-            <BellIcon size={26} />
+            <BellIcon size="panel" />
             <p className="ntf-empty-title">You are all caught up</p>
             <p className="ntf-empty-body">
               Group invites and sync warnings show up here.
@@ -375,7 +372,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
           <div key={g.label}>
             <div className="ntf-day">{g.label}</div>
             {g.rows.map((n) => {
-              const glyph = glyphFor(n.kind);
+              const glyph = glyphFor(n);
               const actionable = n.kind === "group_invite" && !n.resolved;
               // Two shapes share the group_invite kind: an invite sent to this
               // user (invite_id, "Join") and a request from someone else this
@@ -402,6 +399,8 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   onKeyDown={
                     open
                       ? (e) => {
+                          // A key pressed on a button in the row is for that button.
+                          if (e.target !== e.currentTarget) return;
                           if (e.key === "Enter" || e.key === " ") {
                             e.preventDefault();
                             open();
@@ -411,13 +410,15 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   }
                 >
                   <span className={`ntf-glyph ntf-glyph--${glyph.tone}`}>
-                    {glyph.icon}
+                    <glyph.Icon size="notice" />
                   </span>
                   <div className="ntf-body">
                     <p className="ntf-row-title">{n.title}</p>
                     {n.body && <p className="ntf-row-sub">{n.body}</p>}
                     <p className="ntf-row-meta">
-                      {relativeTime(n.created_at)}
+                      <span data-tooltip={whenText("Received", n.created_at)}>
+                        {relativeTime(n.created_at)}
+                      </span>
                       {n.resolved && (
                         <span className="ntf-resolved">{n.resolved}</span>
                       )}
@@ -425,8 +426,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                     {actionable &&
                       (signedIn ? (
                         <div className="ntf-actions">
-                          <button
-                            className="ntf-btn ntf-btn--primary"
+                          <Button
+                            kind="primary"
+                            size="regular"
                             disabled={busy.includes(n.id)}
                             onClick={() =>
                               isJoinRequest
@@ -435,9 +437,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                             }
                           >
                             {isJoinRequest ? "Accept" : "Join"}
-                          </button>
-                          <button
-                            className="ntf-btn"
+                          </Button>
+                          <Button
+                            size="regular"
                             disabled={busy.includes(n.id)}
                             onClick={() =>
                               isJoinRequest
@@ -446,7 +448,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                             }
                           >
                             Decline
-                          </button>
+                          </Button>
                         </div>
                       ) : (
                         <p className="ntf-row-signin">
@@ -454,26 +456,31 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                         </p>
                       ))}
                   </div>
-                  <button
-                    className="ntf-dismiss"
+                  {!n.read && <span className="ntf-dot" aria-hidden />}
+                  {!n.read && (
+                    <IconButton
+                      label="Mark read"
+                      className="ntf-corner-btn ntf-mark-read"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        markRead(n.id);
+                      }}
+                      data-tooltip-pos="left"
+                    >
+                      <CheckIcon />
+                    </IconButton>
+                  )}
+                  <IconButton
+                    label="Dismiss"
+                    className="ntf-corner-btn"
                     onClick={(e) => {
                       e.stopPropagation();
                       dismiss(n.id);
                     }}
-                    aria-label="Dismiss"
-                    data-tooltip="Dismiss"
                     data-tooltip-pos="left"
                   >
-                    <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
-                      <path
-                        d="M4 4l8 8M12 4l-8 8"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                        fill="none"
-                      />
-                    </svg>
-                  </button>
+                    <CloseIcon />
+                  </IconButton>
                 </div>
               );
             })}
@@ -481,9 +488,14 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
         ))}
 
         {remaining > 0 && (
-          <button className="ntf-more" onClick={() => setShown((n) => n + PAGE_SIZE)}>
+          <Button
+            kind="quiet"
+            size="regular"
+            className="ntf-more"
+            onClick={() => setShown((n) => n + PAGE_SIZE)}
+          >
             Show {Math.min(remaining, PAGE_SIZE)} more
-          </button>
+          </Button>
         )}
       </div>
     </div>,

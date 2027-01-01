@@ -1,4 +1,6 @@
 import type { ClipboardEntry } from "../../../../types";
+import { linkParts } from "./CardContent";
+import { looksLikeCode } from "./looksLikeCode";
 import { filePaths, htmlPlainText, isImageFile, isVideoFile, truncateText } from "../../../../types";
 import type { ImageSize } from "../../../../hooks/useImageSizes";
 
@@ -6,35 +8,53 @@ import type { ImageSize } from "../../../../hooks/useImageSizes";
 // card is measured. A wrong number here costs a small shift, not a wrong card.
 const GAP = 10;
 /** Body padding, the footer and the gap above it. */
-const FRAME = 42;
-const SIDE_PADDING = 26;
-const LINE = 15;
-const IMAGE_NAME = 13.75;
+const FRAME = 50;
 const MEDIA_MAX = 240;
+/** Beside and above a picture. */
+const EDGE = 10;
+/** Above and under it: the edge, its chips, and the edge again on both sides of them. */
+const CHIN = 3 * EDGE + 20;
+/** The line with the names of picture files, and the gap under it. */
+const FILE_NAMES = 27.6;
 
-/** A 1px border as drawn: whole screen pixels, so thinner at 150% scaling. */
-function border(): number {
-  const scale = window.devicePixelRatio || 1;
-  return Math.max(1, Math.floor(scale)) / scale;
-}
+/** How text is set in a card: its font, line height, and what is beside it. */
+const WORDS = {
+  text: { font: '14px "Segoe UI", sans-serif', line: 20.3, sides: 26, around: 2 },
+  html: { font: '14px "Segoe UI", sans-serif', line: 19.6, sides: 26, around: 6 },
+  code: { font: '13px "Cascadia Code", "Fira Code", Consolas, monospace', line: 18.85, sides: 40, around: 18 },
+  address: { font: '13px "Segoe UI", sans-serif', line: 18.2, sides: 64, around: 19.6 },
+};
+type Words = (typeof WORDS)[keyof typeof WORDS];
 
-let charWidth = 0;
-/** One character of the card's text, which is monospaced. */
-function measureChar(): number {
-  if (charWidth === 0) {
+const SENTENCES =
+  "The meeting moved to Thursday at 3 pm, please bring the signed forms. There is more to read in the next part, so take your time and write back when you can.";
+/** An address has no spaces, and more wide characters. */
+const ADDRESS =
+  "https://www.example.com/news/2027/how-to-plan-a-garden?utm_source=mail&utm_campaign=spring&id=4f8a2c91";
+
+const charWidths = new Map<string, number>();
+/** One character on average, from a sample with the usual mix of letters. */
+function charWidth(as: Words): number {
+  const { font } = as;
+  let w = charWidths.get(font);
+  if (w === undefined) {
+    const sample = as === WORDS.address ? ADDRESS : SENTENCES;
     const ctx = document.createElement("canvas").getContext("2d");
-    if (ctx) {
-      ctx.font = '12px "Cascadia Code", "Fira Code", Consolas, monospace';
-      charWidth = ctx.measureText("0".repeat(50)).width / 50;
-    }
-    charWidth ||= 6.6;
+    if (ctx) ctx.font = font;
+    w = ctx ? ctx.measureText(sample).width / sample.length : 6.6;
+    charWidths.set(font, w);
   }
-  return charWidth;
+  return w;
 }
 
-/** Lines `text` takes when wrapped at words, as the card wraps it. */
-function lines(text: string, width: number): number {
-  const fit = Math.max(1, Math.floor((width - SIDE_PADDING) / measureChar()));
+/** How tall `text` is in a card `width` wide. */
+function textHeight(text: string, width: number, as: Words, maxLines = Infinity): number {
+  const fit = Math.max(1, Math.floor((width - as.sides) / charWidth(as)));
+  return as.around + as.line * Math.min(maxLines, lines(text, fit));
+}
+
+/** Lines `text` takes when wrapped at words, `fit` characters to a line. */
+function lines(text: string, fit: number): number {
   let n = 0;
   for (const line of text.split("\n")) {
     n += 1;
@@ -62,27 +82,29 @@ export function estimateCardHeight(
   width: number,
   size?: ImageSize | null,
 ): number {
-  const base = FRAME + 2 * border() + GAP;
-  if (entry.secret) return base + 50;
+  const base = FRAME + GAP;
+  if (entry.secret) return base + 51;
   switch (entry.type) {
-    case "text":
-      return base + LINE * lines(truncateText(entry.content, 160), width);
+    case "text": {
+      const link = linkParts(entry.content);
+      if (link) return base + textHeight(link.address, width, WORDS.address, 12);
+      const as = looksLikeCode(entry.content) ? WORDS.code : WORDS.text;
+      return base + textHeight(truncateText(entry.content, 160), width, as);
+    }
     case "html":
       return (
         base +
-        Math.min(120, 4 + 16.2 * lines(htmlPlainText(entry.content).slice(0, 600), width))
+        Math.min(140, textHeight(htmlPlainText(entry.content).slice(0, 600), width, WORDS.html))
       );
-    case "image": {
-      const media = size ? (width * size[1]) / size[0] : 160;
-      return base + border() + IMAGE_NAME + Math.min(MEDIA_MAX, media);
-    }
+    case "image":
+      return GAP + CHIN + Math.min(MEDIA_MAX, size ? ((width - 2 * EDGE) * size[1]) / size[0] : 160);
     case "file": {
       const files = filePaths(entry.content);
-      if (files.length === 1) {
-        const shown = isImageFile(files[0]) || isVideoFile(files[0]);
-        return base + LINE + (shown ? 160 : 0);
-      }
-      return base + 18 * Math.min(4, files.length);
+      const pictures = files.filter(isImageFile).length;
+      const strip = files.length > 1 && pictures ? (width - 2 * EDGE) / Math.min(3, pictures) : 0;
+      if (pictures === files.length) return GAP + CHIN + FILE_NAMES + (strip || 160);
+      if (files.length === 1 && isVideoFile(files[0])) return GAP + CHIN + FILE_NAMES + 150;
+      return base + 34 * Math.min(4, files.length) - 2 + (strip && strip + EDGE);
     }
   }
 }

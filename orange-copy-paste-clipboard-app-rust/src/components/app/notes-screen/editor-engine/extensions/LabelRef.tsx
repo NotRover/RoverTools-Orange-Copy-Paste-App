@@ -27,7 +27,7 @@ export const LabelChip: React.FC<{
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <info.Icon size={11} />
+      <info.Icon size="small" />
       <span className="ee-chip-label">{info.label}</span>
       {info.entries.length > 0 && (
         <span className="ee-chip-count">{info.entries.length}</span>
@@ -55,7 +55,7 @@ const LabelRefView: React.FC<NodeViewProps> = ({ node }) => {
         <HoverCard anchor={hover.anchor} onEnter={hover.cardEnter} onLeave={hover.cardLeave}>
           <AttachmentCard
             kind="label"
-            icon={<info.Icon size={12} />}
+            icon={<info.Icon size="regular" />}
             kindClassName={info.className}
             kindStyle={info.style}
             title={info.label}

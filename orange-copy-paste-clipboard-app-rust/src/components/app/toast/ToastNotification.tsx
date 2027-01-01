@@ -1,4 +1,6 @@
 import React, { useEffect, useRef } from "react";
+import { Button } from "../../../design/Button";
+import "../../../design/floating.css";
 import "./ToastNotification.css";
 
 // Types 
@@ -17,8 +19,8 @@ interface ToastNotificationProps {
   action?: ToastAction;
   /**
    * How long (ms) before the toast auto-dismisses.
-   * The progress bar depletes in sync with this value.
-   * Pass 0 to show indefinitely (no bar).
+   * The action button drains in step with it.
+   * Pass 0 to show indefinitely.
    * @default 5000
    */
   duration?: number;
@@ -40,8 +42,8 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
   // The callback is read through a ref so the timer is armed once per mount.
   // Parents pass an inline closure, which is a new function on every render,
   // and a timer keyed on it restarted each time the app re-rendered - while
-  // the bar, a CSS animation on an element that never remounts, kept draining.
-  // The toast then outlived its own bar by however long the app stayed busy.
+  // the timer, a CSS animation on an element that never remounts, kept draining.
+  // The toast then outlived its own timer by however long the app stayed busy.
   const onDismissRef = useRef(onDismiss);
   onDismissRef.current = onDismiss;
   useEffect(() => {
@@ -51,27 +53,21 @@ const ToastNotification: React.FC<ToastNotificationProps> = ({
   }, [duration]);
 
   return (
-    <div className="toast" role="status" aria-live="polite">
-      {/* Message row */}
-      <span className="toast-msg">
+    <div className="toast ui-float" role="status" aria-live="polite">
+      <span className="toast-tile toast-msg">
         {icon && <span className="toast-icon">{icon}</span>}
-        {message}
+        <span className="toast-words">{message}</span>
       </span>
 
-      {/* Action button */}
+      {/* Time matters only while there is something to press, so the button is the timer. */}
       {action && (
-        <button className="toast-action-btn" onClick={action.onClick}>
+        <Button kind="quiet" className="toast-tile toast-action" onClick={action.onClick}>
+          {duration > 0 && (
+            <span className="toast-timer" style={{ animationDuration: `${duration}ms` }} />
+          )}
           {action.icon}
           {action.label}
-        </button>
-      )}
-
-      {/* Timer bar — hidden when duration is 0 */}
-      {duration > 0 && (
-        <div
-          className="toast-bar"
-          style={{ animationDuration: `${duration}ms` }}
-        />
+        </Button>
       )}
     </div>
   );

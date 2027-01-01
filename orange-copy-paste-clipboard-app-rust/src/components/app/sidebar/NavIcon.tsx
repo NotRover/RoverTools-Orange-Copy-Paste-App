@@ -1,28 +1,40 @@
 import React from "react";
-import { Icon, type IconifyIcon } from "@iconify/react";
-import lightMode from "@iconify-icons/material-symbols/light-mode-outline-rounded";
-import darkMode from "@iconify-icons/material-symbols/dark-mode-outline-rounded";
-import bellOutline from "@iconify-icons/material-symbols/notifications-outline-rounded";
-import bellFilled from "@iconify-icons/material-symbols/notifications-rounded";
-import settingsOutline from "@iconify-icons/material-symbols/settings-outline-rounded";
-import settingsFilled from "@iconify-icons/material-symbols/settings-rounded";
+import type { IconProps } from "../../../materialIcon";
+import {
+  AccountIcon,
+  BellIcon,
+  ClipboardIcon,
+  GearIcon,
+  MoonIcon,
+  NotesIcon,
+  PlusIcon,
+  QuestionMarkIcon,
+  SunIcon,
+} from "../../icons";
 
-/** The sidebar's icons: Material Symbols Rounded, the same family as the
- *  group and label tiles. Outline normally, filled while that screen (or the
- *  notification popout) is open, which is Material's own way to mark it. */
+/** The sidebar's icons. The button draws the tile behind them. */
 const NAV_ICONS = {
-  light: [lightMode, lightMode],
-  dark: [darkMode, darkMode],
-  bell: [bellOutline, bellFilled],
-  settings: [settingsOutline, settingsFilled],
-} satisfies Record<string, [IconifyIcon, IconifyIcon]>;
+  clipboard: ClipboardIcon,
+  notes: NotesIcon,
+  guide: QuestionMarkIcon,
+  light: SunIcon,
+  dark: MoonIcon,
+  add: PlusIcon,
+  bell: BellIcon,
+  account: AccountIcon,
+  settings: GearIcon,
+} satisfies Record<string, React.FC<IconProps>>;
 
 export type NavIconName = keyof typeof NAV_ICONS;
 
-export const NavIcon: React.FC<{ name: NavIconName; on?: boolean; size?: number }> = ({
-  name,
-  on = false,
-  size = 22,
-}) => <Icon icon={NAV_ICONS[name][on ? 1 : 0]} width={size} height={size} aria-hidden />;
+/** `turn` plays the entrance spin: the theme icon, when it changes. */
+export const NavIcon: React.FC<{ name: NavIconName; turn?: boolean }> = ({ name, turn }) => {
+  const Icon = NAV_ICONS[name];
+  return (
+    <span className={`nav-icon nav-icon--${name}${turn ? " nav-icon--turn" : ""}`} aria-hidden>
+      <Icon size="nav" />
+    </span>
+  );
+};
 
 export default NavIcon;

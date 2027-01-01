@@ -92,7 +92,13 @@ fn resize_popup(app: &tauri::AppHandle, label: &str, width: f64, height: f64) {
 }
 
 #[tauri::command]
-pub fn resize_paste_popup(app: tauri::AppHandle, width: f64, height: f64) {
+pub fn resize_paste_popup(
+    app: tauri::AppHandle,
+    layout: crate::state::PasteLayout,
+    count: usize,
+    preview_open: bool,
+) {
+    let (width, height) = crate::state::paste_popup_size(layout, count, preview_open);
     resize_popup(&app, "paste-popup", width, height);
     crate::runtime::popup_windows::clamp_popup_into_monitor(&app, "paste-popup");
 }
@@ -103,29 +109,15 @@ pub fn resize_copy_popup(app: tauri::AppHandle, height: f64) {
     crate::runtime::popup_windows::clamp_popup_into_monitor(&app, "copy-popup");
 }
 
-/// Nudge a popup back onto its monitor after the user has dragged it by the
-/// header. The drag itself is an OS move loop we do not control; the frontend
-/// calls this once the moves settle, so a popup pulled past an edge snaps back
-/// while one left on-screen stays exactly where it was placed. Restricted to the
-/// two draggable popups so it can never be pointed at another window.
-#[tauri::command]
-pub fn clamp_popup(app: tauri::AppHandle, label: String) {
-    if label == "copy-popup" || label == "paste-popup" {
-        crate::runtime::popup_windows::clamp_popup_into_monitor(&app, &label);
-    }
-}
-
 #[tauri::command]
 pub fn open_data_folder(app: tauri::AppHandle) -> bool {
-    app.path().app_data_dir().is_ok_and(|dir| open_folder(&dir))
+    crate::folders::data_dir(&app).is_ok_and(|dir| open_folder(&dir))
 }
 
 /// The folder holding `app.log` and its rotated copies, for a bug report.
 #[tauri::command]
-pub fn open_log_folder(app: tauri::AppHandle) -> bool {
-    app.path()
-        .app_data_dir()
-        .is_ok_and(|dir| open_folder(&crate::logging::dir(&dir)))
+pub fn open_log_folder() -> bool {
+    crate::folders::logs_dir().is_some_and(|dir| open_folder(&dir))
 }
 
 /// A line from a webview, into the same log as everything else. `level` is

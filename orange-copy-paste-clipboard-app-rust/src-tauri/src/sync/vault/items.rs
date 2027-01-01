@@ -45,6 +45,8 @@ pub(super) struct InGroup {
     /// Highest number of a share and of a removal seen. 0 means none.
     pub seq: u64,
     pub removed: u64,
+    /// When the author shared it here, 0 when unknown. See [`InGroup::shared`].
+    pub shared_at: u64,
     pub key_number: u32,
     /// The server's row names this group.
     pub on_row: bool,
@@ -54,6 +56,24 @@ impl InGroup {
     pub fn live(&self) -> bool {
         self.on_row && self.seq > self.removed
     }
+
+    /// Note a share, and when it was made unless it only continues one.
+    ///
+    /// Each change to an item can bring a new share with a new number, so only the
+    /// first one since a removal tells when it was shared.
+    pub fn shared(&mut self, seq: u64, updated_at_ms: u64) {
+        if self.shared_at == 0 || self.seq <= self.removed {
+            self.shared_at = share_time(seq, updated_at_ms);
+        }
+        self.seq = self.seq.max(seq);
+    }
+}
+
+/// When a share was made. Its number is a clock reading from when it was sealed,
+/// and sharing an item also sets when that was updated. Moving to format 3 sealed
+/// old shares again and left that time alone, so the earlier of the two is right.
+pub(super) fn share_time(seq: u64, updated_at_ms: u64) -> u64 {
+    seq.min(updated_at_ms)
 }
 
 impl Held {
@@ -355,7 +375,7 @@ impl Vault {
             if let Some(share) = entry.shares.get(group) {
                 let bytes = decode(share)?;
                 let share = VerifiedShare::verify(&bytes, &me)?;
-                i.seq = share.share_seq;
+                i.shared(share.share_seq, header.updated_at_ms);
                 i.key_number = share.key_number;
                 i.share = bytes;
             }
@@ -401,6 +421,20 @@ impl Vault {
             sign_group_removal(&self.keys, state, (author, code), item, seq, now_ms)?
         };
         Ok(RemovalIn { removal: to_base64(&removal) })
+    }
+
+    /// When each item was shared into each group, for those it was taken out of too.
+    pub fn share_times(&self) -> BTreeMap<(ItemRef, GroupId), u64> {
+        let mut times = BTreeMap::new();
+        for ((item, _), held) in &self.items {
+            for (group, i) in held.groups.iter().filter(|(_, i)| i.shared_at > 0) {
+                // The version the app shows speaks for the item.
+                if held.shown || !times.contains_key(&(*item, *group)) {
+                    times.insert((*item, *group), i.shared_at);
+                }
+            }
+        }
+        times
     }
 
     /// Whether every group this item is in still uses the key it was shared

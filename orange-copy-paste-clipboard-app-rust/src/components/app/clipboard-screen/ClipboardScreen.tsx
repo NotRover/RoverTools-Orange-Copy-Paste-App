@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from "react";
+import { Button } from "../../../design/Button";
 import type { ClipboardEntry } from "../../../types";
 import { EntryCard } from "./entry-card/EntryCard";
 import {
@@ -15,7 +16,6 @@ import {
   NoResults,
 } from "./search-filter/SearchFilter";
 import { ActiveFilterStrip } from "./search-filter/FilterParts";
-import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   isInCloud,
   useEntrySyncStates,
@@ -36,23 +36,21 @@ import { useLayoutTransition } from "../../../hooks/useLayoutTransition";
 import { useSelectionSummary } from "../../../hooks/useSelectionSummary";
 import BulkActionsBar from "./bulk-actions/BulkActionsBar";
 import EntryViewer from "./entry-viewer/EntryViewer";
+import { BackToTop } from "../../common/BackToTop";
+import StatusPill from "../status-pill/StatusPill";
 import { useCardClickAction } from "../../../hooks/useCardClickAction";
 import { sortableText } from "../sort-options";
 import { isSortMode, type SortMode } from "../sort-options";
+import { JoinedButtons } from "../../../design/Button";
+import { Timeline, TimelineDay } from "../../../design/Timeline";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
   LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
-import {
-  ClipboardIcon,
-  ChevronDownIcon,
-  MultiSelectIcon,
-  TrashIcon,
-} from "../../icons";
+import { ClipboardIcon, MultiSelectIcon, TrashIcon } from "../../icons";
 import ConfirmDeleteDialog from "../../common/ConfirmDeleteDialog";
-import { SteadyScroll } from "../../common/SteadyScroll";
 import { VirtualColumns } from "../../common/VirtualColumns";
 import { ColumnStore } from "../../common/columnFill";
 import { estimateCardHeight } from "./entry-card/cardHeight";
@@ -152,6 +150,10 @@ const entryId = (e: ClipboardEntry) => e.id;
 
 interface ClipboardScreenProps {
   entries: ClipboardEntry[];
+  /** An entry another screen opened. `onOpenedDone` goes back there. */
+  openedId?: string;
+  onOpenedDone?: () => void;
+  onOpenGuide?: () => void;
   onCopy: (id: string) => void;
   onDelete: (id: string) => void;
   onPin: (id: string, shouldPin: boolean) => Promise<boolean>;
@@ -179,6 +181,9 @@ const NO_IDS: string[] = [];
 
 const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   entries,
+  openedId,
+  onOpenedDone,
+  onOpenGuide,
   onCopy,
   onDelete,
   onPin,
@@ -211,15 +216,19 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   const [collapsed, setCollapsed] = useStickySet("sc-collapsed-days");
 
   const viewportRef = useRef<HTMLDivElement>(null);
-  useCardCorners(viewportRef);
 
   // The entry being read in full, if any. Held as an id rather than the entry
   // so a live update (a label change, a sync badge) reaches the open panel.
-  const [viewingId, setViewingId] = useState<string | null>(null);
+  const [viewingId, setViewingId] = useState<string | null>(openedId ?? null);
   const viewingEntry = viewingId
     ? (entries.find((e) => e.id === viewingId) ?? null)
     : null;
   const listShown = viewingEntry === null;
+  // Closed, or deleted from its own view.
+  const openedDone = openedId !== undefined && listShown;
+  useEffect(() => {
+    if (openedDone) onOpenedDone?.();
+  }, [openedDone, onOpenedDone]);
 
   // The viewer replaces the list, so its scroller comes back at the top. Keep
   // the offset it had and put it back before the list paints. `columnStore`
@@ -522,11 +531,12 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
   if (entries.length === 0) {
     return (
       <div className="empty-state">
-        <ClipboardIcon size={48} strokeWidth={1.2} className="empty-icon" />
+        <ClipboardIcon size="screen" className="empty-icon" />
         <p className="empty-title">No clipboard history yet</p>
         <p className="empty-subtitle">
           Press <strong>{keysLabel(hotkeys.copy.keys)}</strong> to capture anything here.
         </p>
+        {onOpenGuide && <Button onClick={onOpenGuide}>Open the guide</Button>}
       </div>
     );
   }
@@ -552,14 +562,16 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         searchInputRef={sf.searchInputRef}
         leftSlot={
           <>
-            <SortDropdown
-              sort={sort}
-              onSortChange={(s) => {
-                setSort(s);
-                localStorage.setItem("sc-sort", s);
-              }}
-            />
-            <FilterDropdown sf={sf} availableLabels={availableLabels} />
+            <JoinedButtons>
+              <SortDropdown
+                sort={sort}
+                onSortChange={(s) => {
+                  setSort(s);
+                  localStorage.setItem("sc-sort", s);
+                }}
+              />
+              <FilterDropdown sf={sf} availableLabels={availableLabels} />
+            </JoinedButtons>
           </>
         }
         rightSlot={
@@ -570,120 +582,119 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
               showSingle
             />
 
-            <div className="cs-toolbar-sep" />
+            <JoinedButtons>
+              <div className="bulk-select-wrap">
+                <button
+                  className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
+                  onClick={() => {
+                    document.dispatchEvent(new Event("tooltip:hide"));
+                    multiSelect.isSelecting
+                      ? multiSelect.exitSelectMode()
+                      : multiSelect.enterSelectMode();
+                  }}
+                  data-tooltip={
+                    multiSelect.isSelecting
+                      ? multiSelect.selectedCount > 0
+                        ? `${multiSelect.selectedCount} selected`
+                        : "Exit selection"
+                      : "Select entries"
+                  }
+                  data-tooltip-pos="below"
+                >
+                  <MultiSelectIcon size="large" />
+                  {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
+                    <span className="cs-tb-badge">
+                      {multiSelect.selectedCount}
+                    </span>
+                  )}
+                </button>
 
-            {/* Select mode */}
-            <div className="bulk-select-wrap">
-              <button
-                className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
-                onClick={() => {
-                  document.dispatchEvent(new Event("tooltip:hide"));
-                  multiSelect.isSelecting
-                    ? multiSelect.exitSelectMode()
-                    : multiSelect.enterSelectMode();
-                }}
-                data-tooltip={
-                  multiSelect.isSelecting
-                    ? multiSelect.selectedCount > 0
-                      ? `${multiSelect.selectedCount} selected`
-                      : "Exit selection"
-                    : "Select entries"
-                }
-                data-tooltip-pos="below"
-              >
-                <MultiSelectIcon size={13} />
-                {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
-                  <span className="cs-tb-badge">
-                    {multiSelect.selectedCount}
-                  </span>
+                {multiSelect.isSelecting && (
+                  <BulkActionsBar
+                    selectedCount={multiSelect.selectedCount}
+                    totalCount={entries.length}
+                    onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
+                    onDeselectAll={multiSelect.deselectAll}
+                    onExitSelectMode={multiSelect.exitSelectMode}
+                    onBulkCopy={() => {
+                      if (onBulkCopy) onBulkCopy([...multiSelect.selectedIds]);
+                    }}
+                    copyDisabledReason={copyDisabledReason}
+                    onBulkDelete={() => {
+                      if (onBulkDelete) {
+                        onBulkDelete([...multiSelect.selectedIds]);
+                        multiSelect.exitSelectMode();
+                      }
+                    }}
+                    allPinned={allPinned}
+                    onBulkTogglePin={() => {
+                      if (allPinned) {
+                        if (onBulkUnpin)
+                          onBulkUnpin([...multiSelect.selectedIds]);
+                      } else {
+                        if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
+                      }
+                    }}
+                    allSaved={allSaved}
+                    onBulkToggleSave={() => {
+                      if (allSaved) {
+                        if (onBulkUnsave)
+                          onBulkUnsave([...multiSelect.selectedIds]);
+                      } else {
+                        if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
+                      }
+                    }}
+                    onBulkAddLabel={(label) => {
+                      if (onBulkAddLabel)
+                        onBulkAddLabel([...multiSelect.selectedIds], label);
+                    }}
+                    onBulkRemoveLabel={(label) => {
+                      if (onBulkRemoveLabel)
+                        onBulkRemoveLabel([...multiSelect.selectedIds], label);
+                    }}
+                    availableLabels={availableLabels}
+                    commonLabels={commonLabels}
+                    groups={groupShares.groups}
+                    commonGroupIds={commonGroupIds}
+                    onBulkToggleGroup={(groupId, share) =>
+                      groupShares.bulkToggle(
+                        "clipboard",
+                        selectedOwnIds,
+                        groupId,
+                        share,
+                      )
+                    }
+                    onBulkSync={() =>
+                      void setCloudCopy(selectedOwnIds, "clipboard", true)
+                    }
+                    onBulkUnsync={() =>
+                      void setCloudCopy(selectedOwnIds, "clipboard", false)
+                    }
+                  />
                 )}
-              </button>
+              </div>
 
-              {multiSelect.isSelecting && (
-                <BulkActionsBar
-                  selectedCount={multiSelect.selectedCount}
-                  totalCount={entries.length}
-                  onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
-                  onDeselectAll={multiSelect.deselectAll}
-                  onExitSelectMode={multiSelect.exitSelectMode}
-                  onBulkCopy={() => {
-                    if (onBulkCopy) onBulkCopy([...multiSelect.selectedIds]);
-                  }}
-                  copyDisabledReason={copyDisabledReason}
-                  onBulkDelete={() => {
-                    if (onBulkDelete) {
-                      onBulkDelete([...multiSelect.selectedIds]);
-                      multiSelect.exitSelectMode();
-                    }
-                  }}
-                  allPinned={allPinned}
-                  onBulkTogglePin={() => {
-                    if (allPinned) {
-                      if (onBulkUnpin)
-                        onBulkUnpin([...multiSelect.selectedIds]);
-                    } else {
-                      if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
-                    }
-                  }}
-                  allSaved={allSaved}
-                  onBulkToggleSave={() => {
-                    if (allSaved) {
-                      if (onBulkUnsave)
-                        onBulkUnsave([...multiSelect.selectedIds]);
-                    } else {
-                      if (onBulkSave) onBulkSave([...multiSelect.selectedIds]);
-                    }
-                  }}
-                  onBulkAddLabel={(label) => {
-                    if (onBulkAddLabel)
-                      onBulkAddLabel([...multiSelect.selectedIds], label);
-                  }}
-                  onBulkRemoveLabel={(label) => {
-                    if (onBulkRemoveLabel)
-                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
-                  }}
-                  availableLabels={availableLabels}
-                  commonLabels={commonLabels}
-                  groups={groupShares.groups}
-                  commonGroupIds={commonGroupIds}
-                  onBulkToggleGroup={(groupId, share) =>
-                    groupShares.bulkToggle(
-                      "clipboard",
-                      selectedOwnIds,
-                      groupId,
-                      share,
-                    )
-                  }
-                  onBulkSync={() =>
-                    void setCloudCopy(selectedOwnIds, "clipboard", true)
-                  }
-                  onBulkUnsync={() =>
-                    void setCloudCopy(selectedOwnIds, "clipboard", false)
-                  }
-                />
-              )}
-            </div>
+              <LabelsButton
+                availableLabels={availableLabels}
+                entries={entries}
+                onAddLabel={onAddLabel}
+                onDeleteLabel={onDeleteLabel}
+                onRenameLabel={onRenameLabel}
+                disabled={multiSelect.isSelecting}
+              />
+            </JoinedButtons>
 
-            <LabelsButton
-              availableLabels={availableLabels}
-              entries={entries}
-              onAddLabel={onAddLabel}
-              onDeleteLabel={onDeleteLabel}
-              onRenameLabel={onRenameLabel}
-              disabled={multiSelect.isSelecting}
-            />
-
-            {/* Clear history */}
+            {/* Clear what is neither pinned nor saved */}
             {onClearAll && clearableCount > 0 && (
               <button
                 className="cs-tb-btn cs-tb-btn--danger"
                 onClick={onClearAll}
                 disabled={multiSelect.isSelecting}
-                aria-label={`Clear ${clearableCount} entr${clearableCount === 1 ? "y" : "ies"}`}
-                data-tooltip="Clear history"
+                aria-label={`Clear ${clearableCount} unsaved entr${clearableCount === 1 ? "y" : "ies"}`}
+                data-tooltip="Clear unsaved"
                 data-tooltip-pos="below"
               >
-                <TrashIcon size={13} />
+                <TrashIcon size="large" />
                 <span className="cs-tb-n">{clearableCount}</span>
               </button>
             )}
@@ -706,136 +717,102 @@ const ClipboardScreen: React.FC<ClipboardScreenProps> = ({
         {sf.isFiltering && sf.filteredEntries.length === 0 ? (
           <NoResults sf={sf} />
         ) : (
-          <SteadyScroll className="timeline-wrap">
-            <div className="timeline-groups">
-              {dayGroups.map((group, idx) => (
-                <div
-                  key={group.key}
-                  className={`timeline-group${
-                    dayGroups.length === 1
-                      ? " timeline-group--only"
-                      : idx === dayGroups.length - 1
-                        ? " timeline-group--last"
-                        : ""
-                  }`}
-                >
-                  {/* Day marker — click to collapse/expand */}
-                  <button
-                    className={`timeline-day-row${collapsed.has(group.key) ? " timeline-day-row--collapsed" : ""}`}
-                    onClick={() => toggleDay(group.key)}
-                  >
-                    <div className="timeline-day-dot" />
-                    <span className="timeline-day-label">{group.label}</span>
-                    {group.label !== group.subtitle && (
-                      <span className="timeline-day-subtitle">
-                        {group.subtitle}
-                      </span>
-                    )}
-                    {collapsed.has(group.key) && (
-                      <span className="timeline-day-count">
-                        {group.entries.length}
-                      </span>
-                    )}
-                    <ChevronDownIcon
-                      className="timeline-day-chevron"
-                      size={10}
-                      strokeWidth={2.5}
+          <Timeline>
+            {dayGroups.map((group) => (
+              <TimelineDay
+                key={group.key}
+                label={group.label}
+                note={group.label === group.subtitle ? undefined : group.subtitle}
+                count={group.entries.length}
+                open={!collapsed.has(group.key)}
+                onToggle={() => toggleDay(group.key)}
+              >
+                <VirtualColumns
+                  blockKey={group.key}
+                  className={
+                    layout === "tiles"
+                      ? "entry-grid"
+                      : layout === "single"
+                        ? "entry-single"
+                        : "entry-list"
+                  }
+                  items={group.entries}
+                  idOf={entryId}
+                  signatureOf={cardSignature}
+                  estimate={estimateHeight}
+                  columns={columns}
+                  store={columnStore}
+                  scroller=".layout-viewport"
+                  collapsed={collapsed.has(group.key)}
+                  renderMoving={(entry) => (
+                    <MovingCard
+                      entry={entry}
+                      imageSize={imageSizes.get(entry.id)}
                     />
-                  </button>
-
-                  {/* Cards for this day — collapses via grid-template-rows */}
-                  <div
-                    className={`timeline-group-body${collapsed.has(group.key) ? " timeline-group-body--collapsed" : ""}`}
-                  >
-                    <div className="timeline-group-body__inner">
-                      <VirtualColumns
-                        blockKey={group.key}
-                        className={
-                          layout === "tiles"
-                            ? "entry-grid"
-                            : layout === "single"
-                              ? "entry-single"
-                              : "entry-list"
-                        }
-                        items={group.entries}
-                        idOf={entryId}
-                        signatureOf={cardSignature}
-                        estimate={estimateHeight}
-                        columns={columns}
-                        store={columnStore}
-                        scroller=".layout-viewport"
-                        collapsed={collapsed.has(group.key)}
-                        renderMoving={(entry) => (
-                          <MovingCard
-                            entry={entry}
-                            imageSize={imageSizes.get(entry.id)}
-                          />
-                        )}
-                        render={(entry) => (
-                          <EntryCard
-                            entry={entry}
-                            imageSize={imageSizes.get(entry.id)}
-                            searchQuery={sf.searchQuery}
-                            hiddenMatch={secretHits.has(entry.id)}
-                            onCopy={onCopy}
-                            onDelete={onDelete}
-                            onPin={onPin}
-                            availableLabels={availableLabels}
-                            onSetLabels={onSetLabels}
-                            onAddLabel={onAddLabel}
-                            isSelecting={multiSelect.isSelecting}
-                            isSelected={multiSelect.selectedIds.has(entry.id)}
-                            onToggleSelect={multiSelect.toggleSelect}
-                            onRangeSelect={handleRangeSelect}
-                            onView={openViewer}
-                            clickAction={clickAction}
-                            isInClipboard={activeClipboardIds.includes(entry.id)}
-                            syncState={
-                              syncBadgesVisible
-                                ? entrySyncStates[`clipboard:${entry.id}`]
-                                : undefined
-                            }
-                            groups={groupShares.groups}
-                            signedIn={groupShares.signedIn}
-                            itemGroupIds={
-                              groupShares.shares[`clipboard:${entry.id}`]
-                            }
-                            sharedGroupNames={groupShares.namesFor(
-                              "clipboard",
-                              entry.id,
-                            )}
-                            waitingGroupNames={groupShares.waitingNamesFor(
-                              "clipboard",
-                              entry.id,
-                            )}
-                            owner={entryOwners[`clipboard:${entry.id}`]}
-                            onToggleGroup={
-                              remoteKeys.has(`clipboard:${entry.id}`)
-                                ? undefined
-                                : toggleEntryGroup
-                            }
-                            inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
-                            onToggleCloud={
-                              remoteKeys.has(`clipboard:${entry.id}`)
-                                ? undefined
-                                : toggleEntryCloud
-                            }
-                          />
-                        )}
-                      />
-                    </div>
-                  </div>
-                </div>
-              ))}
-              <div className="timeline-end">
-                <span className="timeline-end-text">
-                  You're all caught up
-                </span>
-              </div>
-            </div>
-          </SteadyScroll>
+                  )}
+                  render={(entry) => (
+                    <EntryCard
+                      entry={entry}
+                      imageSize={imageSizes.get(entry.id)}
+                      searchQuery={sf.searchQuery}
+                      hiddenMatch={secretHits.has(entry.id)}
+                      onCopy={onCopy}
+                      onDelete={onDelete}
+                      onPin={onPin}
+                      availableLabels={availableLabels}
+                      onSetLabels={onSetLabels}
+                      onAddLabel={onAddLabel}
+                      isSelecting={multiSelect.isSelecting}
+                      isSelected={multiSelect.selectedIds.has(entry.id)}
+                      onToggleSelect={multiSelect.toggleSelect}
+                      onRangeSelect={handleRangeSelect}
+                      onView={openViewer}
+                      clickAction={clickAction}
+                      isInClipboard={activeClipboardIds.includes(entry.id)}
+                      syncState={
+                        syncBadgesVisible
+                          ? entrySyncStates[`clipboard:${entry.id}`]
+                          : undefined
+                      }
+                      groups={groupShares.groups}
+                      signedIn={groupShares.signedIn}
+                      itemGroupIds={
+                        groupShares.shares[`clipboard:${entry.id}`]
+                      }
+                      sharedGroupNames={groupShares.namesFor(
+                        "clipboard",
+                        entry.id,
+                      )}
+                      waitingGroupNames={groupShares.waitingNamesFor(
+                        "clipboard",
+                        entry.id,
+                      )}
+                      owner={entryOwners[`clipboard:${entry.id}`]}
+                      onToggleGroup={
+                        remoteKeys.has(`clipboard:${entry.id}`)
+                          ? undefined
+                          : toggleEntryGroup
+                      }
+                      inCloud={isInCloud(entrySyncStates[`clipboard:${entry.id}`])}
+                      onToggleCloud={
+                        remoteKeys.has(`clipboard:${entry.id}`)
+                          ? undefined
+                          : toggleEntryCloud
+                      }
+                    />
+                  )}
+                />
+              </TimelineDay>
+            ))}
+          </Timeline>
         )}
+        <BackToTop box={viewportRef} />
       </div>
+      <StatusPill
+        entries={sf.filteredEntries}
+        total={sf.totalCount}
+        filtered={sf.isFiltering}
+      />
     </div>
   );
 };

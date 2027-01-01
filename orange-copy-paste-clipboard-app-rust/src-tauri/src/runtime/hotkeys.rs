@@ -13,8 +13,8 @@ use crate::{
     clipboard::history::{Captured, ClipboardEntry, ClipboardHistory},
     runtime::platform,
     state::{
-        CopyPopupPayload, PastePopupPayload, COPY_POPUP_H, COPY_POPUP_W, PASTE_HISTORY_CAP,
-        PASTE_POPUP_W, PASTE_POPUP_W_WIDE,
+        CopyPopupPayload, PasteLayout, PastePopupPayload, PopupLayout, COPY_POPUP_H, COPY_POPUP_W,
+        PASTE_HISTORY_CAP,
     },
 };
 
@@ -441,6 +441,20 @@ fn toggle_popup_if_visible(app: &tauri::AppHandle, label: &str) -> bool {
     false
 }
 
+/// The layout picked for a popup, or the default for a saved one that is no longer
+/// offered. Defaults mirror `DEFAULT_LAYOUTS` in
+/// `src/popupLayouts.ts`.
+fn popup_layout<L: serde::de::DeserializeOwned>(app: &tauri::AppHandle, key: &str, default: L) -> L {
+    crate::clipboard::commands::get_setting(key.to_string(), app.clone())
+        .and_then(|v| serde_json::from_value(v).ok())
+        .unwrap_or(default)
+}
+
+/// Whether the popups can be used from the keyboard. Off, keys only search and close.
+fn popup_keys(app: &tauri::AppHandle) -> bool {
+    crate::clipboard::commands::read_bool_setting(app, "popup_keys", true)
+}
+
 fn show_copy_popup(app: &tauri::AppHandle, entry: &ClipboardEntry) {
     if let Some(win) = app.get_webview_window("copy-popup") {
         // Anchor it now, but leave it hidden: the popup resizes to its content
@@ -471,6 +485,8 @@ fn show_copy_popup(app: &tauri::AppHandle, entry: &ClipboardEntry) {
             shares,
             secret: entry.is_secret().then(|| crate::clipboard::secret::hint_for(entry)),
             name: entry.name.clone(),
+            layout: popup_layout(app, "copy_popup_layout", PopupLayout::Tiles),
+            keys: popup_keys(app),
         };
         let _ = win.emit("clipboard:copied", &payload);
     }
@@ -616,23 +632,23 @@ fn handle_paste_shortcut(app: tauri::AppHandle, history: Arc<Mutex<ClipboardHist
     let payload = PastePopupPayload {
         recent: hist.top(PASTE_HISTORY_CAP),
         pinned: hist.pinned_entries(),
+        layout: popup_layout(&app, "paste_popup_layout", PasteLayout::Cards),
+        preview_open: crate::clipboard::commands::read_bool_setting(
+            &app,
+            "paste_preview_open",
+            true,
+        ),
+        keys: popup_keys(&app),
     };
     drop(hist);
 
     if let Some(win) = app.get_webview_window("paste-popup") {
-        // Place for the width the popup will actually show at: the side-preview
-        // panel defaults open, so a collapsed preference has to be honored here
-        // or the window is anchored as if it were wide.
-        let preview_open =
-            crate::clipboard::commands::read_bool_setting(&app, "paste_preview_open", true);
-        let width = if preview_open {
-            PASTE_POPUP_W_WIDE
-        } else {
-            PASTE_POPUP_W
-        };
-        // Show at the height the popup will settle at for this many rows, so the
-        // window doesn't visibly shrink from a fixed size once React measures it.
-        let height = crate::state::paste_popup_fit_height(payload.recent.len(), preview_open);
+        // Shown at its final size, so it does not visibly resize once it has drawn.
+        let (width, height) = crate::state::paste_popup_size(
+            payload.layout,
+            payload.recent.len(),
+            payload.preview_open,
+        );
         let _ = win.set_size(tauri::LogicalSize::new(width, height));
         crate::runtime::popup_windows::place_popup_for_show(&win, width as i32, height as i32);
         let _ = win.emit("paste-popup:entries", &payload);

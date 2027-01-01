@@ -214,6 +214,8 @@ pub struct SyncQuota {
     pub entry_count: u64,
     pub entry_limit: u64,
     pub max_entry_bytes: u64,
+    /// See `SyncClient::inline_image_bytes`.
+    pub inline_image_bytes: u64,
 }
 
 // ── Devices (presence UI) ───────────────────────────────────────────

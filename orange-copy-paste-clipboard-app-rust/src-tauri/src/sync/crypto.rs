@@ -21,6 +21,7 @@ use aes_gcm::{
 use argon2::{Algorithm, Argon2, Params, Version};
 use base64::{engine::general_purpose::STANDARD as B64, Engine};
 use hkdf::Hkdf;
+use keyring_core::{api::CredentialStoreApi, Entry};
 use sha2::{Digest, Sha256};
 use x25519_dalek::{PublicKey as X25519Public, StaticSecret};
 use zeroize::Zeroizing;
@@ -525,11 +526,26 @@ pub fn unwrap_key(
 /// installed on the same computer.
 const KEYRING_SERVICE: &str = if cfg!(test) { "orange-clipboard-test" } else { "orange-clipboard" };
 
-/// The one place a `keyring::Entry` is constructed, so the service/user naming
-/// cannot drift between the read, write and delete paths - a mismatch there
-/// reads as "you were never signed in".
-fn entry_for(purpose: &str, user_id: &str) -> Result<keyring::Entry, String> {
-    keyring::Entry::new(KEYRING_SERVICE, &format!("{purpose}:{user_id}")).map_err(|e| e.to_string())
+/// The one place a keychain entry is named, so the service/user naming cannot
+/// drift between the read, write and delete paths - a mismatch there reads as
+/// "you were never signed in".
+fn entry_for(purpose: &str, user_id: &str) -> Result<Entry, String> {
+    entry_in(KEYRING_SERVICE, purpose, user_id)
+}
+
+/// Connects to the store each time. On Linux it is a service that can start
+/// after the app or restart under it, and a kept connection would not recover.
+pub(crate) fn entry_in(service: &str, purpose: &str, user_id: &str) -> Result<Entry, String> {
+    #[cfg(target_os = "macos")]
+    use apple_native_keyring_store::keychain::Store;
+    #[cfg(windows)]
+    use windows_native_keyring_store::Store;
+    #[cfg(target_os = "linux")]
+    use zbus_secret_service_keyring_store::Store;
+
+    Store::new()
+        .and_then(|store| store.build(service, &format!("{purpose}:{user_id}"), None))
+        .map_err(|e| e.to_string())
 }
 
 /// Attempts for a keychain write, and the pause between them.
@@ -562,7 +578,7 @@ fn read_secret(purpose: &str, user_id: &str) -> Result<Option<String>, String> {
     match entry_for(purpose, user_id)?.get_password() {
         Ok(secret) if secret.is_empty() => Ok(None),
         Ok(secret) => Ok(Some(secret)),
-        Err(keyring::Error::NoEntry) => Ok(None),
+        Err(keyring_core::Error::NoEntry) => Ok(None),
         Err(e) => Err(e.to_string()),
     }
 }
@@ -602,7 +618,7 @@ fn write_secret_blocking(purpose: &str, user_id: &str, secret: &str) -> Result<(
 /// Delete one secret. Absent is success - the caller wanted it gone.
 fn delete_secret(purpose: &str, user_id: &str) {
     if let Ok(entry) = entry_for(purpose, user_id) {
-        let _ = entry.delete_password();
+        let _ = entry.delete_credential();
     }
 }
 

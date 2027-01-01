@@ -1,0 +1,253 @@
+/* Developer section: the backend profile form, the connection panel and the
+   update feed override. */
+
+/* Shown in place of the form while signed in: the reason, and the way out. */
+.dev-gate {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 10px;
+}
+
+.dev-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.dev-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.dev-field-label {
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  color: var(--text-secondary);
+}
+
+.dev-field-hint {
+  display: block;
+  font-size: var(--font-regular);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.dev-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  font-size: var(--font-large);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.dev-check input {
+  margin-top: 1px;
+}
+
+.dev-check .dev-field-hint {
+  margin-top: 2px;
+}
+
+.dev-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.dev-actions--end {
+  justify-content: flex-end;
+  margin-top: 12px;
+}
+
+.dev-notice {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-large);
+  line-height: 1.45;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text);
+  word-break: break-word;
+}
+
+.dev-notice--ok {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.dev-notice--err {
+  border-color: color-mix(in srgb, var(--red) 55%, var(--border));
+  color: var(--red);
+}
+
+.dev-report {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: var(--radius-regular);
+  border: 1px solid color-mix(in srgb, var(--red) 45%, var(--border));
+  background: var(--bg);
+  font-size: var(--font-large);
+}
+
+.dev-report--ok {
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+
+.dev-report-head {
+  display: flex;
+  justify-content: space-between;
+  font-weight: var(--weight-strong);
+  margin-bottom: 6px;
+}
+
+.dev-report-rtt {
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+
+.dev-report-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.dev-report-list li {
+  display: grid;
+  grid-template-columns: 96px 1fr;
+  gap: 8px;
+  align-items: baseline;
+}
+
+.dev-report-list li::before {
+  display: none;
+}
+
+.dev-report-name {
+  font-weight: var(--weight-strong);
+  color: var(--text-secondary);
+}
+
+.dev-report-list li.ok .dev-report-name {
+  color: var(--green);
+}
+
+.dev-report-list li.fail .dev-report-name {
+  color: var(--red);
+}
+
+.dev-report-detail {
+  color: var(--text);
+  word-break: break-word;
+}
+
+.dev-report-cert {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: baseline;
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--text-secondary);
+  word-break: break-all;
+}
+
+.dev-report-cert code {
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
+  color: var(--text);
+}
+
+.dev-link-btn {
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+.dev-link-btn:hover {
+  text-decoration: underline;
+}
+
+.dev-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 16px;
+  margin-top: 12px;
+}
+
+.dev-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.dev-stat-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.dev-stat-value {
+  font-size: var(--font-large);
+  color: var(--text);
+  word-break: break-word;
+}
+
+/* A small icon action after a stat label (Reachable: test latency). */
+.dev-stat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  background: var(--surface-hover);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  padding: 0;
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
+}
+
+.dev-stat-btn:hover:not(:disabled) {
+  color: var(--text);
+  border-color: var(--border-light);
+}
+
+.dev-stat-btn:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring-soft);
+}
+
+.dev-stat-btn:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.dev-stat-value--mono {
+  font-family: var(--family-mono);
+  font-size: var(--font-regular);
+}

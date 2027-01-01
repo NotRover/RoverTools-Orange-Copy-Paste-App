@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { readInto, useKept } from "../kept";
 
 /**
  * What a plain click on a clipboard card does.
@@ -13,27 +14,20 @@ import { invoke } from "@tauri-apps/api/core";
  */
 export type CardClickAction = "copy" | "view";
 
-/** Fired on the document when Settings flips the preference, so open cards
- *  change behaviour without a remount. */
-export const CARD_CLICK_SETTING_EVENT = "settings:card-click-changed";
-
 export const CARD_CLICK_SETTING_KEY = "card_click_action";
 
+/** Whether a click opens the full view. Settings draws its switch from it. */
+export const CLICK_TO_VIEW = "local:click_to_view";
+
+export const readClickToView = () =>
+  readInto(
+    CLICK_TO_VIEW,
+    async () =>
+      (await invoke<string | null>("get_setting", { key: CARD_CLICK_SETTING_KEY })) === "view",
+  );
+
 export function useCardClickAction(): CardClickAction {
-  const [action, setAction] = useState<CardClickAction>("copy");
-
-  useEffect(() => {
-    invoke<string | null>("get_setting", { key: CARD_CLICK_SETTING_KEY })
-      .then((v) => setAction(v === "view" ? "view" : "copy"))
-      .catch(() => setAction("copy"));
-    const onChange = (e: Event) => {
-      const next = (e as CustomEvent<CardClickAction>).detail;
-      if (next === "copy" || next === "view") setAction(next);
-    };
-    document.addEventListener(CARD_CLICK_SETTING_EVENT, onChange);
-    return () =>
-      document.removeEventListener(CARD_CLICK_SETTING_EVENT, onChange);
-  }, []);
-
-  return action;
+  const [clickToView] = useKept(CLICK_TO_VIEW, false);
+  useEffect(() => void readClickToView(), []);
+  return clickToView ? "view" : "copy";
 }

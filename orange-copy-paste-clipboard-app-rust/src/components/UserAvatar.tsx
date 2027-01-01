@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { IconUser } from "@tabler/icons-react";
+import { PersonIcon } from "./icons";
+import type { IconSize } from "../materialIcon";
 import "./UserAvatar.css";
 
 /** Initials for a person's label: "Ada Lovelace" → "AL", "ada" → "AD". */
@@ -25,7 +26,7 @@ export function UserAvatar({
   url: string | null | undefined;
   label: string;
   className: string;
-  glyphSize: number;
+  glyphSize: IconSize;
 }) {
   const [broken, setBroken] = useState(false);
   // A new URL deserves a fresh attempt: the old failure says nothing about it.
@@ -47,7 +48,7 @@ export function UserAvatar({
   }
   return (
     <span className={className}>
-      {label ? avatarInitials(label) : <IconUser size={glyphSize} />}
+      {label ? avatarInitials(label) : <PersonIcon size={glyphSize} />}
     </span>
   );
 }

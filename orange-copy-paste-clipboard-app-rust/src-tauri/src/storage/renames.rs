@@ -265,7 +265,7 @@ mod tests {
         // Test builds use their own keychain service, so read the app's by name.
         let read = |purpose: &str| {
             use base64::Engine;
-            let entry = keyring::Entry::new("orange-clipboard", &format!("{purpose}:_install")).unwrap();
+            let entry = crate::sync::crypto::entry_in("orange-clipboard", purpose, "_install").unwrap();
             let encoded = zeroize::Zeroizing::new(entry.get_password().ok()?);
             let bytes = zeroize::Zeroizing::new(base64::engine::general_purpose::STANDARD.decode(encoded.as_bytes()).ok()?);
             let mut key = zeroize::Zeroizing::new([0u8; 32]);

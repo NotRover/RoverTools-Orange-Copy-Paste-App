@@ -1,0 +1,386 @@
+/* The three layouts of the paste popup. It fills its window, whose height Rust works
+   out from the heights here (`paste_popup_size` in state/popup_state.rs). */
+
+.pp { height: 100%; }
+
+/* Opening swaps in the new entries and resets what is selected. None of that may move. */
+.pp--opening,
+.pp--opening * { transition: none !important; }
+
+/* ── Search ────────────────────────────────────────────────────── */
+
+.pp-search-icon {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+
+.pp-search {
+  height: 100%;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--font-large);
+  user-select: text;
+}
+
+.pp-box:focus-within > .pp-search-icon {
+  color: var(--accent);
+}
+
+.pp-search::placeholder { color: var(--text-secondary); }
+
+/* The search box where it is a tile of its own. */
+.pp-box {
+  height: 32px;
+  padding: 0 4px 0 10px;
+  border-radius: var(--radius-large);
+  transition: box-shadow var(--speed-fast) ease;
+}
+
+.pp-box.pop-tile:focus-within { box-shadow: var(--tile-shadow, 0 0 transparent), var(--field-active); }
+
+.pp-find {
+  flex-shrink: 0;
+  height: 44px;
+  padding: 0 8px 0 10px;
+}
+
+/* Digits are being typed, so the keys on the items do nothing. */
+.pp--typing .pop-key { opacity: 0.35; }
+
+/* ── Items ─────────────────────────────────────────────────────── */
+
+.pp-item {
+  flex-shrink: 0;
+  min-width: 0;
+  cursor: pointer;
+  /* One that is out of view costs nothing until it is scrolled to. */
+  content-visibility: auto;
+}
+
+/* Its scrollbar is in the space beside it, so the items keep the width of what is above
+   them. The two pixels around them are for the one that grows. */
+.pp-list {
+  flex: 1;
+  min-width: 0;
+  margin: -2px -6px -2px -2px;
+  padding: 2px;
+  scrollbar-gutter: stable;
+}
+
+/* The selected one, like an open group in the list of groups. */
+.pp-item.pop-tile {
+  transition:
+    scale var(--speed-regular) var(--ease-out),
+    background var(--speed-fast) ease;
+}
+
+/* The selected one is the one under the pointer, or where the arrow keys are. A row is
+   wider than a card, so the same few pixels are a smaller part of it. */
+.pp-item[aria-selected="true"] { scale: 1.006; }
+.pp-card[aria-selected="true"] { scale: 1.015; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pp-item.pp-item { scale: none; }
+}
+
+.pp .pp-item.pop-tile[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 13%, var(--tile));
+  /* See-through grays and reds turn muddy on the tint. */
+  --fill: var(--tile);
+  --fill-hover: color-mix(in srgb, var(--text) 10%, var(--tile));
+  --danger-fill: var(--tile);
+  --danger-fill-hover: color-mix(in srgb, var(--danger) 18%, var(--tile));
+}
+
+.pp-item[aria-selected="true"] .pp-title { color: var(--accent); }
+
+.pp-title {
+  flex: 1;
+  min-width: 0;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+}
+
+.pp-age {
+  flex-shrink: 0;
+  font-size: var(--font-note);
+  color: var(--text-secondary);
+}
+
+.pop-grow.pp-age { flex: 1; }
+
+.pp-pinned {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.pp-secret {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 45%;
+  overflow: hidden;
+  font-family: var(--family-mono);
+  font-size: var(--font-note);
+}
+
+.pp-secret .secret-bar {
+  width: 48px;
+  height: 6px;
+}
+
+/* Icons alone, all three as wide. */
+.pp-actions .ui-btn {
+  width: 28px;
+  padding: 0;
+  aspect-ratio: auto;
+}
+
+.pp-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
+}
+
+.pp-empty svg { color: var(--text-muted); }
+
+/* ── An item in full ───────────────────────────────────────────── */
+
+.pp-full {
+  flex: 1;
+  min-height: 0;
+  user-select: text;
+}
+
+.pp-full * { user-select: text; }
+
+.pp-full--picture {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pp-full--picture img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  border-radius: var(--radius-small);
+}
+
+/* ── Tiles ─────────────────────────────────────────────────────── */
+
+.pp-columns {
+  flex: 1;
+  display: flex;
+  gap: var(--gap-blocks);
+  min-height: 0;
+}
+
+.pp-doubles,
+.pp-slims {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pp-double,
+.pp-slim { border-radius: var(--radius-large); }
+
+.pp-double {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 10px 0 3px;
+}
+
+/* A picture fills the height of the row. An icon stands in the middle of the same
+   width, so the names line up. */
+.pp-double .pop-mark { margin: 0 6px; }
+
+.pp-double .pop-mark:has(img) {
+  width: 40px;
+  height: 40px;
+  margin: 0;
+}
+
+.pp-double .pop-facts { min-height: 0; line-height: 14px; }
+
+.pp-columns > .pp-empty {
+  background: var(--tile);
+  border-radius: var(--radius-xlarge);
+}
+
+.pp-side {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-blocks);
+  width: 222px;
+}
+
+.pp-side-preview {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  padding: 12px;
+}
+
+.pp-side-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+}
+
+.pp-side-actions > .pop-line .ui-btn { padding: 0 7px; gap: 4px; }
+
+.pp-hints {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 30px;
+  padding: 0 12px;
+  font-size: var(--font-note);
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.pp-hints kbd {
+  font-family: inherit;
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.pp-help {
+  position: relative;
+  display: flex;
+}
+
+.pp-help > .ui-btn {
+  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
+}
+
+.pp-help-list {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 6px);
+  right: -40px;
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+  width: 250px;
+  padding: 12px;
+  list-style: none;
+  background: var(--surface-raised);
+  border-radius: var(--radius-xlarge);
+  box-shadow: var(--shadow);
+  font-size: var(--font-regular);
+  line-height: 1.4;
+  color: var(--text-secondary);
+}
+
+.pp-help-list b {
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+
+.pp-help:hover .pp-help-list,
+.pp-help:focus-within .pp-help-list { display: flex; }
+
+/* ── Preview on top ─────────────────────────────────────────────── */
+
+.pp-hero {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  height: 144px;
+  padding: 12px;
+}
+
+.pp-hero .pop-text { font-size: var(--font-large); }
+
+.pp-slim {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  height: 36px;
+  padding: 0 10px 0 6px;
+}
+
+.pp-slim .pp-title { font-size: var(--font-regular); }
+
+/* ── Cards ─────────────────────────────────────────────────────── */
+
+.pp-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 104px;
+  gap: var(--gap-blocks);
+}
+
+.pp-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: var(--radius-xlarge);
+}
+
+.pp-card-text {
+  flex-shrink: 0;
+  margin: 9px 10px 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  font-size: var(--font-regular);
+}
+
+.pp-card-text .pp-secret {
+  max-width: 100%;
+  margin-top: 6px;
+}
+
+/* A picture fills the card, down to a slim line of facts. */
+.pp-card-picture {
+  flex: 1;
+  width: calc(100% - 8px);
+  min-height: 0;
+  margin: 4px 4px 0;
+  object-fit: cover;
+  border-radius: var(--radius-regular);
+}
+
+.pp-card-foot {
+  flex-shrink: 0;
+  gap: 5px;
+  height: 29px;
+  margin-top: auto;
+  padding: 0 8px 1px 10px;
+}
+
+.pp-card-foot .pop-key {
+  width: 18px;
+  height: 18px;
+  font-size: var(--font-small);
+}
+
+.pp-card-foot .pop-key--none { display: none; }
+
+/* Take the place of the type, the age and the pin, so nothing in the card moves. */
+.pp-card-foot .pp-actions { justify-content: flex-end; }

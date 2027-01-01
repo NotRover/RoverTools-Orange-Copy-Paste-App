@@ -122,6 +122,60 @@ fn a_new_device_of_the_author_can_share_past_a_removal_it_never_saw() {
     assert_eq!(bob.sees(10), Some(&b"again"[..]));
 }
 
+/// When `n` was shared into the group, as the device tells the app.
+fn shared_at(d: &Device, n: u8) -> u64 {
+    d.vault.share_times()[&(clip(n), HOME)]
+}
+
+#[test]
+fn an_edit_keeps_the_time_an_item_was_shared_and_sharing_again_does_not() {
+    let (mut s, mut owner, mut bob) = pair();
+    let first = owner.now;
+    assert_eq!((shared_at(&owner, 10), shared_at(&bob, 10)), (first, first));
+
+    owner.put(&mut s, 10, b"edited", &[HOME]);
+    bob.sync(&s);
+    assert_eq!((shared_at(&owner, 10), shared_at(&bob, 10)), (first, first));
+    bob.restart();
+    assert_eq!(shared_at(&bob, 10), first);
+
+    // Taken out, its place is still known, for the line that says so.
+    owner.put(&mut s, 10, b"edited", &[]);
+    bob.sync(&s);
+    assert_eq!((shared_at(&owner, 10), shared_at(&bob, 10)), (first, first));
+
+    owner.put(&mut s, 10, b"edited", &[HOME]);
+    bob.sync(&s);
+    assert!(owner.now > first);
+    assert_eq!((shared_at(&owner, 10), shared_at(&bob, 10)), (owner.now, owner.now));
+}
+
+#[test]
+fn an_item_sealed_again_by_the_move_keeps_its_old_time() {
+    let (mut s, mut owner, mut bob) = pair();
+    let mut draft = owner.draft(11, b"old", &[HOME]);
+    (draft.created_at_ms, draft.updated_at_ms) = (1_000, 5_000);
+    let entry = owner.vault.seal(&draft, NOW).unwrap().entry;
+    assert_eq!(s.push(user(1), &entry), Ok(Pushed::Accepted));
+    owner.accepted(&entry);
+    bob.sync(&s);
+    assert_eq!((shared_at(&owner, 11), shared_at(&bob, 11)), (5_000, 5_000));
+}
+
+#[test]
+fn rows_saved_before_the_time_was_kept_get_it_from_the_record() {
+    let (_, _, mut bob) = pair();
+    let at = shared_at(&bob, 10);
+    let field = format!("\"shared_at\":{at},");
+    let with: Vec<_> = bob.saved.0.values_mut().filter(|row| row.contains(&field)).collect();
+    assert_eq!(with.len(), 1);
+    for row in with {
+        *row = row.replace(&field, "");
+    }
+    bob.restart();
+    assert_eq!(shared_at(&bob, 10), at);
+}
+
 #[test]
 fn a_departure_brings_a_new_key_and_old_items_stay_readable() {
     let (mut s, mut owner, mut bob, mut carol) = trio(OPEN);

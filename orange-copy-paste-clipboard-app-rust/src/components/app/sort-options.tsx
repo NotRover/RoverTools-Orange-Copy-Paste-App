@@ -1,23 +1,18 @@
-import React from "react";
+import type React from "react";
 import type { ClipboardEntry } from "../../types";
 import { filePaths, htmlPlainText } from "../../types";
-import {
-  SortNewestIcon,
-  SortOldestIcon,
-  SortAZIcon,
-  SortZAIcon,
-  SortTypeIcon,
-} from "../icons";
+import { ArrowUpIcon, ArrowDownIcon, SortAZIcon, SortZAIcon, SquaresIcon } from "../icons";
+import type { IconProps } from "../../materialIcon";
 import { secretTitle } from "../entry-types/SecretContent";
 
 export type SortMode = "newest" | "oldest" | "a-z" | "z-a" | "type";
 
-export const SORT_OPTIONS: { id: SortMode; label: string; icon: React.ReactNode }[] = [
-  { id: "newest", label: "Newest", icon: <SortNewestIcon /> },
-  { id: "oldest", label: "Oldest", icon: <SortOldestIcon /> },
-  { id: "a-z", label: "A to Z", icon: <SortAZIcon /> },
-  { id: "z-a", label: "Z to A", icon: <SortZAIcon /> },
-  { id: "type", label: "Type", icon: <SortTypeIcon /> },
+export const SORT_OPTIONS: { id: SortMode; label: string; Icon: React.FC<IconProps> }[] = [
+  { id: "newest", label: "Newest", Icon: ArrowUpIcon },
+  { id: "oldest", label: "Oldest", Icon: ArrowDownIcon },
+  { id: "a-z", label: "A to Z", Icon: SortAZIcon },
+  { id: "z-a", label: "Z to A", Icon: SortZAIcon },
+  { id: "type", label: "Type", Icon: SquaresIcon },
 ];
 
 export const isSortMode = (v: unknown): v is SortMode =>

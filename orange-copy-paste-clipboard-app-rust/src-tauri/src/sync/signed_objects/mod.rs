@@ -41,7 +41,7 @@ pub use identity::{
     VerifiedBundle, BUNDLE_LEN,
 };
 pub use item::{
-    seal_blob, seal_item, seal_tombstone, BlobRef, ContentKey, EntryType, Freshness, ItemDraft,
+    peek_updated_at, seal_blob, seal_item, seal_tombstone, BlobRef, ContentKey, EntryType, Freshness, ItemDraft,
     ItemHeader, ItemId, ItemKind, ItemMark, ItemRef, OpenedItem, SealedItem, TombstoneDraft,
     VerifiedItem, MAX_BLOB_LEN, MAX_CONTENT_LEN, MAX_METADATA_LEN,
 };

@@ -12,11 +12,11 @@
      part of the screen behind it. Rows lift off this on hover instead. */
   background: var(--bg);
   border: 1px solid var(--border-light);
-  border-radius: var(--radius);
+  border-radius: var(--radius-xlarge);
   box-shadow: var(--shadow);
   overflow: hidden;
   transform-origin: bottom left;
-  animation: ntf-pop 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: ntf-pop var(--speed-fast) var(--ease-out);
 }
 
 @keyframes ntf-pop {
@@ -43,8 +43,8 @@
 }
 
 .ntf-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text);
 }
 
@@ -52,20 +52,6 @@
   display: flex;
   align-items: center;
   gap: 10px;
-}
-
-.ntf-link {
-  border: none;
-  background: transparent;
-  padding: 0;
-  font-size: 11px;
-  color: var(--text-secondary);
-  cursor: pointer;
-  transition: color 0.12s ease;
-}
-
-.ntf-link:hover {
-  color: var(--accent);
 }
 
 /* Filter chips */
@@ -87,12 +73,12 @@
   gap: 4px;
   padding: 3px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-small);
   cursor: pointer;
-  transition: all 0.12s ease;
+  transition: all var(--speed-fast) ease;
 }
 
 .ntf-chip:hover {
@@ -107,30 +93,31 @@
 }
 
 .ntf-chip-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
 /* List */
 
 .ntf-list {
-  overflow-y: auto;
+  overflow: hidden auto;
   flex: 1;
+  /* The scrollbar's own space makes up the rest of the right side. */
+  scrollbar-gutter: stable;
+  padding: 0 2px 8px 8px;
 }
 
 .ntf-day {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 16px 12px 7px;
+  padding: 13px 4px 6px;
   /* The panel's own ground, not a tinted band: it reads as bare text while
      still being opaque, which sticky needs - rows scroll underneath it. */
   background: var(--bg);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.4px;
-  text-transform: uppercase;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   color: var(--accent);
 }
 
@@ -140,22 +127,47 @@
   padding-top: 9px;
 }
 
-/* Flat rows separated by a rule. Cards with gaps between them were tried and
-   read as too busy at this width. */
+/* One tile per row, a hair apart. The outer corners are rounder than the inner
+   ones, so the rows of a day read as one block. */
 .ntf-row {
+  --tile: color-mix(in srgb, var(--text) 4%, var(--bg));
   position: relative;
   display: flex;
-  gap: 10px;
-  padding: 11px 12px;
-  border-bottom: 1px solid var(--border);
+  padding: 10px 10px 10px 12px;
+  border-radius: var(--radius-tiny);
+  background: var(--tile);
+  overflow: hidden;
+  transition: background var(--speed-fast) ease;
+}
+
+[data-theme="light"] .ntf-row { --tile: color-mix(in srgb, var(--text) 2%, var(--bg)); }
+
+/* Unread rows are raised; read ones sink into the panel. */
+.ntf-row.ntf-row.unread {
+  --tile: var(--surface-raised);
+}
+
+.ntf-row + .ntf-row {
+  margin-top: 2px;
+}
+
+.ntf-day + .ntf-row {
+  border-top-left-radius: var(--radius-tile);
+  border-top-right-radius: var(--radius-tile);
 }
 
 .ntf-row:last-child {
-  border-bottom: none;
+  border-bottom-left-radius: var(--radius-tile);
+  border-bottom-right-radius: var(--radius-tile);
 }
 
 .ntf-row:hover {
-  background: var(--surface);
+  background: color-mix(in srgb, var(--text) 8%, var(--tile));
+}
+
+/* Stronger, as the light panel is itself a pale grey the tile would vanish into. */
+[data-theme="light"] .ntf-row:hover {
+  background: color-mix(in srgb, var(--text) 12%, var(--tile));
 }
 
 /* Rows that lead somewhere. Not every row does - a sync warning has nowhere to
@@ -164,77 +176,74 @@
   cursor: pointer;
 }
 
-/* Unread: a tinted ground plus an accent rail, so the state survives the hover
-   background as well as a screenshot in either theme. */
-.ntf-row.unread {
-  background: var(--accent-dim);
-}
-
-.ntf-row.unread::before {
-  content: "";
+/* Sits where the row's buttons appear, and gives way to them. */
+.ntf-dot {
   position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
+  top: 14px;
+  right: 12px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
   background: var(--accent);
+  transition: opacity var(--speed-fast) ease;
 }
 
-/* The tint alone is easy to miss in a long feed, so the title carries the state
-   too. Read rows stay at the default weight, which is what makes the two
-   distinguishable at a glance. */
+.ntf-row:hover .ntf-dot,
+.ntf-row:focus-within .ntf-dot {
+  opacity: 0;
+}
+
+/* The tile alone is easy to miss in a long feed, so the title carries the state
+   too: bold and bright, where a read one is regular and gray. */
 .ntf-row.unread .ntf-row-title {
-  font-weight: 600;
+  color: var(--text);
+  font-weight: var(--weight-strong);
 }
 
+/* A large icon cut off by the tile's bottom corner. Coloured by topic, read or
+   not: the tile stays plain and the dot says unread. Material palette, shade 800
+   on dark (purple 600, as its 800 is lost there) and 400 on light. Solid shades:
+   fading one turns it muddy. */
 .ntf-glyph {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border-radius: var(--radius-xs);
+  position: absolute;
+  right: 4px;
+  bottom: -9px;
   display: flex;
-  align-items: center;
-  justify-content: center;
+  color: #616161;
+  pointer-events: none;
 }
 
-.ntf-glyph--accent {
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-}
+.ntf-glyph--invite,
+.ntf-glyph--sync { color: #d84315; }
+.ntf-glyph--group { color: #2e7d32; }
+.ntf-glyph--news { color: #8e24aa; }
+.ntf-glyph--danger { color: #c62828; }
 
-.ntf-glyph--good {
-  background: rgba(34, 197, 94, 0.13);
-  color: var(--success);
-}
-
-.ntf-glyph--warn {
-  background: rgba(245, 158, 11, 0.15);
-  color: #f59e0b;
-}
-
-.ntf-glyph--plain {
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-}
+[data-theme="light"] .ntf-glyph { color: #9e9e9e; }
+[data-theme="light"] .ntf-glyph--invite,
+[data-theme="light"] .ntf-glyph--sync { color: #ff7043; }
+[data-theme="light"] .ntf-glyph--group { color: #66bb6a; }
+[data-theme="light"] .ntf-glyph--news { color: #ab47bc; }
+[data-theme="light"] .ntf-glyph--danger { color: #ef5350; }
 
 .ntf-body {
   flex: 1;
   min-width: 0;
-  /* Keeps the text clear of the dismiss button, which is pinned to the corner
-     rather than taking a column of its own. */
-  padding-right: 18px;
+  /* Keeps the text clear of the icon and the dismiss button, which are pinned to
+     the corners rather than taking a column of their own. */
+  padding-right: 52px;
 }
 
 .ntf-row-title {
-  font-size: 12px;
+  font-size: var(--font-regular);
   line-height: 1.45;
-  color: var(--text);
+  color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 
 .ntf-row-sub {
   margin-top: 2px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.45;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -245,18 +254,18 @@
   align-items: center;
   gap: 6px;
   margin-top: 3px;
-  font-size: 10px;
-  color: var(--text-muted);
+  font-size: var(--font-small);
+  color: var(--text-secondary);
 }
 
 /* Outcome of a notification that can no longer be acted on. */
 .ntf-resolved {
   padding: 1px 6px;
-  border-radius: 999px;
+  border-radius: var(--radius-full);
   background: var(--surface-hover);
   border: 1px solid var(--border);
   color: var(--text-secondary);
-  font-size: 10px;
+  font-size: var(--font-small);
 }
 
 .ntf-actions {
@@ -269,94 +278,38 @@
   margin: 8px 0 0;
   padding: 5px 7px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
   background: var(--surface-hover);
-  font-size: 10.5px;
+  font-size: var(--font-note);
   line-height: 1.4;
   color: var(--text-secondary);
-}
-
-.ntf-btn {
-  padding: 4px 11px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.ntf-btn:hover:not(:disabled) {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.ntf-btn--primary {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.ntf-btn--primary:hover:not(:disabled) {
-  background: var(--accent-hover);
-  border-color: var(--accent-hover);
-  color: #fff;
-}
-
-.ntf-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
 }
 
 /* Dismiss - pinned to the row's top right corner, revealed on hover but always
    reachable by keyboard. Out of the flex flow so it stays put whether the row is
    one line or has a body and buttons under it. */
-.ntf-dismiss {
+/* The row's own buttons, side by side in its top corner. */
+.ntf-corner-btn {
   position: absolute;
   top: 6px;
   right: 6px;
-  width: 20px;
-  height: 20px;
-  border: none;
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-muted);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
   opacity: 0;
-  transition: all 0.12s ease;
 }
 
-.ntf-row:hover .ntf-dismiss,
-.ntf-dismiss:focus-visible {
+.ntf-row:hover .ntf-corner-btn,
+.ntf-corner-btn:focus-visible {
   opacity: 1;
 }
 
-.ntf-dismiss:hover {
-  background: var(--danger-dim);
-  color: var(--danger);
+.ntf-mark-read {
+  right: 28px;
 }
 
 /* Show more - the feed pages in rather than rendering every row at once. */
 
 .ntf-more {
   width: 100%;
-  padding: 9px 12px;
-  border: none;
-  border-top: 1px solid var(--border);
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.12s ease;
-}
-
-.ntf-more:hover {
-  background: var(--surface);
-  color: var(--accent);
+  margin-top: 8px;
 }
 
 /* Empty state */
@@ -369,14 +322,14 @@
 
 .ntf-empty-title {
   margin-top: 10px;
-  font-size: 12px;
-  font-weight: 600;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .ntf-empty-body {
   margin-top: 3px;
-  font-size: 11px;
+  font-size: var(--font-note);
   line-height: 1.5;
   color: var(--text-muted);
 }

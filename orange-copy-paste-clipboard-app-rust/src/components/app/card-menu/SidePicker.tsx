@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { PlusIcon, SearchIcon } from "../../icons";
+import { MenuItem } from "../../../design/Menu";
+import "./CardMenu.css";
 
 export interface PickerRow {
   key: string;
@@ -8,6 +10,8 @@ export interface PickerRow {
   active: boolean;
   /** Drawn before the name: a label's dot, a group's tile. */
   mark: React.ReactNode;
+  /** The color it is drawn in while it is on. */
+  hue?: string;
   /** Drawn after the name. */
   extra?: React.ReactNode;
   tooltip?: string;
@@ -58,7 +62,7 @@ export const SidePicker: React.FC<SidePickerProps> = ({
 
   useEffect(() => {
     listRef.current
-      ?.querySelector(".card-menu-pick--cursor")
+      ?.querySelector(".ui-menu-item--at")
       ?.scrollIntoView({ block: "nearest" });
   }, [cursor]);
 
@@ -88,9 +92,9 @@ export const SidePicker: React.FC<SidePickerProps> = ({
   };
 
   return (
-    <div onKeyDown={handleKeyDown}>
-      <div className="card-menu-search">
-        <SearchIcon size={12} />
+    <div className="card-menu-picker" onKeyDown={handleKeyDown}>
+      <div className="ui-menu-search">
+        <SearchIcon />
         <input
           ref={inputRef}
           type="text"
@@ -106,30 +110,27 @@ export const SidePicker: React.FC<SidePickerProps> = ({
       </div>
       <div ref={listRef} className="card-menu-picks" role="group" aria-label={label}>
         {shown.map((row, i) => (
-          <button
+          <MenuItem
             key={row.key}
-            className={`card-menu-pick${row.active ? " card-menu-pick--active" : ""}${cursor === i ? " card-menu-pick--cursor" : ""}`}
-            aria-pressed={row.active}
+            icon={row.mark}
+            on={row.active}
+            hue={row.hue}
+            at={cursor === i}
+            end={row.extra}
             data-tooltip={row.tooltip}
             data-tooltip-pos={row.tooltip ? "left" : undefined}
             onClick={row.onPick}
           >
-            {row.mark}
-            <span className="card-menu-pick-name">{row.name}</span>
-            {row.extra}
-          </button>
+            {row.name}
+          </MenuItem>
         ))}
         {canAdd && (
-          <button
-            className={`card-menu-pick${cursor === shown.length ? " card-menu-pick--cursor" : ""}`}
-            onClick={add}
-          >
-            <PlusIcon size={12} />
-            <span className="card-menu-pick-name">Add "{typed}"</span>
-          </button>
+          <MenuItem icon={<PlusIcon />} at={cursor === shown.length} onClick={add}>
+            Add "{typed}"
+          </MenuItem>
         )}
         {shown.length === 0 && !canAdd && (
-          <p className="card-menu-pick-note">
+          <p className="ui-menu-note">
             {typed ? (problem ?? "No match") : emptyText}
           </p>
         )}

@@ -1,16 +1,9 @@
-/*  Settings screen — shared screen shell + section-group system.
-    AccountScreen.tsx imports this file for the .settings-screen scroll shell
-    and the shared scr-* page-header / card variables. */
+/*  Settings screen — shared screen shell, and its section list.
+    Rows, buttons and fields come from src/design.
+    AccountScreen.tsx and GuideScreen.tsx import this file for the .settings-screen
+    scroll shell and its two columns. */
 
 .settings-screen {
-  /* Brighter CTA accent for primary auth actions only (global --accent
-     #ff3e1c reads muted on large filled buttons in the dark theme). */
-  --cta: #ff5535;
-  --cta-hover: #ff6b4d;
-  /* Flat theme surfaces — same contrast language as the rest of the app. */
-  --card-bg: var(--surface);
-  --card-shadow: none;
-
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -24,331 +17,158 @@
   margin: 0 8px;
 }
 
-[data-theme="light"] .settings-screen {
-  --cta: var(--accent);
-  --cta-hover: var(--accent-hover);
-}
-
-/* A centered content column, with the table of contents in the right gutter.
-
-   The column has the same width and centering as the Account screen's
-   (.acct-inner), so the two screens line up. The gutters share whatever is
-   left; the right one never drops under the list's width, so on a window
-   too narrow for equal gutters the column sits a little left of center
-   rather than the list being clipped. The column is capped because a
-   description at 11px passes 75 characters a line at about 560px, and the
-   readability studies put comfortable reading at 50-75; a wider column
-   reads worse, not better. */
+/* Two panes: the list of sections, which stays put, and the page beside it. On Account,
+   the profile and its rows, in the same widths. */
 
 .settings-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 620px) minmax(180px, 1fr);
-  column-gap: 22px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  column-gap: 26px;
   width: 100%;
+  /* Past this a switch is too far from its label to follow across. */
+  max-width: 1066px;
+  margin: 0 auto;
   align-items: start;
 }
 
-/* Where a section stops when the list scrolls to it. */
-.set-section {
-  scroll-margin-top: 26px;
-}
-
 .settings-inner {
-  /* Both in row 1: the list comes first in the DOM at column 3, and without
-     this the content would auto-flow to a second row under it. */
-  grid-column: 2;
-  grid-row: 1;
-  width: 100%;
   min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 22px;
 }
 
-/* ── Page list and search ─────────────────────────────────────── */
+/* ── Section list and search ──────────────────────────────────── */
 
 .set-nav {
-  grid-column: 3;
-  grid-row: 1;
-  width: 180px;
   position: sticky;
   top: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  /* Lines up the search box with the page title. */
-  padding-top: 24px;
-}
-
-.set-nav-search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 0 9px;
-  height: 30px;
-  color: var(--text-muted);
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  transition: border-color 0.12s ease, box-shadow 0.12s ease;
-}
-
-.set-nav-search:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
-}
-
-.set-nav-search svg {
-  flex-shrink: 0;
-}
-
-.set-nav-search input {
-  flex: 1;
-  min-width: 0;
-  font-family: inherit;
-  font-size: 12px;
-  color: var(--text);
-  background: transparent;
-  border: none;
-  outline: none;
-  padding: 0;
-}
-
-.set-nav-search input::placeholder {
-  color: var(--text-muted);
-}
-
-.set-nav-search input::-webkit-search-cancel-button {
-  display: none;
-}
-
-.set-nav-clear {
-  display: flex;
-  align-items: center;
-  padding: 2px;
-  color: var(--text-muted);
-  background: transparent;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-}
-
-.set-nav-clear:hover {
-  color: var(--text);
-  background: var(--surface-hover);
+  gap: 12px;
 }
 
 .set-nav-list {
   display: flex;
   flex-direction: column;
-  gap: 1px;
-  transition: opacity 0.12s ease;
-}
-
-.set-nav-list--dim {
-  opacity: 0.55;
+  gap: 3px;
 }
 
 .set-nav-item {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 6px 9px;
+  gap: 12px;
+  height: var(--control-xlarge);
+  padding: 0 14px;
   font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   text-align: left;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   background: transparent;
-  border: 1px solid transparent;
-  border-radius: var(--radius-xs);
+  border: none;
+  border-radius: var(--radius-large);
   cursor: pointer;
   outline: none;
   transition:
-    color 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease;
-}
-
-/* The same asterisk, in the top-right corner of an entry whose section
-   holds a changed setting. */
-.set-nav-item {
-  position: relative;
-}
-
-.set-nav-mark {
-  position: absolute;
-  /* The asterisk's ink sits at the top of its box, so the top offset is
-     smaller than the right one for the ink to sit the same distance from
-     both edges. */
-  top: 3px;
-  right: 5px;
-  color: #f59e0b;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1;
+    color var(--speed-regular) ease-out,
+    background var(--speed-regular) ease-out;
 }
 
 .set-nav-item svg {
   flex-shrink: 0;
-  color: var(--text-muted);
-  transition: color 0.12s ease;
 }
 
 .set-nav-item:hover {
-  color: var(--text-secondary);
-  background: var(--surface-hover);
+  color: var(--text);
+  background: var(--surface);
 }
 
 .set-nav-item:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 
+/* The same solid orange as the open button in the sidebar. */
 .set-nav-item.active {
-  color: var(--text);
-  background: var(--surface);
-  border-color: var(--border);
+  color: var(--accent-ink);
+  background: var(--accent);
 }
 
-.set-nav-item.active svg {
-  color: var(--accent);
+/* The same asterisk as on a changed row, for a section that holds one. */
+.set-nav-mark {
+  margin-left: auto;
+  color: var(--amber);
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+  /* The ink sits at the top of its box. */
+  transform: translateY(3px);
+}
+
+.set-nav-item.active .set-nav-mark {
+  color: inherit;
+}
+
+/* The window can be as narrow as 640px. */
+@media (max-width: 760px) {
+  .settings-layout {
+    grid-template-columns: 200px minmax(0, 1fr);
+    column-gap: 14px;
+  }
+
+  .set-nav-item {
+    gap: 8px;
+    padding: 0 10px;
+    font-size: var(--font-large);
+  }
 }
 
 /* ── Search results ───────────────────────────────────────────── */
 
-/* A row the query does not match, and any group or section left empty. */
-.set-row[data-hidden="true"] {
+/* A row the query does not match, and any block or section left empty. */
+.ui-row[data-hidden="true"],
+.settings-layout--search :is(.ui-block, .set-section):not(:has(.ui-row:not([data-hidden="true"]))) {
   display: none;
 }
 
-/* A row's divider separates it from the row above. With that row hidden by
-   the search, the first row left showing would draw it along the card's top
-   edge, so only a row with a shown row before it keeps one. */
-.settings-layout--search .set-group > .set-row:not([data-hidden="true"]) {
-  border-top: none;
+/* Every matching section shows at once, so its name steps down to a heading. */
+.settings-layout--search .settings-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
 }
 
-.settings-layout--search
-  .set-group
-  > .set-row:not([data-hidden="true"])
-  ~ .set-row:not([data-hidden="true"]) {
-  border-top: 1px solid var(--border);
-}
-
-.settings-layout--search .set-group:not(:has(.set-row:not([data-hidden="true"]))),
-.settings-layout--search .set-section:not(:has(.set-row:not([data-hidden="true"]))) {
-  display: none;
+.settings-layout--search .set-section-name {
+  font-size: var(--font-xlarge);
 }
 
 /* Shown only once every section has gone. */
 .set-search-empty {
   display: none;
-  margin: 0;
-  font-size: 12.5px;
-  color: var(--text-muted);
+  margin: 8px 0;
+  font-size: var(--font-xlarge);
+  color: var(--text-secondary);
 }
 
-.settings-layout--search .settings-inner:not(:has(.set-row:not([data-hidden="true"]))) .set-search-empty {
+.settings-layout--search .settings-inner:not(:has(.ui-row:not([data-hidden="true"]))) .set-search-empty {
   display: block;
 }
 
-/* A narrow window stacks the list above the content as a row of chips. The
-   window's minimum is 640px, so the list is never hidden outright. */
-@media (max-width: 760px) {
-  .settings-layout {
-    grid-template-columns: minmax(0, 620px);
-    justify-content: center;
-  }
-
-  .set-nav {
-    grid-column: 1;
-    grid-row: 1;
-    position: static;
-    padding-top: 0;
-    width: 100%;
-  }
-
-  .settings-inner {
-    grid-column: 1;
-    grid-row: 2;
-  }
-
-  .set-nav-list {
-    flex-direction: row;
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-}
-
-/* ── Page header (shared: scr-*) ───────────────────────────────── */
-
-.scr-head {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--border);
-}
-
-.scr-eyebrow {
-  font-size: 10px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.09em;
-  color: var(--accent);
-}
-
-.scr-title {
-  margin: 0;
-  font-size: 19px;
-  font-weight: 650;
-  letter-spacing: -0.3px;
-  color: var(--text);
-}
-
-.scr-subtitle {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-/* ── Sections: title outside, grouped rows in one surface box ──── */
+/* ── A page: its name, then blocks of joined tiles ─────────────── */
 
 .set-section {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  animation: setSectionIn 0.26s ease both;
-  /* The animation below animates `transform`, and `both` keeps its last frame
-     applied forever - so every section is permanently a stacking context. That
-     traps an open dropdown inside its own section no matter how high its
-     z-index goes, and the next section paints over it. Positioning the section
-     lets the rule below lift the whole section instead. */
-  position: relative;
+  gap: 20px;
+  animation: setSectionIn var(--speed-regular) ease-out backwards;
 }
 
-/* Only while a select is open, so the sections otherwise keep document order. */
-.set-section:has(.settings-select-wrap.open) {
-  z-index: 5;
+.set-section[hidden] {
+  display: none;
 }
-
-.set-section:nth-child(3) { animation-delay: 0.03s; }
-.set-section:nth-child(4) { animation-delay: 0.06s; }
-.set-section:nth-child(5) { animation-delay: 0.09s; }
-.set-section:nth-child(6) { animation-delay: 0.12s; }
-.set-section:nth-child(7) { animation-delay: 0.15s; }
-.set-section:nth-child(8) { animation-delay: 0.18s; }
 
 @keyframes setSectionIn {
   from {
     opacity: 0;
     transform: translateY(5px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -358,302 +178,31 @@
   }
 }
 
-.set-section-head {
+.set-section-name {
+  /* Level with the search box. */
+  margin: 0 0 -4px;
+  min-height: 42px;
   display: flex;
   align-items: center;
-  gap: 8px;
-}
-
-.set-section-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
-  color: var(--accent);
-  background: var(--accent-dim);
-  flex-shrink: 0;
-}
-
-.set-section-title {
-  margin: 0;
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: -0.1px;
-  color: var(--text-secondary);
-}
-
-/* The grouped rows box — flat surface, exactly like the old rows. */
-
-.set-group {
-  display: flex;
-  flex-direction: column;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
-}
-
-.set-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 11px 14px;
-  border-top: 1px solid var(--border);
-}
-
-.set-group > .set-row:first-child {
-  border-top: none;
-}
-
-.set-row--stack {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 0;
-}
-
-.set-row-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.set-row-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.set-row-label {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--font-title);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.3px;
   color: var(--text);
 }
 
-.set-row-desc {
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.4;
+.settings-layout--search .set-section-name {
+  min-height: 0;
 }
 
-/* A line under a row's description that needs the user's attention. */
-.set-row-desc--warn {
-  color: #f59e0b;
-}
-
-/* The asterisk after a label whose setting is not at its default. */
-.set-mark {
-  margin-left: 3px;
-  color: #f59e0b;
-  font-weight: 700;
-  line-height: 1;
-}
-
-/* ── Select ────────────────────────────────────────────────────── */
-
-.settings-select-wrap {
-  position: relative;
-  flex-shrink: 0;
-}
-
-.settings-select-trigger {
+/* One button per sound. */
+.set-tests {
   display: flex;
-  align-items: center;
-  gap: 8px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 5px 10px;
-  cursor: pointer;
-  outline: none;
-  transition: border-color 0.12s ease;
-  min-width: 52px;
-  justify-content: space-between;
-}
-
-.settings-select-trigger:hover {
-  border-color: var(--border-light);
-}
-
-.settings-select-trigger:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
-}
-
-.settings-select-wrap.open .settings-select-trigger {
-  border-color: var(--accent);
-}
-
-.settings-select-chevron {
-  color: var(--text-muted);
-  flex-shrink: 0;
-  transition: transform 0.15s ease;
-}
-
-.settings-select-wrap.open .settings-select-chevron {
-  transform: rotate(180deg);
-  color: var(--accent);
-}
-
-.settings-select-list {
-  position: absolute;
-  right: 0;
-  top: calc(100% + 4px);
-  min-width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  box-shadow: var(--shadow);
-  display: flex;
-  flex-direction: column;
-  padding: 3px;
-  gap: 1px;
-  z-index: 100;
-  max-height: 230px;
-  overflow-y: auto;
-  animation: selectFadeIn 0.1s ease;
-}
-
-@keyframes selectFadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.settings-select-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  border: none;
-  border-radius: 5px;
-  padding: 5px 9px;
-  cursor: pointer;
-  text-align: left;
-  transition:
-    background 0.1s ease,
-    color 0.1s ease;
-  white-space: nowrap;
-}
-
-.settings-select-option:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-
-.settings-select-option.active {
-  color: var(--accent);
-  background: var(--accent-dim);
-}
-
-/* ── Toggle switch ─────────────────────────────────────────────── */
-
-.settings-toggle {
-  position: relative;
-  flex-shrink: 0;
-  width: 37px;
-  height: 21px;
-  border-radius: 11px;
-  border: 1px solid var(--border);
-  background: var(--surface-hover);
-  cursor: pointer;
-  padding: 0;
-  transition:
-    background 0.18s ease,
-    border-color 0.18s ease;
-}
-
-.settings-toggle:hover {
-  border-color: var(--border-light);
-}
-
-.settings-toggle:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--accent-dim-strong);
-}
-
-.settings-toggle:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.settings-toggle:disabled:hover {
-  border-color: var(--border);
-}
-
-.settings-toggle.active {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.settings-toggle-knob {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transition:
-    transform 0.18s cubic-bezier(0.4, 0, 0.2, 1),
-    background 0.18s ease;
-}
-
-.settings-toggle.active .settings-toggle-knob {
-  transform: translateX(16px);
-  background: #fff;
-}
-
-/* ── Action button ─────────────────────────────────────────────── */
-
-.settings-action-btn {
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 6px;
-  flex-shrink: 0;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 6px 12px;
-  cursor: pointer;
-  outline: none;
-  transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
 }
 
-.settings-action-btn:hover {
-  border-color: var(--border-light);
-  background: var(--surface);
-}
-
-.settings-action-btn:focus-visible {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
-}
-
-/* Shortcut recorder: the keys as chips; click to record a new combo. */
+/* Shortcut recorder: the keys as chips, and a word that says they can be changed. */
 .set-shortcut-wrap {
   display: flex;
   align-items: center;
@@ -666,161 +215,73 @@
   align-items: center;
   gap: 4px;
   min-width: 96px;
-  min-height: 30px;
-  justify-content: center;
+  min-height: 36px;
+  justify-content: flex-end;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--font-large);
   color: var(--text);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 4px 8px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-regular);
+  padding: 4px;
+  /* The keys end where the switches above and below do. */
+  margin-right: -4px;
   cursor: pointer;
   outline: none;
-  transition: border-color 0.12s ease;
 }
 
-.set-shortcut:hover:not(:disabled) {
-  border-color: var(--border-light);
+.set-shortcut:hover:not(:disabled) :is(.set-shortcut-key, .set-shortcut-change) {
+  background: var(--fill-hover);
 }
+
+/* Says that the keys are the user's to change. */
+.set-shortcut-change {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-regular);
+  margin-left: 6px;
+  padding: 0 11px 0 9px;
+  color: var(--text);
+  background: var(--fill);
+  border-radius: var(--radius-regular);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  transition: background var(--speed-fast) ease;
+}
+
+.set-shortcut-change svg { color: var(--text-secondary); }
 
 .set-shortcut:focus-visible,
 .set-shortcut.recording {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
+  box-shadow: var(--focus-ring);
 }
 
-.set-shortcut:disabled,
-.set-shortcut-wrap .settings-action-btn:disabled {
+.set-shortcut.recording {
+  justify-content: center;
+}
+
+.set-shortcut:disabled {
   opacity: 0.45;
   cursor: default;
 }
 
 .set-shortcut-key {
-  padding: 1px 6px;
-  background: var(--bg);
-  border: 1px solid var(--border-light);
-  border-bottom-width: 2px;
-  border-radius: 5px;
-  font-size: 11px;
+  padding: 4px 9px;
+  background: var(--fill);
+  border-radius: var(--radius-small);
+  font-size: var(--font-regular);
+  line-height: 18px;
   font-family: inherit;
-  font-weight: 600;
-  color: var(--text-secondary);
+  font-weight: var(--weight-strong);
+  color: var(--text);
   white-space: nowrap;
+  transition: background var(--speed-fast) ease;
 }
 
 .set-shortcut-prompt {
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.settings-action-btn svg {
-  color: var(--text-muted);
-}
-
-/* ── Child checkboxes (notification types) ─────────────────────── */
-
-.set-child-checks {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 10px -14px -11px;
-  padding: 12px 14px;
-  border-top: 1px solid var(--border);
-  background: var(--bg);
-  border-bottom-left-radius: var(--radius);
-  border-bottom-right-radius: var(--radius);
-  overflow: hidden;
-  animation: slideDown 0.22s ease;
-}
-
-@keyframes slideDown {
-  from {
-    opacity: 0;
-    max-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-  to {
-    opacity: 1;
-    max-height: 280px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-  }
-}
-
-.set-child-checks.closing {
-  animation: slideUp 0.18s ease forwards;
-}
-
-@keyframes slideUp {
-  from {
-    opacity: 1;
-    max-height: 280px;
-    padding-top: 12px;
-    padding-bottom: 12px;
-  }
-  to {
-    opacity: 0;
-    max-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-  }
-}
-
-.settings-checkbox-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.settings-checkbox {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 4px;
-  border: 1.5px solid var(--border-light);
-  background: var(--surface-hover);
-  flex-shrink: 0;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.settings-checkbox:hover {
-  border-color: var(--accent);
-}
-
-.settings-checkbox.checked {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.settings-checkbox-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-  flex: 1;
-}
-
-.settings-checkbox-label {
-  font-size: 12px;
-  color: var(--text);
-  font-weight: 500;
-  letter-spacing: 0.01em;
-}
-
-.settings-checkbox-desc {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  line-height: 1.35;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
 }
 
 /* ── Update release notes ─────────────────────────────────────────────
@@ -833,14 +294,13 @@
   max-height: 160px;
   overflow-y: auto;
   padding: 10px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm, 10px);
-  background: var(--bg-subtle);
+  border-radius: var(--radius-large);
+  background: var(--bg);
 }
 
 .set-update-lead {
   margin: 0 0 9px;
-  font-size: 11.5px;
+  font-size: var(--font-large);
   line-height: 1.6;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -853,8 +313,8 @@
 .set-update-section {
   display: block;
   margin-bottom: 3px;
-  font-size: 9.5px;
-  font-weight: 600;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
   letter-spacing: 0.07em;
   text-transform: uppercase;
   color: var(--text-muted);
@@ -869,7 +329,7 @@
 .set-update-list li {
   position: relative;
   padding-left: 13px;
-  font-size: 11.5px;
+  font-size: var(--font-large);
   line-height: 1.7;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
@@ -884,47 +344,3 @@
   height: 1px;
   background: var(--text-muted);
 }
-
-/* ── Cue previews ─────────────────────────────────────────────────────
-   Small pills on the right of the test row, one per cue a user cannot
-   trigger from this screen. They wrap rather than squeeze on a narrow
-   window, so the row grows instead of the labels shrinking. */
-.set-cue-tests {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.set-cue-test {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  /* Squircle: a large radius reads as a pill at this height, so the corner
-     shape does the work. `corner-shape` is ignored where it is unsupported and
-     the plain radius stands in. */
-  border-radius: 11px;
-  corner-shape: squircle;
-  border: 1px solid var(--border-light);
-  background: var(--surface-hover);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease,
-    color 0.15s ease;
-}
-
-.set-cue-test:hover {
-  background: var(--accent-dim);
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.set-cue-test:active {
-  transform: scale(0.96);
-}
-

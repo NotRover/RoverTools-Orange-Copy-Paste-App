@@ -2,31 +2,30 @@ import React from "react";
 import type { ClipboardEntry } from "../../../../types";
 import {
   deriveDisplayKind,
-  fileNameFromPath,
   filePaths,
   htmlPlainText,
-  imageDisplayName,
   timeAgo,
   truncateText,
 } from "../../../../types";
 import { imageStyle, type ImageSize } from "../../../../hooks/useImageSizes";
-import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
+import { TYPE_LABELS, TypeIcon } from "../../../entry-types/EntryTypePill";
+import { FileRows, TextContent } from "./CardContent";
 import "./EntryCard.css";
 
-function textOf(entry: ClipboardEntry): string {
+const Content: React.FC<{ entry: ClipboardEntry }> = ({ entry }) => {
   // A secret never shows here: this card has no bars to cover it with.
-  if (entry.secret) return "";
+  if (entry.secret) return <p className="card-text" />;
   switch (entry.type) {
     case "image":
-      return imageDisplayName(entry);
+      return null;
     case "html":
-      return truncateText(htmlPlainText(entry.content), 160);
+      return <p className="card-text">{truncateText(htmlPlainText(entry.content), 160)}</p>;
     case "file":
-      return filePaths(entry.content).slice(0, 3).map(fileNameFromPath).join("\n");
+      return <FileRows paths={filePaths(entry.content)} />;
     default:
-      return truncateText(entry.content, 160);
+      return <TextContent text={entry.content} shown={truncateText(entry.content, 160)} />;
   }
-}
+};
 
 /**
  * An EntryCard to look at and nothing more, for while the list moves too fast
@@ -46,17 +45,13 @@ export const MovingCard = React.memo<{
         </div>
       )}
       <div className="card-body">
-        <p
-          className={`card-text${entry.type === "image" ? " card-text--image-name" : ""}`}
-        >
-          {textOf(entry)}
-        </p>
+        <Content entry={entry} />
         <div className="card-footer">
           <div className="card-chips">
             <span
               className={`card-type-chip card-type-chip--${entry.secret ? "secret" : kind}`}
             >
-              {!entry.secret && TYPE_ICONS[kind]}
+              <TypeIcon type={entry.secret ? "secret" : kind} />
               <span className="card-type-label">
                 {entry.secret ? "Secret" : TYPE_LABELS[kind]}
               </span>

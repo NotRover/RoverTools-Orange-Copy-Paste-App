@@ -84,7 +84,7 @@ pub(crate) fn update_settings(
     app: &tauri::AppHandle,
     f: impl FnOnce(&mut serde_json::Map<String, serde_json::Value>),
 ) -> bool {
-    let Ok(dir) = app.path().app_data_dir() else {
+    let Ok(dir) = crate::folders::data_dir(app) else {
         return false;
     };
     let path = dir.join("settings.json");
@@ -419,6 +419,20 @@ pub fn sync_get_entry_states(
         .unwrap_or_default()
 }
 
+/// Why each refused entry was refused, keyed like [`sync_get_entry_states`]:
+/// what the "not synced" badge says.
+#[tauri::command]
+pub fn sync_get_refusal_reasons(
+    state: State<'_, AppState>,
+) -> std::collections::HashMap<String, &'static str> {
+    state
+        .sync_client
+        .lock()
+        .as_ref()
+        .map(|s| s.refusal_reasons())
+        .unwrap_or_default()
+}
+
 /// Which shared groups each entry belongs to, keyed `"clipboard:{id}"` /
 /// `"note:{id}"` with server group ids as values.  The Sync screen joins this
 /// against its feed; entries themselves only carry user-chosen label names.
@@ -477,6 +491,20 @@ pub fn sync_get_entry_arrivals(
         .lock()
         .as_ref()
         .map(|s| s.entry_arrivals())
+        .unwrap_or_default()
+}
+
+/// When each item was shared into each group, keyed like `sync_get_entry_shares`.
+/// The Groups feed is in this order.
+#[tauri::command]
+pub fn sync_get_share_times(
+    state: State<'_, AppState>,
+) -> std::collections::HashMap<String, std::collections::HashMap<String, u64>> {
+    state
+        .sync_client
+        .lock()
+        .as_ref()
+        .map(|s| s.share_times())
         .unwrap_or_default()
 }
 
@@ -603,7 +631,7 @@ pub fn sync_push_unsynced(state: State<'_, AppState>) -> Result<Vec<String>, Str
 pub struct UnsyncedPreview {
     /// Items the server has never seen.
     pub total: usize,
-    /// How many of those are images, i.e. need blob storage.
+    /// How many of those are images that need storage. The smallest do not.
     pub images: usize,
     /// What those images will occupy once encrypted.
     pub image_bytes: u64,
@@ -614,17 +642,17 @@ pub struct UnsyncedPreview {
 }
 
 /// Cloud storage one image will occupy: the file on disk (or the decoded
-/// length of an inline data URL) plus AES-GCM's nonce and tag.
-fn image_upload_size(content: &str) -> u64 {
+/// length of an inline data URL) plus AES-GCM's nonce and tag. `None` for one
+/// of up to `inline_max` bytes, which travels inside its item.
+fn image_upload_size(content: &str, inline_max: u64) -> Option<u64> {
     const GCM_OVERHEAD: u64 = 12 + 16;
     let raw = if let Some(pos) = content.find(";base64,") {
-        // 4 base64 chars carry 3 bytes; padding makes this a slight over-count,
-        // which is the right direction for a budget check.
-        (content.len() - pos - 8) as u64 * 3 / 4
+        // 4 base64 chars carry 3 bytes, and the padding none.
+        content[pos + 8..].trim_end_matches('=').len() as u64 * 3 / 4
     } else {
         std::fs::metadata(content).map(|m| m.len()).unwrap_or(0)
     };
-    raw + GCM_OVERHEAD
+    (raw > inline_max).then_some(raw + GCM_OVERHEAD)
 }
 
 /// Measure a bulk upload before starting it.
@@ -640,6 +668,7 @@ pub async fn sync_preview_unsynced(state: State<'_, AppState>) -> Result<Unsynce
     let received: std::collections::HashSet<String> = sync.remote_entries().into_iter().collect();
 
     // Sizes first, so no store lock is held across the quota request.
+    let inline_max = sync.inline_image_bytes();
     let image_sizes: Vec<u64> = {
         let history = state.history.lock();
         history
@@ -647,7 +676,7 @@ pub async fn sync_preview_unsynced(state: State<'_, AppState>) -> Result<Unsynce
             .iter()
             .filter(|e| sendable(&format!("clipboard:{}", e.id), &known, &received))
             .filter(|e| e.kind == crate::clipboard::history::EntryKind::Image)
-            .map(|e| image_upload_size(&e.content))
+            .filter_map(|e| image_upload_size(&e.content, inline_max))
             .collect()
     };
     let clipboard_total = state
@@ -1428,6 +1457,7 @@ pub async fn sync_get_quota(state: State<'_, AppState>) -> Result<SyncQuota, Str
         entry_count: q.entry_count,
         entry_limit: q.entry_limit,
         max_entry_bytes: q.max_entry_bytes,
+        inline_image_bytes: sync.inline_image_bytes(),
     })
 }
 
@@ -1979,9 +2009,7 @@ pub async fn sync_settings(
         }
     };
 
-    let app_data = app
-        .path()
-        .app_data_dir()
+    let app_data = crate::folders::data_dir(&app)
         .map_err(|e| format!("app_data: {e}"))?;
     let mut local = match crate::settings_file::read_map(&app_data.join("settings.json")) {
         Ok(map) => map,
@@ -2111,6 +2139,20 @@ impl Drop for SettingsRoundEnd<'_> {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// The upload check used to count every image, and said some would not fit
+    /// that take no storage at all.
+    #[test]
+    fn an_image_small_enough_for_its_item_takes_no_storage() {
+        use base64::Engine;
+        let url = |len: usize| {
+            format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(vec![0; len]))
+        };
+        assert_eq!(image_upload_size(&url(65536), 65536), None);
+        assert_eq!(image_upload_size(&url(65537), 65536), Some(65537 + 28));
+        // An account that still syncs the old way uploads every image.
+        assert_eq!(image_upload_size(&url(10), 0), Some(10 + 28));
+    }
 
     /// A settings.json write that fails holds only the file's keys out of the
     /// base. React's values landed, and leaving them out made the next round

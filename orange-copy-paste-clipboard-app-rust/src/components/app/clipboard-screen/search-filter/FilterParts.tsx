@@ -1,18 +1,25 @@
 import { sharedNow } from "../../../../clock";
-import React from "react";
-import {
-  IconArrowDown,
-  IconArrowUp,
-  IconCloudCheck,
-  IconCloudOff,
-  IconShare,
-} from "@tabler/icons-react";
+import React, { useLayoutEffect, useRef } from "react";
 import type { DisplayKind, Group } from "../../../../types";
 import { labelColor } from "../../../../types";
-import { TYPE_ICONS, TYPE_LABELS } from "../../../entry-types/EntryTypePill";
-import { CloseIcon, FilterIcon } from "../../../icons";
+import { TYPE_LABELS, TypeIcon } from "../../../entry-types/EntryTypePill";
+import {
+  CloseIcon,
+  FilterIcon,
+  ArrowDownIcon,
+  ArrowUpIcon,
+  CloudDoneIcon,
+  CloudOffIcon,
+  PeopleIcon,
+  PersonIcon,
+} from "../../../icons";
+import { Button, IconButton } from "../../../../design/Button";
+import { Checkbox, Segmented, TextField } from "../../../../design/Fields";
+import "../../../../design/floating.css";
+import "../../../../design/panel.css";
 import "./SearchFilter.css";
 import { LabelIcon } from "../../../LabelIcon";
+import { GroupAvatar } from "../../groups-screen/GroupAvatar";
 
 /* Shared filter parts.
  *
@@ -23,6 +30,17 @@ import { LabelIcon } from "../../../LabelIcon";
  * would catch), and only the numbers are shared shapes. */
 
 /** A count per option value, for the option counts these parts render. */
+export const ALL_DISPLAY_KINDS: DisplayKind[] = [
+  "text",
+  "url",
+  "html",
+  "image",
+  "video",
+  "document",
+  "file",
+  "folder",
+];
+
 export type CountMap = Record<string, number>;
 
 /* ── Chip ─────────────────────────────────────────────────────────────
@@ -61,8 +79,9 @@ export const FilterChip: React.FC<FilterChipProps> = ({
       type="button"
       className={`cs-chip${on ? " cs-chip--on" : ""}${dead ? " cs-chip--dead" : ""}`}
       style={on ? { background: tint.bg, color: tint.fg } : undefined}
+      aria-pressed={on}
       onClick={onToggle}
-      title={title}
+      data-tooltip={title}
     >
       {icon}
       {label}
@@ -75,54 +94,95 @@ export const ChipRow: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => <div className="cs-chip-row">{children}</div>;
 
-/* ── Section label ── */
+/* ── Sections ─────────────────────────────────────────────────────────
+ * A heading over its choices, as on the Account and Settings screens. */
 
-interface SectionLabelProps {
+export const FilterSection: React.FC<{
   name: string;
-  /** Number of selections in this section. Sections count selections, not
-   *  dimensions, so the card's badge is their exact sum. */
+  /** How many are chosen in it, beside the name. The card's badge is their sum. */
   count?: number;
-  /** Shown in place of a count when the section is neutral, for sections
-   *  where "off" needs saying ("all types", "any time"). */
-  hint?: string;
-}
-
-export const SectionLabel: React.FC<SectionLabelProps> = ({
-  name,
-  count = 0,
-  hint,
-}) => (
-  <div className="cs-section-label">
-    {name}
-    {count > 0 && <span className="cs-count">{count}</span>}
-    {count === 0 && hint && <span className="cs-section-hint">{hint}</span>}
-  </div>
+  children: React.ReactNode;
+}> = ({ name, count = 0, children }) => (
+  <section className="cs-card-section">
+    <h3 className="ui-panel-heading">
+      {name}
+      {count > 0 && <span className="ui-panel-count">{count}</span>}
+    </h3>
+    {children}
+  </section>
 );
 
-export const CardDivider: React.FC = () => <div className="cs-card-divider" />;
+/* ── Tiles ────────────────────────────────────────────────────────────
+ * Choices as one block of joined tiles in a grid, like the rows in Settings. */
+
+/** A switch: one of the Quick section, of Cloud and sharing, or a group. */
+export const QuickTile: React.FC<{
+  label: string;
+  on: boolean;
+  onToggle: () => void;
+  count?: number;
+  icon: React.ReactNode;
+  /** The color of its icon, and of all of it while it is on. */
+  hue?: string;
+}> = ({ label, on, onToggle, count, icon, hue }) => (
+  <button
+    type="button"
+    className={`ui-panel-tile${on ? " ui-panel-tile--on" : ""}${count === 0 && !on ? " ui-panel-tile--dead" : ""}`}
+    style={hue ? ({ "--tile-hue": hue } as React.CSSProperties) : undefined}
+    aria-pressed={on}
+    onClick={onToggle}
+  >
+    <span className="ui-panel-tile-icon">{icon}</span>
+    <span className="ui-panel-tile-name">{label}</span>
+    {count !== undefined && <span className="ui-panel-tile-count">{count}</span>}
+  </button>
+);
+
+/** The Quick section. Its tiles fill their lines, whatever number of them there is. */
+export const QuickTiles: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+  <div className="ui-panel-tiles ui-panel-tiles--quick">{children}</div>
+);
+
+/** One of several that can be ticked. */
+const TickTile: React.FC<{
+  label: string;
+  on: boolean;
+  onToggle: () => void;
+  count?: number;
+  icon: React.ReactNode;
+}> = ({ label, on, onToggle, count, icon }) => (
+  <label
+    className={`ui-panel-tile${on ? " ui-panel-tile--on" : ""}${count === 0 && !on ? " ui-panel-tile--dead" : ""}`}
+  >
+    {icon}
+    <span className="ui-panel-tile-name">{label}</span>
+    {count !== undefined && <span className="ui-panel-tile-count">{count}</span>}
+    <Checkbox checked={on} onChange={onToggle} />
+  </label>
+);
 
 /** The owner pair, in one place so the clipboard, notes and Groups filters all
- *  offer the same two chips with the same words. Picking one clears the other:
+ *  offer the same two with the same words. Picking one clears the other:
  *  they are two halves of one set, and holding both on would mean everything. */
-export const OwnerChips: React.FC<{
+export const OwnerTiles: React.FC<{
   value: OwnerFilter;
   set: (v: OwnerFilter) => void;
   counts?: { mine?: number; others?: number };
 }> = ({ value, set, counts }) => (
   <>
-    <FilterChip
+    <QuickTile
       label="Mine"
       on={value === "mine"}
       onToggle={() => set(value === "mine" ? "any" : "mine")}
       count={counts?.mine}
-      icon={<IconArrowUp size={10} />}
+      icon={<ArrowUpIcon />}
     />
-    <FilterChip
+    <QuickTile
       label="From others"
       on={value === "others"}
       onToggle={() => set(value === "others" ? "any" : "others")}
       count={counts?.others}
-      icon={<IconArrowDown size={10} />}
+      icon={<ArrowDownIcon />}
     />
   </>
 );
@@ -131,11 +191,14 @@ export const OwnerChips: React.FC<{
  * A header that does not move, holding the one number a filter exists to
  * produce.
  *
- * The card does not scroll. A filter list you have to scroll cannot be read
+ * The card does not scroll, except in a low window. A list you have to scroll cannot be read
  * at a glance, which is the only thing it is for - so when one column would
  * run long, the card widens into two rather than growing taller. Pass
  * `secondary` for the second column; screens with few sections leave it out
  * and stay one column wide. */
+
+/** Kept free between the card and the edges of the screen it is on. */
+const EDGE = 8;
 
 interface FilterCardShellProps {
   /** How many items survive the filters. */
@@ -144,12 +207,11 @@ interface FilterCardShellProps {
   /** Sum of the section counts; drives whether Clear is live. */
   activeCount: number;
   onClear: () => void;
+  onClose: () => void;
   children: React.ReactNode;
-  /** Second column. Its presence is what widens the card. */
+  /** Second column. Its presence is what widens the card. Its sections start level
+   *  with those of the first, and its last one may reach past them. */
   secondary?: React.ReactNode;
-  /** Narrower two-column card with even columns, for a screen without the
-   *  type grid - the widest thing a column has to hold. */
-  compact?: boolean;
 }
 
 export const FilterCardShell: React.FC<FilterCardShellProps> = ({
@@ -157,86 +219,100 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
   total,
   activeCount,
   onClear,
+  onClose,
   children,
   secondary,
-  compact,
-}) => (
+}) => {
+  const card = useRef<HTMLDivElement>(null);
+  // It opens from a button near the left, so where there is not enough room before the edge
+  // of its pane it is moved back, and narrowed if that is not enough.
+  useLayoutEffect(() => {
+    const el = card.current;
+    const bar = el?.closest(".layout-toggle-wrap");
+    if (!el || !bar) return;
+    const place = () => {
+      el.style.marginLeft = "0";
+      const least = bar.getBoundingClientRect().left + EDGE;
+      const pane = bar.parentElement!.getBoundingClientRect().right;
+      const right = Math.min(pane, window.innerWidth) - EDGE;
+      el.style.maxWidth = `${right - least}px`;
+      const { left } = el.getBoundingClientRect();
+      el.style.marginLeft = `${Math.min(0, right - left - el.offsetWidth)}px`;
+      // A name that is cut off is whole in its tooltip.
+      for (const name of el.querySelectorAll<HTMLElement>(".ui-panel-tile-name")) {
+        if (name.scrollWidth > name.clientWidth) name.dataset.tooltip = name.textContent ?? "";
+        else delete name.dataset.tooltip;
+      }
+    };
+    // The bar too: a screen can move it after the window has changed.
+    const watch = new ResizeObserver(place);
+    watch.observe(bar);
+    window.addEventListener("resize", place);
+    return () => {
+      watch.disconnect();
+      window.removeEventListener("resize", place);
+    };
+  }, []);
+  return (
   <div
-    className={`cs-filter-card cs-filter-card--shell${
+    ref={card}
+    className={`cs-filter-card ui-float ui-float-tile ui-panel${
       secondary ? " cs-filter-card--wide" : ""
-    }${secondary && compact ? " cs-filter-card--compact" : ""}`}
+    }`}
   >
-    <div className="cs-card-head">
-      <FilterIcon size={12} className="cs-card-head-icon" />
-      <span className="cs-card-title">Filters</span>
+    <div className="ui-panel-head">
+      <FilterIcon size="large" className="ui-panel-head-icon" />
+      <span className="ui-panel-title">Filters</span>
       <span className="cs-card-result">
-        <b>{matched}</b> of {total}
+        {activeCount > 0 && (
+          <>
+            <b>{matched.toLocaleString("en-US")}</b> of{" "}
+          </>
+        )}
+        {total.toLocaleString("en-US")} {total === 1 ? "item" : "items"}
       </span>
-      <button
-        className="cs-card-head-clear"
-        onClick={onClear}
-        disabled={activeCount === 0}
-      >
+      <Button size="regular" onClick={onClear} disabled={activeCount === 0}>
         Clear
-      </button>
+      </Button>
+      <IconButton label="Close" size="regular" data-tooltip-pos="below" onClick={onClose}>
+        <CloseIcon size="large" />
+      </IconButton>
     </div>
     <div className="cs-card-body">
-      <div className="cs-card-col">{children}</div>
-      {secondary && <div className="cs-card-col">{secondary}</div>}
+      <div className="cs-card-cols">
+        <div className="cs-card-col">{children}</div>
+        {secondary && <div className="cs-card-col">{secondary}</div>}
+      </div>
     </div>
   </div>
-);
+  );
+};
 
-/* ── Type grid ────────────────────────────────────────────────────────
- * The existing two-column checkbox grid, plus the count that turns a row
- * from a guess into a decision. */
+/* ── Types ── */
 
 interface TypeGridProps {
   kinds: readonly DisplayKind[];
   selected: Set<DisplayKind>;
   onToggle: (k: DisplayKind) => void;
-  /** Per-kind counts. Omit to render the grid without them. */
   counts?: CountMap;
-  /** Kinds that cannot be toggled right now, with the reason. Used where an
-   *  empty selection has no meaning, to keep the last tick from coming off. */
-  locked?: { has: (k: DisplayKind) => boolean; reason: string };
 }
 
-export const TypeGrid: React.FC<TypeGridProps> = ({
-  kinds,
-  selected,
-  onToggle,
-  counts,
-  locked,
-}) => (
-  <div className="cs-type-grid">
-    {kinds.map((k) => {
-      const on = selected.has(k);
-      const n = counts?.[k];
-      const held = locked?.has(k) ?? false;
-      return (
-        <label
-          key={k}
-          className={`cs-type-option${on ? " cs-type-option--on" : ""}${
-            n === 0 && !on ? " cs-type-option--dead" : ""
-          }`}
-          title={held ? locked?.reason : undefined}
-        >
-          <input
-            type="checkbox"
-            checked={on}
-            disabled={held}
-            onChange={() => onToggle(k)}
-            className="cs-type-cb"
-          />
+export const TypeGrid: React.FC<TypeGridProps> = ({ kinds, selected, onToggle, counts }) => (
+  <div className="ui-panel-tiles ui-panel-tiles--types">
+    {kinds.map((k) => (
+      <TickTile
+        key={k}
+        label={TYPE_LABELS[k]}
+        on={selected.has(k)}
+        onToggle={() => onToggle(k)}
+        count={counts?.[k]}
+        icon={
           <span className={`cs-type-icon type-pill type-pill--${k}`}>
-            {TYPE_ICONS[k]}
+            <TypeIcon type={k} size="regular" />
           </span>
-          <span className="cs-type-name">{TYPE_LABELS[k]}</span>
-          {n !== undefined && <span className="cs-option-count">{n}</span>}
-        </label>
-      );
-    })}
+        }
+      />
+    ))}
   </div>
 );
 
@@ -271,16 +347,16 @@ export const LabelChips: React.FC<LabelChipsProps> = ({
           onToggle={() => onToggle(g)}
           count={counts?.[g]}
           color={c}
-          icon={<LabelIcon name={g} size={13} />}
+          icon={<LabelIcon name={g} />}
         />
       );
     })}
   </ChipRow>
 );
 
-/* ── Cloud ────────────────────────────────────────────────────────────
- * Three-way segments rather than checkbox pairs: the two states are
- * opposites, so asking for both at once can only ever return nothing. */
+/* ── Cloud and sharing ────────────────────────────────────────────────
+ * Two pairs of opposites. None pressed shows everything, and pressing one lets
+ * go of its opposite, since asking for both can only ever return nothing. */
 
 /** Server-copy filter: either state, only uploaded, or only local. */
 /** Who an item came from. `remoteKeys` holds every key that arrived from
@@ -304,7 +380,6 @@ interface CloudSectionProps {
   setShareFilter: (v: ShareFilter) => void;
   selectedGroupIds: Set<string>;
   toggleGroup: (id: string) => void;
-  count: number;
   /** Counts for the segment options and per group. */
   counts?: {
     inCloud?: number;
@@ -323,92 +398,67 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
   setShareFilter,
   selectedGroupIds,
   toggleGroup,
-  count,
   counts,
 }) => (
-  <div className="cs-card-section">
-    <SectionLabel name="Cloud" count={count} />
-
-    <div className="cs-seg">
-      <button
-        className={`cs-seg-btn${cloudFilter === "any" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter("any")}
-      >
-        Any
-      </button>
-      <button
-        className={`cs-seg-btn${cloudFilter === "in" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter(cloudFilter === "in" ? "any" : "in")}
-      >
-        <IconCloudCheck size={11} />
-        In cloud
-        {counts?.inCloud !== undefined && (
-          <span className="cs-seg-count">{counts.inCloud}</span>
+  <>
+    <FilterSection
+      name="Cloud and sharing"
+      count={(cloudFilter === "any" ? 0 : 1) + (shareFilter === "any" ? 0 : 1)}
+    >
+      <div className="ui-panel-tiles ui-panel-tiles--pairs">
+        <QuickTile
+          label="In cloud"
+          on={cloudFilter === "in"}
+          onToggle={() => setCloudFilter(cloudFilter === "in" ? "any" : "in")}
+          count={counts?.inCloud}
+          icon={<CloudDoneIcon />}
+        />
+        <QuickTile
+          label="Not in cloud"
+          on={cloudFilter === "out"}
+          onToggle={() => setCloudFilter(cloudFilter === "out" ? "any" : "out")}
+          count={counts?.localOnly}
+          icon={<CloudOffIcon />}
+        />
+        {/* With no groups, nothing is in one, so there is nothing to ask. */}
+        {groups.length > 0 && (
+          <>
+            <QuickTile
+              label="In a group"
+              on={shareFilter === "shared"}
+              onToggle={() => setShareFilter(shareFilter === "shared" ? "any" : "shared")}
+              count={counts?.shared}
+              icon={<PeopleIcon />}
+            />
+            <QuickTile
+              label="Not in a group"
+              on={shareFilter === "private"}
+              onToggle={() => setShareFilter(shareFilter === "private" ? "any" : "private")}
+              count={counts?.notShared}
+              icon={<PersonIcon />}
+            />
+          </>
         )}
-      </button>
-      <button
-        className={`cs-seg-btn${cloudFilter === "out" ? " cs-seg-btn--on" : ""}`}
-        onClick={() => setCloudFilter(cloudFilter === "out" ? "any" : "out")}
-      >
-        <IconCloudOff size={11} />
-        Local
-        {counts?.localOnly !== undefined && (
-          <span className="cs-seg-count">{counts.localOnly}</span>
-        )}
-      </button>
-    </div>
+      </div>
+    </FilterSection>
 
-    {/* With no groups, "In a group" and "Not shared" are the same set - the
-        same reason the whole section is hidden when signed out. */}
     {groups.length > 0 && (
-      <>
-        <div className="cs-seg">
-          <button
-            className={`cs-seg-btn${shareFilter === "any" ? " cs-seg-btn--on" : ""}`}
-            onClick={() => setShareFilter("any")}
-          >
-            Any
-          </button>
-          <button
-            className={`cs-seg-btn${shareFilter === "shared" ? " cs-seg-btn--on" : ""}`}
-            onClick={() =>
-              setShareFilter(shareFilter === "shared" ? "any" : "shared")
-            }
-          >
-            <IconShare size={11} />
-            In a group
-            {counts?.shared !== undefined && (
-              <span className="cs-seg-count">{counts.shared}</span>
-            )}
-          </button>
-          <button
-            className={`cs-seg-btn${shareFilter === "private" ? " cs-seg-btn--on" : ""}`}
-            onClick={() =>
-              setShareFilter(shareFilter === "private" ? "any" : "private")
-            }
-          >
-            Not shared
-            {counts?.notShared !== undefined && (
-              <span className="cs-seg-count">{counts.notShared}</span>
-            )}
-          </button>
-        </div>
-
-        <ChipRow>
-          {groups.map((s) => (
-            <FilterChip
-              key={s.id}
-              label={s.name}
-              on={selectedGroupIds.has(s.id)}
-              onToggle={() => toggleGroup(s.id)}
-              count={counts?.groups?.[s.id]}
-              icon={<IconShare size={10} />}
+      <FilterSection name="Groups" count={selectedGroupIds.size}>
+        <div className="ui-panel-tiles ui-panel-tiles--groups">
+          {groups.map((g) => (
+            <QuickTile
+              key={g.id}
+              label={g.name}
+              on={selectedGroupIds.has(g.id)}
+              onToggle={() => toggleGroup(g.id)}
+              count={counts?.groups?.[g.id]}
+              icon={<GroupAvatar id={g.id} icon={g.icon} color={g.color} size="sm" />}
             />
           ))}
-        </ChipRow>
-      </>
+        </div>
+      </FilterSection>
     )}
-  </div>
+  </>
 );
 
 /* ── Date ─────────────────────────────────────────────────────────────
@@ -442,43 +492,38 @@ export const DateSection: React.FC<DateSectionProps> = ({
   before,
   setBefore,
 }) => (
-  <div className="cs-card-section">
-    <SectionLabel
-      name="Date"
-      count={preset === "any" ? 0 : 1}
-      hint="any time"
+  <FilterSection name="Date" count={preset === "any" ? 0 : 1}>
+    <Segmented
+      size="regular"
+      label="Date"
+      value={preset}
+      options={DATE_PRESETS}
+      onChange={setPreset}
     />
-    <div className="cs-seg">
-      {DATE_PRESETS.map((p) => (
-        <button
-          key={p.value}
-          className={`cs-seg-btn${preset === p.value ? " cs-seg-btn--on" : ""}`}
-          onClick={() => setPreset(p.value)}
-        >
-          {p.label}
-        </button>
-      ))}
-    </div>
     {preset === "range" && (
       <div className="cs-date-row">
-        <input
+        <TextField
           type="date"
+          size="regular"
           className="cs-date-input"
           value={after}
           onChange={(e) => setAfter(e.target.value)}
-          title="After"
+          aria-label="After"
+          data-tooltip="After"
         />
         <span className="cs-date-sep">-</span>
-        <input
+        <TextField
           type="date"
+          size="regular"
           className="cs-date-input"
           value={before}
           onChange={(e) => setBefore(e.target.value)}
-          title="Before"
+          aria-label="Before"
+          data-tooltip="Before"
         />
       </div>
     )}
-  </div>
+  </FilterSection>
 );
 
 /** The window a preset means, as `[after, before]` timestamps. */
@@ -522,18 +567,20 @@ export const ActiveFilterStrip: React.FC<ActiveFilterStripProps> = ({
   if (names.length === 0) return null;
   return (
     <div className="cs-filter-strip">
-      <FilterIcon size={10} className="cs-filter-strip-icon" />
-      <span>
+      <span className="cs-filter-strip-tile">
+        <FilterIcon size="regular" className="cs-filter-strip-icon" />
         Showing{" "}
         <span className="cs-filter-strip-count">
           {matched} of {total}
         </span>
       </span>
-      <span className="cs-filter-strip-names">{names.join(", ")}</span>
-      <button className="cs-filter-strip-clear" onClick={onClear}>
-        <CloseIcon size={8} />
+      <span className="cs-filter-strip-tile cs-filter-strip-names">
+        <span>{names.join(", ")}</span>
+      </span>
+      <Button kind="quiet" className="cs-filter-strip-tile" onClick={onClear}>
+        <CloseIcon size="regular" />
         Clear
-      </button>
+      </Button>
     </div>
   );
 };

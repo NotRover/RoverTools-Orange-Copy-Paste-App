@@ -30,9 +30,10 @@ export const DegradedPill: React.FC = () => {
     <span
       className="degraded-pill"
       role="status"
-      title={`${health.reason}. ${detail}`}
+      data-tooltip={`${health.reason}. ${detail}`}
+      data-tooltip-pos="below"
     >
-      <WarningIcon size={10} />
+      <WarningIcon size="small" />
       Not saving
     </span>
   );

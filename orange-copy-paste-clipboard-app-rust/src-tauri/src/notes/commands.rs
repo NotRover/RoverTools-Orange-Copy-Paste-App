@@ -147,9 +147,7 @@ fn note_attachments_dir(
     app: &tauri::AppHandle,
     sub: &str,
 ) -> Result<std::path::PathBuf, String> {
-    let dir = app
-        .path()
-        .app_data_dir()
+    let dir = crate::folders::data_dir(app)
         .map_err(|e| e.to_string())?
         .join("note-attachments")
         .join(sub);

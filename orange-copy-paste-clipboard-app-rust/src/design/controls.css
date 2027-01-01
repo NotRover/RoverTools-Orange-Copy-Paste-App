@@ -1,0 +1,1032 @@
+/* The shared controls. Every size and colour comes from tokens.css; when to use
+   which control is in docs/design.md, and gallery.html shows them all. */
+
+/* ── Button ────────────────────────────────────────────────────── */
+
+.ui-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--text);
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius-regular);
+  height: var(--control-large);
+  padding: 0 13px;
+  cursor: pointer;
+  outline: none;
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.ui-btn:hover:not(:disabled) {
+  background: var(--fill-hover);
+}
+
+.ui-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-btn--fill svg {
+  color: var(--text-secondary);
+}
+
+.ui-btn--regular {
+  height: var(--control-regular);
+  padding: 0 11px;
+  font-size: var(--font-regular);
+}
+
+.ui-btn--small {
+  height: var(--control-small);
+  padding: 0 8px;
+  font-size: var(--font-note);
+  border-radius: var(--radius-small);
+}
+
+.ui-btn--primary {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.ui-btn--primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+}
+
+.ui-btn--primary:disabled {
+  color: var(--text-muted);
+  background: var(--fill);
+  opacity: 1;
+}
+
+.ui-btn--primary:focus-visible {
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent);
+}
+
+.ui-btn--quiet {
+  color: var(--text-secondary);
+  background: transparent;
+}
+
+.ui-btn--quiet:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--fill);
+}
+
+.ui-btn--danger {
+  color: var(--danger-ink);
+  background: var(--danger-fill);
+}
+
+.ui-btn--danger:hover:not(:disabled) {
+  background: var(--danger-fill-hover);
+}
+
+.ui-btn--done,
+.ui-btn--done:hover:not(:disabled) {
+  color: var(--on-color);
+  background: var(--success);
+}
+
+.ui-btn--done svg {
+  color: inherit;
+}
+
+.ui-btn--icon {
+  padding: 0;
+  aspect-ratio: 1;
+}
+
+/* On, or its menu is open. */
+.ui-btn[aria-pressed="true"],
+.ui-btn[aria-haspopup][aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.ui-btn[aria-pressed="true"]:hover:not(:disabled),
+.ui-btn[aria-haspopup][aria-expanded="true"]:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-dim-strong);
+}
+
+.ui-btn[aria-pressed="true"] svg,
+.ui-btn[aria-haspopup][aria-expanded="true"] svg {
+  color: inherit;
+}
+
+/* Off, with a tooltip that says why: a disabled button shows no tooltip. */
+.ui-btn[aria-disabled="true"],
+.ui-btn[aria-disabled="true"]:hover {
+  color: var(--text-secondary);
+  background: transparent;
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ── Joined buttons ────────────────────────────────────────────── */
+
+.ui-joined {
+  display: flex;
+  flex-shrink: 0;
+  gap: var(--gap-joined);
+}
+
+.ui-joined > * {
+  --joined-start: var(--radius-tiny);
+  --joined-end: var(--radius-tiny);
+}
+
+.ui-joined > :first-child { --joined-start: var(--radius-large); }
+.ui-joined > :last-child { --joined-end: var(--radius-large); }
+
+.ui-joined > .ui-btn,
+.ui-icon-switch-option,
+.ui-seg-option {
+  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
+}
+
+/* Its ring would be under the next button. */
+.ui-joined .ui-btn:focus-visible {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── Icon switch ───────────────────────────────────────────────── */
+
+.ui-icon-switch,
+.ui-seg {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Over the tiles and under what is on them. */
+.ui-icon-switch::before,
+.ui-seg::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 1;
+  width: calc((100% - var(--gap-joined) * (var(--count) - 1)) / var(--count));
+  border-radius: var(--radius-tiny);
+  background: var(--accent);
+  transform: translateX(calc((100% + var(--gap-joined)) * var(--at)));
+  transition:
+    transform var(--speed-slow) var(--ease-move),
+    border-radius var(--speed-slow) var(--ease-move);
+  pointer-events: none;
+}
+
+.ui-icon-switch:has(> :first-child[aria-pressed="true"])::before,
+.ui-seg:has(> :first-child[aria-pressed="true"])::before {
+  border-radius: var(--radius-large) var(--radius-tiny) var(--radius-tiny) var(--radius-large);
+}
+
+.ui-icon-switch:has(> :last-child[aria-pressed="true"])::before,
+.ui-seg:has(> :last-child[aria-pressed="true"])::before {
+  border-radius: var(--radius-tiny) var(--radius-large) var(--radius-large) var(--radius-tiny);
+}
+
+.ui-icon-switch-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: var(--control-regular);
+  padding: 0;
+  border: none;
+  outline: none;
+  background: var(--fill);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
+}
+
+.ui-icon-switch-option svg {
+  position: relative;
+  z-index: 2;
+}
+
+.ui-icon-switch-option:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.ui-icon-switch-option[aria-pressed="true"],
+.ui-icon-switch-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
+}
+
+.ui-icon-switch-option:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* ── Text field ────────────────────────────────────────────────── */
+
+.ui-field {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  height: var(--control-large);
+  padding: 0 11px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  color: var(--text);
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius-regular);
+  outline: none;
+  transition:
+    background-color var(--speed-fast) ease,
+    box-shadow var(--speed-fast) ease;
+}
+
+.ui-field::placeholder {
+  color: var(--text-muted);
+}
+
+.ui-field:hover:not(:focus, :disabled) {
+  background: var(--fill-hover);
+}
+
+.ui-field:focus {
+  box-shadow: var(--field-active);
+}
+
+/* The cursor is in the accent in every field of the app. */
+:is(input, textarea) {
+  caret-color: var(--accent);
+}
+
+.ui-field:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-field[aria-invalid="true"] {
+  box-shadow: inset 0 0 0 1px var(--danger);
+}
+
+.ui-field--regular {
+  height: var(--control-regular);
+  font-size: var(--font-regular);
+}
+
+.ui-field--small {
+  height: var(--control-small);
+  padding: 0 7px;
+  font-size: var(--font-note);
+  border-radius: var(--radius-small);
+}
+
+.ui-field--mono {
+  font-family: var(--family-mono);
+}
+
+/* ── Search ────────────────────────────────────────────────────── */
+
+.ui-search {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 11px;
+  height: var(--control-large);
+  color: var(--text-secondary);
+  background: var(--surface);
+  border-radius: var(--radius-large);
+  transition: box-shadow var(--speed-fast) ease;
+}
+
+.ui-search:focus-within {
+  box-shadow: var(--field-active);
+}
+
+.ui-search:focus-within > svg {
+  color: var(--accent);
+}
+
+.ui-search svg {
+  flex-shrink: 0;
+}
+
+.ui-search input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: var(--font-large);
+  color: var(--text);
+  background: transparent;
+  border: none;
+  outline: none;
+  padding: 0;
+}
+
+.ui-search input::placeholder {
+  color: var(--text-secondary);
+}
+
+.ui-search input::-webkit-search-cancel-button {
+  display: none;
+}
+
+/* The cross is as far from the end of the box as from its top. */
+.ui-search > .ui-btn {
+  margin-right: -5px;
+}
+
+.ui-search--xlarge {
+  gap: 10px;
+  height: var(--control-xlarge);
+  padding: 0 14px;
+}
+
+.ui-search--xlarge input {
+  font-size: var(--font-xlarge);
+}
+
+/* ── Checkbox ──────────────────────────────────────────────────── */
+
+.ui-check {
+  appearance: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--border-light);
+  border-radius: var(--radius-tiny);
+  background: var(--surface);
+  flex-shrink: 0;
+  cursor: pointer;
+  outline: none;
+  transition:
+    background var(--speed-regular) ease,
+    border-color var(--speed-regular) ease;
+}
+
+.ui-check:hover,
+.ui-check:focus-visible {
+  border-color: var(--accent);
+}
+
+.ui-check:focus-visible {
+  box-shadow: var(--focus-ring-soft);
+}
+
+.ui-check:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-check:checked,
+.ui-check[data-checked="true"] {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+/* The tick: the bottom and right edges of a box, turned. */
+.ui-check:checked::after,
+.ui-check[data-checked="true"]::after {
+  content: "";
+  width: 3px;
+  height: 7px;
+  margin-top: -2px;
+  border: solid var(--on-color);
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+
+/* ── Segmented ─────────────────────────────────────────────────── */
+
+/* The icon switch with words. Equal columns, so that one fill can slide from choice to
+   choice. */
+.ui-seg {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  height: var(--control-large);
+}
+
+.ui-seg-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 14px;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+  color: var(--text-secondary);
+  background: var(--fill);
+  cursor: pointer;
+  transition:
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
+}
+
+.ui-seg-option:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.ui-seg-option:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-seg-option[aria-pressed="true"],
+.ui-seg-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
+}
+
+.ui-seg-label {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.ui-seg--regular {
+  height: var(--control-regular);
+}
+
+.ui-seg--regular .ui-seg-option {
+  padding: 0 12px;
+  font-size: var(--font-regular);
+}
+
+/* Uneven columns that wrap, so the fill belongs to each choice and does not slide. */
+.ui-seg--small {
+  display: flex;
+  flex-wrap: wrap;
+  height: auto;
+}
+
+.ui-seg--small::before {
+  content: none;
+}
+
+.ui-seg--small .ui-seg-option {
+  flex: 1 1 auto;
+  height: var(--control-small);
+  padding: 0 7px;
+  border-radius: var(--radius-small);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+}
+
+.ui-seg--small .ui-seg-label {
+  gap: 4px;
+}
+
+.ui-seg--small .ui-seg-option[aria-pressed="true"] {
+  background: var(--accent);
+}
+
+/* ── Rows ──────────────────────────────────────────────────────── */
+
+.ui-block-title {
+  margin: 0 0 8px 4px;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--accent);
+}
+
+.ui-block-count {
+  margin-left: 7px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+
+/* One tile per row, a hair apart. The outer corners are rounder than the inner
+   ones, so a block reads as one piece, as in the notifications panel. */
+
+.ui-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-joined);
+}
+
+.ui-group > * {
+  --top: var(--radius-tiny);
+  --bottom: var(--radius-tiny);
+  background: var(--surface);
+  border-radius: var(--top) var(--top) var(--bottom) var(--bottom);
+}
+
+/* The first and last tile showing, which a search can change. */
+.ui-group > :nth-child(1 of :not([data-hidden="true"])) {
+  --top: var(--radius-tile);
+}
+
+.ui-group > :nth-last-child(1 of :not([data-hidden="true"])) {
+  --bottom: var(--radius-tile);
+}
+
+.ui-row,
+.ui-press {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 11px 18px;
+}
+
+.ui-row--stack {
+  display: block;
+}
+
+.ui-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 40px;
+}
+
+.ui-row--toggle {
+  display: block;
+  padding: 0;
+}
+
+.ui-press {
+  width: 100%;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  background: transparent;
+  border: none;
+  /* The corners of its tile, so the hover fill stays inside them. By name, as a
+     `<summary>` does not inherit a radius from its `<details>`. */
+  border-radius: var(--top) var(--top) var(--bottom) var(--bottom);
+  cursor: pointer;
+  transition: background var(--speed-fast) ease;
+}
+
+.ui-press:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text) 4%, transparent);
+}
+
+.ui-press:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ui-press:disabled {
+  cursor: not-allowed;
+}
+
+.ui-press:disabled > * {
+  opacity: 0.45;
+}
+
+.ui-row-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.ui-row-label {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+
+.ui-row-desc {
+  font-size: var(--font-large);
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+/* A line under a row's description that needs the user's attention. */
+.ui-row-desc--warn {
+  color: var(--amber-text);
+}
+
+.ui-group > .ui-row-desc--warn {
+  margin: 0;
+  padding: 11px 18px;
+}
+
+/* The asterisk after a label whose setting is not at its default. */
+.ui-mark {
+  margin-left: 3px;
+  color: var(--amber);
+  font-weight: var(--weight-bold);
+  line-height: 1;
+}
+
+.ui-synced {
+  display: inline-grid;
+  margin-left: 6px;
+  vertical-align: -3px;
+  color: var(--text-secondary);
+}
+
+/* ── Select ────────────────────────────────────────────────────── */
+
+.ui-select {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.ui-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  font-weight: var(--weight-medium);
+  color: var(--text);
+  background: var(--fill);
+  border: none;
+  border-radius: var(--radius-regular);
+  height: var(--control-large);
+  padding: 0 12px;
+  cursor: pointer;
+  outline: none;
+  min-width: 62px;
+  justify-content: space-between;
+}
+
+.ui-select-trigger:hover {
+  background: var(--fill-hover);
+}
+
+.ui-select-trigger:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+.ui-select.open .ui-select-trigger {
+  box-shadow: var(--field-active);
+}
+
+.ui-select-chevron {
+  color: var(--text-secondary);
+  flex-shrink: 0;
+  transition: transform var(--speed-regular) ease;
+}
+
+.ui-select.open .ui-select-chevron {
+  transform: rotate(180deg);
+  color: var(--accent);
+}
+
+.ui-select-list {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  min-width: 100%;
+  z-index: 100;
+}
+
+.ui-select-list > .ui-float-tile {
+  max-height: 230px;
+  overflow-y: auto;
+}
+
+/* ── Switch, and the ones under it ─────────────────────────────── */
+
+.ui-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 44px;
+  height: 24px;
+  border-radius: var(--radius-xlarge);
+  background: color-mix(in srgb, var(--text) 20%, var(--surface));
+  transition: background var(--speed-regular) ease;
+}
+
+/* The knob grows as it slides over, and shrinks on the way back. Its box and the gap
+   round it are in fours, so they are whole pixels at 125, 150 and 175 % too. With a
+   part of a pixel the knob is drawn off the middle. */
+.ui-switch::after {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-secondary);
+  transform: scale(0.85);
+  transition:
+    transform var(--speed-slow) var(--ease-spring),
+    background var(--speed-regular) ease;
+}
+
+.ui-press[aria-checked="true"] .ui-switch {
+  background: var(--accent);
+}
+
+.ui-press[aria-checked="true"] .ui-switch::after {
+  background: #fff;
+  transform: translateX(20px) scale(1.125);
+}
+
+.ui-fold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows var(--speed-slow) ease,
+    opacity var(--speed-slow) ease;
+}
+
+.ui-fold.open {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+
+.ui-fold > div {
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Drawn as a tile of its own, set in under the switch it belongs to. */
+.ui-press--sub {
+  min-height: 48px;
+  padding: 7px 18px 7px 36px;
+  border-top: 2px solid var(--bg);
+  border-radius: 0;
+}
+
+/* ── A row that opens ─────────────────────────────────────────── */
+
+.ui-open-row > summary { list-style: none; }
+
+.ui-open-lead {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.ui-open-value {
+  font-size: var(--font-large);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.ui-icon-tile {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  color: var(--text-secondary);
+  background: var(--fill);
+  border-radius: var(--radius-large);
+}
+
+.ui-icon-tile--on { color: var(--text); }
+
+.ui-open-arrow {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  transition:
+    transform var(--speed-regular) ease,
+    color var(--speed-fast) ease;
+}
+
+.ui-open-row[open] .ui-open-arrow { transform: rotate(180deg); }
+.ui-open-row[open] > summary:hover .ui-open-arrow { color: var(--text); }
+
+/* Open, it is the top of a taller tile. Filling only that part would cut the tile
+   in two, so its arrow answers the pointer instead. */
+.ui-open-row[open] > .ui-press:hover {
+  background: transparent;
+}
+
+/* What it opened continues the tile, so its hover fill ends square. */
+.ui-row--toggle:has(> .ui-fold.open) > .ui-press {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.ui-press--sub:last-child {
+  border-bottom-left-radius: var(--bottom);
+  border-bottom-right-radius: var(--bottom);
+}
+
+.ui-press--sub .ui-row-label {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-medium);
+}
+
+/* The same tiles in a side panel. The switch is drawn from these numbers. */
+.ui-group--small .ui-row,
+.ui-group--small .ui-press {
+  gap: 12px;
+  min-height: 0;
+  padding: 10px 12px;
+}
+
+.ui-group--small .ui-row--toggle {
+  padding: 0;
+}
+
+.ui-group--small .ui-row-label {
+  font-size: var(--font-large);
+  overflow-wrap: anywhere;
+}
+
+.ui-group--small .ui-row-desc {
+  font-size: var(--font-regular);
+}
+
+.ui-group--small .ui-open-lead {
+  gap: 11px;
+}
+
+.ui-group--small .ui-icon-tile {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-regular);
+}
+
+.ui-group--small .ui-switch {
+  width: 36px;
+  height: 20px;
+}
+
+.ui-group--small .ui-switch::after {
+  width: 12px;
+  height: 12px;
+}
+
+.ui-group--small .ui-press[aria-checked="true"] .ui-switch::after {
+  transform: translateX(16px) scale(1.125);
+}
+
+/* ── Info button and its card ─────────────────────────────────── */
+
+.ui-info {
+  display: inline-flex;
+  /* The button is taller than a line of text and must not push it apart. */
+  margin: -4px 0;
+}
+
+.ui-info .ui-btn {
+  color: var(--text-secondary);
+  border-radius: var(--radius-full);
+}
+
+.ui-info-card {
+  width: 268px;
+  max-width: calc(100vw - 16px);
+  box-sizing: border-box;
+  padding: 8px 8px 12px;
+  text-align: left;
+  white-space: normal;
+  background: var(--tile);
+  border-radius: var(--radius-tile);
+  filter: drop-shadow(var(--shadow-float));
+}
+
+.ui-info-card--open {
+  position: fixed;
+  /* Over any panel or dialog that has an info button in it. */
+  z-index: 1250;
+  animation: ui-info-in var(--speed-regular) var(--ease-out);
+}
+
+@keyframes ui-info-in {
+  from { opacity: 0; transform: scale(0.94); }
+}
+
+.ui-info-picture {
+  margin-bottom: 10px;
+  padding: 14px 10px 12px;
+  background: var(--tint);
+  border-radius: var(--radius-regular);
+}
+
+.ui-info-title,
+.ui-info-text {
+  display: block;
+  padding: 0 6px;
+}
+
+.ui-info-title:first-child {
+  margin-top: 4px;
+}
+
+.ui-info-title {
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  color: var(--text);
+}
+
+.ui-info-text {
+  margin-top: 3px;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-regular);
+  line-height: 1.45;
+  color: var(--text-secondary);
+}
+
+/* The picture made of item tiles. */
+
+.ui-tiles {
+  display: flex;
+  justify-content: space-evenly;
+}
+
+.ui-tiles-group {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.ui-tiles-row {
+  display: flex;
+  flex: 1;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.ui-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.ui-tile-face {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  color: var(--type-color);
+  background: color-mix(in srgb, var(--type-color) 18%, transparent);
+  border-radius: var(--radius-regular);
+}
+
+.ui-tile--small .ui-tile-face {
+  width: 26px;
+  height: 26px;
+  border-radius: var(--radius-small);
+}
+
+.ui-tile-note,
+.ui-tiles-label {
+  line-height: 1.2;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ui-tile-note {
+  display: none;
+  height: 1.2em;
+  font-size: var(--font-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-tiles--noted .ui-tile-note {
+  display: block;
+}
+
+.ui-tiles-label {
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
+}
+
+.ui-tiles-group--on .ui-tiles-label {
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-info-card--open {
+    animation: none;
+  }
+
+  .ui-fold,
+  .ui-seg::before,
+  .ui-switch,
+  .ui-switch::after {
+    transition: none;
+  }
+}

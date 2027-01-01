@@ -27,38 +27,17 @@
 }
 
 .group-avatar--md {
-  width: 32px;
-  height: 32px;
-  border-radius: 9px;
-  font-size: 18px;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-heading);
 }
 
 .group-avatar--sm {
   width: 26px;
   height: 26px;
-  border-radius: var(--radius-xs);
-  font-size: 15px;
-}
-
-/* The header tile is the owner's way into the picker. */
-.group-avatar-button {
-  padding: 0;
-  border: none;
-  background: none;
-  border-radius: var(--radius-xs);
-  cursor: pointer;
-  display: inline-flex;
-  flex-shrink: 0;
-  transition: transform 0.12s;
-}
-
-.group-avatar-button:hover {
-  transform: scale(1.06);
-}
-
-.group-avatar-button:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
+  border-radius: var(--radius-regular);
+  font-size: var(--font-xlarge);
 }
 
 /* ── Picker ── */
@@ -66,32 +45,39 @@
 .group-look {
   display: flex;
   flex-direction: column;
-  gap: 8px;
   flex-shrink: 0;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
+  gap: 10px;
 }
 
 .group-look-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  color: var(--text);
 }
 
+.group-look-found + *,
+.group-look-colors + .group-look-label {
+  margin-top: 6px;
+}
+
+/* It lies on a card, so a shade off it. */
+.group-look .ui-search { background: var(--fill); }
+
 .group-look-colors {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 24px);
+  justify-content: space-between;
+  gap: 9px 8px;
 }
 
 .group-look-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 50%;
   cursor: pointer;
-  transition: transform 0.12s, box-shadow 0.12s;
+  transition: transform var(--speed-fast), box-shadow var(--speed-fast);
 }
 
 .group-look-swatch:hover {
@@ -102,8 +88,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  font-size: 15px;
+  color: var(--on-color);
+  font-size: var(--font-xlarge);
 }
 
 /* The chosen colour carries a tick; the shadow keeps it readable on the
@@ -112,25 +98,31 @@
   filter: drop-shadow(0 0 1.5px rgba(0, 0, 0, 0.55));
 }
 
+.group-look-found {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .group-look-icons {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(30px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(36px, 1fr));
   gap: 4px;
 }
 
 .group-look-icon {
-  height: 30px;
+  height: 36px;
   padding: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   background: transparent;
   color: var(--text-secondary);
-  font-size: 17px;
+  font-size: var(--font-title);
   cursor: pointer;
-  transition: background 0.12s, color 0.12s;
+  transition: background var(--speed-fast), color var(--speed-fast);
 }
 
 .group-look-icon:not(.is-on):hover {
@@ -138,18 +130,19 @@
   color: var(--text);
 }
 
-.group-look-reset {
-  align-self: flex-start;
-  padding: 0;
-  border: none;
-  background: none;
-  font-family: inherit;
-  font-size: 11.5px;
-  color: var(--text-muted);
-  cursor: pointer;
+.group-look-topic {
+  grid-column: 1 / -1;
+  padding: 8px 0 2px;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
 }
 
-.group-look-reset:hover {
-  color: var(--text);
-  text-decoration: underline;
+.group-look-none {
+  grid-column: 1 / -1;
+  margin: 0;
+  padding: 8px 0;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
 }
+
+.group-look-reset { align-self: flex-start; }

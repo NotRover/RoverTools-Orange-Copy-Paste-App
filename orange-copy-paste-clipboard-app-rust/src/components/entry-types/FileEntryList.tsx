@@ -25,6 +25,8 @@ import {
   GridIcon,
   RowsIcon,
 } from "../icons";
+import type { IconSize } from "../../materialIcon";
+import { Segmented } from "../../design/Fields";
 import "./fileEntryList.css";
 
 // The multi-file body of a file entry, in two interchangeable shapes: a preview
@@ -36,9 +38,14 @@ import "./fileEntryList.css";
 // in the viewers that call this.
 
 type ViewMode = "grid" | "list";
+
+const FILE_VIEWS = [
+  { value: "grid", name: "Grid", label: <GridIcon /> },
+  { value: "list", name: "List", label: <RowsIcon /> },
+] as const;
 const VIEW_SETTING = "file_view_mode";
 
-type Glyph = React.FC<{ size?: number; strokeWidth?: number }>;
+type Glyph = React.FC<{ size?: IconSize }>;
 
 const TYPE_GLYPH: Record<FileType, Glyph> = {
   image: ImageIcon,
@@ -107,28 +114,13 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
       {showToggle && (
         <div className="fe-bar">
           <span className="fe-count">{paths.length} files</span>
-          <div className="fe-toggle" role="group" aria-label="File view">
-            <button
-              type="button"
-              className={`fe-tg${effective === "grid" ? " is-on" : ""}`}
-              aria-pressed={effective === "grid"}
-              aria-label="Grid"
-              data-tooltip="Grid"
-              onClick={() => choose("grid")}
-            >
-              <GridIcon size={13} />
-            </button>
-            <button
-              type="button"
-              className={`fe-tg${effective === "list" ? " is-on" : ""}`}
-              aria-pressed={effective === "list"}
-              aria-label="List"
-              data-tooltip="List"
-              onClick={() => choose("list")}
-            >
-              <RowsIcon size={13} />
-            </button>
-          </div>
+          <Segmented
+            size="small"
+            label="File view"
+            value={effective}
+            options={FILE_VIEWS}
+            onChange={choose}
+          />
         </div>
       )}
 
@@ -148,7 +140,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
                     <img src={preview} alt="" className="fe-thumb-img" />
                   ) : (
                     <span className="fe-glyph">
-                      <G size={30} strokeWidth={1.8} />
+                      <G size="panel" />
                     </span>
                   )}
                 </div>
@@ -176,7 +168,7 @@ export const FileEntryList: React.FC<{ paths: string[] }> = ({ paths }) => {
                   <img src={preview} alt="" className="fe-row-thumb" />
                 ) : (
                   <span className="fe-badge">
-                    <G size={18} strokeWidth={1.9} />
+                    <G size="xlarge" />
                   </span>
                 )}
                 <div className="fe-mid">

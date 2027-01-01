@@ -2,6 +2,7 @@ import { startClock } from "../../clock";
 import React, {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -12,93 +13,42 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { ClipboardEntry, AppTheme, SecretHint, Group } from "../../types";
 import {
-  deriveDisplayKind,
   fileNameFromPath,
+  filePaths,
   labelColor,
-  htmlPlainText,
   isImageFile,
   isVideoFile,
   readTheme,
   resolveImageSrc,
   truncateText,
 } from "../../types";
+import { DEFAULT_LAYOUTS, type PopupLayout } from "../../popupLayouts";
 import { loadImagePreview } from "../../hooks/useFileMeta";
-import { EntryTypePill } from "../entry-types/EntryTypePill";
-import { DegradedPill } from "../DegradedPill";
-import { IconGripVertical, IconShare } from "@tabler/icons-react";
-import {
-  TrashIcon,
-  CloseIcon,
-  PinIcon,
-  SaveStarIcon,
-  PlusIcon,
-  CheckIcon,
-  TagIcon,
-  KeyIcon,
-} from "../icons";
-import {
-  SECRET_LABEL,
-  SecretMask,
-  SecretPill,
-} from "../entry-types/SecretContent";
+import { KeyIcon, SaveStarIcon, TrashIcon } from "../icons";
+import { CardShareIcon } from "../cardIcons";
+import { SECRET_LABEL, SecretMask } from "../entry-types/SecretContent";
 import ConfirmDeleteDialog from "../common/ConfirmDeleteDialog";
 import {
   shouldConfirmDelete,
   disableSyncDeleteConfirm,
 } from "../../confirmDelete";
+import "../../design/tokens.css";
+import { TextField } from "../../design/Fields";
+import "../popup-parts/popupWindow.css";
 import "./copyPopup.css";
 import { installWebviewGuards } from "../../webview-guards";
-import { usePopupDrag } from "../../hooks/usePopupDrag";
 import { LabelIcon } from "../LabelIcon";
+import TooltipPortal from "../app/tooltip/TooltipPortal";
+import { entryText, SAVED } from "../popup-parts/PopupParts";
+import { CopyPopupView, type CopyPanel } from "./CopyPopupView";
 
-// Window-height budget (logical px), width fixed at Rust COPY_POPUP_W. The
-// preview is flex:1, so these only need to give it enough room — a little slack
-// shows as breathing group, never a clip.
-const CHROME_H = 120; // header + command row + paddings + base gaps
-// A picker takes over the content slot (replacing the preview) rather than
-// stacking below it. To avoid the window jumping taller when a picker opens, it
-// keeps the preview's height and only leaves that range at the extremes: it
-// grows to a floor when the preview is too short to use the picker, and caps at
-// the picker's natural size so a tall image doesn't leave a mostly-empty list.
-const LABELS_REGION_H = 176; // header + label list + new-label input (natural cap)
-const LABELS_FLOOR_H = 128; // smallest usable labels picker (header + a row + input)
-const GROUP_ROW_H = 30; // one group row in the share picker
-const GROUPS_REGION_MAX = 152; // share list scrolls past this
-const GROUPS_FLOOR_H = 112; // smallest usable share picker
-const BLOCKED_REGION_H = 96; // the "sign in / make a group" hint
-// Enough window height for the delete-confirm card (overlay padding + card) so
-// it never clips in a short popup.
-const CONFIRM_DIALOG_H = 264;
-const MIN_PREVIEW_H = 44;
-const MAX_PREVIEW_H = 172; // text cap
-const MAX_MEDIA_H = 300; // image/video cap — they get more room than text
-
-// The preview's usable inner width at the fixed window width (COPY_POPUP_W 340):
-// minus body, container and preview padding + borders. Used to turn an image's
-// natural size into the height it will actually render at.
-const PREVIEW_INNER_W = 284;
-
-// The one label the app treats specially; the quick Save toggle targets it.
-const SAVED = "Saved";
-
-// Height an image renders at inside the preview: contained within the available
-// width and a max height, and never upscaled past its natural size.
-function fittedImageHeight(naturalW: number, naturalH: number): number {
-  if (!naturalW || !naturalH) return MIN_PREVIEW_H;
-  const scale = Math.min(PREVIEW_INNER_W / naturalW, MAX_MEDIA_H / naturalH, 1);
-  return Math.round(naturalH * scale);
-}
-
-function estimateTextHeight(kind: string, content: string): number {
-  if (kind === "file") {
-    const count = content.split("\n").filter((l) => l.trim()).length;
-    return Math.min(Math.max(count * 20, MIN_PREVIEW_H), MAX_PREVIEW_H);
-  }
-  // Preview text is truncated to ~200 chars; ~38 chars per wrapped line at the
-  // mono size, ~18px per line, plus the box padding.
-  const lines = Math.ceil(Math.min(content.length, 200) / 38);
-  return Math.min(Math.max(lines * 18 + 16, MIN_PREVIEW_H), MAX_PREVIEW_H);
-}
+// The window is as tall as what it shows. Its width is COPY_POPUP_W in Rust.
+/** The space around the popup, above and below: the padding of the page. */
+const WINDOW_EDGE = 12;
+// Enough height for the delete-confirm card, so it never clips in a short popup.
+const CONFIRM_DIALOG_H = 252;
+/** A list that takes the place of the preview stays as tall as it was, up to this. */
+const MAX_KEPT_H = 150;
 
 const CopyPopup: React.FC = () => {
   const [kind, setKind] = useState<"text" | "image" | "file" | "html">("text");
@@ -113,28 +63,29 @@ const CopyPopup: React.FC = () => {
   const [visible, setVisible] = useState(false);
   const [theme, setTheme] = useState<AppTheme>(readTheme);
   const [imagePreview, setImagePreview] = useState<string | null>(null);
-  // Which assignment panel is open below the command row: the label picker, the
-  // group (share) picker, or neither. Only one at a time.
-  const [picker, setPicker] = useState<"labels" | "groups" | null>(null);
+  // The list that is open in place of the preview, if any.
+  const [picker, setPicker] = useState<CopyPanel | null>(null);
+  const [layout, setLayout] = useState<PopupLayout>(DEFAULT_LAYOUTS.copy);
+  // The keyboard controls, from Settings. Off, only Esc does something.
+  const [keys, setKeys] = useState(true);
   const [newLabel, setNewLabel] = useState("");
   // Sharing state, read from the same Rust bookkeeping the main window uses.
   const [groups, setGroups] = useState<Group[]>([]);
   const [signedIn, setSignedIn] = useState(false);
   const [entryGroupIds, setEntryGroupIds] = useState<string[]>([]);
-  // The height the loaded preview image renders at, so the box (and window) can
-  // size to the image instead of a fixed budget. Null until an image loads.
-  const [mediaH, setMediaH] = useState<number | null>(null);
+  // The pixel size of the picture shown, once it has loaded. The popup is not
+  // revealed before that, so it never grows in view.
+  const [mediaSize, setMediaSize] = useState<string | null>(null);
   // Bumped on each capture so the size-and-reveal effect re-runs even when the
   // popup was still `visible` from the previous open (Rust hides it, React state
   // does not reset), avoiding the extra frame a setVisible(false)->true toggle costs.
-  const [showNonce, setShowNonce] = useState(0);
+  const [, setShowNonce] = useState(0);
   // Confirm before deleting a synced entry. A freshly copied item is usually not
   // synced yet, so this rarely fires here — but a re-copy that dedupes onto an
   // already-synced entry does, and then the warning is warranted. Declared here
   // (above the size effect that reads it) so it is in scope for the reveal sizing.
   const [confirmDelete, setConfirmDelete] = useState(false);
   const blurTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const { onMouseDown: onHeaderDrag, isDragging } = usePopupDrag("copy-popup");
   const newLabelRef = useRef<HTMLInputElement>(null);
   // The window is shown by React (not Rust) once it has rendered and sized the
   // new entry, so it never visibly updates on screen. `needPresent` is armed on
@@ -156,6 +107,11 @@ const CopyPopup: React.FC = () => {
   }, []);
 
   const saved = labels.includes(SAVED);
+
+  // On the page, so a tooltip has it too.
+  useLayoutEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   // Sync theme
   useEffect(() => {
@@ -183,6 +139,8 @@ const CopyPopup: React.FC = () => {
       labels: string[];
       shares: string[];
       secret?: SecretHint;
+      layout: PopupLayout;
+      keys: boolean;
     }>(
       "clipboard:copied",
       async (event) => {
@@ -191,7 +149,9 @@ const CopyPopup: React.FC = () => {
         setDeleted(false);
         setPicker(null);
         setNewLabel("");
-        setMediaH(null);
+        setMediaSize(null);
+        setLayout(event.payload.layout);
+        setKeys(event.payload.keys);
         setKind(event.payload.kind);
         setContent(event.payload.content);
         setSecret(event.payload.secret);
@@ -247,10 +207,6 @@ const CopyPopup: React.FC = () => {
     win
       .listen("tauri://blur", () => {
         if (cancelled) return;
-        // A header drag is an OS move loop that blurs this window; that blur is
-        // not the user leaving, so it must not dismiss. Every real click-away
-        // still closes.
-        if (isDragging()) return;
         // Delay so button clicks inside the popup can process first;
         // transparent frameless windows on Windows can fire blur on click.
         blurTimer.current = setTimeout(() => {
@@ -266,16 +222,9 @@ const CopyPopup: React.FC = () => {
       cancelled = true;
       unlisten?.();
     };
-  }, [isDragging]);
+  }, []);
 
-  // Image file preview
-  const files =
-    kind === "file"
-      ? content
-          .split("\n")
-          .map((l) => l.trim())
-          .filter(Boolean)
-      : [];
+  const files = kind === "file" ? filePaths(content) : [];
   const firstFile = files[0] ?? "";
 
   // Whether the preview shows an image/video, so it can be centered/sized to it.
@@ -297,74 +246,29 @@ const CopyPopup: React.FC = () => {
     };
   }, [kind, firstFile]);
 
-  // Size the window to fit the content. Images take exactly the height they
-  // render at (measured on load) so nothing is wasted or clipped; text falls
-  // back to an estimate. The chips row and open picker add their own height.
-  useEffect(() => {
-    if (!visible) return;
-    let previewH: number;
-    if (mediaH != null) {
-      // Loaded image: its fitted height, plus the box padding (~18) and, for
-      // file entries, the filename line (~24) beneath it.
-      previewH = Math.min(mediaH + (kind === "file" ? 42 : 18), MAX_MEDIA_H + 42);
-    } else if (mediaPreview) {
-      // Media entry still loading (or a video): a reasonable interim height.
-      previewH = MAX_PREVIEW_H;
-    } else if (secret) {
-      // The "Saved as a secret" line over one row of dots.
-      previewH = Math.max(52, MIN_PREVIEW_H);
-    } else {
-      previewH = estimateTextHeight(kind, content);
+  // Size the window to what is drawn, and show it the first time it fits. The
+  // popup's own height is read, so nothing here knows how tall a part is.
+  const popupRef = useRef<HTMLDivElement>(null);
+  const previewRef = useRef<HTMLDivElement>(null);
+  const windowH = useRef(0);
+  const drawn = layout === "compact" || !mediaPreview || mediaSize !== null;
+  useLayoutEffect(() => {
+    if (!visible || !popupRef.current) return;
+    const height = popupRef.current.offsetHeight + WINDOW_EDGE;
+    if (needPresent.current && drawn) {
+      windowH.current = height;
+      present(height);
+    } else if (height !== windowH.current) {
+      windowH.current = height;
+      invoke("resize_copy_popup", { height }).catch(console.error);
     }
-    // The content slot shows either the preview or, while one is open, a picker
-    // in its place. Keep the preview's height across that swap so the window
-    // doesn't jump: only clamp into [floor, natural] so a too-short preview grows
-    // enough to use the picker and a too-tall one doesn't waste group.
-    let contentH = previewH;
-    if (picker === "labels") {
-      contentH = Math.min(Math.max(previewH, LABELS_FLOOR_H), LABELS_REGION_H);
-    } else if (picker === "groups") {
-      const need =
-        !signedIn || groups.length === 0
-          ? BLOCKED_REGION_H
-          : Math.min(52 + groups.length * GROUP_ROW_H, GROUPS_REGION_MAX);
-      contentH = Math.min(Math.max(previewH, Math.min(need, GROUPS_FLOOR_H)), need);
-    }
-    // Chips ride on the header line now, so they add no height of their own.
-    // While the delete confirmation is up, keep the window tall enough for its
-    // card so nothing clips in a short popup.
-    const totalH = confirmDelete
-      ? Math.max(CHROME_H + contentH, CONFIRM_DIALOG_H)
-      : CHROME_H + contentH;
-    // A media entry waits to be revealed until its height is measured, so it
-    // doesn't pop in at an interim size and then reflow; everything else reveals
-    // as soon as the first size lands.
-    const measured = !mediaPreview || mediaH != null;
-    if (needPresent.current && measured) {
-      // First reveal: size and show in a single IPC hop.
-      present(totalH);
-    } else {
-      // Already on screen (a picker opened/closed, or the dialog toggled), or
-      // media still measuring — just size the (possibly hidden) window.
-      invoke("resize_copy_popup", { height: totalH }).catch(console.error);
-    }
-  }, [
-    visible,
-    showNonce,
-    kind,
-    content,
-    secret,
-    mediaH,
-    mediaPreview,
-    pinned,
-    labels,
-    entryGroupIds,
-    picker,
-    groups,
-    signedIn,
-    confirmDelete,
-    present,
-  ]);
+  });
+
+  const keptH = useRef(0);
+  const togglePicker = useCallback((next: CopyPanel) => {
+    if (previewRef.current) keptH.current = Math.min(previewRef.current.offsetHeight, MAX_KEPT_H);
+    setPicker((p) => (p === next ? null : next));
+  }, []);
 
   useEffect(() => {
     if (picker === "labels") requestAnimationFrame(() => newLabelRef.current?.focus());
@@ -522,7 +426,7 @@ const CopyPopup: React.FC = () => {
         else handleClose();
         return;
       }
-      if (typing) return;
+      if (typing || !keys) return;
 
       switch (e.key.toLowerCase()) {
         case "p":
@@ -535,7 +439,7 @@ const CopyPopup: React.FC = () => {
           break;
         case "g":
           e.preventDefault();
-          setPicker((p) => (p === "labels" ? null : "labels"));
+          togglePicker("labels");
           break;
         case "k":
           e.preventDefault();
@@ -550,25 +454,18 @@ const CopyPopup: React.FC = () => {
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [visible, deleted, confirmDelete, picker, handlePin, handleQuickSave, handleToggleSecret, handleDelete, handleClose]);
+  }, [visible, keys, deleted, confirmDelete, picker, togglePicker, handlePin, handleQuickSave, handleToggleSecret, handleDelete, handleClose]);
 
-  const previewText = truncateText(content, 200);
-
-  const displayKind = deriveDisplayKind({
+  const entry: ClipboardEntry = {
     id: entryId ?? "",
     type: kind,
     content,
     timestamp: 0,
     pinned,
-    labels: [],
-  });
+    labels,
+    secret,
+  };
 
-  // Custom labels (everything except the special Saved label, which gets its
-  // own star chip) and the groups this entry is shared into.
-  const customLabels = useMemo(
-    () => labels.filter((g) => g !== SAVED && g !== SECRET_LABEL),
-    [labels],
-  );
   const sharedGroups = useMemo(
     () =>
       entryGroupIds.map((id) => {
@@ -578,348 +475,160 @@ const CopyPopup: React.FC = () => {
     [entryGroupIds, groups],
   );
 
-  // Custom labels the picker offers, Saved excluded (it has its own top row).
+  // The labels to pick from. Saved is not one of them: it has its own, first.
   const pickerLabels = useMemo(
-    () => [...new Set(allLabels)].filter((g) => g !== SAVED && g !== SECRET_LABEL),
-    [allLabels],
+    () =>
+      [...new Set([...allLabels, ...labels])].filter((g) => g !== SAVED && g !== SECRET_LABEL),
+    [allLabels, labels],
   );
 
-  // Why the share picker can't act yet, or null when it can.
+  // Why the share list can't act yet, or null when it can.
   const shareBlocked = !signedIn
     ? "Sign in on the Account screen to share."
     : groups.length === 0
       ? "Create a group on the Groups screen first."
       : null;
 
-  // The header chip row, capped: the type pill leads, then pin / Saved / labels /
-  // shared groups. Only the first few show; the rest collapse into a "+N" whose
-  // tooltip names them, so the row stays on one line.
-  const chips: { key: string; label: string; node: React.ReactNode }[] = [
-    secret
-      ? { key: "type", label: "Secret", node: <SecretPill /> }
-      : { key: "type", label: displayKind, node: <EntryTypePill kind={displayKind} /> },
-  ];
-  if (pinned) {
-    chips.push({
-      key: "pin",
-      label: "Pinned",
-      node: (
-        <span className="popup-chip popup-chip--pin">
-          <PinIcon size={9} filled />
-          Pinned
-        </span>
-      ),
-    });
-  }
-  if (saved) {
-    chips.push({
-      key: "saved",
-      label: "Saved",
-      node: (
-        <span className="popup-chip popup-chip--saved">
-          <SaveStarIcon size={9} filled />
-          Saved
-        </span>
-      ),
-    });
-  }
-  for (const g of customLabels) {
-    const c = labelColor(g);
-    chips.push({
-      key: `g:${g}`,
-      label: g,
-      node: (
-        <span className="popup-chip popup-chip--label" style={{ color: c.fg, background: c.bg }}>
-          <LabelIcon name={g} size={12} />
-          {g}
-        </span>
-      ),
-    });
-  }
-  for (const s of sharedGroups) {
-    chips.push({
-      key: `s:${s.id}`,
-      label: s.name + (s.waiting ? " (waiting)" : ""),
-      node: (
-        <span
-          className={`popup-chip popup-chip--group${s.waiting ? " is-waiting" : ""}`}
-          title={
-            s.waiting
-              ? "Waiting for this group's key. It goes out when the key arrives."
-              : undefined
-          }
+  const onImage = (e: React.SyntheticEvent<HTMLImageElement>) =>
+    setMediaSize(`${e.currentTarget.naturalWidth} x ${e.currentTarget.naturalHeight}`);
+
+  const preview = secret ? (
+    <div>
+      <div className="pop-secret-line">
+        <KeyIcon />
+        {secret.token ? `Saved as a secret. Looks like a ${secret.token}.` : "Saved as a secret"}
+      </div>
+      <SecretMask hint={secret} />
+    </div>
+  ) : (
+    <>
+      {mediaPreview &&
+        (kind === "file" && isVideoFile(firstFile) ? (
+          <video
+            className="cp-media"
+            controls
+            preload="metadata"
+            src={convertFileSrc(firstFile)}
+            onLoadedMetadata={(e) =>
+              setMediaSize(`${e.currentTarget.videoWidth} x ${e.currentTarget.videoHeight}`)
+            }
+            onError={() => setMediaSize("")}
+          />
+        ) : (
+          <img
+            className="cp-media"
+            src={
+              kind === "image"
+                ? resolveImageSrc(content, convertFileSrc)
+                : (imagePreview ?? convertFileSrc(firstFile))
+            }
+            alt={kind === "image" ? "Copied image" : fileNameFromPath(firstFile)}
+            onLoad={onImage}
+            onError={() => setMediaSize("")}
+          />
+        ))}
+      {kind !== "image" && (
+        <p
+          className={`pop-text pop-scroll cp-text${layout === "preview" || layout === "cards" ? " pop-text--large" : ""}`}
         >
-          <IconShare size={10} />
-          {s.name}
-        </span>
-      ),
-    });
-  }
-  const MAX_CHIPS = 3;
-  const shownChips = chips.slice(0, MAX_CHIPS);
-  const hiddenChips = chips.slice(MAX_CHIPS);
+          {truncateText(entryText(entry), 200) || "Rich text copied"}
+        </p>
+      )}
+    </>
+  );
+
+  const pick = (on: boolean, color?: { fg: string; bg: string }) => ({
+    type: "button" as const,
+    className: `pop-chip pop-chip--pick${on && !color ? " pop-chip--good" : ""}`,
+    style: on && color ? { color: color.fg, background: color.bg } : undefined,
+    "aria-pressed": on,
+  });
+
+  const pickerBody =
+    picker === "labels" ? (
+      <div className="cp-picks pop-scroll">
+        <button {...pick(saved)} onClick={handleQuickSave}>
+          <SaveStarIcon size="small" filled={saved} />
+          {SAVED}
+        </button>
+        {pickerLabels.map((g) => (
+          <button key={g} {...pick(labels.includes(g), labelColor(g))} onClick={() => toggleLabel(g)}>
+            <LabelIcon name={g} size="small" />
+            <span className="pop-cut">{g}</span>
+          </button>
+        ))}
+        <TextField
+          ref={newLabelRef}
+          size="small"
+          className="cp-new"
+          placeholder="New label"
+          aria-label="New label"
+          value={newLabel}
+          spellCheck={false}
+          onChange={(e) => setNewLabel(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") {
+              e.preventDefault();
+              handleCreateLabel();
+            }
+          }}
+        />
+      </div>
+    ) : shareBlocked ? (
+      <p className="cp-note">{shareBlocked}</p>
+    ) : (
+      <>
+        {secret && <p className="cp-note">Members of the group can show this secret.</p>}
+        <div className="cp-picks pop-scroll">
+          {groups.map((sp) => (
+            <button
+              key={sp.id}
+              {...pick(entryGroupIds.includes(sp.id))}
+              data-tooltip={sp.has_key ? undefined : "Goes out when this group's key arrives"}
+              onClick={() => toggleGroup(sp.id)}
+            >
+              <CardShareIcon />
+              <span className="pop-cut">{sp.has_key ? sp.name : `${sp.name} (waiting)`}</span>
+            </button>
+          ))}
+        </div>
+      </>
+    );
 
   return (
     <div
-      className={`popup-container${visible ? " visible" : ""}`}
+      ref={popupRef}
+      className={`popup-window${visible ? " visible" : ""}`}
       data-theme={theme}
+      style={{ minHeight: confirmDelete ? CONFIRM_DIALOG_H : undefined }}
       onMouseEnter={cancelBlur}
+      onMouseDown={cancelBlur}
     >
       {deleted ? (
-        <div className="popup-deleted-state">
-          <TrashIcon size={20} />
+        <div className="pop cp--deleted">
+          <TrashIcon size="xlarge" />
           <span>Removed from history</span>
         </div>
       ) : (
-        <>
-          {/* Header — "Copied" leads, then a single, non-wrapping chip row on the
-              same line: the type pill, then state chips (pin, Saved star, custom
-              label, shared group). Extra chips collapse into a "+N" that names
-              them on hover. */}
-          <div
-            className="popup-header"
-            onMouseDown={(e) => {
-              cancelBlur();
-              onHeaderDrag(e);
-            }}
-          >
-            <IconGripVertical
-              className="popup-grip"
-              size={14}
-              aria-hidden="true"
-            />
-            <div className="popup-header-left">
-              <span className="popup-title">Copied</span>
-              {kind === "file" && files.length > 1 && (
-                <span className="popup-file-count">{files.length} files</span>
-              )}
-              <DegradedPill />
-              <div className="popup-chips">
-                {shownChips.map((c) => (
-                  <React.Fragment key={c.key}>{c.node}</React.Fragment>
-                ))}
-                {hiddenChips.length > 0 && (
-                  <span
-                    className="popup-chips-more"
-                    title={hiddenChips.map((c) => c.label).join(", ")}
-                  >
-                    +{hiddenChips.length}
-                  </span>
-                )}
-              </div>
-            </div>
-            <button className="popup-close" onMouseDown={cancelBlur} onClick={handleClose}>
-              <CloseIcon size={10} />
-            </button>
-          </div>
-
-          {/* Content slot: the preview, or a picker in its place while one is
-              open (rather than a panel stacked below the preview). */}
-          {!picker && (
-          <div className={`popup-preview${mediaPreview ? " popup-preview--media" : ""}`}>
-            {secret ? (
-              <div className="popup-preview-secret">
-                <p className="popup-preview-secret-line">
-                  <KeyIcon size={12} strokeWidth={2.2} />
-                  <span>Saved as a secret</span>
-                  {secret.token && (
-                    <span className="popup-preview-secret-hint">
-                      Looks like a {secret.token}
-                    </span>
-                  )}
-                </p>
-                <SecretMask hint={secret} />
-              </div>
-            ) : kind === "image" && content ? (
-              <img
-                src={resolveImageSrc(content, convertFileSrc)}
-                alt="Copied image"
-                className="popup-preview-media"
-                onLoad={(e) =>
-                  setMediaH(fittedImageHeight(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
-                }
-              />
-            ) : kind === "html" ? (
-              <p className="popup-preview-text">
-                {truncateText(htmlPlainText(content), 200) || "Rich text copied"}
-              </p>
-            ) : kind === "file" ? (
-              <>
-                {firstFile && isImageFile(firstFile) && (
-                  <img
-                    src={imagePreview ?? convertFileSrc(firstFile)}
-                    alt="File preview"
-                    className="popup-preview-media"
-                    onLoad={(e) =>
-                      setMediaH(fittedImageHeight(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight))
-                    }
-                  />
-                )}
-                {firstFile && isVideoFile(firstFile) && (
-                  <video
-                    className="popup-preview-media"
-                    controls
-                    preload="metadata"
-                    src={convertFileSrc(firstFile)}
-                    onLoadedMetadata={(e) =>
-                      setMediaH(fittedImageHeight(e.currentTarget.videoWidth, e.currentTarget.videoHeight))
-                    }
-                  />
-                )}
-                <p className="popup-preview-text">{files.map(fileNameFromPath).join(", ")}</p>
-              </>
-            ) : (
-              <p className="popup-preview-text">{previewText}</p>
-            )}
-          </div>
-          )}
-
-          {/* Labels picker — Saved sits at the top as the one special label. */}
-          {picker === "labels" && (
-            <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Labels</div>
-              <div className="popup-picker-list">
-                <button
-                  className={`popup-picker-item popup-picker-item--saved${saved ? " is-on" : ""}`}
-                  onMouseDown={cancelBlur}
-                  onClick={handleQuickSave}
-                >
-                  <span className="popup-picker-check">{saved && <CheckIcon size={10} />}</span>
-                  <SaveStarIcon size={11} filled={saved} />
-                  <span className="popup-picker-name">Saved</span>
-                </button>
-                {pickerLabels.map((g) => {
-                  const on = labels.includes(g);
-                  return (
-                    <button
-                      key={g}
-                      className={`popup-picker-item${on ? " is-on" : ""}`}
-                      onMouseDown={cancelBlur}
-                      onClick={() => toggleLabel(g)}
-                    >
-                      <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
-                      <LabelIcon name={g} size={12} />
-                      <span className="popup-picker-name">{g}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="popup-picker-new">
-                <PlusIcon size={12} />
-                <input
-                  ref={newLabelRef}
-                  className="popup-picker-input"
-                  type="text"
-                  placeholder="New label"
-                  value={newLabel}
-                  spellCheck={false}
-                  onChange={(e) => setNewLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleCreateLabel();
-                    }
-                  }}
-                />
-              </div>
-            </div>
-          )}
-
-          {/* Share-to-group picker */}
-          {picker === "groups" && (
-            <div className="popup-picker" onMouseDown={cancelBlur}>
-              <div className="popup-picker-head">Share to group</div>
-              {secret && (
-                <div className="popup-picker-note">
-                  Members of the group can show this secret.
-                </div>
-              )}
-              {shareBlocked ? (
-                <div className="popup-picker-empty">{shareBlocked}</div>
-              ) : (
-                <div className="popup-picker-list">
-                  {groups.map((sp) => {
-                    const on = entryGroupIds.includes(sp.id);
-                    return (
-                      <button
-                        key={sp.id}
-                        className={`popup-picker-item${on ? " is-on" : ""}`}
-                        onMouseDown={cancelBlur}
-                        onClick={() => toggleGroup(sp.id)}
-                        title={
-                          sp.has_key
-                            ? undefined
-                            : "Waiting for this group's key. Your choice is kept and sent when it arrives."
-                        }
-                      >
-                        <span className="popup-picker-check">{on && <CheckIcon size={10} />}</span>
-                        <span className="popup-picker-name">{sp.name}</span>
-                        {!sp.has_key && <span className="popup-picker-wait">waiting</span>}
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Command row */}
-          <div className="popup-actions">
-            <button
-              className={`popup-menu-item popup-menu-item--pin${pinned ? " popup-menu-item--active" : ""}`}
-              onMouseDown={cancelBlur}
-              onClick={handlePin}
-              disabled={!entryId}
-            >
-              <span>{pinned ? "Unpin" : "Pin"}</span>
-              <PinIcon size={13} filled={pinned} />
-            </button>
-
-            <button
-              className={`popup-menu-item popup-menu-item--labels${picker === "labels" ? " popup-menu-item--active" : ""}`}
-              onMouseDown={cancelBlur}
-              onClick={() => setPicker((p) => (p === "labels" ? null : "labels"))}
-              disabled={!entryId}
-            >
-              <span>Labels</span>
-              <TagIcon size={13} />
-            </button>
-
-            {canBeSecret && (
-              <button
-                className={`popup-menu-item popup-menu-item--secret${secret ? " popup-menu-item--active" : ""}`}
-                onMouseDown={cancelBlur}
-                onClick={() => void handleToggleSecret()}
-                disabled={!entryId}
-              >
-                <span>{secret ? "Not a secret" : "Secret"}</span>
-                <KeyIcon size={13} strokeWidth={2} />
-              </button>
-            )}
-
-            <button
-              className={`popup-menu-item popup-menu-item--share${picker === "groups" ? " popup-menu-item--active" : ""}`}
-              onMouseDown={cancelBlur}
-              onClick={() => setPicker((p) => (p === "groups" ? null : "groups"))}
-              disabled={!entryId}
-            >
-              <span>Share</span>
-              <IconShare size={13} />
-            </button>
-
-            <span className="popup-menu-divider" />
-
-            <button
-              className="popup-menu-item popup-menu-item--danger"
-              onMouseDown={cancelBlur}
-              onClick={handleDelete}
-              disabled={!entryId}
-            >
-              <span>Delete</span>
-              <TrashIcon />
-            </button>
-          </div>
-        </>
+        <CopyPopupView
+          layout={layout}
+          entry={entry}
+          thumb={kind === "file" ? (imagePreview ?? undefined) : undefined}
+          measure={mediaSize}
+          groups={sharedGroups}
+          preview={preview}
+          panel={picker}
+          picker={pickerBody}
+          panelHeight={keptH.current}
+          previewRef={previewRef}
+          canBeSecret={canBeSecret}
+          disabled={!entryId}
+          onPin={() => void handlePin()}
+          onPanel={togglePicker}
+          onSecret={() => void handleToggleSecret()}
+          onDelete={() => void handleDelete()}
+          onClose={handleClose}
+        />
       )}
 
       <ConfirmDeleteDialog
@@ -932,6 +641,7 @@ const CopyPopup: React.FC = () => {
           void performDelete();
         }}
       />
+      <TooltipPortal />
     </div>
   );
 };

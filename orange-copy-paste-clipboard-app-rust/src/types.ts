@@ -19,7 +19,7 @@ export interface ClipboardEntry {
   /** Optional display label (e.g. "Image Mar 17, 2:45 PM" for clipboard images). */
   name?: string;
   /**
-   * Whether the row on this PC's disk is encrypted (Settings > Data). Set by
+   * Whether the row on this PC's disk is encrypted (Settings > Privacy and data). Set by
    * Rust from the write that stored it; absent means false.
    */
   encrypted?: boolean;
@@ -56,7 +56,7 @@ export interface Note {
   labels: string[];
 }
 
-export type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
+export type AppScreen = "clipboard" | "notes" | "groups" | "guide" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
 export type AppTheme = "dark" | "light";
@@ -262,6 +262,9 @@ export interface SyncQuota {
   entry_count: number;
   entry_limit: number;
   max_entry_bytes: number;
+  /** An image up to this size syncs inside its item and takes no storage.
+   *  Zero while every image takes some. */
+  inline_image_bytes: number;
 }
 
 /** What the account holds on the server, split by kind. Account-wide, unlike
@@ -277,6 +280,13 @@ export interface SyncServerBreakdown {
   image: number;
   file: number;
   html: number;
+}
+
+/** What the account uses on the server. Read as one, so that two places showing
+ *  it never show two different moments. */
+export interface SyncUsage {
+  quota: SyncQuota;
+  breakdown: SyncServerBreakdown;
 }
 
 export interface SyncInviteList {
@@ -315,7 +325,7 @@ export interface AppNotification {
 }
 
 /** One entry the server would not take, with the reason to show the user. */
-interface SkippedEntry {
+export interface SkippedEntry {
   client_id: string;
   label: string;
   /** Stable name for the reason, e.g. "account_full". */
@@ -324,7 +334,7 @@ interface SkippedEntry {
   at: number;
 }
 
-/** Developer options (Settings > Developer). Mirrors `sync/developer.rs`. */
+/** Developer options (Settings > Updates). Mirrors `sync/developer.rs`. */
 export interface BackendProfile {
   server_url: string;
   supabase_url: string;
@@ -609,6 +619,15 @@ export function coalesce(fn: () => void, ms = 200): () => void {
   };
 }
 
+/** A share as a whole percent, but never "0%" for something used or "100%"
+ *  short of full. */
+export function usagePercent(used: number, limit: number): string {
+  if (used <= 0 || limit <= 0) return "0%";
+  const pct = Math.min(100, (used / limit) * 100);
+  if (pct < 1) return "<1%";
+  return `${pct < 100 ? Math.min(99, Math.round(pct)) : 100}%`;
+}
+
 export function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   const kb = bytes / 1024;
@@ -618,20 +637,56 @@ export function formatBytes(bytes: number): string {
   return `${(mb / 1024).toFixed(1)} GB`;
 }
 
+/** How old something from `from` is at `to`, in the two largest units that fill:
+ *  "3y 2m", "1m 2d", "4d 6h", "2h 5min", and "just now" under a minute. `m` is months, so
+ *  minutes are `min`. Months are the calendar's, so the 5th to the 5th is "1m". */
+export function ageText(from: number, to: number): string {
+  const minutes = Math.floor((to - from) / 60_000);
+  if (minutes < 1) return "just now";
+
+  const start = new Date(from);
+  const end = new Date(to);
+  const monthsOn = (n: number) => {
+    const d = new Date(from);
+    d.setMonth(d.getMonth() + n);
+    // The 31st of a shorter month is its last day, not the 1st or so of the next.
+    if (d.getDate() !== start.getDate()) d.setDate(0);
+    return d.getTime();
+  };
+  let months =
+    (end.getFullYear() - start.getFullYear()) * 12 + end.getMonth() - start.getMonth();
+  if (monthsOn(months) > to) months -= 1;
+
+  const hours = Math.floor(minutes / 60);
+  const parts: [number, string][] =
+    months >= 12
+      ? [[Math.floor(months / 12), "y"], [months % 12, "m"]]
+      : months > 0
+        ? [[months, "m"], [Math.floor((to - monthsOn(months)) / 86_400_000), "d"]]
+        : hours >= 24
+          ? [[Math.floor(hours / 24), "d"], [hours % 24, "h"]]
+          : [[hours, "h"], [minutes % 60, "min"]];
+  return parts.filter(([n]) => n > 0).map(([n, unit]) => `${n}${unit}`).join(" ");
+}
+
+const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "full", timeStyle: "short" });
+
+/** The exact moment behind an age, for its tooltip: "Copied Friday, August 28, 2026 at
+ *  3:04 PM". */
+export const whenText = (did: string, ts: number): string => `${did} ${WHEN.format(ts)}`;
+
+const WHEN_SHORT = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
+
+/** Two moments for one tooltip, a line each: when an item was made, and when it was
+ *  shared. */
+export const sharedText = (did: string, ts: number, sharedAt: number): string =>
+  `${did} ${WHEN_SHORT.format(ts)}\nShared ${WHEN_SHORT.format(sharedAt)}`;
+
 export function timeAgo(ts: number): string {
   // `sharedNow`, not `Date.now`: the stored time was corrected against the
   // server when it was written, so subtracting an uncorrected local clock from
   // it puts this machine's error straight back into the answer. See `clock.ts`.
-  const diff = sharedNow() - ts;
-  const seconds = Math.floor(diff / 1000);
-  if (seconds < 5) return "Just now";
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
+  return ageText(ts, sharedNow());
 }
 
 export function truncateText(text: string, max = 180): string {
@@ -835,6 +890,14 @@ function isDirectory(path: string): boolean {
   return !name.includes(".") || name.endsWith("/") || name.endsWith("\\");
 }
 
+/** The kind of one file, by its path. */
+export function fileKind(path: string): DisplayKind {
+  if (isDirectory(path)) return "folder";
+  if (isImageFile(path)) return "image";
+  if (isVideoFile(path)) return "video";
+  return isDocumentFile(path) ? "document" : "file";
+}
+
 export function deriveDisplayKind(entry: ClipboardEntry): DisplayKind {
   if (entry.type === "text") return isUrl(entry.content) ? "url" : "text";
   if (entry.type === "image") return "image";
@@ -858,18 +921,18 @@ export function fileCount(entry: ClipboardEntry): number {
 /** Display name for a clipboard image entry, prefixed with its unique ID.
  *  Uses the persisted label when available, otherwise derives one from the timestamp. */
 export function imageDisplayName(entry: ClipboardEntry): string {
-  const name = entry.name
-    ? entry.name
-    : (() => {
-        const d = new Date(entry.timestamp);
-        const month = d.toLocaleString(undefined, { month: "short" });
-        const day = d.getDate();
-        const time = d.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
-        return `Image ${month} ${day}, ${time}`;
-      })();
   // Display only: show a short prefix of the (UUID) id, not the whole thing.
   // The underlying entry.id is unchanged.
-  return `#${entry.id.slice(0, 8)} ${name}`;
+  return `#${entry.id.slice(0, 8)} ${imageTitle(entry)}`;
+}
+
+/** An image's name, or when it was copied if it has none. */
+export function imageTitle(entry: ClipboardEntry): string {
+  if (entry.name) return entry.name;
+  const d = new Date(entry.timestamp);
+  const month = d.toLocaleString(undefined, { month: "short" });
+  const time = d.toLocaleString(undefined, { hour: "numeric", minute: "2-digit" });
+  return `Image ${month} ${d.getDate()}, ${time}`;
 }
 
 /** Resolve a clipboard image entry's content to a displayable `<img>` src.
@@ -899,11 +962,6 @@ export function fileNameFromPath(path: string): string {
 
 export function readTheme(): AppTheme {
   return (localStorage.getItem("sc-theme") as AppTheme) ?? "dark";
-}
-
-export function readSlots(): number {
-  const v = parseInt(localStorage.getItem("sc-paste-slots") ?? "3", 10);
-  return Number.isNaN(v) ? 3 : Math.max(3, Math.min(10, v));
 }
 
 /** One popup's switch and shortcut. Mirrors `PopupHotkey` in `runtime/hotkeys.rs`. */

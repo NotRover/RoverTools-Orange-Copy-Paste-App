@@ -11,6 +11,7 @@ import {
   useState,
 } from "react";
 import React from "react";
+import { createPortal } from "react-dom";
 import { EditorContent, useEditor } from "@tiptap/react";
 import type { Editor } from "@tiptap/react";
 import { mergeAttributes } from "@tiptap/core";
@@ -60,6 +61,7 @@ import { FileCard } from "./extensions/FileCard";
 import { ResolvedImage } from "./extensions/ImageView";
 import { Callout } from "./extensions/Callout";
 import { SelectionHighlight } from "./extensions/SelectionHighlight";
+import { JoinedCards } from "./extensions/joinedCards";
 import { MultiSelect } from "./extensions/MultiSelect";
 import { parseStoredContent, serializeDoc } from "./content-codec";
 import type { ClipboardEntry } from "../../../../types";
@@ -73,6 +75,18 @@ import type {
 } from "./types";
 
 const lowlight = createLowlight(common);
+
+type TableCommand = "addRow" | "delRow" | "addCol" | "delCol";
+
+const TABLE_ACTIONS: { cmd: TableCommand; label: string; tip: string; remove?: boolean }[] = [
+  { cmd: "addRow", label: "Add row", tip: "Add a row below" },
+  { cmd: "delRow", label: "Delete row", tip: "Delete this row", remove: true },
+  { cmd: "addCol", label: "Add column", tip: "Add a column on the right" },
+  { cmd: "delCol", label: "Delete column", tip: "Delete this column", remove: true },
+];
+
+/** The room the table's buttons take, with the space around them. */
+const TABLE_BAR = { width: 350, height: 42 };
 
 export interface NotionEditorHandle {
   applyCommand: (cmd: EditorCommand) => void;
@@ -151,55 +165,31 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
     { noteId, initialContent, onChange, onSelectionChange, onStatsChange, readOnly },
     ref,
   ) => {
-    const [tableHandlePos, setTableHandlePos] = useState<{
-      visible: boolean;
-      rowX: number; rowY: number;
-      colX: number; colY: number;
-      colFlip: boolean;
-    }>({ visible: false, rowX: 0, rowY: 0, colX: 0, colY: 0, colFlip: false });
+    /** Where the table's buttons go; null while the caret is not in a table. */
+    const [tableBar, setTableBar] = useState<{ x: number; y: number } | null>(null);
     const shellRef = useRef<HTMLDivElement | null>(null);
     const onStatsChangeRef = useRef(onStatsChange);
     onStatsChangeRef.current = onStatsChange;
 
-    const updateTableHandlePos = useCallback(
-      (nextEditor: Editor | null) => {
-        if (!nextEditor || !nextEditor.isActive("table")) {
-          setTableHandlePos((prev) =>
-            prev.visible ? { ...prev, visible: false } : prev,
-          );
-          return;
-        }
-        const { anchor } = nextEditor.state.selection;
-        const domAtPos = nextEditor.view.domAtPos(anchor);
-        const baseEl =
-          domAtPos.node instanceof Element
-            ? domAtPos.node
-            : domAtPos.node.parentElement;
-        const cellEl = baseEl?.closest("td,th") as HTMLElement | null;
-        const tableEl = cellEl?.closest("table") as HTMLElement | null;
-        const scrollEl = baseEl?.closest(
-          ".ee-rich-shell",
-        ) as HTMLElement | null;
-        if (!cellEl || !tableEl || !scrollEl) {
-          setTableHandlePos((prev) =>
-            prev.visible ? { ...prev, visible: false } : prev,
-          );
-          return;
-        }
-        const t = tableEl.getBoundingClientRect();
-        const gap = 6;
-        const colFlip = t.right + gap + 75 > window.innerWidth;
-        setTableHandlePos({
-          visible: true,
-          rowX: t.left + t.width / 2,
-          rowY: t.bottom + gap,
-          colX: colFlip ? t.left - gap : t.right + gap,
-          colY: t.top + t.height / 2,
-          colFlip,
-        });
-      },
-      [],
-    );
+    const placeTableBar = useCallback((next: Editor | null) => {
+      const at = next?.isEditable && next.isActive("table")
+        ? next.view.domAtPos(next.state.selection.anchor).node
+        : null;
+      const el = at instanceof Element ? at : at?.parentElement;
+      const table = el?.closest("table")?.getBoundingClientRect();
+      // What is seen of the note: the page scrolls inside it.
+      const page = el?.closest(".ns-editor-content")?.getBoundingClientRect();
+      if (!table || !page || table.bottom < page.top || table.top > page.bottom - TABLE_BAR.height) {
+        setTableBar(null);
+        return;
+      }
+      const half = TABLE_BAR.width / 2;
+      setTableBar({
+        x: Math.max(page.left + half, Math.min(table.left + table.width / 2, page.right - half)),
+        // Under the table, or at the foot of the page while the table goes on below it.
+        y: Math.min(table.bottom + 6, page.bottom - TABLE_BAR.height),
+      });
+    }, []);
 
     const editor = useEditor({
       extensions: [
@@ -241,6 +231,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
         }),
         Callout,
         SelectionHighlight,
+        JoinedCards,
         MultiSelect,
         ClipEmbed,
         LabelRef,
@@ -279,27 +270,27 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
       },
       onUpdate: ({ editor }) => {
         onChange(serializeDoc(editor.getJSON()));
-        updateTableHandlePos(editor);
+        placeTableBar(editor);
         onStatsChangeRef.current?.(computeStats(editor));
       },
       onSelectionUpdate: ({ editor }) => {
-        updateTableHandlePos(editor);
+        placeTableBar(editor);
         onSelectionChange?.();
         onStatsChangeRef.current?.(computeStats(editor));
       },
     });
 
     const runTableCommand = useCallback(
-      (cmd: "addRow" | "addCol" | "delRow" | "delCol") => {
+      (cmd: TableCommand) => {
         if (!editor) return;
         const chain = editor.chain().focus();
         if (cmd === "addRow") chain.addRowAfter().run();
         else if (cmd === "addCol") chain.addColumnAfter().run();
         else if (cmd === "delRow") chain.deleteRow().run();
         else chain.deleteColumn().run();
-        updateTableHandlePos(editor);
+        placeTableBar(editor);
       },
-      [editor, updateTableHandlePos],
+      [editor, placeTableBar],
     );
 
     // ── Imperative API ──────────────────────────────────────────────────
@@ -486,7 +477,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
 
     useEffect(() => {
       if (!editor) return;
-      const onViewportChange = () => updateTableHandlePos(editor);
+      const onViewportChange = () => placeTableBar(editor);
       window.addEventListener("resize", onViewportChange);
       window.addEventListener("scroll", onViewportChange, true);
       onViewportChange();
@@ -494,7 +485,7 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
         window.removeEventListener("resize", onViewportChange);
         window.removeEventListener("scroll", onViewportChange, true);
       };
-    }, [editor, updateTableHandlePos]);
+    }, [editor, placeTableBar]);
 
     // Emit initial stats once the editor is ready.
     useEffect(() => {
@@ -509,60 +500,28 @@ const NotionEditorInner = forwardRef<NotionEditorHandle, NotionEditorProps>(
           className="ee-rich-shell"
           ref={shellRef}
         />
-        {tableHandlePos.visible && (
-          <>
-            {/* Row controls — below table, horizontally centered */}
+        {/* In the body, where the zoom of the page does not reach it. */}
+        {tableBar &&
+          createPortal(
             <div
-              className="ee-table-controls ee-table-controls--row"
-              style={{ left: tableHandlePos.rowX, top: tableHandlePos.rowY }}
+              className="ee-bar ee-bar--table"
+              style={{ left: tableBar.x, top: tableBar.y }}
+              onMouseDown={(e) => e.preventDefault()}
             >
-              <button
-                type="button"
-                className="ee-table-handle-btn"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => runTableCommand("addRow")}
-                title="Add row below"
-              >
-                + Row
-              </button>
-              <span className="ee-table-controls-sep" />
-              <button
-                type="button"
-                className="ee-table-handle-btn ee-table-handle-btn--del"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => runTableCommand("delRow")}
-                title="Delete current row"
-              >
-                - Row
-              </button>
-            </div>
-            {/* Col controls — right of table (or left if near screen edge), vertically centered */}
-            <div
-              className={`ee-table-controls ee-table-controls--col${tableHandlePos.colFlip ? " ee-table-controls--col-flip" : ""}`}
-              style={{ left: tableHandlePos.colX, top: tableHandlePos.colY }}
-            >
-              <button
-                type="button"
-                className="ee-table-handle-btn"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => runTableCommand("addCol")}
-                title="Add column to right"
-              >
-                + Col
-              </button>
-              <span className="ee-table-controls-sep" />
-              <button
-                type="button"
-                className="ee-table-handle-btn ee-table-handle-btn--del"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => runTableCommand("delCol")}
-                title="Delete current column"
-              >
-                - Col
-              </button>
-            </div>
-          </>
-        )}
+              {TABLE_ACTIONS.map(({ cmd, label, tip, remove }) => (
+                <button
+                  key={cmd}
+                  type="button"
+                  className={`ee-bar-btn${remove ? " ee-bar-btn--del" : ""}`}
+                  onClick={() => runTableCommand(cmd)}
+                  data-tooltip={tip}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>,
+            document.body,
+          )}
       </>
     );
   },
@@ -580,7 +539,7 @@ const NotionEditor = forwardRef<NotionEditorHandle, NotionEditorProps>(
                 style={{
                   padding: "14px 18px",
                   color: "var(--text-muted)",
-                  fontSize: 13,
+                  fontSize: "var(--font-large)",
                 }}
               >
                 Editor failed to load. Reopen the note to retry.
@@ -645,6 +604,7 @@ function activeStateFor(editor: Editor | null): ActiveState {
     code: editor.isActive("code"),
     inTable,
     blockKind,
+    calloutTone: blockKind === "callout" ? editor.getAttributes("callout").tone : undefined,
     align,
     textColor: typeof colorAttr === "string" ? colorAttr : undefined,
     highlight: typeof highlightAttr === "string" ? highlightAttr : undefined,

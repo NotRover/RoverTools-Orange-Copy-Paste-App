@@ -46,7 +46,7 @@
 /* The copy at the fitted size. The background is what keeps it at that size (see
    above). */
 .zi-img--small {
-  background: var(--bg);
+  background: var(--surface);
 }
 
 .zi-img[hidden] {

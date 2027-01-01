@@ -35,8 +35,8 @@ const FileCardView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
   const actions: CardAction[] = [];
   if (canOpen) {
     actions.push(
-      { label: "Open", icon: <ExpandIcon size={12} />, onClick: () => openAttachment(href, false) },
-      { label: "Show in folder", icon: <FolderIcon size={12} />, onClick: () => openAttachment(href, true) },
+      { label: "Open", icon: <ExpandIcon />, onClick: () => openAttachment(href, false) },
+      { label: "Show in folder", icon: <FolderIcon />, onClick: () => openAttachment(href, true) },
     );
   }
   actions.push(removeAction(deleteNode));

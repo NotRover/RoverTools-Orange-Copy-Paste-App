@@ -77,14 +77,15 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 ## Project Structure
 
 ### Client — frontend (`src/`)
+- **`design/`** — the design system: `tokens.css` (every named color and size), shared controls, gallery page. See the Design system section.
 - `components/app/App.tsx` — app shell, event wiring, screen state, history/notes sync listeners.
 - `components/app/clipboard-screen/ClipboardScreen.tsx` — history UI: grouping, sorting, filtering, bulk ops.
 - `components/app/clipboard-screen/entry-card/EntryCard.tsx` — per-entry rendering/interactions.
 - `components/app/notes-screen/NotesScreen.tsx` — notes CRUD/editor, grouping, bulk actions.
 - `components/app/groups-screen/GroupsScreen.tsx` — Groups: shared feed, create/join, invites, members, per-group auto-copy and send filters.
 - `components/app/account-screen/AccountScreen.tsx` — sync auth (login/signup/Google), cloud sync mode (realtime/manual), devices/presence, storage. No sharing UI - that lives on the Groups screen.
-- `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the shared `scr-*`/`set-section-*` styles other screens reuse.
-- `components/app/shortcuts-screen/ShortcutsScreen.tsx` — hotkey reference.
+- `components/app/settings-screen/SettingsScreen.tsx` — app preferences (slots, storage folder, history behavior); owns the two-pane `settings-*`/`set-*` styles Account and the guide reuse.
+- `components/app/guide-screen/GuideScreen.tsx` — picture guide to the features; its text is in `topics.tsx`, its screenshots in `public/guide/`.
 - `components/paste-popup/PastePopup.tsx`, `components/copy-popup/CopyPopup.tsx` — quick-paste + capture popups.
 - `types.ts` — shared TS types (entries, notes, sync/group/session/device shapes).
 
@@ -96,6 +97,8 @@ Specifics (models, quotas, exact payloads) change — **treat the code as source
 - `clipboard/commands.rs`, `clipboard/history.rs` — clipboard handlers; history model, dedupe, persistence, image externalization. Entry ids are **UUIDv4** (double as the cross-device `client_id`).
 - `notes/commands.rs`, `notes/store.rs` — notes handlers and note model.
 - `storage/` — the SQLite database (`app.db`): schema steps, import of the old MessagePack files, encryption at rest.
+- `setup/` — the window the Windows installer shows; `windows/installer-hooks.nsh` opens it.
+- `folders.rs` — where the data and log folders are, and moving them. Ask `folders::data_dir`, never tauri's `app_data_dir()`.
 - `state/app_state.rs` — shared app state, dirty flags, `sync_client` handle.
 - **`sync/`** — the cloud-sync engine:
   - `mod.rs` — `SyncClient` orchestrator (auth, push/pull, merge, group-key handling, blob upload/download).
@@ -176,7 +179,17 @@ What you need before you have read any of it — shapes and prohibitions, no val
 - Tauri commands return `Result<T, String>` — surface errors as strings, don't panic in command paths.
 - Rust → Frontend: events are namespaced `domain:event` in kebab-case (`clipboard:new-entry`, `sync:history-merged`, `sync:status-changed`). Match that shape for new events and update both sides together.
 - Shared TS shapes live in `src/types.ts`; keep them in sync with the serde structs they mirror.
-- Screens keep their own CSS next to the component; shared page-header/section styles come from `settings-screen/SettingsScreen.css`.
+- Screens keep their own CSS next to the component; buttons, fields, switches and rows come from `src/design/`, and the shared two-pane layout from `settings-screen/SettingsScreen.css`.
+
+### Design system (client app)
+
+Its home is `orange-copy-paste-clipboard-app-rust/docs/design.md`. **Read it before changing how anything in the app looks**, and keep it true:
+
+- **Use names, not numbers.** Colors, text sizes, weights, corners, control heights and speeds come from `src/design/tokens.css`; icon sizes from `ICON_SIZES`. If nothing fits, use the nearest name. Add a new one only when the user wants a new size.
+- **Use the shared controls** in `src/design/` for a new button, field, checkbox, switch or row. When you rework a part that still draws its own, move it to the shared one.
+- **Update it in the same change.** A new or changed name or control means its table in `docs/design.md`, and a new control also goes in `src/design/Gallery.tsx`. When a part moves to the shared controls, take it off the list in section 8. When the user settles or rejects a look, add it to section 5.
+- **Don't reopen section 5.** Those choices are the user's.
+- **Run `bun run design:check` after any style change.** Fix what it reports. Never raise a number in `scripts/design-leftover-colors.json`, and use `design-ok:` only with a real reason.
 
 ### User-Facing Copy: No AI Slop
 
@@ -196,7 +209,7 @@ Covers every string a user reads: labels, buttons, empty states, toasts, errors,
 
 **Client** (from `orange-copy-paste-clipboard-app-rust/`):
 - Install: `bun install` · Frontend dev: `bun run dev` · Full app: `bun run tauri dev`
-- Frontend typecheck+build: `bun run build` · Rust check: `cd src-tauri && cargo check` · Bundle: `bun run tauri build`
+- Design check: `bun run design:check` · Frontend check+typecheck+build: `bun run build` · Rust check: `cd src-tauri && cargo check` · Bundle: `bun run tauri build`
 - Release (from the workspace root, only when asked): `/create-rovertools-orange-copy-paste-release`, or `gh workflow run release.yml -f bump=… -f prerelease=… -f dry_run=…`
 
 **Backend** (from `orange-copy-paste-clipboard-backend/`, via `uv`):
@@ -209,7 +222,7 @@ Covers every string a user reads: labels, buttons, empty states, toasts, errors,
 
 Pick the smallest valid check set for what you touched.
 
-- **Client frontend** → `bun run build`.
+- **Client frontend** → `bun run build` (it runs the design check first). For a change to how something looks, also look at it in both themes.
 - **Client Rust/Tauri** → `cd src-tauri && cargo check`.
 - **Behavior-sensitive runtime** (watcher/hotkeys/popup/paste/sync) → `bun run tauri dev` and smoke-test that specific flow. Full E2E sync needs a live backend + Supabase + two accounts; if you can't run it, say so — don't claim it works.
 - **Backend Python** (any file) → always `uv run ty check src` and `uv run ruff check src`; fix all errors before done. Run `uv run pytest` for logic changes. Don't suppress with `# type: ignore` unless it's a documented third-party-stub false positive.
@@ -274,6 +287,7 @@ by intention, and the copy that drifts is the one nobody was reading when it bro
 |------|------|
 | Wire contract — routes, payloads, DDL, socket events, crypto envelope | `orange-copy-paste-clipboard-backend/docs/architecture.md` |
 | Client internals — state, commands, events, persistence, runtime behavior | `orange-copy-paste-clipboard-app-rust/docs/architecture.md` |
+| How the app looks: named colors and sizes, shared controls, settled design choices | `orange-copy-paste-clipboard-app-rust/docs/design.md` (the values themselves: `src/design/tokens.css`) |
 | Who may do what, and where it is enforced | `docs/permissions.md` |
 | Regressions and their root causes | `orange-copy-paste-clipboard-app-rust/docs/bugfix-history.md` |
 | The release pipeline | `docs/releasing.md` |
@@ -409,6 +423,7 @@ second copy to keep in step.
 
 - Relevant checks pass for the touched repo(s).
 - Any doc or user-facing text touched passes the `docs/writing-docs.md` checklist.
+- Any change to how the app looks passes `bun run design:check`, and `docs/design.md` still describes it.
 - No regression in clipboard/notes/sync flows; cross-system contract stays consistent across client and backend.
 - Diff is minimal and matches existing patterns.
 - Assumptions, risks, and any deferred/untested paths are called out explicitly.

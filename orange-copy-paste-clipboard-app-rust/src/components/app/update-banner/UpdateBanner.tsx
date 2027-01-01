@@ -1,13 +1,8 @@
 import React, { useMemo, useState } from "react";
-import {
-  IconAlertCircle,
-  IconChevronDown,
-  IconDownload,
-  IconRefresh,
-  IconX,
-} from "@tabler/icons-react";
+import { AlertIcon, ChevronDownIcon, DownloadIcon, RefreshIcon, CloseIcon } from "../../icons";
 import type { Updater } from "../../../hooks/useUpdater";
 import { parseNotes, type ParsedNotes } from "./parseNotes";
+import { Button, IconButton } from "../../../design/Button";
 import "./UpdateBanner.css";
 
 /**
@@ -52,11 +47,11 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
     <div className="app-update" role="status" aria-live="polite" data-stage={stage}>
       <span className="app-update-icon" aria-hidden="true">
         {stage === "error" ? (
-          <IconAlertCircle size={15} />
+          <AlertIcon size="large" />
         ) : stage === "ready" ? (
-          <IconRefresh size={14} />
+          <RefreshIcon />
         ) : (
-          <IconDownload size={14} />
+          <DownloadIcon />
         )}
       </span>
 
@@ -76,8 +71,7 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
                 aria-expanded={notesOpen}
               >
                 What's new
-                <IconChevronDown
-                  size={10}
+                <ChevronDownIcon
                   className={notesOpen ? "is-open" : undefined}
                 />
               </button>
@@ -115,20 +109,15 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
       <div className="app-update-actions">
         <div className="app-update-primary-wrap">
           {stage === "ready" ? (
-            <button type="button" className="app-update-primary" onClick={install} disabled={busy}>
-              <IconRefresh size={13} />
+            <Button kind="primary" size="regular" onClick={install} disabled={busy}>
+              <RefreshIcon />
               Restart &amp; install
-            </button>
+            </Button>
           ) : (
-            <button
-              type="button"
-              className="app-update-primary"
-              onClick={download}
-              disabled={busy}
-            >
-              <IconDownload size={13} />
+            <Button kind="primary" size="regular" onClick={download} disabled={busy}>
+              <DownloadIcon />
               {stage === "error" ? "Try again" : "Download"}
-            </button>
+            </Button>
           )}
 
           {/* The bar sits directly under the button, its width, so the text column
@@ -154,22 +143,20 @@ const UpdateBanner: React.FC<{ updater: Updater }> = ({ updater }) => {
             bytes are on disk the useful choice is "now or next launch", not
             "never". */}
         {!busy && stage !== "ready" && (
-          <button type="button" className="app-update-secondary" onClick={skip}>
+          <Button size="regular" onClick={skip}>
             Skip this version
-          </button>
+          </Button>
         )}
 
         {!busy && (
-          <button
-            type="button"
-            className="app-update-close"
+          <IconButton
+            size="regular"
+            label="Remind me later"
             onClick={dismiss}
-            aria-label="Remind me later"
-            data-tooltip="Remind me later"
             data-tooltip-pos="bottom"
           >
-            <IconX size={12} />
-          </button>
+            <CloseIcon />
+          </IconButton>
         )}
       </div>
     </div>

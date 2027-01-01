@@ -72,6 +72,8 @@ export interface ActiveState {
   code?: boolean;
   inTable?: boolean;
   blockKind: BlockKind;
+  /** The tone of the callout the caret is in. */
+  calloutTone?: CalloutTone;
   align?: AlignValue;
   textColor?: string;
   highlight?: string;

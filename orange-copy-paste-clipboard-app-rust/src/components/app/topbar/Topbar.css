@@ -1,11 +1,15 @@
 /* Toolbar */
 
 .layout-toggle-wrap {
+  /* The height of every control in the bar. */
+  --tb-h: var(--control-regular);
+  container: toolbar / inline-size;
   position: relative;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px 12px 0;
+  gap: 6px var(--gap-blocks);
+  padding: 10px 12px 0;
   flex-shrink: 0;
   z-index: 10;
 }
@@ -16,14 +20,14 @@
 .cs-toolbar-right {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-blocks);
   flex-shrink: 0;
 }
 
 /* Slot transition for smooth screen switching */
 
 .cs-toolbar-slot {
-  animation: toolbarSlotIn 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+  animation: toolbarSlotIn var(--speed-slow) var(--ease-move);
 }
 
 @keyframes toolbarSlotIn {
@@ -35,86 +39,109 @@
 
 .sort-dropdown {
   position: relative;
+  display: flex;
 }
 
 /* Wrapper for the select button + floating bulk popup */
 .bulk-select-wrap {
   position: relative;
+  display: flex;
 }
 
-/* Icon toolbar button */
+/* Icon toolbar button. Alone it is rounded all round, in a joined block only at
+   the block's ends. */
 
 .cs-tb-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-  padding: 5px 7px;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
+  min-width: 32px;
+  height: var(--tb-h);
+  padding: 0 8px;
+  box-sizing: border-box;
+  border-radius: var(--joined-start, var(--radius-large)) var(--joined-end, var(--radius-large))
+    var(--joined-end, var(--radius-large)) var(--joined-start, var(--radius-large));
+  border: none;
+  outline: none;
+  background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: 0;
   cursor: pointer;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
   transition:
-    color 0.16s ease,
-    background 0.16s ease,
-    border-color 0.16s ease,
-    box-shadow 0.16s ease,
-    transform 0.12s ease;
+    color var(--speed-regular) ease,
+    background var(--speed-regular) ease;
   user-select: none;
   position: relative;
 }
 
-.cs-tb-btn:hover:not(:disabled) {
-  color: var(--text);
-  border-color: var(--border-light);
-  background: var(--surface-hover, rgba(255,255,255,.10));
-  box-shadow: 0 2px 6px rgba(0,0,0,.10);
+.cs-tb-btn svg:not(.sort-chevron) {
+  transition: transform var(--speed-fast) ease;
 }
 
-.cs-tb-btn:active:not(:disabled) {
-  transform: scale(0.93);
-  box-shadow: none;
+.cs-tb-btn:hover:not(:disabled),
+.layout-toggle-wrap .ui-icon-switch-option:hover {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-raised));
+}
+
+.cs-tb-btn:active:not(:disabled) svg:not(.sort-chevron) {
+  transform: scale(0.86);
+}
+
+.cs-tb-btn:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+
+/* A count or a ring hangs over the next button. */
+.cs-tb-btn:focus-visible,
+.cs-tb-btn:has(> .cs-tb-badge) {
+  z-index: 1;
 }
 
 .cs-tb-btn:disabled {
-  opacity: 0.35;
+  color: color-mix(in srgb, var(--text-secondary) 40%, transparent);
   cursor: not-allowed;
   pointer-events: auto;
 }
 
-.cs-tb-btn--open {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: 0 1px 3px rgba(0,0,0,.08);
-}
-
+.cs-tb-btn--open,
 .cs-tb-btn--active {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
-  box-shadow: inset 0 1px 2px rgba(0,0,0,.06);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface-raised));
 }
 
-.cs-tb-btn--active:hover {
-  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: 0 1px 4px rgba(0,0,0,.10);
+.cs-tb-btn--open:hover:not(:disabled),
+.cs-tb-btn--active:hover:not(:disabled) {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface-raised));
 }
 
 .cs-tb-btn--danger {
-  color: color-mix(in srgb, var(--danger) 72%, var(--text-muted));
-  border-color: color-mix(in srgb, var(--danger) 28%, var(--border));
+  color: var(--danger-ink);
+  background: var(--danger-fill);
 }
 
-.cs-tb-btn--danger:hover {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-  box-shadow: 0 0 0 2px var(--danger-dim);
+.cs-tb-btn--danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+  background: var(--danger-fill-hover);
+}
+
+/* The edge of each button in light, where white is as light as it gets. Under every
+   button and not around the block, so that the gaps are the color of the page. */
+.cs-tb-btn:not(:focus-visible),
+.layout-toggle-wrap .ui-icon-switch-option:not(:focus-visible),
+.cs-inline-search-input {
+  box-shadow: var(--shadow-edge);
+}
+
+/* The bar is on the page, not on a tile, so its squares are tiles themselves. */
+.layout-toggle-wrap .ui-icon-switch-option {
+  background: var(--surface-raised);
+}
+
+.layout-toggle-wrap .ui-icon-switch-option[aria-pressed="true"]:hover {
+  color: var(--on-color);
 }
 
 /* Inline count beside a glyph, for buttons where the number is part of what
@@ -123,8 +150,8 @@
    own. Distinct from .cs-tb-badge, which is a floating accent pill. */
 
 .cs-tb-n {
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
@@ -132,16 +159,17 @@
 
 .cs-tb-badge {
   position: absolute;
-  top: -3px;
-  right: -3px;
-  min-width: 13px;
-  height: 13px;
+  top: -4px;
+  right: -4px;
+  min-width: 14px;
+  height: 14px;
   padding: 0 3px;
-  font-size: 8px;
-  font-weight: 700;
-  border-radius: 99px;
+  box-sizing: border-box;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
+  border-radius: var(--radius-full);
   background: var(--accent);
-  color: #fff;
+  color: var(--on-color);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -149,20 +177,10 @@
   pointer-events: none;
 }
 
-/* Separator */
-
-.cs-toolbar-sep {
-  width: 1px;
-  height: 18px;
-  background: var(--border);
-  flex-shrink: 0;
-  opacity: 1;
-}
-
 .sort-chevron {
   margin-left: 1px;
   flex-shrink: 0;
-  transition: transform 0.15s ease;
+  transition: transform var(--speed-regular) ease;
 }
 
 .cs-tb-btn--open .sort-chevron {
@@ -173,124 +191,8 @@
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 120px;
-  padding: 4px;
-  border-radius: 10px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow);
+  min-width: 134px;
   z-index: 100;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  animation: sortDropIn 0.12s ease-out;
-}
-
-@keyframes sortDropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.sort-dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 10px;
-  border-radius: 7px;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  letter-spacing: 0.2px;
-  transition:
-    background 0.1s ease,
-    color 0.1s ease;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.sort-dropdown-item:hover {
-  background: var(--accent-dim);
-  color: var(--text);
-}
-
-.sort-dropdown-item--active {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
-}
-
-.sort-dropdown-item--active:hover {
-  background: color-mix(in srgb, var(--accent) 20%, transparent);
-  color: var(--accent);
-}
-
-/* Layout segment toggle */
-
-.cs-layout-segment {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 2px;
-  gap: 0;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
-}
-
-.cs-layout-slider {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc(50% - 2px);
-  height: calc(100% - 4px);
-  border-radius: 6px;
-  background: var(--accent);
-  z-index: 0;
-  box-shadow: 0 1px 4px rgba(0,0,0,.15);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-/* Three-option variant (clipboard screen: tiles / single / list) */
-.cs-layout-segment--3 .cs-layout-slider {
-  width: calc((100% - 4px) / 3);
-}
-
-.cs-layout-seg-btn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 0.18s ease;
-  user-select: none;
-}
-
-.cs-layout-seg-btn:hover {
-  color: var(--text);
-}
-
-.cs-layout-seg-btn--active {
-  color: #fff;
-}
-
-.cs-layout-seg-btn--active:hover {
-  color: #fff;
 }
 
 /* Inline compact search */
@@ -305,8 +207,8 @@
 
 .cs-inline-search-icon {
   position: absolute;
-  left: 7px;
-  color: var(--text-muted);
+  left: 9px;
+  color: var(--text-secondary);
   pointer-events: none;
   flex-shrink: 0;
 }
@@ -318,87 +220,85 @@
 
 .cs-inline-search-input {
   width: 100%;
-  padding: 4px 24px 4px 25px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
+  height: var(--tb-h);
+  box-sizing: border-box;
+  /* Segoe UI sits low in its line; the bottom space centers it. */
+  padding: 0 29px 2px 31px;
+  border: none;
+  border-radius: var(--radius-large);
+  background: var(--surface-raised);
   color: var(--text);
-  font-size: 10.5px;
+  font-size: var(--font-large);
   font-family: inherit;
   outline: none;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0,0,0,.06));
-  transition: all 0.16s ease;
+  transition: all var(--speed-regular) ease;
 }
 
 .cs-inline-search-input::placeholder {
-  color: var(--text-muted);
+  color: color-mix(in srgb, var(--text-secondary) 80%, transparent);
 }
 
-.cs-inline-search-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-dim);
-}
-
-/* A query is set: keep the field marked after focus leaves, so a filtered
+/* A query is set: the field stays marked after focus leaves, so a filtered
    list is never mistaken for the whole history. */
+.cs-inline-search-input:focus,
 .cs-inline-search--active .cs-inline-search-input {
-  border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 4%, var(--surface));
-  color: var(--text);
-  font-weight: 500;
+  box-shadow: var(--shadow-edge), var(--field-active);
 }
 
-.cs-inline-search--active .cs-inline-search-input:focus {
-  box-shadow: 0 0 0 2px var(--accent-dim);
+.cs-inline-search--active .cs-inline-search-input {
+  font-weight: var(--weight-medium);
 }
 
-.cs-inline-search--active .cs-inline-search-clear {
-  background: var(--accent);
-  color: #fff;
-}
-
-.cs-inline-search--active .cs-inline-search-clear:hover {
-  filter: brightness(1.15);
-}
-
-.cs-inline-search-clear {
+.cs-inline-search > .cs-inline-search-clear {
   position: absolute;
-  right: 4px;
-  top: 50%;
-  transform: translateY(-50%);
-  width: 15px;
-  height: 15px;
-  border: none;
-  border-radius: 50%;
-  background: var(--border);
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.14s ease;
-  padding: 0;
+  right: 3px;
 }
 
-.cs-inline-search-clear:hover {
-  background: var(--accent);
-  color: #fff;
+/* A narrow bar, such as the Groups feed between its two panels: the controls
+   sit closer together, so that the search keeps enough room to type in. */
+
+@container toolbar (max-width: 500px) {
+  .cs-toolbar-left,
+  .cs-toolbar-right {
+    gap: 6px;
+  }
+
+  .sort-chevron {
+    display: none;
+  }
+
+  .cs-tb-btn {
+    min-width: 28px;
+    padding: 0 6px;
+  }
+
+  .ui-icon-switch-option {
+    width: 28px;
+  }
+
+  .cs-inline-search-icon {
+    left: 8px;
+  }
+
+  .cs-inline-search-input {
+    padding: 0 26px 2px 28px;
+  }
+
 }
 
-/* A card that scrolls out of the list keeps rounded corners where it is cut: these
-   cover its square ones, and useCardCorners.ts says where they are. Held in place
-   by `sticky`, and takes up no height. */
-.layout-viewport::before,
-.sp-feed-scroll::before,
-.ns-viewport::before {
-  content: "";
-  display: block;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  flex-shrink: 0;
-  height: var(--radius);
-  margin-bottom: calc(-1 * var(--radius));
-  background: var(--card-corners, none);
-  pointer-events: none;
+/* Too narrow for one line: the search gets a line of its own. */
+
+@container toolbar (max-width: 430px) {
+  .cs-inline-search {
+    order: 1;
+    flex-basis: 100%;
+  }
+
+  .cs-toolbar-right {
+    margin-left: auto;
+  }
+
+  .cs-tb-n {
+    display: none;
+  }
 }

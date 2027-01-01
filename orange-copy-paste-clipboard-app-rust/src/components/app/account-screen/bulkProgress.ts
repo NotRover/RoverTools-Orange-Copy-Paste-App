@@ -16,6 +16,8 @@ type BulkProgress = {
 };
 
 export type BulkState = {
+  /** The action `progress` or `result` is about. */
+  mode: BulkProgress["mode"];
   progress: BulkProgress | null;
   /** Sentence shown once a run finishes, or when there was nothing to do. */
   result: string | null;
@@ -23,7 +25,7 @@ export type BulkState = {
 
 type Listener = (state: BulkState) => void;
 
-let state: BulkState = { progress: null, result: null };
+let state: BulkState = { mode: "upload", progress: null, result: null };
 const listeners = new Set<Listener>();
 
 /** Bumped to abandon the running loop when a new action starts. */
@@ -45,9 +47,9 @@ export function subscribeBulk(fn: Listener): () => void {
   };
 }
 
-export function setBulkResult(result: string | null) {
+export function setBulkResult(result: string | null, mode: BulkState["mode"]) {
   runId += 1;
-  emit({ progress: null, result });
+  emit({ mode, progress: null, result });
 }
 
 /**
@@ -62,7 +64,7 @@ export function setBulkResult(result: string | null) {
 export async function trackBulk(keys: string[], mode: "upload" | "remove") {
   const run = (runId += 1);
   const total = keys.length;
-  emit({ progress: { mode, done: 0, total }, result: null });
+  emit({ mode, progress: { mode, done: 0, total }, result: null });
 
   let last = -1;
   let quietTicks = 0;
@@ -88,7 +90,7 @@ export async function trackBulk(keys: string[], mode: "upload" | "remove") {
     // so counting acknowledgements called the run finished before it started.
     done = mode === "upload" ? p.settled : total - p.present;
     failed = p.failed;
-    emit({ progress: { mode, done, total }, result: null });
+    emit({ mode, progress: { mode, done, total }, result: null });
     if (done + failed >= total) break;
 
     // Only count quiet time while nothing is actually being pushed. A batch of
@@ -108,11 +110,12 @@ export async function trackBulk(keys: string[], mode: "upload" | "remove") {
   const left = total - done;
   if (mode === "upload") {
     emit({
+      mode,
       progress: null,
       result:
         left <= 0
           ? `Uploaded ${total} item${total === 1 ? "" : "s"}.`
-          : `Uploaded ${done} of ${total}. ${left} did not go through - check the skipped list above.`,
+          : `Uploaded ${done} of ${total}. ${left} did not go through. The reasons are under Not synced.`,
     });
     return;
   }
@@ -130,6 +133,7 @@ export async function trackBulk(keys: string[], mode: "upload" | "remove") {
   if (runId !== run) return;
 
   emit({
+    mode,
     progress: null,
     result:
       remaining !== null

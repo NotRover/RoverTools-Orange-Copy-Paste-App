@@ -95,9 +95,10 @@ src/                               the interface (React)
 |  |  |- groups-screen/            shared feed: groups, invites, members, per-group rules
 |  |  |- account-screen/           sign-in, sync mode, devices, storage
 |  |  |- settings-screen/          preferences, and the section styles other screens share
-|  |  `- shortcuts-screen/         hotkey reference
+|  |  `- guide-screen/             picture guide to the features
 |  |- copy-popup/  paste-popup/    the two popups, each its own window
 |  `- notifications/  splash/      notification and splash windows
+|- design/                         named colors and sizes, shared controls
 |- hooks/                          shared React hooks
 `- types.ts                        shared types that mirror the Rust structs
 
@@ -113,6 +114,7 @@ src-tauri/src/                     the core (Rust)
 `- updater.rs                      signed self-update
 
 docs/architecture.md               how the app works inside
+docs/design.md                     colors, sizes and controls: read before changing how anything looks
 docs/bugfix-history.md             past regressions: read before changing watcher, hotkeys, popups or paste
 ```
 
@@ -145,7 +147,7 @@ A release is one workflow run in the workspace repository. Installed copies chec
 
 ## Where data is stored
 
-Everything lives in the app data folder: `%APPDATA%\io.github.notrover.orange-copy-paste\` on Windows, `~/.local/share/io.github.notrover.orange-copy-paste/` on Linux. That includes history, saved entries, notes, settings, images and attachments. The file layout is in [`docs/architecture.md`](docs/architecture.md). Interface-only preferences, such as theme, layout and sort, are kept in `localStorage` under `sc-*` keys.
+Everything lives in the app data folder: `%APPDATA%\io.github.notrover.orange-copy-paste\` on Windows, `~/.local/share/io.github.notrover.orange-copy-paste/` on Linux. That includes history, saved entries, notes, settings, images and attachments. You can choose another folder in Settings, under **Privacy and data**. The file layout is in [`docs/architecture.md`](docs/architecture.md). Interface-only preferences, such as theme, layout and sort, are kept in `localStorage` under `sc-*` keys.
 
 ## Contributing
 

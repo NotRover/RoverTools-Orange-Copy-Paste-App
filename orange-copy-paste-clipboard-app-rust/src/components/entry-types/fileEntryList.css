@@ -16,50 +16,19 @@
 }
 
 .fe-count {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
-}
-
-.fe-toggle {
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 8px;
-}
-
-.fe-tg {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-}
-
-.fe-tg:hover {
-  color: var(--text);
-}
-
-.fe-tg.is-on {
-  background: var(--surface-hover);
-  color: var(--accent);
 }
 
 /* ── Type hues (solid, dim fill, border) ──────────────────────────── */
 .fe [data-ft="image"]   { --ft: #a78bfa; --ft-dim: #a78bfa22; --ft-bd: #a78bfa45; }
 .fe [data-ft="video"]   { --ft: #ec4899; --ft-dim: #ec489922; --ft-bd: #ec489945; }
 .fe [data-ft="text"]    { --ft: #94a3b8; --ft-dim: #94a3b822; --ft-bd: #94a3b845; }
-.fe [data-ft="sheet"]   { --ft: #22c55e; --ft-dim: #22c55e22; --ft-bd: #22c55e45; }
+.fe [data-ft="sheet"]   { --ft: var(--green); --ft-dim: #22c55e22; --ft-bd: #22c55e45; }
 .fe [data-ft="doc"]     { --ft: #6366f1; --ft-dim: #6366f122; --ft-bd: #6366f145; }
-.fe [data-ft="pdf"]     { --ft: #ef4444; --ft-dim: #ef444422; --ft-bd: #ef444445; }
-.fe [data-ft="folder"]  { --ft: #3b82f6; --ft-dim: #3b82f622; --ft-bd: #3b82f645; }
-.fe [data-ft="archive"] { --ft: #f59e0b; --ft-dim: #f59e0b22; --ft-bd: #f59e0b45; }
+.fe [data-ft="pdf"]     { --ft: var(--red); --ft-dim: #ef444422; --ft-bd: #ef444445; }
+.fe [data-ft="folder"]  { --ft: var(--blue); --ft-dim: #3b82f622; --ft-bd: #3b82f645; }
+.fe [data-ft="archive"] { --ft: var(--amber); --ft-dim: #f59e0b22; --ft-bd: #f59e0b45; }
 .fe [data-ft="audio"]   { --ft: #14b8a6; --ft-dim: #14b8a622; --ft-bd: #14b8a645; }
 .fe [data-ft="file"]    { --ft: var(--text-muted); --ft-dim: var(--surface-hover); --ft-bd: var(--border); }
 
@@ -78,8 +47,8 @@
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  transition: border-color 0.12s, transform 0.12s;
+  border-radius: var(--radius-large);
+  transition: border-color var(--speed-fast), transform var(--speed-fast);
 }
 
 .fe-tile:hover {
@@ -107,7 +76,7 @@
   place-items: center;
   width: 58px;
   height: 58px;
-  border-radius: 13px;
+  border-radius: var(--radius-xlarge);
   color: var(--ft);
   background: var(--ft-dim);
   border: 1px solid var(--ft-bd);
@@ -131,8 +100,8 @@
 
 .fe-cap .fe-name {
   display: block;
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -140,14 +109,14 @@
 }
 
 .fe-tile.has-preview .fe-cap .fe-name {
-  color: #fff;
+  color: var(--on-color);
 }
 
 .fe-cap .fe-type {
   display: block;
   margin-top: 2px;
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ft);
@@ -180,7 +149,7 @@
   padding: 7px 11px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-regular);
 }
 
 .fe-badge {
@@ -189,7 +158,7 @@
   width: 30px;
   height: 30px;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: var(--radius-regular);
   color: var(--ft);
   background: var(--ft-dim);
   border: 1px solid var(--ft-bd);
@@ -200,7 +169,7 @@
   height: 30px;
   flex-shrink: 0;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
 }
 
 .fe-mid {
@@ -212,7 +181,7 @@
 }
 
 .fe-mid .fe-name {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -222,7 +191,7 @@
 /* The full path, dimmed and ellipsised from the left so the file name stays
    visible when two files share a name. */
 .fe-mid .fe-path {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
   direction: rtl;
   text-align: left;
@@ -239,21 +208,21 @@
 }
 
 .fe-meta .fe-type {
-  font-size: 9.5px;
-  font-weight: 700;
+  font-size: var(--font-small);
+  font-weight: var(--weight-bold);
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--ft);
 }
 
 .fe-meta .fe-size {
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .fe-meta .fe-gone {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--danger);
 }
 

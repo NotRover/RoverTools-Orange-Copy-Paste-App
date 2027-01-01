@@ -8,14 +8,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc && vite build",
+    "build": "bun run design:check && tsc && vite build",
     "preview": "vite preview",
+    "design:check": "bun scripts/design-check.mjs",
     "tauri": "tauri"
   },
   "dependencies": {
     "@iconify-icons/material-symbols": "^2.0.13",
-    "@iconify/react": "^6.0.5",
-    "@tabler/icons-react": "^3.51.0",
     "@tauri-apps/api": "^2.12.4",
     "@tiptap/extension-code-block-lowlight": "^3.33.1",
     "@tiptap/extension-color": "^3.33.1",

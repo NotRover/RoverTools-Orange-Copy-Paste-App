@@ -64,6 +64,9 @@ export const Callout = Node.create<CalloutOptions>({
       toggleCallout:
         (tone) =>
         ({ commands, editor }) => {
+          // Another tone changes the callout; the same one takes it away.
+          if (tone && editor.isActive(this.name) && !editor.isActive(this.name, { tone }))
+            return commands.updateAttributes(this.name, { tone });
           if (editor.isActive(this.name)) return commands.lift(this.name);
           return commands.wrapIn(this.name, { tone: tone ?? "info" });
         },

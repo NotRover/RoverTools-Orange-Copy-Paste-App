@@ -29,8 +29,8 @@
         "label": "splash",
         "url": "src/components/splash/splash.html",
         "title": "",
-        "width": 340,
-        "height": 76,
+        "width": 320,
+        "height": 122,
         "resizable": false,
         "decorations": false,
         "transparent": true,
@@ -97,6 +97,8 @@
       },
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
         "installerHooks": "./windows/installer-hooks.nsh"
       }
     },

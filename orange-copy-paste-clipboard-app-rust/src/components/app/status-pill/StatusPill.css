@@ -1,33 +1,71 @@
-/*  Status pill (bottom-right Obsidian-style)  */
+/* How many items are in the list: joined tiles that float over its corner. */
 
 .status-pill {
+  position: absolute;
+  bottom: 12px;
+  /* As far in from the edge of the cards as from the bottom. */
+  right: 46px;
+  /* Over the cards, and under what opens from the top bar. */
+  z-index: 5;
   display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 4px 11px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 7.5px;
-  box-shadow: var(--shadow-sm);
+  gap: var(--gap-joined);
+  max-width: calc(100% - 92px);
+  /* Follows the tiles. A box shadow leaves the gap between them unshaded, and it
+     looks lit. */
+  filter: drop-shadow(var(--shadow));
   pointer-events: none;
+  user-select: none;
+}
+
+.status-tile {
+  display: flex;
+  flex-shrink: 0;
+  gap: 12px;
+  padding: 0 11px;
+  background: var(--surface);
+  border-radius: var(--radius-tiny);
+}
+
+/* In a narrow window, the last types that do not fit go to a second line, out of view. */
+.status-tile--kinds {
+  flex-shrink: 1;
+  flex-wrap: wrap;
+  height: var(--control-regular);
+  overflow: hidden;
+}
+
+.status-tile:first-child {
+  border-top-left-radius: var(--radius-large);
+  border-bottom-left-radius: var(--radius-large);
+}
+
+.status-tile:last-child {
+  border-top-right-radius: var(--radius-large);
+  border-bottom-right-radius: var(--radius-large);
+}
+
+/* A step lighter than the cards it floats over. */
+[data-theme="dark"] .status-tile {
+  background: color-mix(in srgb, var(--text) 10%, var(--bg));
 }
 
 .status-item {
-  font-size: 10.5px;
-  color: var(--text-muted);
-  letter-spacing: 0.2px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: var(--control-regular);
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
   white-space: nowrap;
 }
 
-.status-value {
-  color: var(--text-secondary);
-  font-weight: 600;
-}
+.status-item svg { color: var(--type-color); }
 
-.status-dot {
-  width: 2.5px;
-  height: 2.5px;
-  border-radius: 50%;
-  background: var(--border-light);
-  flex-shrink: 0;
-}
+/* The colors these have on a card. */
+.status-item--pinned svg { color: var(--accent); }
+.status-item--saved svg { color: var(--green); }
+
+/* What the filters leave, as in the strip under the top bar. */
+.status-left { color: var(--accent); }

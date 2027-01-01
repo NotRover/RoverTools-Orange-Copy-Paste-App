@@ -31,7 +31,7 @@ const ClipCardView: React.FC<NodeViewProps> = ({ node, deleteNode }) => {
         <AttachmentCard
           kind={entryKind(entry)}
           title={entryTitle(entry)}
-          meta={entryMeta(entry)}
+          {...entryMeta(entry)}
           actions={[copyAction(() => copy(entry.id), copied === entry.id), removeAction(deleteNode)]}
         >
           <EntryBody entry={entry} />

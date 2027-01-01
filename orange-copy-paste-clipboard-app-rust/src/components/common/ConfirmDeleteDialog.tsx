@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { WarningIcon } from "../icons";
+import { TrashIcon } from "../icons";
 import { describeDelete, deleteMessage, type DeleteOrigin } from "../../confirmDelete";
+import { Button } from "../../design/Button";
+import { Checkbox } from "../../design/Fields";
+import "../../design/floating.css";
 import "./ConfirmDeleteDialog.css";
 
 interface Props {
@@ -22,6 +25,8 @@ interface Props {
   title?: string;
   message?: React.ReactNode;
   confirmLabel?: string;
+  /** "primary" for a question about something that is not a delete. */
+  confirmKind?: "danger" | "primary";
   /** Hide the "Don't ask again" box, for a confirmation that must always ask. */
   noOptOut?: boolean;
 }
@@ -52,6 +57,7 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
   title,
   message,
   confirmLabel = "Delete",
+  confirmKind = "danger",
   noOptOut = false,
 }) => {
   const [dontAsk, setDontAsk] = useState(false);
@@ -115,14 +121,9 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
         if (e.target === e.currentTarget) onCancel();
       }}
     >
-      <div className="cdd-card">
-        <div className="cdd-head">
-          <span className="cdd-icon" aria-hidden="true">
-            <WarningIcon size={17} />
-          </span>
-          <div className="cdd-title">
-            {title ?? (plural ? `Delete ${count} items?` : "Delete this item?")}
-          </div>
+      <div className="cdd-card ui-float ui-float-tile">
+        <div className="cdd-title">
+          {title ?? (plural ? `Delete ${count} items?` : "Delete this item?")}
         </div>
         <div className="cdd-body">
           {message ??
@@ -136,31 +137,28 @@ const ConfirmDeleteDialog: React.FC<Props> = ({
               ),
             )}
         </div>
-        <div className="cdd-footer">
-          {noOptOut ? (
-            <span />
-          ) : (
-            <label className="cdd-check">
-              <input
-                type="checkbox"
-                checked={dontAsk}
-                onChange={(e) => setDontAsk(e.target.checked)}
-              />
-              <span>Don't ask again</span>
-            </label>
-          )}
-          <div className="cdd-actions">
-            <button className="cdd-btn cdd-btn--cancel" onClick={onCancel}>
-              Cancel
-            </button>
-            <button
-              className="cdd-btn cdd-btn--delete"
-              onClick={() => onConfirm(dontAsk)}
-              autoFocus
-            >
-              {confirmLabel}
-            </button>
-          </div>
+        {!noOptOut && (
+          <label className="cdd-check">
+            <Checkbox
+              checked={dontAsk}
+              onChange={(e) => setDontAsk(e.target.checked)}
+            />
+            <span>Don't ask again</span>
+          </label>
+        )}
+        <div className="cdd-actions">
+          <Button size="regular" onClick={onCancel}>
+            Cancel
+          </Button>
+          <Button
+            kind={confirmKind}
+            size="regular"
+            onClick={() => onConfirm(dontAsk)}
+            autoFocus
+          >
+            {confirmLabel === "Delete" && <TrashIcon />}
+            {confirmLabel}
+          </Button>
         </div>
       </div>
     </div>,

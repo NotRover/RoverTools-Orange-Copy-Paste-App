@@ -348,6 +348,13 @@ pub struct VerifiedItem {
     record_hash: [u8; 32],
 }
 
+/// When the author last changed the item, from a record that was checked before it
+/// was stored.
+pub fn peek_updated_at(record: &[u8]) -> Result<u64, Error> {
+    let mut r = Reader::new(record.get(76..).ok_or(Error::Malformed)?);
+    r.counter()
+}
+
 impl VerifiedItem {
     /// Check a record against its author's pinned identity.
     pub fn verify(record: &[u8], author: &TrustedIdentity) -> Result<Self, Error> {

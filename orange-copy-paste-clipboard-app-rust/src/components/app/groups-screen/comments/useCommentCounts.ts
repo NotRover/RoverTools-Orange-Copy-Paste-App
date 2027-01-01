@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
 
 import type { GroupCommentCount } from "../../../../types";
+import { commentCountsKey, useKept } from "../../../../kept";
+import { readCommentCounts } from "../../../../reads";
 
 /** How a feed row is addressed here, matching the pair the commands take. */
 export function commentKey(entryType: string, clientId: string): string {
@@ -53,37 +54,15 @@ function writeSeen(seen: Record<string, number>): void {
  * no group selected, so a caller can use it unconditionally.
  */
 export function useCommentCounts(groupId: string | null) {
-  const [counts, setCounts] = useState<Map<string, GroupCommentCount>>(
-    new Map(),
-  );
+  const [rows] = useKept<GroupCommentCount[]>(commentCountsKey(groupId), []);
   const [seen, setSeen] = useState<Record<string, number>>(readSeen);
-  // Refreshes are driven by events, which can arrive faster than the request
-  // they trigger. A ref keeps the callback stable so listeners are not rebound.
-  const groupRef = useRef(groupId);
-  groupRef.current = groupId;
-
   const refresh = useCallback(() => {
-    const id = groupRef.current;
-    if (!id) {
-      setCounts(new Map());
-      return;
-    }
-    invoke<GroupCommentCount[]>("group_comment_counts", { groupId: id })
-      .then((rows) => {
-        // A late reply for a group the user has already left is not an answer
-        // about the group they are looking at now.
-        if (groupRef.current !== id) return;
-        setCounts(new Map(rows.map((r) => [commentKey(r.entry_type, r.client_id), r])));
-      })
-      .catch(() => {
-        // Chips are decoration. A failed tally should not raise a toast on top
-        // of whatever already went wrong with the connection.
-      });
-  }, []);
+    if (groupId) void readCommentCounts(groupId);
+  }, [groupId]);
 
   useEffect(() => {
     refresh();
-  }, [groupId, refresh]);
+  }, [refresh]);
 
   useEffect(() => {
     const added = listen("group:comment-added", refresh);
@@ -96,14 +75,15 @@ export function useCommentCounts(groupId: string | null) {
 
   const marks = useMemo(() => {
     const out = new Map<string, CommentMark>();
-    for (const [key, row] of counts) {
+    for (const row of rows) {
+      const key = commentKey(row.entry_type, row.client_id);
       out.set(key, {
         count: row.count,
         unread: row.latest_at > (seen[`${groupId}:${key}`] ?? 0),
       });
     }
     return out;
-  }, [counts, seen, groupId]);
+  }, [rows, seen, groupId]);
 
   /** Everything up to `latestAt` in this thread has now been seen.
    *

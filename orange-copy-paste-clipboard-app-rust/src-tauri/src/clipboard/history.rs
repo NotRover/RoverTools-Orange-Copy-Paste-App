@@ -756,14 +756,14 @@ impl ClipboardHistory {
     /// entry takes the capture's timestamp and keeps everything else (its id,
     /// pin, labels, name, and for an image the file already on disk), so a
     /// repeat copy does not add a second card. Otherwise the capture is
-    /// prepended as a new entry.
+    /// prepended as a new entry, tagged Secret when it is a key the app knows.
     ///
     /// Images match on `content_hash`, which is only known for entries
     /// captured in this session, so an image copied again after a restart is
     /// added as new.
     pub fn capture(
         &mut self,
-        entry: ClipboardEntry,
+        mut entry: ClipboardEntry,
         move_repeats: bool,
     ) -> (ClipboardEntry, Captured) {
         if let Some(existing) = self.entries.first() {
@@ -788,6 +788,14 @@ impl ClipboardHistory {
                 self.write_rows(std::slice::from_ref(&id));
                 return (self.entries[0].clone(), Captured::Moved);
             }
+        }
+        // A known key is kept as a secret, unless the history already holds the
+        // same text in view: the user may have said it is not one.
+        if !entry.is_secret()
+            && crate::clipboard::secret::is_known_key(&entry)
+            && !self.entries.iter().any(|e| !e.is_secret() && content_matches(e, &entry))
+        {
+            entry.labels.push(crate::clipboard::secret::SECRET_LABEL.to_string());
         }
         (self.push(entry), Captured::Added)
     }
@@ -1145,22 +1153,28 @@ impl ClipboardHistory {
         self.externalize_images();
     }
 
-    /// Migrate any in-memory data-URL images to on-disk files, and point any
-    /// image path outside the images directory back into it.
+    /// Migrate any in-memory data-URL images to on-disk files, and point paths of
+    /// images and received files outside the data folder in use back into it.
     /// Called after loading entries from a previous session so that old
     /// inline images are externalised to the images directory.
     ///
-    /// The rebase covers images captured before the bundle-identifier rename:
-    /// their rows still name the old app-data folder. The webview may only load
-    /// files under the current one, so their cards rendered broken while copy,
-    /// which reads the file from Rust, still worked. Only a path whose file is
-    /// present in the images directory under the same name is rewritten.
+    /// Rows name the folder their files were saved in, and that changes when the
+    /// user moves the data folder ([`crate::folders`]), as it did with the
+    /// bundle-identifier rename. Only a path whose file is present in the folder
+    /// in use, under the same name, is rewritten.
     fn externalize_images(&mut self) {
         let Some(ref dir) = self.images_dir else {
             return;
         };
+        let received = self.received_files_dir.clone();
         let mut changed = Vec::new();
         for entry in &mut self.entries {
+            if let (EntryKind::File, Some(root)) = (&entry.kind, &received) {
+                if let Some(content) = rebase_received(entry, root) {
+                    entry.content = content;
+                    changed.push(entry.id.clone());
+                }
+            }
             if entry.kind != EntryKind::Image {
                 continue;
             }
@@ -1184,6 +1198,35 @@ impl ClipboardHistory {
             self.write_rows(&changed);
         }
     }
+}
+
+/// A file entry's paths with those in another data folder's `received-files/{id}/`
+/// moved to `root/{id}/`, or `None` when nothing changes.
+fn rebase_received(e: &ClipboardEntry, root: &Path) -> Option<String> {
+    let own = root.join(&e.id);
+    let dir = root.file_name()?;
+    let mut moved = false;
+    let paths: Vec<String> = crate::clipboard::files::content_to_files(&e.content)
+        .into_iter()
+        .map(|p| {
+            let path = Path::new(&p);
+            let here = path
+                .ancestors()
+                .find(|a| a.ends_with(Path::new(dir).join(&e.id)))
+                .filter(|a| *a != own)
+                .and_then(|a| path.strip_prefix(a).ok())
+                .map(|rest| own.join(rest))
+                .filter(|h| h.exists());
+            match here {
+                Some(h) => {
+                    moved = true;
+                    h.to_string_lossy().into_owned()
+                }
+                None => p,
+            }
+        })
+        .collect();
+    moved.then(|| crate::clipboard::files::files_to_content(&paths))
 }
 
 /// The paths on disk an entry points at: an image's file, a file entry's
@@ -1397,6 +1440,38 @@ mod tests {
         assert_eq!(content("current"), images.join("current.png"));
         // The rewrite reached the row, not just memory.
         assert_eq!(PathBuf::from(&reload(&db).find("moved").unwrap().content), images.join("moved.png"));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    /// The same for received files, folders and all. A file of the user's own, and
+    /// one that is not in the new folder, keep their paths.
+    #[test]
+    fn a_load_rebases_received_files() {
+        let db = Db::open_in_memory();
+        let dir = scratch();
+        let (old, recv) = (dir.join("old").join("received-files"), dir.join("new").join("received-files"));
+        fs::create_dir_all(recv.join("x").join("inner")).unwrap();
+        fs::write(recv.join("x").join("inner").join("a.txt"), b"a").unwrap();
+        let own = dir.join("mine").join("b.txt");
+        let list = |paths: &[PathBuf]| {
+            paths.iter().map(|p| p.to_string_lossy().into_owned()).collect::<Vec<_>>().join("\n")
+        };
+        let mut hist = with_db(&db);
+        let mut e = ClipboardEntry::new_file(list(&[
+            old.join("x").join("inner").join("a.txt"),
+            own.clone(),
+            old.join("x").join("gone.txt"),
+        ]));
+        e.id = "x".to_string();
+        hist.push(e);
+
+        let mut again = with_db(&db);
+        again.set_images_dir(dir.join("new").join("images"));
+        again.set_received_files_dir(recv.clone());
+        assert!(again.load_from_db());
+        let want = list(&[recv.join("x").join("inner").join("a.txt"), own, old.join("x").join("gone.txt")]);
+        assert_eq!(again.find("x").unwrap().content, want);
+        assert_eq!(reload(&db).find("x").unwrap().content, want);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -1672,6 +1747,21 @@ mod tests {
         assert_eq!(moved.labels, vec!["Work".to_string()]);
         let order: Vec<&str> = hist.all().iter().map(|e| e.content.as_str()).collect();
         assert_eq!(order, ["A", "B"]);
+    }
+
+    /// A copied key comes in as a secret. One the user took the tag off stays
+    /// in view when it is copied again, with repeats moved or kept.
+    #[test]
+    fn capture_hides_a_known_key_until_the_user_says_otherwise() {
+        let key = || ClipboardEntry::new_text("ghp_8sK2Lq0VzR7mXw4Tn1Pb6Yc3f9a".into());
+        for move_repeats in [true, false] {
+            let mut hist = ClipboardHistory::new();
+            assert!(hist.capture(key(), move_repeats).0.is_secret());
+            hist.entries[0].labels.clear();
+            let (plain, _) = hist.capture(ClipboardEntry::new_text("hello".into()), move_repeats);
+            assert!(!plain.is_secret());
+            assert!(!hist.capture(key(), move_repeats).0.is_secret());
+        }
     }
 
     /// With the setting off every copy is kept, but the newest entry is

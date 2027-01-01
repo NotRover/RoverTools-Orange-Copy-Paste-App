@@ -9,22 +9,15 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import {
-  ImageIcon,
   FileIcon,
-  TextLinesIcon,
-  HtmlCodeIcon,
-  VideoIcon,
-  LinkIcon,
-  DocumentIcon,
-  FolderIcon,
-  TagIcon,
   PinIcon,
   SaveStarIcon,
   CopyIcon,
   CheckIcon,
   CloseIcon,
-  FilePageIcon,
+  TagIcon,
 } from "../../../../icons";
+import type { IconSize } from "../../../../../materialIcon";
 import {
   classifyFileEntry,
   deriveDisplayKind,
@@ -37,11 +30,13 @@ import {
   truncateText,
   type ClipboardEntry,
   type DisplayKind,
+  whenText,
 } from "../../../../../types";
 import { LOOK_ICONS } from "../../../../../looks";
 import { DotMark } from "../../../../LabelIcon";
 import { timeAgoFor } from "../../../../../hooks/useRelativeTime";
 import { stripHtml } from "../../notes-utils";
+import { TypeIcon } from "../../../../entry-types/EntryTypePill";
 import { SecretContent, secretTitle } from "../../../../entry-types/SecretContent";
 
 export type Kind = DisplayKind | "label" | "missing";
@@ -52,18 +47,9 @@ export function entryKind(entry: ClipboardEntry | undefined): Kind {
   return entry ? deriveDisplayKind(entry) : "missing";
 }
 
-export function KindIcon({ kind, size = 12 }: { kind: Kind; size?: number }) {
-  switch (kind) {
-    case "image": return <ImageIcon size={size} />;
-    case "video": return <VideoIcon size={size} />;
-    case "html": return <HtmlCodeIcon size={size} />;
-    case "url": return <LinkIcon size={size} />;
-    case "document": return <DocumentIcon size={size} />;
-    case "folder": return <FolderIcon size={size} />;
-    case "file": return <FileIcon size={size} />;
-    case "label": return <TagIcon size={size} />;
-    default: return <TextLinesIcon size={size} />;
-  }
+export function KindIcon({ kind, size = "regular" }: { kind: Kind; size?: IconSize }) {
+  if (kind === "label") return <TagIcon size={size} />;
+  return <TypeIcon type={kind === "missing" ? "text" : kind} size={size} />;
 }
 
 export function kindLabel(kind: Kind): string {
@@ -106,7 +92,7 @@ function entryText(entry: ClipboardEntry): string {
 
 const SYSTEM_LABELS: Record<
   string,
-  { label: string; Icon: React.FC<{ size?: number }>; className: string }
+  { label: string; Icon: React.FC<{ size?: IconSize }>; className: string }
 > = {
   pinned: { label: "Pinned", Icon: PinIcon, className: "ee-kind--pinned" },
   Saved: { label: "Saved", Icon: SaveStarIcon, className: "ee-kind--saved" },
@@ -115,7 +101,7 @@ const SYSTEM_LABELS: Record<
 export interface LabelInfo {
   name: string;
   label: string;
-  Icon: React.FC<{ size?: number }>;
+  Icon: React.FC<{ size?: IconSize }>;
   /** Colour class for system labels. */
   className?: string;
   /** Inline --k-bg/--k-fg for user labels, whose hue is derived from the name. */
@@ -180,15 +166,15 @@ const ActionButton: React.FC<CardAction> = ({ label, icon, onClick, done }) => (
     data-tooltip-pos="below"
     aria-label={label}
   >
-    {done ? <CheckIcon size={12} /> : icon}
+    {done ? <CheckIcon /> : icon}
   </button>
 );
 
 export const copyAction = (onClick: () => void, done: boolean): CardAction => ({
-  label: "Copy", icon: <CopyIcon size={12} />, onClick, done,
+  label: "Copy", icon: <CopyIcon />, onClick, done,
 });
 export const removeAction = (onClick: () => void): CardAction => ({
-  label: "Remove", icon: <CloseIcon size={12} />, onClick,
+  label: "Remove", icon: <CloseIcon />, onClick,
 });
 
 // ── Card ─────────────────────────────────────────────────────────────────
@@ -200,8 +186,10 @@ export interface AttachmentCardProps {
   kindClassName?: string;
   kindStyle?: React.CSSProperties;
   title: string;
-  /** "Text, 7h ago", "6 entries", "PDF, 184 KB". */
+  /** "Text, 7h 2min", "6 entries", "PDF, 184 KB". */
   meta?: string;
+  /** The tooltip of `meta`. */
+  metaTip?: string;
   actions?: CardAction[];
   /** Header only. Files, missing entries and the read-only preview. */
   compact?: boolean;
@@ -210,7 +198,7 @@ export interface AttachmentCardProps {
 }
 
 export const AttachmentCard: React.FC<AttachmentCardProps> = ({
-  kind, icon, kindClassName, kindStyle, title, meta, actions, compact, missing, children,
+  kind, icon, kindClassName, kindStyle, title, meta, metaTip, actions, compact, missing, children,
 }) => (
   <div
     className={[
@@ -223,8 +211,8 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
       <span className={`ee-card-tile ${kindClassName ?? `ee-kind--${kind}`}`} style={kindStyle}>
         {icon ?? <KindIcon kind={kind} />}
       </span>
-      <span className="ee-card-title" title={title}>{title}</span>
-      {meta && <span className="ee-card-meta">{meta}</span>}
+      <span className="ee-card-title" data-tooltip={title}>{title}</span>
+      {meta && <span className="ee-card-meta" data-tooltip={metaTip}>{meta}</span>}
       {actions && actions.length > 0 && (
         <span className="ee-card-acts">
           {actions.map((a) => <ActionButton key={a.label} {...a} />)}
@@ -235,9 +223,13 @@ export const AttachmentCard: React.FC<AttachmentCardProps> = ({
   </div>
 );
 
-/** "Text, 7h ago" for an entry header. */
-export function entryMeta(entry: ClipboardEntry): string {
-  return `${kindLabel(entryKind(entry))}, ${timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}`;
+/** "Text, 7h 2min" for an entry header, with the exact time as its tooltip. */
+export function entryMeta(entry: ClipboardEntry): { meta: string; metaTip: string } {
+  const age = timeAgoFor(entry.timestamp, `clipboard:${entry.id}`);
+  return {
+    meta: `${kindLabel(entryKind(entry))}, ${age}`,
+    metaTip: whenText("Copied", entry.timestamp),
+  };
 }
 
 // ── Bodies ───────────────────────────────────────────────────────────────
@@ -271,8 +263,8 @@ export const EntryBody: React.FC<{ entry: ClipboardEntry }> = ({ entry }) => {
         {others.length > 0 && (
           <div className="ee-card-paths">
             {others.map((p) => (
-              <div key={p} className="ee-card-path" title={p}>
-                <FilePageIcon size={11} />
+              <div key={p} className="ee-card-path" data-tooltip={p}>
+                <FileIcon />
                 <span>{p}</span>
               </div>
             ))}
@@ -336,10 +328,14 @@ export const LabelBody: React.FC<{
               data-tooltip={onCopy ? (copied ? "Copied" : "Click to copy") : undefined}
               data-tooltip-pos="below"
             >
-              <span className={`ee-card-tile ee-card-tile--sm ee-kind--${kind}`}><KindIcon kind={kind} size={10} /></span>
+              <span className={`ee-card-tile ee-card-tile--sm ee-kind--${kind}`}><KindIcon kind={kind} size="small" /></span>
               <span className="ee-card-row-title">{entryTitle(entry, 80)}</span>
-              <span className={`ee-card-meta${copied ? " ee-card-meta--done" : ""}`}>
-                {copied ? <CheckIcon size={11} /> : timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
+              <span
+                className={`ee-card-meta${copied ? " ee-card-meta--done" : ""}`}
+                data-tooltip={copied ? undefined : whenText("Copied", entry.timestamp)}
+                data-tooltip-pos="below"
+              >
+                {copied ? <CheckIcon size="small" /> : timeAgoFor(entry.timestamp, `clipboard:${entry.id}`)}
               </span>
             </button>
           );

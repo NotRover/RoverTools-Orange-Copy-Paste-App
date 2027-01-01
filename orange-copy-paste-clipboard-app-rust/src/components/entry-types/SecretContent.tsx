@@ -1,7 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import type { ClipboardEntry, SecretHint } from "../../types";
-import { KeyIcon } from "../icons";
+import { CardChip, TypeIcon } from "./EntryTypePill";
+import { Button } from "../../design/Button";
 import "./secretContent.css";
 
 /* Secret entries. Rust sends a secret with empty `content` and a hint in its
@@ -141,11 +142,11 @@ export const SecretTitle: React.FC<{
   );
 };
 
-export const SecretPill: React.FC = () => (
-  <span className="type-pill type-pill--secret">
-    <KeyIcon size={9} strokeWidth={2.4} />
+export const SecretPill: React.FC<{ opens?: boolean }> = ({ opens }) => (
+  <CardChip className="type-pill type-pill--secret" opens={opens}>
+    <TypeIcon type="secret" />
     <span className="type-pill-label">Secret</span>
-  </span>
+  </CardChip>
 );
 
 /**
@@ -280,8 +281,8 @@ export const SecretContent: React.FC<SecretContentProps> = ({
           <SecretMask hint={entry.secret} seed={entry.id} />
         )}
       </div>
-      <button
-        type="button"
+      <Button
+        size="small"
         className="secret-toggle"
         data-tooltip={shown ? undefined : "Hold to peek"}
         data-tooltip-pos="above"
@@ -289,7 +290,7 @@ export const SecretContent: React.FC<SecretContentProps> = ({
         onKeyDown={onKeyDown}
       >
         {shown ? "Hide" : "Show"}
-      </button>
+      </Button>
     </div>
   );
 };

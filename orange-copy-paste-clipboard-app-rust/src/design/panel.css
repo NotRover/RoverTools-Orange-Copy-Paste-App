@@ -1,0 +1,125 @@
+/* A panel that opens over the page and has more in it than a menu: filters, labels, the
+   account card. A head, then headings over blocks of joined tiles, as on the Account and
+   Settings screens. The rest of its surface is in floating.css. */
+
+.ui-panel {
+  --tile: var(--panel);
+}
+
+/* ── Head ── */
+
+.ui-panel-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  padding-left: 4px;
+}
+
+.ui-panel-head-icon {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+.ui-panel-title {
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+/* ── A section and how many are in it ── */
+
+.ui-panel-heading {
+  margin: 0 0 0 4px;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+  line-height: 18px;
+  color: var(--accent);
+}
+
+.ui-panel-count {
+  margin-left: 6px;
+  font-weight: var(--weight-medium);
+  color: var(--text-secondary);
+}
+
+/* ── Blocks of joined tiles ── */
+
+/* The block cuts the corners, so they are right for any number of tiles. */
+.ui-panel-tiles {
+  display: grid;
+  flex-shrink: 0;
+  gap: var(--gap-joined);
+  border-radius: var(--radius-xlarge);
+  overflow: hidden;
+}
+
+.ui-panel-tile {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  height: var(--row, 30px);
+  padding: 0 9px;
+  border: none;
+  outline: none;
+  border-radius: var(--radius-tiny);
+  background: var(--fill);
+  color: var(--text);
+  font-family: inherit;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  text-align: left;
+  user-select: none;
+  transition: background var(--speed-fast) ease;
+}
+
+/* One that can be pressed. */
+:is(button, label).ui-panel-tile {
+  cursor: pointer;
+}
+
+:is(button, label).ui-panel-tile:hover {
+  background: var(--fill-hover);
+}
+
+.ui-panel-tile:focus-visible,
+.ui-panel-tile:has(:focus-visible) {
+  box-shadow: inset var(--focus-ring);
+}
+
+.ui-panel-tile .group-avatar {
+  width: 22px;
+  height: 22px;
+}
+
+.ui-panel-tile-icon {
+  display: flex;
+  flex-shrink: 0;
+  color: var(--tile-hue, var(--text-secondary));
+}
+
+.ui-panel-tile-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ui-panel-tile-count {
+  color: var(--text-secondary);
+  font-size: var(--font-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-panel-tile--on,
+.ui-panel-tile--on.ui-panel-tile:hover {
+  background: color-mix(in srgb, var(--tile-hue, var(--accent)) 20%, transparent);
+  font-weight: var(--weight-strong);
+}
+
+.ui-panel-tile--on .ui-panel-tile-icon {
+  color: var(--tile-hue, var(--accent));
+}

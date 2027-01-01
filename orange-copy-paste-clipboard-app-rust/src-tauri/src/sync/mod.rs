@@ -867,9 +867,7 @@ impl SyncClient {
             .map_err(|e| format!("sync runtime: {e}"))?;
         let handle = runtime.handle().clone();
 
-        let app_data = app
-            .path()
-            .app_data_dir()
+        let app_data = crate::folders::data_dir(&app)
             .map_err(|e| format!("app_data: {e}"))?;
         let db = app
             .state::<crate::state::AppState>()
@@ -3943,6 +3941,12 @@ impl SyncClient {
         self.signed.lock().clone()
     }
 
+    /// The largest image that syncs inside its item and so takes no storage.
+    /// Zero while the account syncs the old way, which uploads every image.
+    pub(crate) fn inline_image_bytes(&self) -> u64 {
+        self.signed().map_or(0, |_| signed_sync::INLINE_IMAGE_BYTES as u64)
+    }
+
     /// v3, for what goes into this group. `None` as well while the group still
     /// works the old way.
     fn signed_in(&self, group_id: &str) -> Option<Arc<SignedSync>> {
@@ -4600,9 +4604,34 @@ earlier: Vec::new(),
         states
     }
 
+    /// Why each refused item was refused, in the user's words, keyed like
+    /// [`Self::entry_states`].
+    pub fn refusal_reasons(&self) -> HashMap<String, &'static str> {
+        let refused = self.outbox.lock().refused();
+        refused.into_iter().map(|r| (r.key, r.reason.message(r.action))).collect()
+    }
+
     /// Server label ids per entry, for the Sync screen's feed matching.
     pub fn entry_shares(&self) -> HashMap<String, Vec<String>> {
         self.id_map.lock().entry_shares()
+    }
+
+    /// When each item was shared into each group, keyed like [`Self::entry_shares`].
+    /// One still waiting to go out counts from when the user shared it.
+    pub fn share_times(&self) -> HashMap<String, HashMap<String, u64>> {
+        let Some(signed) = self.signed() else { return HashMap::new() };
+        let mut times = signed.share_times();
+        // Not both locks at once: `record_row` takes them the other way round.
+        let shares = self.entry_shares();
+        let outbox = self.outbox.lock();
+        for (key, groups) in shares {
+            let Some(ticket) = outbox.ticket(&key) else { continue };
+            let known = times.entry(key).or_default();
+            for group in groups {
+                known.entry(group).or_insert(ticket.touched_at);
+            }
+        }
+        times
     }
 
     /// Entry keys another member wrote, for the direction glyph on group rows.
@@ -5317,7 +5346,7 @@ earlier: Vec::new(),
                 crate::notifications::NotificationKind::Reminder,
                 format!("{waiting} {noun} waiting to sync"),
             )
-            .with_body("Syncing is set to manual, so they stay on this device until you sync."),
+            .with_body("Automatic sync is off, so they stay on this device until you sync."),
         );
     }
 
@@ -5343,7 +5372,7 @@ earlier: Vec::new(),
                 crate::notifications::NotificationKind::Reminder,
                 format!("Storage is {}% full", (used * 100.0).round() as u64),
             )
-            .with_body("Images and files stop syncing once it fills. Deleting synced images and files frees the most."),
+            .with_body("Files and larger images stop syncing once it fills. Removing some of them from the cloud makes room."),
         );
     }
 
@@ -6193,7 +6222,7 @@ earlier: Vec::new(),
                             // send whatever was shared into it while we waited.
                             let _ = self.app.emit(
                                 "group:key-received",
-                                serde_json::json!({ "group_id": s.id }),
+                                serde_json::json!({ "group_id": s.id, "is_owner": is_owner }),
                             );
                             newly_keyed = true;
                             let flushed = self.flush_pending_shares(&s.id);
@@ -6359,11 +6388,15 @@ earlier: Vec::new(),
             let _ = self.app.emit("group:list-changed", serde_json::Value::Null);
         }
         for id in &arrived {
-            let _ = self.app.emit("group:key-received", serde_json::json!({ "group_id": id }));
+            let is_owner = out.iter().any(|s| s.is_owner && s.id == *id);
+            let _ = self.app.emit(
+                "group:key-received",
+                serde_json::json!({ "group_id": id, "is_owner": is_owner }),
+            );
             newly_keyed = true;
             let flushed = self.flush_pending_shares(id);
             // The user's own new group is not news. See the v2 key above.
-            if self.sync_state.lock().mark_group_announced(id) && !out.iter().any(|s| s.is_owner && s.id == *id) {
+            if self.sync_state.lock().mark_group_announced(id) && !is_owner {
                 self.note_group_readable(id, flushed);
                 key_arrived = true;
             }
@@ -6493,7 +6526,7 @@ earlier: Vec::new(),
     }
 
     fn images_dir(&self) -> Option<PathBuf> {
-        self.app.path().app_data_dir().ok().map(|d| d.join("images"))
+        crate::folders::data_dir(&self.app).ok().map(|d| d.join("images"))
     }
 
     /// Download, decrypt, and materialize an image blob to the images dir, then
@@ -6626,10 +6659,7 @@ earlier: Vec::new(),
         let app = self.app.clone();
         // One directory per entry, named by its id, so removing the entry
         // removes exactly its tree and nothing else under the root.
-        let files_root = self
-            .app
-            .path()
-            .app_data_dir()
+        let files_root = crate::folders::data_dir(&self.app)
             .ok()
             .map(|d| d.join("received-files"));
         let id_map = Arc::clone(&self.id_map);
@@ -6818,9 +6848,9 @@ fn ext_for_mime(mime: &str) -> &'static str {
     }
 }
 
-/// How many refused items the status snapshot names.  Enough to explain a bad
-/// run; the count still covers them all.
-const SKIPPED_HISTORY_LIMIT: usize = 20;
+/// How many refused items the status snapshot names, for the Account screen to
+/// show. The count still covers them all.
+const SKIPPED_HISTORY_LIMIT: usize = 100;
 
 pub(crate) fn format_bytes(bytes: u64) -> String {
     const MB: f64 = 1024.0 * 1024.0;

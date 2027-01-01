@@ -30,7 +30,7 @@ interface MultiSelectState {
  *  button with its bulk bar and flyouts, and a confirm dialog the bar opened.
  *  A primary click anywhere else ends select mode. */
 const KEEPS_SELECTION =
-  ".entry-card, .ns-card, .bulk-select-wrap, .card-menu-dropdown, [role='dialog']";
+  ".entry-card, .ns-card, .bulk-select-wrap, .card-menu, [role='dialog']";
 
 export function clickEndsSelection(e: MouseEvent): boolean {
   if (e.button !== 0) return false;

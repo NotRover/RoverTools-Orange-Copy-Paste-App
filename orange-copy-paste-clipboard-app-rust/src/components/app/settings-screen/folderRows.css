@@ -1,0 +1,64 @@
+/* The data and log folders in Settings. */
+
+.folder-head > .ui-joined {
+  flex-shrink: 0;
+}
+
+.folder-path {
+  display: block;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+/* No room beside a long path: the buttons get a line of their own. */
+@media (max-width: 760px) {
+  .folder-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+  }
+}
+
+.folder-copy {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0 4px;
+}
+
+.folder-copy > .ui-row-desc {
+  font-variant-numeric: tabular-nums;
+}
+
+.folder-bar {
+  flex: 1;
+  min-width: 60px;
+  height: 4px;
+  overflow: hidden;
+  background: var(--fill);
+  border-radius: var(--radius-tiny);
+}
+
+.folder-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width var(--speed-fast) linear;
+}
+
+.folder-error {
+  margin: 6px 0 2px;
+}
+
+/* The folder itself, in the question before a move. */
+.folder-target {
+  display: block;
+  margin: 2px 0 8px;
+  padding: 8px 10px;
+  color: var(--text);
+  background: var(--fill);
+  border-radius: var(--radius-regular);
+  overflow-wrap: anywhere;
+}

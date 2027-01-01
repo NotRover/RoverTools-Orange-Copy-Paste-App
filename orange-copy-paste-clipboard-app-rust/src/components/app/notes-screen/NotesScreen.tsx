@@ -10,19 +10,20 @@ import { listen } from "@tauri-apps/api/event";
 import type { Note, ClipboardEntry } from "../../../types";
 
 import { isSortMode, type SortMode } from "../sort-options";
+import { BackToTop } from "../../common/BackToTop";
+import { JoinedButtons } from "../../../design/Button";
+import { FoldHeading } from "../../../design/Timeline";
 import Topbar, {
   SortDropdown,
   LayoutSegment,
   LabelsButton,
 } from "../topbar/Topbar";
 import { CLIPBOARD_LAYOUTS, type ClipboardLayout } from "../topbar/Topbar";
-import { useCardCorners } from "../../../hooks/useCardCorners";
 import {
   NotesIcon,
   PlusIcon,
   PinIcon,
   SearchXIcon,
-  ChevronRightIcon,
   MultiSelectIcon,
 } from "../../icons";
 import { clickEndsSelection, useMultiSelect } from "../../../hooks/useMultiSelect";
@@ -64,6 +65,8 @@ const NOTES_SPLIT_MAX = 68;
 
 interface NotesScreenProps {
   notes: Note[];
+  /** A note another screen opened. */
+  openedId?: string;
   entries: ClipboardEntry[];
   availableLabels: string[];
   onAddLabel: (name: string) => void;
@@ -86,6 +89,7 @@ const NOTES_FULLSCREEN_KEY = "notes_editor_fullscreen";
 
 const NotesScreen: React.FC<NotesScreenProps> = ({
   notes,
+  openedId,
   entries,
   availableLabels,
   onAddLabel,
@@ -102,8 +106,8 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   onBulkAddLabel,
   onBulkRemoveLabel,
 }) => {
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [search, setSearch] = useSticky("ns-f-search", "");
+  const [editingId, setEditingId] = useState<string | null>(openedId ?? null);
+  const [search, setSearch] = useState("");
   const searchRef = useRef<HTMLInputElement>(null);
 
   const multiSelect = useMultiSelect();
@@ -176,7 +180,6 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
   // scrollTop would land on a different note. Instead keep the card at the top
   // of the list and how far below the top edge it sat, and put it back there.
   const viewportRef = useRef<HTMLDivElement>(null);
-  useCardCorners(viewportRef);
   const scrollAnchor = useRef<{ el: Element; offset: number } | null>(null);
   const captureScrollAnchor = useCallback(() => {
     const vp = viewportRef.current;
@@ -483,19 +486,19 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               data-tooltip="New note"
               data-tooltip-pos="below"
             >
-              <PlusIcon size={13} />
+              <PlusIcon size="large" />
             </button>
 
-            <div className="cs-toolbar-sep" />
-
-            <SortDropdown
-              sort={sort}
-              onSortChange={(s) => {
-                setSort(s);
-                localStorage.setItem("ns-sort", s);
-              }}
-            />
-            <NotesFilterDropdown nf={nf} availableLabels={availableLabels} />
+            <JoinedButtons>
+              <SortDropdown
+                sort={sort}
+                onSortChange={(s) => {
+                  setSort(s);
+                  localStorage.setItem("ns-sort", s);
+                }}
+              />
+              <NotesFilterDropdown nf={nf} availableLabels={availableLabels} />
+            </JoinedButtons>
           </>
         }
         rightSlot={
@@ -506,85 +509,84 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               showSingle
             />
 
-            <div className="cs-toolbar-sep" />
+            <JoinedButtons>
+              <div className="bulk-select-wrap">
+                <button
+                  className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
+                  onClick={() => {
+                    document.dispatchEvent(new Event("tooltip:hide"));
+                    multiSelect.isSelecting
+                      ? multiSelect.exitSelectMode()
+                      : multiSelect.enterSelectMode();
+                  }}
+                  data-tooltip={
+                    multiSelect.isSelecting
+                      ? multiSelect.selectedCount > 0
+                        ? `${multiSelect.selectedCount} selected`
+                        : "Exit selection"
+                      : "Select notes"
+                  }
+                  data-tooltip-pos="below"
+                >
+                  <MultiSelectIcon size="large" />
+                  {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
+                    <span className="cs-tb-badge">
+                      {multiSelect.selectedCount}
+                    </span>
+                  )}
+                </button>
 
-            {/* Select mode */}
-            <div className="bulk-select-wrap">
-              <button
-                className={`cs-tb-btn${multiSelect.isSelecting ? " cs-tb-btn--active" : ""}`}
-                onClick={() => {
-                  document.dispatchEvent(new Event("tooltip:hide"));
-                  multiSelect.isSelecting
-                    ? multiSelect.exitSelectMode()
-                    : multiSelect.enterSelectMode();
-                }}
-                data-tooltip={
-                  multiSelect.isSelecting
-                    ? multiSelect.selectedCount > 0
-                      ? `${multiSelect.selectedCount} selected`
-                      : "Exit selection"
-                    : "Select notes"
-                }
-                data-tooltip-pos="below"
-              >
-                <MultiSelectIcon size={13} />
-                {multiSelect.isSelecting && multiSelect.selectedCount > 0 && (
-                  <span className="cs-tb-badge">
-                    {multiSelect.selectedCount}
-                  </span>
+                {multiSelect.isSelecting && (
+                  <BulkActionsBar
+                    selectedCount={multiSelect.selectedCount}
+                    totalCount={notes.length}
+                    onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
+                    onDeselectAll={multiSelect.deselectAll}
+                    onExitSelectMode={multiSelect.exitSelectMode}
+                    onBulkDelete={() => {
+                      if (onBulkDelete) {
+                        onBulkDelete([...multiSelect.selectedIds]);
+                        multiSelect.exitSelectMode();
+                      }
+                    }}
+                    allPinned={allPinned}
+                    onBulkTogglePin={() => {
+                      if (allPinned) {
+                        if (onBulkUnpin)
+                          onBulkUnpin([...multiSelect.selectedIds]);
+                      } else {
+                        if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
+                      }
+                    }}
+                    onBulkAddLabel={(label) => {
+                      if (onBulkAddLabel)
+                        onBulkAddLabel([...multiSelect.selectedIds], label);
+                    }}
+                    onBulkRemoveLabel={(label) => {
+                      if (onBulkRemoveLabel)
+                        onBulkRemoveLabel([...multiSelect.selectedIds], label);
+                    }}
+                    onBulkSync={() =>
+                      void setCloudCopy(selectedOwnIds, "note", true)
+                    }
+                    onBulkUnsync={() =>
+                      void setCloudCopy(selectedOwnIds, "note", false)
+                    }
+                    availableLabels={availableLabels}
+                    commonLabels={commonLabels}
+                  />
                 )}
-              </button>
+              </div>
 
-              {multiSelect.isSelecting && (
-                <BulkActionsBar
-                  selectedCount={multiSelect.selectedCount}
-                  totalCount={notes.length}
-                  onSelectAll={() => multiSelect.selectAll(allVisibleIds)}
-                  onDeselectAll={multiSelect.deselectAll}
-                  onExitSelectMode={multiSelect.exitSelectMode}
-                  onBulkDelete={() => {
-                    if (onBulkDelete) {
-                      onBulkDelete([...multiSelect.selectedIds]);
-                      multiSelect.exitSelectMode();
-                    }
-                  }}
-                  allPinned={allPinned}
-                  onBulkTogglePin={() => {
-                    if (allPinned) {
-                      if (onBulkUnpin)
-                        onBulkUnpin([...multiSelect.selectedIds]);
-                    } else {
-                      if (onBulkPin) onBulkPin([...multiSelect.selectedIds]);
-                    }
-                  }}
-                  onBulkAddLabel={(label) => {
-                    if (onBulkAddLabel)
-                      onBulkAddLabel([...multiSelect.selectedIds], label);
-                  }}
-                  onBulkRemoveLabel={(label) => {
-                    if (onBulkRemoveLabel)
-                      onBulkRemoveLabel([...multiSelect.selectedIds], label);
-                  }}
-                  onBulkSync={() =>
-                    void setCloudCopy(selectedOwnIds, "note", true)
-                  }
-                  onBulkUnsync={() =>
-                    void setCloudCopy(selectedOwnIds, "note", false)
-                  }
-                  availableLabels={availableLabels}
-                  commonLabels={commonLabels}
-                />
-              )}
-            </div>
-
-            <LabelsButton
-              availableLabels={availableLabels}
-              entries={entries}
-              onAddLabel={onAddLabel}
-              onDeleteLabel={onDeleteLabel}
-              onRenameLabel={onRenameLabel}
-              disabled={multiSelect.isSelecting}
-            />
+              <LabelsButton
+                availableLabels={availableLabels}
+                entries={entries}
+                onAddLabel={onAddLabel}
+                onDeleteLabel={onDeleteLabel}
+                onRenameLabel={onRenameLabel}
+                disabled={multiSelect.isSelecting}
+              />
+            </JoinedButtons>
           </>
         }
         />
@@ -622,15 +624,15 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
         >
           {notes.length === 0 ? (
             <div className="ns-empty">
-              <NotesIcon size={36} className="ns-empty-icon" />
+              <NotesIcon size="screen" className="ns-empty-icon" />
               <h3 className="ns-empty-title">No notes yet</h3>
               <p className="ns-empty-subtitle">
                 Click New note to write your first note.
               </p>
             </div>
           ) : sortedNotes.length === 0 ? (
-            <div className="cs-no-results">
-              <SearchXIcon size={44} className="cs-no-results-icon" />
+            <div className="cs-no-results" data-no-highlight>
+              <SearchXIcon size="screen" className="cs-no-results-icon" />
               <p className="cs-no-results-title">No matching notes</p>
               <p className="cs-no-results-subtitle">
                 {search.trim() ? (
@@ -656,44 +658,34 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               {sortedNotes.map((n, idx) => (
                 <React.Fragment key={n.id}>
                   {showSections && idx === 0 && (
-                    <button
-                      type="button"
-                      className="ns-section-label"
-                      onClick={() =>
-                        setCollapsedSections((prev) => ({
-                          ...prev,
-                          pinned: !prev.pinned,
-                        }))
-                      }
-                      aria-expanded={!collapsedSections.pinned}
-                    >
-                      <PinIcon size={9} />
-                      Pinned
-                      <ChevronRightIcon
-                        size={10}
-                        className={`ns-section-chevron${collapsedSections.pinned ? "" : " ns-section-chevron--open"}`}
+                    <div className="ns-section">
+                      <FoldHeading
+                        label="Pinned"
+                        mark={<PinIcon size="regular" />}
+                        open={!collapsedSections.pinned}
+                        onToggle={() =>
+                          setCollapsedSections((prev) => ({
+                            ...prev,
+                            pinned: !prev.pinned,
+                          }))
+                        }
                       />
-                    </button>
+                    </div>
                   )}
                   {showSections && idx === pinnedCount && (
-                    <button
-                      type="button"
-                      className="ns-section-label"
-                      onClick={() =>
-                        setCollapsedSections((prev) => ({
-                          ...prev,
-                          notes: !prev.notes,
-                        }))
-                      }
-                      aria-expanded={!collapsedSections.notes}
-                    >
-                      <NotesIcon size={10} />
-                      Notes
-                      <ChevronRightIcon
-                        size={10}
-                        className={`ns-section-chevron${collapsedSections.notes ? "" : " ns-section-chevron--open"}`}
+                    <div className="ns-section">
+                      <FoldHeading
+                        label="Notes"
+                        mark={<NotesIcon />}
+                        open={!collapsedSections.notes}
+                        onToggle={() =>
+                          setCollapsedSections((prev) => ({
+                            ...prev,
+                            notes: !prev.notes,
+                          }))
+                        }
                       />
-                    </button>
+                    </div>
                   )}
                   {(!showSections ||
                     (n.pinned && !collapsedSections.pinned) ||
@@ -728,6 +720,7 @@ const NotesScreen: React.FC<NotesScreenProps> = ({
               ))}
             </div>
           )}
+          <BackToTop box={viewportRef} />
         </div>
 
         {editingNote && (

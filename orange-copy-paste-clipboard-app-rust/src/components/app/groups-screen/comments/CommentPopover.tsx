@@ -10,6 +10,7 @@ import React, {
 import { createPortal } from "react-dom";
 
 import type { GroupMember } from "../../../../types";
+import { readComments } from "../../../../reads";
 import CommentThread from "./CommentThread";
 import "./CommentPopover.css";
 
@@ -31,6 +32,8 @@ interface Api {
     entryType: "clipboard" | "note",
     el: HTMLElement,
   ) => void;
+  /** Read a thread as the pointer reaches its chip, so it opens filled. */
+  prefetch: (clientId: string, entryType: "clipboard" | "note") => void;
   /** The thread currently open, so a chip can show itself as pressed. */
   openId: string | null;
 }
@@ -101,6 +104,12 @@ export const CommentsProvider: React.FC<{
     [],
   );
 
+  const prefetch = useCallback(
+    (clientId: string, entryType: "clipboard" | "note") =>
+      void readComments(groupId, entryType, clientId),
+    [groupId],
+  );
+
   // Leaving the group, or switching entries under it, takes the panel with it.
   useEffect(() => setTarget(null), [groupId]);
 
@@ -130,7 +139,7 @@ export const CommentsProvider: React.FC<{
   const openId = target ? `${target.entryType}:${target.clientId}` : null;
 
   return (
-    <Ctx.Provider value={{ toggle, openId }}>
+    <Ctx.Provider value={{ toggle, prefetch, openId }}>
       {children}
       {target &&
         createPortal(
@@ -222,7 +231,7 @@ const Panel = React.forwardRef<
     return (
       <div
         ref={ref}
-        className="cmt-pop"
+        className="cmt-pop ui-float ui-float-tile"
         style={{ ...style, width: WIDTH, maxHeight: MAX_H }}
         role="dialog"
         aria-label="Comments"

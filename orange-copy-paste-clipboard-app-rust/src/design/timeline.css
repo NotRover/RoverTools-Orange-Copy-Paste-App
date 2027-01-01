@@ -1,0 +1,188 @@
+/* ── The line over a part of a list ─────────────────────────────── */
+
+.ui-fold-heading {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  /* More above than below, so it goes with the cards under it. */
+  padding: 14px 0 8px;
+  border: none;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  color: var(--accent);
+  cursor: pointer;
+  user-select: none;
+}
+
+/* The line, across what is left of the row. */
+.ui-fold-heading::after {
+  content: "";
+  flex: 1;
+  height: 0.5px;
+  background: var(--accent);
+  opacity: 0.25;
+}
+
+.ui-fold-heading > svg {
+  flex-shrink: 0;
+}
+
+.ui-fold-name {
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-bold);
+  letter-spacing: -0.2px;
+  white-space: nowrap;
+}
+
+.ui-fold-heading:hover .ui-fold-name {
+  opacity: 0.8;
+}
+
+.ui-fold-note {
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.ui-fold-count {
+  padding: 1px 7px;
+  border-radius: var(--radius-small);
+  background: var(--accent-dim-strong);
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+}
+
+.ui-fold-arrow {
+  opacity: 0.85;
+  transition: transform var(--speed-slow) ease;
+}
+
+.ui-fold-heading[aria-expanded="false"] .ui-fold-arrow {
+  transform: rotate(-90deg);
+}
+
+/* ── Days on a rail ─────────────────────────────────────────────── */
+
+.ui-timeline {
+  min-height: 100%;
+  padding: 4px 0 14px;
+}
+
+.ui-days {
+  /* From the rail to the cards: as far as from the line over them. */
+  --day-indent: 22px;
+  margin-left: 8px;
+}
+
+.ui-day {
+  position: relative;
+}
+
+/* Each day draws its own piece of the rail, from the top of its row to the
+   next day. */
+.ui-day::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: var(--accent);
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* The first starts behind its ring, and the last fades out. */
+.ui-day:first-child::before {
+  top: 20px;
+}
+
+.ui-day:last-child::before {
+  background: linear-gradient(to bottom, var(--accent) 70%, transparent 100%);
+}
+
+.ui-day:only-child::before {
+  display: none;
+}
+
+/* Ends where the cards end. */
+.ui-day > .ui-fold-heading {
+  padding-right: 14px;
+}
+
+.ui-day:first-child > .ui-fold-heading {
+  padding-top: 10px;
+}
+
+/* Over the middle of the rail. The name after it starts where the cards do. */
+.ui-day-ring {
+  z-index: 1;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  margin: 0 calc(var(--day-indent) - 14.5px) 0 -5.5px;
+  border: 2px solid var(--accent);
+  border-radius: var(--radius-full);
+  background: var(--bg);
+  box-shadow: var(--focus-ring-soft);
+}
+
+/* Folds by its row height, so that the height of the cards is never measured. */
+.ui-day-body {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.35s var(--ease-move);
+  overflow: hidden;
+  /* Not a scroll container, so the browser can hold the view steady against a
+     card inside it. */
+  overflow: clip;
+}
+
+.ui-day-body--closed {
+  grid-template-rows: 0fr;
+}
+
+/* Shows once the height is mostly open, which hides the cards being placed. */
+.ui-day-cards {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  overflow: clip;
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity var(--speed-slow) ease 0.25s,
+    transform var(--speed-slow) ease 0.25s;
+}
+
+/* The list of cards. The space on top is for a card that grows under the
+   pointer. */
+.ui-day-cards > * {
+  padding: 4px 14px 0 var(--day-indent);
+}
+
+/* Gone before the height folds. */
+.ui-day-body--closed > .ui-day-cards {
+  opacity: 0;
+  transform: translateY(-6px);
+  visibility: hidden;
+  transition:
+    opacity var(--speed-regular) ease 0s,
+    transform var(--speed-regular) ease 0s,
+    visibility 0s linear var(--speed-regular);
+}
+
+.ui-timeline-end {
+  padding: 18px 16px 20px 24px;
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
+  letter-spacing: 0.4px;
+  text-align: center;
+  color: var(--text-muted);
+  opacity: 0.6;
+  user-select: none;
+}

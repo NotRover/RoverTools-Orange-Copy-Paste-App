@@ -1,0 +1,163 @@
+/* The four layouts of the copy popup. */
+
+.cp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px;
+}
+
+.cp-head {
+  gap: 10px;
+  padding: 9px 10px;
+}
+
+.cp-bar { padding: 2px; }
+
+/* ── What was copied ───────────────────────────────────────────── */
+
+.cp-preview { min-width: 0; }
+
+.cp--tiles .cp-preview { min-height: 42px; }
+
+.cp-text { max-height: 150px; }
+
+.cp-media {
+  display: block;
+  max-width: 100%;
+  max-height: 300px;
+  margin: 0 auto;
+  object-fit: contain;
+  border-radius: var(--radius-small);
+}
+
+.cp-media + .cp-text { margin-top: 8px; }
+
+/* ── The actions as tiles ──────────────────────────────────────── */
+
+.cp-acts {
+  display: flex;
+  gap: var(--gap-joined);
+}
+
+.cp-act {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 9px 0 8px;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.cp-act:hover:not(:disabled) {
+  color: var(--text);
+  background: color-mix(in srgb, var(--text) 8%, var(--tile));
+}
+
+.cp-act[aria-pressed="true"],
+.cp-act[aria-pressed="true"]:hover:not(:disabled) {
+  color: var(--accent-ink);
+  background: var(--accent);
+}
+
+.cp-act--danger {
+  color: var(--danger-ink);
+  background: var(--danger-fill);
+}
+
+.cp-act--danger:hover:not(:disabled) {
+  color: var(--danger-ink);
+  background: var(--danger-fill-hover);
+}
+
+.cp-act:disabled { opacity: 0.45; cursor: default; }
+
+.cp-act:focus-visible {
+  position: relative;
+  z-index: 1;
+  box-shadow: var(--focus-ring);
+}
+
+.cp-acts > :first-child { border-bottom-left-radius: var(--radius-tile); }
+.cp-acts > :last-child { border-bottom-right-radius: var(--radius-tile); }
+
+/* ── Cards: the actions down the side ──────────────────────────── */
+
+.cp-side {
+  display: flex;
+  gap: var(--gap-joined);
+}
+
+.cp-side > .cp-body {
+  flex: 1;
+  border-radius: var(--radius-tile) var(--radius-tiny) var(--radius-tiny) var(--radius-tile);
+}
+
+.cp-side .cp-preview,
+.cp-side .cp-picker { flex: 1; }
+
+.cp-rail {
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-joined);
+  width: 40px;
+}
+
+.cp-rail > .cp-act {
+  min-height: 30px;
+  padding: 0;
+}
+
+.cp-rail > :first-child { border-top-right-radius: var(--radius-tile); }
+.cp-rail > :last-child { border-bottom-right-radius: var(--radius-tile); }
+
+/* ── Preview on top: the actions under it ───────────────────────── */
+
+/* All five with their words, "Unpin" too, fit on the line. */
+.cp-under .ui-btn { padding: 0 8px; gap: 5px; }
+
+/* ── Labels and groups to pick ─────────────────────────────────── */
+
+.cp-picks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-height: 154px;
+}
+
+.cp-new { width: 110px; }
+
+.cp-note {
+  margin: 0;
+  font-size: var(--font-regular);
+  line-height: 1.5;
+  color: var(--text-secondary);
+}
+
+.cp-note + .cp-picks { margin-top: 8px; }
+
+/* ── Gone ──────────────────────────────────────────────────────── */
+
+.cp--deleted {
+  align-items: center;
+  justify-content: center;
+  min-height: 110px;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-strong);
+  color: var(--danger-ink);
+}

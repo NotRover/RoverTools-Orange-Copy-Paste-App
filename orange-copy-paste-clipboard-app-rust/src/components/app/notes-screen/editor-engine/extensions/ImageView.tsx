@@ -40,7 +40,7 @@ const ImageView: React.FC<NodeViewProps> = ({ node, selected, updateAttributes, 
       <img src={resolveAttachmentUrl(src)} alt={alt} draggable={false} />
       {selected && (
         <>
-          <span className="ee-image-tools" onMouseDown={(e) => e.preventDefault()}>
+          <span className="ee-bar ee-image-tools" onMouseDown={(e) => e.preventDefault()}>
             {canOpen && (
               <button
                 type="button"
@@ -50,7 +50,7 @@ const ImageView: React.FC<NodeViewProps> = ({ node, selected, updateAttributes, 
                 data-tooltip-pos="below"
                 aria-label="Open"
               >
-                <ExpandIcon size={12} />
+                <ExpandIcon />
               </button>
             )}
             <button
@@ -61,15 +61,15 @@ const ImageView: React.FC<NodeViewProps> = ({ node, selected, updateAttributes, 
               data-tooltip-pos="below"
               aria-label="Remove"
             >
-              <CloseIcon size={12} />
+              <CloseIcon />
             </button>
           </span>
-          <span className="ee-image-sizes" onMouseDown={(e) => e.preventDefault()}>
+          <span className="ee-bar ee-image-sizes" onMouseDown={(e) => e.preventDefault()}>
             {IMAGE_SIZES.map((s) => (
               <button
                 key={s.label}
                 type="button"
-                className={`ee-image-size${width === s.width ? " ee-image-size--on" : ""}`}
+                className={`ee-bar-btn${width === s.width ? " ee-bar-btn--on" : ""}`}
                 onClick={() => updateAttributes({ width: width === s.width ? null : s.width })}
                 aria-label={`Width ${s.width}%`}
               >

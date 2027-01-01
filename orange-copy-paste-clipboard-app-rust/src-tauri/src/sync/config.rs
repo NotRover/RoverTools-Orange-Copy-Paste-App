@@ -20,7 +20,6 @@
 //! returns false and the sign-in screen says so, rather than silently pointing
 //! the app at a host nobody owns.
 
-use tauri::Manager;
 
 const KEY_ENABLED: &str = "sync_enabled";
 const KEY_SERVER_URL: &str = "sync_server_url";
@@ -187,9 +186,7 @@ impl Default for SyncConfig {
 impl SyncConfig {
     pub fn load(app: &tauri::AppHandle) -> Self {
         let defaults = Self::default();
-        let Some(path) = app
-            .path()
-            .app_data_dir()
+        let Some(path) = crate::folders::data_dir(app)
             .ok()
             .map(|d| d.join("settings.json"))
         else {

@@ -12,9 +12,7 @@
   --ee-editor-font:
     "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont,
     "Inter", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --ee-editor-mono:
-    ui-monospace, "Cascadia Code", "Cascadia Mono", "SF Mono", Menlo, Consolas,
-    "Liberation Mono", monospace;
+  --ee-editor-mono: var(--family-mono);
   --ee-editor-pad: 14px 19px 24px;
   --ee-editor-pad-edit: 14px 19px 35vh;
   --ee-editor-size: 14.25px;
@@ -89,33 +87,33 @@
 
 .ee-rich :is(h1, h2, h3, h4, h5, h6) {
   margin: 1em 0 0.4em;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   line-height: 1.3;
   color: var(--text);
 }
 .ee-rich h1 {
   font-size: 2.25em;
-  font-weight: 800;
+  font-weight: 800; /* design-ok: a note's own headings */
 }
 .ee-rich h2 {
   font-size: 1.8em;
-  font-weight: 760;
+  font-weight: 760; /* design-ok: a note's own headings */
 }
 .ee-rich h3 {
   font-size: 1.45em;
-  font-weight: 720;
+  font-weight: 720; /* design-ok: a note's own headings */
 }
 .ee-rich h4 {
   font-size: 1.25em;
-  font-weight: 680;
+  font-weight: 680; /* design-ok: a note's own headings */
 }
 .ee-rich h5 {
   font-size: 1.08em;
-  font-weight: 640;
+  font-weight: 640; /* design-ok: a note's own headings */
 }
 .ee-rich h6 {
   font-size: 0.9em;
-  font-weight: 600;
+  font-weight: var(--weight-strong);
 }
 
 /* `.ee-p` is a preview paragraph that holds a card, drawn as a <div> because
@@ -126,11 +124,11 @@
 
 .ee-rich a {
   color: var(--accent);
-  text-decoration: none;
-  border-bottom: 1px dashed color-mix(in srgb, var(--accent) 60%, transparent);
+  text-decoration: underline 1px color-mix(in srgb, var(--accent) 50%, transparent);
+  text-underline-offset: 3px;
 }
 .ee-rich a:hover {
-  border-bottom-style: solid;
+  text-decoration-color: currentColor;
 }
 
 .ee-rich :is(ul, ol) {
@@ -154,7 +152,7 @@
   content: "";
   position: absolute;
   left: -0.95em;
-  top: 0.62em;
+  top: calc(0.5lh - 2.5px);
   width: 5px;
   height: 5px;
   border-radius: 50%;
@@ -175,7 +173,7 @@
   left: -1.5em;
   top: 0;
   color: var(--accent);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   font-variant-numeric: tabular-nums;
   min-width: 1.2em;
   text-align: right;
@@ -184,18 +182,47 @@
 /* Task list. Tiptap renders
    <li data-type="taskItem"><label><input><span/></label><div>…</div></li>
    and the preview emits the same shape. */
+/* Each item is a tile, joined with the next. */
 .ee-rich ul[data-type="taskList"] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-joined);
+  margin: 0.7em 0;
+  padding: 0;
   list-style: none;
-  padding-left: 0.2em;
 }
 .ee-rich ul[data-type="taskList"] li {
   display: flex;
-  align-items: center;
-  gap: 0.55em;
+  align-items: flex-start;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-tiny);
+  background: var(--fill);
 }
+.ee-rich ul[data-type="taskList"] > li:first-child {
+  border-top-left-radius: var(--radius-xlarge);
+  border-top-right-radius: var(--radius-xlarge);
+}
+.ee-rich ul[data-type="taskList"] > li:last-child {
+  border-bottom-left-radius: var(--radius-xlarge);
+  border-bottom-right-radius: var(--radius-xlarge);
+}
+/* A list inside an item lies in the item's own tile. */
+.ee-rich ul[data-type="taskList"] li ul[data-type="taskList"] {
+  gap: 8px;
+  margin: 8px 0 0;
+}
+.ee-rich ul[data-type="taskList"] li li {
+  padding: 0;
+  background: none;
+}
+/* As tall as the first line, to stay level with it. */
 .ee-rich ul[data-type="taskList"] li > label {
   display: inline-flex;
+  flex: none;
   align-items: center;
+  height: 1lh;
   user-select: none;
 }
 .ee-rich ul[data-type="taskList"] li > div {
@@ -207,22 +234,21 @@
 }
 .ee-rich ul[data-type="taskList"] input[type="checkbox"] {
   appearance: none;
-  -webkit-appearance: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
   margin: 0;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid color-mix(in srgb, var(--accent) 65%, transparent);
-  border-radius: 4px;
+  border: 2px solid color-mix(in srgb, var(--text) 45%, transparent);
+  border-radius: var(--radius-tiny);
   background: transparent;
   cursor: pointer;
-  position: relative;
   transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
 }
 .ee-rich ul[data-type="taskList"] input[type="checkbox"]:hover {
   border-color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 .ee-rich ul[data-type="taskList"] input[type="checkbox"]:checked {
   background: var(--accent);
@@ -230,70 +256,89 @@
 }
 .ee-rich ul[data-type="taskList"] input[type="checkbox"]:checked::after {
   content: "";
-  position: absolute;
-  left: 3px;
-  top: 0px;
   width: 4px;
   height: 8px;
-  border: solid var(--bg, #fff);
+  margin-top: -2px;
+  border: solid var(--on-color);
   border-width: 0 2px 2px 0;
   transform: rotate(45deg);
 }
 .ee-rich ul[data-type="taskList"] li[data-checked="true"] > div {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   text-decoration: line-through;
 }
 
 .ee-rich blockquote {
-  margin: 0.6em 0;
-  padding: 0.2em 0.85em;
-  border-left: 3px solid color-mix(in srgb, var(--accent) 65%, transparent);
-  color: var(--text-muted);
-  background: color-mix(in srgb, var(--accent) 4%, transparent);
-  border-radius: 0 4px 4px 0;
+  position: relative;
+  margin: 0.7em 0;
+  padding: 10px 14px 10px 26px;
+  border-radius: var(--radius-xlarge);
+  background: var(--tint);
+  color: var(--text-secondary);
+}
+.ee-rich blockquote::before {
+  content: "";
+  position: absolute;
+  inset: 11px auto 11px 12px;
+  width: 4px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.ee-rich blockquote > :first-child {
+  margin-top: 0;
+}
+.ee-rich blockquote > :last-child {
+  margin-bottom: 0;
 }
 
 .ee-rich code {
   font-family: var(--ee-editor-mono);
   font-size: 0.92em;
   padding: 1px 5px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.05));
-  border: 1px solid var(--border);
-  border-radius: 4px;
+  background: var(--fill);
+  border-radius: var(--radius-tiny);
 }
 
 /* Highlights get a soft pill; box-decoration-break keeps the rounded corners
    and padding intact when a highlight wraps across lines. */
 .ee-rich mark {
   padding: 0.05em 0.3em;
-  border-radius: 0.45em;
+  border-radius: 0.3em;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
 
+/* Dark text, unless the writer gave it a color. The editor writes `color: inherit` on
+   the highlight itself, which would be white on yellow in the dark theme. */
+.ee-rich mark:not([style*="color"] mark) {
+  /* design-ok: every highlight color is pale, in both themes */
+  color: #1f1f1f !important;
+}
+
+/* Darker than the page, as code on an entry card. */
 .ee-rich pre {
-  margin: 0.6em 0;
-  padding: 10px 12px;
-  background: var(--surface-2, rgba(255, 255, 255, 0.04));
-  border: 1px solid var(--border);
-  border-radius: 6px;
+  margin: 0.7em 0;
+  padding: 12px 14px;
+  border-radius: var(--radius-xlarge);
+  background: var(--bg);
   overflow-x: auto;
-  font-size: 12.5px;
+  font-size: var(--font-large);
   line-height: 1.55;
   font-family: var(--ee-editor-mono);
 }
 .ee-rich pre code {
   padding: 0;
-  background: transparent;
-  border: none;
-  border-radius: 0;
+  background: none;
   font-size: inherit;
 }
 
 .ee-rich hr {
+  width: 56px;
+  height: 3px;
+  margin: 1.2em auto;
   border: 0;
-  border-top: 1px solid var(--border);
-  margin: 1em 0;
+  border-radius: var(--radius-full);
+  background: var(--fill-hover);
 }
 
 /* Images render through the ee-image wrapper (extensions/ImageView.tsx); see
@@ -305,15 +350,19 @@
 
 /* ── Tables ─────────────────────────────────────────────────────────── */
 
+/* Tiles with a gap between them. The gap is also drawn around the outside, which
+   the margin takes back. */
 .ee-rich table {
-  border-collapse: collapse;
-  margin: 0.6em 0;
-  width: 100%;
+  border-collapse: separate;
+  border-spacing: var(--gap-joined);
+  margin: 0.7em calc(-1 * var(--gap-joined));
+  width: calc(100% + 2 * var(--gap-joined));
   table-layout: fixed;
 }
 .ee-rich :is(th, td) {
-  border: 1px solid var(--border);
-  padding: 3px 7px;
+  padding: 8px 12px;
+  border-radius: var(--radius-tiny);
+  background: var(--fill);
   text-align: left;
   vertical-align: top;
   line-height: 1.35;
@@ -323,74 +372,82 @@
   margin: 0;
 }
 .ee-rich th {
-  background: color-mix(in srgb, var(--accent) 7%, transparent);
-  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  font-weight: var(--weight-strong);
+}
+.ee-rich tr:first-child > :first-child {
+  border-top-left-radius: var(--radius-xlarge);
+}
+.ee-rich tr:first-child > :last-child {
+  border-top-right-radius: var(--radius-xlarge);
+}
+.ee-rich tr:last-child > :first-child {
+  border-bottom-left-radius: var(--radius-xlarge);
+}
+.ee-rich tr:last-child > :last-child {
+  border-bottom-right-radius: var(--radius-xlarge);
 }
 .ee-rich .selectedCell {
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
-.ee-table-controls {
+/* ── Bars over a table or a picture ─────────────────────────────────── */
+
+/* What can be done with the table the caret is in, or with the selected picture. */
+.ee-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-joined);
+  padding: 4px;
+  border-radius: var(--radius-large);
+  background: var(--tile);
+  box-shadow: var(--shadow-float);
+  line-height: normal;
+}
+.ee-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--control-small);
+  min-width: var(--control-small);
+  padding: 0 8px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
+}
+.ee-bar-btn:hover {
+  background: var(--fill);
+  color: var(--text);
+}
+.ee-bar-btn--del:hover {
+  background: var(--danger-dim);
+  color: var(--danger);
+}
+.ee-bar-btn--on,
+.ee-bar-btn--on:hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.ee-bar--table {
   position: fixed;
   z-index: 220;
-  display: inline-flex;
-  align-items: center;
-  gap: 1px;
-  padding: 2px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.1);
+  transform: translateX(-50%);
+  animation: ui-float-in var(--speed-fast) var(--ease-out);
 }
-.ee-table-controls--row {
-  flex-direction: row;
-  transform: translate(-50%, 0);
-}
-.ee-table-controls--col {
-  flex-direction: column;
-  transform: translate(0, -50%);
-}
-.ee-table-controls--col-flip {
-  transform: translate(-100%, -50%);
-}
-.ee-table-controls-sep {
-  display: block;
-  background: var(--border);
-  flex-shrink: 0;
-}
-.ee-table-controls--row .ee-table-controls-sep {
-  width: 1px;
-  height: 12px;
-  margin: 0 1px;
-}
-.ee-table-controls--col .ee-table-controls-sep {
-  height: 1px;
-  width: 12px;
-  margin: 1px 0;
-}
-.ee-table-handle-btn {
-  height: 20px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 3px;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  white-space: nowrap;
-  transition: background 0.1s, color 0.1s;
-}
-.ee-table-handle-btn:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-.ee-table-handle-btn--del:hover {
-  background: color-mix(in srgb, #ef4444 10%, var(--surface));
-  color: #ef4444;
+/* Rows, then columns. */
+.ee-bar--table > :nth-child(3) {
+  margin-left: 8px;
 }
 
 /* ── Attachments ────────────────────────────────────────────────────── */
@@ -400,16 +457,16 @@
    kind always match. Values follow the clipboard screen's entry types. */
 
 .ee-kind--text     { --k-bg: var(--accent-dim);          --k-fg: var(--accent); }
-.ee-kind--url      { --k-bg: rgba(16, 185, 129, 0.12);   --k-fg: #10b981; }
+.ee-kind--url      { --k-bg: color-mix(in srgb, var(--emerald) 12%, transparent);   --k-fg: var(--emerald); }
 .ee-kind--html     { --k-bg: rgba(168, 85, 247, 0.12);   --k-fg: #a855f7; }
-.ee-kind--image    { --k-bg: rgba(59, 130, 246, 0.12);   --k-fg: #3b82f6; }
-.ee-kind--video    { --k-bg: rgba(239, 68, 68, 0.12);    --k-fg: #ef4444; }
+.ee-kind--image    { --k-bg: color-mix(in srgb, var(--blue) 12%, transparent);   --k-fg: var(--blue); }
+.ee-kind--video    { --k-bg: color-mix(in srgb, var(--red) 12%, transparent);    --k-fg: var(--red); }
 .ee-kind--file     { --k-bg: rgba(139, 92, 246, 0.12);   --k-fg: #8b5cf6; }
 .ee-kind--document { --k-bg: rgba(249, 115, 22, 0.12);   --k-fg: #f97316; }
 .ee-kind--folder   { --k-bg: rgba(14, 165, 233, 0.12);   --k-fg: #0ea5e9; }
 .ee-kind--label    { --k-bg: rgba(14, 165, 233, 0.12);   --k-fg: #0ea5e9; }
 .ee-kind--pinned   { --k-bg: var(--accent-dim);          --k-fg: var(--accent); }
-.ee-kind--saved    { --k-bg: rgba(34, 197, 94, 0.12);    --k-fg: #22c55e; }
+.ee-kind--saved    { --k-bg: color-mix(in srgb, var(--green) 12%, transparent);    --k-fg: var(--green); }
 .ee-kind--missing  { --k-bg: rgba(127, 127, 127, 0.10);  --k-fg: var(--text-muted); }
 [data-theme="light"] .ee-kind--url      { --k-fg: #059669; }
 [data-theme="light"] .ee-kind--html     { --k-fg: #7c3aed; }
@@ -421,12 +478,16 @@
 [data-theme="light"] .ee-kind--label    { --k-fg: #0284c7; }
 [data-theme="light"] .ee-kind--saved    { --k-fg: #16a34a; }
 
-/* Chip: 22px, kind colour as tint and text, never grows. */
-/* The chip is a fixed 22px inside a line that is not: `vertical-align:
-   middle` sits it on the parent's baseline plus half an x-height, which
-   drops it low in a heading. Giving the wrapper the line's own height and
-   centring the chip in it puts the chip on the middle of the line at any
-   block size. */
+/* Chip: kind colour as tint and text, never grows. Its line makes room for it, or
+   chips on two lines would overlap. */
+.ee-rich {
+  --ee-chip: 22px;
+}
+.ee-rich :is(p, .ee-p, h4, h5, h6):has(.ee-chip),
+.ee-rich li:has(> p .ee-chip, > div > p .ee-chip) {
+  line-height: calc(var(--ee-chip) + 4px);
+}
+/* As tall as the line, so that the chip is on the middle of it at any text size. */
 .ee-chip-wrap {
   display: inline-flex;
   align-items: center;
@@ -437,14 +498,14 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 22px;
+  height: var(--ee-chip);
   margin: 0 2px;
   padding: 0 7px 0 6px;
-  border-radius: 7px;
+  border-radius: var(--radius-small);
   /* Tied to the note's reading size, not the block it sits in: `em` inside
-     a heading blew the label up to 2.25x inside a pill still 22px tall. */
+     a heading blew the label up inside a chip of the same height. */
   font-size: calc(var(--ee-editor-size) * 0.84);
-  font-weight: 600;
+  font-weight: var(--weight-strong);
   line-height: 1;
   vertical-align: middle;
   white-space: nowrap;
@@ -452,50 +513,45 @@
   background: var(--k-bg);
   color: var(--k-fg);
   cursor: default;
-  transition: box-shadow 0.12s;
+  transition: background var(--speed-fast) ease;
 }
 .ee-chip svg {
   flex: none;
 }
 .ee-chip-label {
+  /* Room for the tails of letters, which it would cut. */
+  line-height: 1.4;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 .ee-chip-count {
   opacity: 0.75;
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 .ee-chip.ee-kind--missing {
-  background: transparent;
-  border: 1px dashed var(--border-light);
-  color: var(--text-muted);
+  background: var(--fill);
 }
 .ee-rich.ProseMirror .ee-chip:hover {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--k-fg) 30%, transparent);
+  background: color-mix(in srgb, var(--k-fg) 24%, transparent);
 }
-/* Selection feedback, one rule for a single pick and a multi-select drag.
-   `ee-selected` is set by the SelectionHighlight plugin on every atom inside
-   the selection; the native selectednode class is kept as a fallback. */
-.ee-selected .ee-chip,
-.ProseMirror-selectednode .ee-chip {
+/* What is selected, by a click or a drag over it. `ee-selected` is set by the
+   SelectionHighlight plugin on every atom inside the selection; the native selectednode
+   class is kept as a fallback. */
+:is(.ee-selected, .ProseMirror-selectednode) :is(.ee-chip, .ee-card, .ee-image img) {
   outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--accent-dim);
+  outline-offset: -1px;
 }
 
-/* Card: an inline block, so cards sit next to text and each other and wrap
-   like big chips, and a click selects one. Sized to its content, capped well
-   short of the column, so a short clip is a short card. */
-/* The wrapper carries the width cap, not the card. An inline-flex box sizes
-   to its content's max-content width (a label card's longest untruncated row),
-   so a cap on the card alone left the wrapper wider than the card: an
-   invisible gap beside every card, with the caret parked at its far end. */
+/* Card: a tile as wide as the text, so each one is a row. Still inline, so the caret
+   can stand before and after it. */
 .ee-embed {
   display: inline-flex;
+  width: 100%;
+  /* On the right, room for a space typed after the card. It would have a line of its
+     own otherwise, and part the cards. */
+  margin: calc(var(--gap-joined) / 2) -0.3em calc(var(--gap-joined) / 2) 0;
   vertical-align: top;
-  max-width: min(100%, 460px);
-  margin: 2px 3px;
 }
 .ee-card {
   display: flex;
@@ -504,21 +560,23 @@
   width: fit-content;
   min-width: min(240px, 100%);
   max-width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  background: var(--fill);
+  border-radius: var(--radius-xlarge);
   overflow: hidden;
   font-family: var(--ee-editor-font);
   line-height: 1.3;
 }
-.ee-card--missing {
-  border-style: dashed;
+.ee-embed .ee-card {
+  width: 100%;
 }
-.ee-selected .ee-card,
-.ProseMirror-selectednode .ee-card {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--accent-dim);
+/* Cards with nothing between them are one block. See extensions/joinedCards.ts. */
+.ee-joined-above .ee-card {
+  border-top-left-radius: var(--radius-tiny);
+  border-top-right-radius: var(--radius-tiny);
+}
+.ee-joined-below .ee-card {
+  border-bottom-left-radius: var(--radius-tiny);
+  border-bottom-right-radius: var(--radius-tiny);
 }
 /* Actions stay visible while selected, like hover. */
 .ee-selected .ee-card-acts {
@@ -529,21 +587,17 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 36px;
-  padding: 0 6px 0 10px;
+  height: 44px;
+  padding: 0 8px;
   min-width: 0;
-}
-.ee-card:not(.ee-card--compact) .ee-card-head {
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--surface) 88%, var(--bg));
 }
 .ee-card-tile {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--radius-regular);
   flex: none;
   background: var(--k-bg);
   color: var(--k-fg);
@@ -551,7 +605,7 @@
 .ee-card-tile--sm {
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
 }
 /* Title and meta read as one line ("Pinned 4 entries"); the title shrinks
    and truncates first. Actions sit at the right edge, and they stay in the
@@ -559,8 +613,8 @@
 .ee-card-title {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 12.75px;
-  font-weight: 650;
+  font-size: var(--font-large);
+  font-weight: var(--weight-bold);
   color: var(--text);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -571,13 +625,13 @@
 }
 .ee-card-meta {
   flex: none;
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 .ee-card-meta--done {
-  color: #22c55e;
+  color: var(--green);
   display: inline-flex;
 }
 
@@ -589,7 +643,7 @@
   flex: none;
   margin-left: auto;
   opacity: 0;
-  transition: opacity 0.12s;
+  transition: opacity var(--speed-fast);
 }
 .ee-card:hover .ee-card-acts,
 .ee-card--missing .ee-card-acts,
@@ -601,23 +655,23 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: var(--control-small);
+  height: var(--control-small);
   padding: 0;
   border: none;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
   font-family: inherit;
 }
 .ee-card-act:hover {
-  background: var(--surface-hover);
+  background: var(--fill-hover);
   color: var(--text);
 }
 .ee-card-act--done,
 .ee-card-act--done:hover {
-  color: #22c55e;
+  color: var(--green);
 }
 
 .ee-card-body {
@@ -625,37 +679,44 @@
   flex-direction: column;
   gap: 6px;
   min-width: 0;
-  padding: 10px 12px;
-  font-size: 12.75px;
+  padding: 2px 12px 12px;
+  font-size: var(--font-large);
   line-height: 1.55;
   color: var(--text-secondary);
 }
 .ee-card-text {
   font-family: var(--ee-editor-mono);
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
 }
 .ee-card-more {
   align-self: flex-start;
-  padding: 0;
+  height: var(--control-small);
+  padding: 0 8px;
   border: none;
-  background: transparent;
+  border-radius: var(--radius-small);
+  background: var(--fill);
   font: inherit;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--text-muted);
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  line-height: 1;
+  color: var(--text-secondary);
   cursor: pointer;
+  transition:
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
 }
 .ee-card-more:hover {
-  color: var(--accent);
+  background: var(--fill-hover);
+  color: var(--text);
 }
 .ee-card-img {
   display: block;
   max-width: 100%;
   max-height: 180px;
-  border-radius: 6px;
+  border-radius: var(--radius-regular);
   object-fit: contain;
 }
 .ee-card-paths {
@@ -667,11 +728,11 @@
   display: flex;
   align-items: center;
   gap: 5px;
-  padding: 4px 7px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
+  padding: 5px 8px;
+  border-radius: var(--radius-small);
+  background: var(--tint);
   font-family: var(--ee-editor-mono);
-  font-size: 11px;
+  font-size: var(--font-note);
   color: var(--text-secondary);
   word-break: break-all;
   line-height: 1.4;
@@ -681,7 +742,7 @@
   opacity: 0.6;
 }
 .ee-card-empty {
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
 }
 
@@ -691,7 +752,7 @@
   gap: 2px;
 }
 .ee-card-body:has(> .ee-card-rows) .ee-card-more {
-  padding: 0 6px 2px;
+  margin: 2px 6px 4px;
 }
 .ee-card-rows {
   display: flex;
@@ -706,7 +767,7 @@
   height: 30px;
   padding: 0 6px;
   border: none;
-  border-radius: 6px;
+  border-radius: var(--radius-small);
   background: transparent;
   text-align: left;
   font-family: inherit;
@@ -717,45 +778,33 @@
   cursor: default;
 }
 .ee-card-row:hover:not(:disabled) {
-  background: var(--surface-hover);
+  background: var(--fill);
 }
 .ee-card-row-title {
   flex: 1 1 auto;
   min-width: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Hover card: the card with a shadow, in a body portal. */
+/* The preview of a chip: the card on a floating surface, in a body portal. */
 .ee-hovercard {
   position: fixed;
   z-index: 400;
-  animation: eeEmbedSlide 0.14s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .ee-hovercard .ee-card {
-  box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.16),
-    0 1px 4px rgba(0, 0, 0, 0.08);
+  background: none;
+  border-radius: 0;
 }
 .ee-hovercard .ee-card-body {
   max-height: 240px;
   overflow: hidden auto;
 }
-@keyframes eeEmbedSlide {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-/* Image: no chrome at rest. Selected, the card's rules apply: accent
-   outline, 24px actions, Remove last, plus a size strip. */
+/* Image: no chrome at rest. Selected, it has a card's outline, and
+   two bars: Open and Remove, and its size. */
 .ee-image {
   display: inline-block;
   position: relative;
@@ -767,28 +816,13 @@
   display: block;
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--radius-xlarge);
 }
 .ee-image--sized img {
   width: 100%;
 }
-.ee-selected .ee-image img,
-.ProseMirror-selectednode .ee-image img {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 4px var(--accent-dim);
-}
-.ee-image-tools,
-.ee-image-sizes {
+.ee-image .ee-bar {
   position: absolute;
-  display: inline-flex;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-  line-height: normal;
 }
 .ee-image-tools {
   top: 8px;
@@ -798,50 +832,38 @@
   left: 50%;
   bottom: 8px;
   transform: translateX(-50%);
-  gap: 1px;
-}
-.ee-image-size {
-  padding: 3px 8px;
-  border: none;
-  border-radius: 5px;
-  background: transparent;
-  font-family: var(--ee-editor-font);
-  font-size: 10.5px;
-  font-weight: 700;
-  line-height: 1.2;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.ee-image-size:hover {
-  background: var(--surface-hover);
-  color: var(--text);
-}
-.ee-image-size--on,
-.ee-image-size--on:hover {
-  background: var(--accent-dim);
-  color: var(--accent);
 }
 
 /* ── Callout ────────────────────────────────────────────────────────── */
 
+/* A tone and its icon, for a callout and for its row in the toolbar's menu. */
+[data-callout] {
+  --tone: var(--text-secondary);
+  --tone-icon: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27><path d=%27M4 18q-.425 0-.712-.288T3 17t.288-.712T4 16h10q.425 0 .713.288T15 17t-.288.713T14 18zm0-5q-.425 0-.712-.288T3 12t.288-.712T4 11h16q.425 0 .713.288T21 12t-.288.713T20 13zm0-5q-.425 0-.712-.288T3 7t.288-.712T4 6h16q.425 0 .713.288T21 7t-.288.713T20 8z%27/></svg>");
+}
 .ee-callout {
   position: relative;
-  margin: 10px 0;
-  padding: 10px 14px 10px 38px;
-  border-radius: 6px;
-  border: 1px solid var(--border);
-  background: var(--surface-2, rgba(127, 127, 127, 0.06));
+  margin: 0.7em 0;
+  padding: 11px 14px 11px 46px;
+  border-radius: var(--radius-xlarge);
+  background: color-mix(in srgb, var(--tone) 14%, transparent);
 }
-.ee-callout::before {
+/* The icon on its tile: the shape is cut out of the color that lies on top. */
+.ee-callout::before,
+.ee-callout::after {
   content: "";
   position: absolute;
-  left: 14px;
-  top: 14px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0.55;
+  left: 12px;
+  top: calc(11px + 0.5lh);
+  width: 24px;
+  height: 24px;
+  translate: 0 -50%;
+  border-radius: var(--radius-small);
+  background: color-mix(in srgb, var(--tone) 22%, transparent);
+}
+.ee-callout::after {
+  background: var(--tone);
+  mask: var(--tone-icon) center / 16px no-repeat;
 }
 .ee-callout > :first-child {
   margin-top: 0;
@@ -849,52 +871,24 @@
 .ee-callout > :last-child {
   margin-bottom: 0;
 }
-.ee-callout[data-callout="info"] {
-  color: #3b82f6;
-  background: rgba(59, 130, 246, 0.07);
-  border-color: rgba(59, 130, 246, 0.3);
+[data-callout="info"] {
+  --tone: var(--blue);
+  --tone-icon: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27><path d=%27M12.713 16.713Q13 16.425 13 16v-4q0-.425-.288-.712T12 11t-.712.288T11 12v4q0 .425.288.713T12 17t.713-.288m0-8Q13 8.425 13 8t-.288-.712T12 7t-.712.288T11 8t.288.713T12 9t.713-.288M12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22%27/></svg>");
 }
-.ee-callout[data-callout="success"] {
-  color: #46a758;
-  background: rgba(70, 167, 88, 0.08);
-  border-color: rgba(70, 167, 88, 0.3);
+[data-callout="success"] {
+  --tone: var(--green);
+  --tone-icon: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27><path d=%27m10.6 13.8l-2.15-2.15q-.275-.275-.7-.275t-.7.275t-.275.7t.275.7L9.9 15.9q.3.3.7.3t.7-.3l5.65-5.65q.275-.275.275-.7t-.275-.7t-.7-.275t-.7.275zM12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22%27/></svg>");
 }
-.ee-callout[data-callout="warning"] {
-  color: #d97706;
-  background: rgba(217, 119, 6, 0.08);
-  border-color: rgba(217, 119, 6, 0.3);
+[data-callout="warning"] {
+  --tone: var(--amber);
+  --tone-icon: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27><path d=%27M2.725 21q-.275 0-.5-.137t-.35-.363t-.137-.488t.137-.512l9.25-16q.15-.25.388-.375T12 3t.488.125t.387.375l9.25 16q.15.25.138.513t-.138.487t-.35.363t-.5.137zm9.988-3.287Q13 17.425 13 17t-.288-.712T12 16t-.712.288T11 17t.288.713T12 18t.713-.288m0-3Q13 14.425 13 14v-3q0-.425-.288-.712T12 10t-.712.288T11 11v3q0 .425.288.713T12 15t.713-.288%27/></svg>");
 }
-.ee-callout[data-callout="danger"] {
-  color: #e5484d;
-  background: rgba(229, 72, 77, 0.08);
-  border-color: rgba(229, 72, 77, 0.3);
-}
-.ee-callout[data-callout="neutral"] {
-  color: var(--text-muted);
-  background: rgba(127, 127, 127, 0.06);
-  border-color: var(--border);
-}
-.ee-callout * {
-  color: var(--text);
+[data-callout="danger"] {
+  --tone: var(--red);
+  --tone-icon: url("data:image/svg+xml,<svg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 24 24%27><path d=%27M12.713 16.713Q13 16.425 13 16t-.288-.712T12 15t-.712.288T11 16t.288.713T12 17t.713-.288m0-4Q13 12.425 13 12V8q0-.425-.288-.712T12 7t-.712.288T11 8v4q0 .425.288.713T12 13t.713-.288M12 22q-2.075 0-3.9-.788t-3.175-2.137T2.788 15.9T2 12t.788-3.9t2.137-3.175T8.1 2.788T12 2t3.9.788t3.175 2.137T21.213 8.1T22 12t-.788 3.9t-2.137 3.175t-3.175 2.138T12 22%27/></svg>");
 }
 
 /* ── Code block (lowlight) ───────────────────────────────────────────── */
-
-.ee-codeblock {
-  background: var(--surface-2, rgba(127, 127, 127, 0.08));
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 10px 12px;
-  font-family: var(--ee-editor-mono);
-  font-size: 12.5px;
-  overflow-x: auto;
-  margin: 8px 0;
-}
-.ee-codeblock code {
-  background: transparent;
-  padding: 0;
-  font-size: inherit;
-}
 
 .hljs-comment,
 .hljs-quote {
@@ -917,7 +911,7 @@
 .hljs-title,
 .hljs-name,
 .hljs-section {
-  color: #3b82f6;
+  color: var(--blue);
 }
 .hljs-tag {
   color: #e5484d;

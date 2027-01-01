@@ -1,160 +1,139 @@
-/* Filter card (overlay dropdown) */
+/* Filter card (overlay dropdown). Its head, headings and tiles are in design/panel.css. */
 
 .cs-filter-card {
+  /* One height for everything in it that is pressed, so the two columns stay level. */
+  --row: 30px;
   position: absolute;
   top: calc(100% + 4px);
   left: 0;
-  min-width: 280px;
-  display: flex;
-  flex-direction: column;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow, 0 4px 12px rgba(0,0,0,.15));
+  width: 360px;
   z-index: 100;
-  animation: sortDropIn 0.12s ease-out;
 }
 
-/* Padding moves to the body so the header can sit flush across the card. */
-.cs-filter-card--shell {
-  padding: 0;
-  width: 304px;
-  /* Never wider than the window it opens in. The widths below are chosen to
-     clear the 640px window minimum, but a user can be at that minimum with a
-     scrollbar or a zoom level in play, and a card hanging off the edge hides
-     the options it was widened to show. */
-  max-width: calc(100vw - 20px);
-  overflow: hidden;
+.cs-filter-card.ui-float-tile {
+  padding: 8px 12px 12px;
 }
 
 /* Two columns, for a screen with enough sections that one column would run
-   past the window. Wider beats taller: every option stays on screen. Sized so
-   a column still fits the four Quick switches on one line, and so the card
-   stays inside the 640px window minimum.
-
-   Four, not three: Pinned, Saved, Mine and From others come to 392px of chips
-   at four-digit counts, and at the old 604px the first column had 305px to
-   give them, so the last one dropped to a line of its own. */
+   past the window. Wider beats taller: every option stays on screen. */
 .cs-filter-card--wide {
-  width: 688px;
-}
-
-/* No type grid to fit, so the card needs less room. What sets the number is
-   still the Quick row - Pinned, Mine and From others, 302px at four-digit
-   counts - rather than any of the sections below it. */
-.cs-filter-card--compact {
-  width: 620px;
-}
-
-/* Card header: title, live match count, Clear. Fixed, so the card does not
-   change height the moment a filter goes on and Clear never moves. */
-.cs-card-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-shrink: 0;
-  padding: 8px 9px;
-  border-bottom: 0.5px solid var(--border);
-}
-
-.cs-card-head-icon {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.cs-card-title {
-  font-size: 11.5px;
-  font-weight: 700;
-  color: var(--text);
+  width: 760px;
 }
 
 .cs-card-result {
-  margin-left: auto;
-  font-size: 10px;
-  color: var(--text-muted);
+  margin: 0 4px 0 auto;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
 .cs-card-result b {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
 }
 
-.cs-card-head-clear {
-  flex-shrink: 0;
-  padding: 2px 6px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease;
-}
-
-.cs-card-head-clear:hover:not(:disabled) {
-  color: var(--danger);
-  border-color: var(--danger);
-  background: var(--danger-dim);
-}
-
-.cs-card-head-clear:disabled {
-  opacity: 0.32;
-  cursor: default;
-}
-
-/* The body does not scroll: a filter list you have to scroll cannot be read
-   at a glance, which is the only job it has. When one column would run long
-   the card widens instead, and the columns split the height between them. */
+/* In a low window this scrolls and the head stays. In any other the card shows
+   all there is, since a list of filters is for reading at a glance. */
 .cs-card-body {
-  display: flex;
-  align-items: stretch;
-  padding: 10px;
-  gap: 10px;
+  container: filters / inline-size;
+  max-height: calc(100vh - 112px);
+  overflow: hidden auto;
+}
+
+.cs-card-cols {
+  display: grid;
+  gap: 10px 16px;
+}
+
+/* Both columns take their lines from here, so a section starts level with the one
+   beside it. The last line takes what is over. */
+.cs-filter-card--wide .cs-card-cols {
+  grid-template: auto auto 1fr / repeat(2, minmax(0, 1fr));
 }
 
 .cs-card-col {
-  flex: 1;
+  display: grid;
+  row-gap: 10px;
   min-width: 0;
 }
 
-/* The first column carries the widest content - the four Quick switches on one
-   line, and the two-across type grid - so it gets the larger share.
-
-   Both numbers here are measured at four-digit counts, which is what a full
-   history produces and what makes each row as wide as it will ever get. The
-   Quick switches come to 392px. The second column's widest is the share
-   segment at 198px; everything else on that side is chips, which wrap happily.
-
-   392 to 198 is where the ratio comes from, and 392 + 198 + padding is where
-   the card width comes from. The ratio is a little kinder to the second column
-   than that, so the segments keep some slack. */
-.cs-card-col:first-child {
-  flex: 1.7;
+.cs-filter-card--wide .cs-card-col {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
 }
 
-/* Same reasoning, one switch fewer to fit: 302px against the same 198px. */
-.cs-filter-card--compact .cs-card-col:first-child {
-  flex: 1.35;
+.cs-filter-card--wide .cs-card-section:only-child {
+  grid-row: 1 / -1;
 }
 
-/* Column rule, drawn on the second column so a one-column card has none. */
-.cs-card-col + .cs-card-col {
-  border-left: 0.5px solid var(--border);
-  padding-left: 10px;
+.cs-filter-card--wide .cs-card-section:last-child:nth-child(2) {
+  grid-row: 2 / -1;
 }
 
-/* A section already carries its own top divider inside a column, so the one
-   that would sit above the first section in each column is redundant. */
-.cs-card-col > .cs-card-divider:first-child {
-  display: none;
+.cs-card-section {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+/* ── How each section lays its tiles out ── */
+
+.ui-panel-tiles--types,
+.ui-panel-tiles--pairs {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Level with the types beside it. Past that it scrolls by itself. */
+.ui-panel-tiles--groups {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  max-height: calc(var(--row) * 4 + var(--gap-joined) * 3);
+  overflow: hidden auto;
+}
+
+.ui-panel-tiles--groups > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
+/* Five are three and two. Three are one and two beside another column, where they
+   are as high as the two lines of Cloud and sharing, and one line without. */
+.ui-panel-tiles--quick {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
+.ui-panel-tiles--quick > * {
+  grid-column: span 2;
+}
+
+.ui-panel-tiles--quick > :nth-child(n + 4),
+.ui-panel-tiles--quick > :first-child:nth-last-child(2),
+.ui-panel-tiles--quick > :first-child:nth-last-child(2) + *,
+.cs-filter-card--wide .ui-panel-tiles--quick > :nth-last-child(-n + 2) {
+  grid-column: span 3;
+}
+
+.ui-panel-tiles--quick > :only-child,
+.cs-filter-card--wide .ui-panel-tiles--quick > :first-child:nth-last-child(3) {
+  grid-column: span 6;
+}
+
+.cs-filter-card .ui-seg {
+  height: var(--row);
+}
+
+/* Nothing to find down this branch. Dimmed rather than hidden, because one that
+   went would move all the ones after it on each click. */
+.ui-panel-tile--dead > * {
+  opacity: 0.38;
+}
+
+/* The smallest windows: a little less of everything. */
+@container filters (max-width: 660px) {
+  .cs-card-cols { --row: 28px; gap: 8px 12px; }
+  .cs-card-col { row-gap: 8px; }
+  .cs-card-body .ui-panel-tile { gap: 5px; padding: 0 6px; }
+  .cs-filter-card .ui-seg-option { padding: 0 4px; }
 }
 
 /* Filter chip — one picker shape for quick toggles, groups and labels, on
@@ -162,8 +141,7 @@
 .cs-chip-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  padding: 1px 2px 0;
+  gap: 6px;
 }
 
 .cs-chip {
@@ -172,19 +150,19 @@
   gap: 5px;
   padding: 3.5px 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
+  border-radius: var(--radius-regular);
   background: var(--bg);
   color: var(--text-secondary);
   font-family: inherit;
-  font-size: 10.5px;
-  font-weight: 600;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
   white-space: nowrap;
   cursor: pointer;
   user-select: none;
   transition:
-    color 0.12s ease,
-    background 0.12s ease,
-    border-color 0.12s ease;
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease,
+    border-color var(--speed-fast) ease;
 }
 
 .cs-chip:hover {
@@ -196,6 +174,26 @@
   border-color: transparent;
 }
 
+/* On a tile the fill is enough, and there is room for a larger one. */
+.ui-float .cs-chip {
+  height: var(--row, var(--control-regular));
+  padding: 0 10px;
+  border-color: transparent;
+  background: var(--fill);
+  color: var(--text);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+}
+
+.ui-float .cs-chip-count {
+  font-size: var(--font-note);
+  font-weight: var(--weight-regular);
+}
+
+.ui-float .cs-chip:hover {
+  background: var(--fill-hover);
+}
+
 /* Nothing to find down this branch. Dimmed rather than hidden, because a
    vanishing chip reflows every chip after it on each click. */
 .cs-chip--dead {
@@ -203,232 +201,21 @@
 }
 
 .cs-chip-count {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: var(--font-tiny);
+  font-weight: var(--weight-bold);
   opacity: 0.62;
   font-variant-numeric: tabular-nums;
 }
 
-/* Shared card styles (used by filter card + options card) */
-
-.cs-card-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.cs-card-divider {
-  height: 0.5px;
-  background: var(--border);
-  margin: 6px 0;
-}
-
-.cs-section-label {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.15px;
-  color: var(--text-muted);
-  padding: 0 2px;
-}
-
-.cs-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 13px;
-  height: 13px;
-  padding: 0 3px;
-  font-size: 8.5px;
-  font-weight: 700;
-  border-radius: 99px;
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-  line-height: 1;
-}
-
-/* Type grid — compact 2-col checkboxes */
-
-.cs-type-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 0;
-}
-
-/* Segmented control for the cloud/share filters. These are three-way choices
-   rather than independent toggles - asking for "in cloud" and "local only" at
-   once can only ever return nothing, so the shape rules it out.
-
-   Wrapping is the floor under the sizing below: past about a 600px window,
-   which takes a zoom level rather than a resize to reach, even content-sized
-   buttons run out of room. Given the choice the control drops one onto a
-   second row rather than letting two labels collide. */
-.cs-seg {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-  margin: 4px 2px 6px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--bg);
-}
-
-/* `auto` basis, not the flex default of zero: a zero basis sizes every button
-   by the grow ratio alone, so "Any" - three characters - is handed exactly as
-   much room as "Not shared 460". A third of the control goes to the one option
-   that needs none of it, and the two that carry counts are starved. Nothing
-   catches it either, because these are `nowrap` with no ellipsis: a button too
-   narrow for its label does not wrap or truncate, it runs into its neighbour.
-
-   Sized from content instead, with the surplus shared out, the share segment
-   needs 188px rather than 249px at a real history's counts, and 198px rather
-   than 264px at four digits - comfortably inside the column at every width the
-   card can take, including the one it clamps to in a minimum-width window.
-   Evenly-matched labels barely move: the four date presets go from 98px each to
-   108/94/96/96, because the surplus dwarfs the difference between them. */
-.cs-seg-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: 1 1 auto;
-  min-width: 0;
-  padding: 4px 5px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 10px;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    background 0.13s ease,
-    color 0.13s ease;
-}
-
-.cs-seg-btn:hover {
-  color: var(--text-secondary);
-  background: var(--surface-hover);
-}
-
-.cs-seg-btn--on {
-  color: var(--accent);
-  background: var(--accent-dim-strong);
-}
-
-.cs-seg-btn--on:hover {
-  color: var(--accent);
-  background: var(--accent-dim-strong);
-}
-
-.cs-type-option {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 6px;
-  border-radius: 6px;
-  cursor: pointer;
-  user-select: none;
-  transition: background 0.1s ease;
-}
-
-.cs-type-option:hover {
-  background: var(--surface-hover, rgba(255, 255, 255, 0.04));
-}
-
-/* Selection reads from the box, the icon and the weight - not a filled slab.
-   With every type ticked (a share rule's default) eight filled rows turn the
-   grid into a block of panels, and the fill stops meaning anything. */
-.cs-type-option .cs-type-icon {
-  opacity: 0.5;
-  transition: opacity 0.1s ease;
-}
-
-.cs-type-option--on .cs-type-icon {
-  opacity: 1;
-}
-
-/* Held: the last ticked type in a share rule, which has nowhere to go. */
-.cs-type-cb:disabled {
-  cursor: default;
-}
-
-.cs-type-option:has(.cs-type-cb:disabled) {
-  cursor: default;
-}
-
-.cs-type-cb {
-  width: 13px;
-  height: 13px;
-  margin: 0;
-  accent-color: var(--accent);
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
+/* A type's icon on a square in its own color. */
 .cs-type-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 20px;
-  border-radius: 5px;
-  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
   padding: 0;
-  gap: 0;
-  position: relative;
-}
-
-.cs-type-icon .type-pill-label {
-  display: none;
-}
-
-.cs-type-name {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-}
-
-.cs-type-option--on .cs-type-name {
-  color: var(--text);
-  font-weight: 600;
-}
-
-/* How many entries this option would leave you with: every other filter
-   applied, this option's own dimension excluded. */
-.cs-option-count {
-  margin-left: auto;
-  padding-left: 4px;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.cs-type-option--dead {
-  opacity: 0.34;
-}
-
-.cs-seg-count {
-  font-size: 9px;
-  font-weight: 700;
-  opacity: 0.6;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Section hint, for a section whose neutral state needs saying out loud
-   ("all types", "any time") rather than a count. */
-.cs-section-hint {
-  margin-left: auto;
-  font-size: 9.5px;
-  font-weight: 500;
-  color: var(--text-muted);
-  opacity: 0.8;
+  border-radius: var(--radius-regular);
+  flex-shrink: 0;
 }
 
 /* Date section */
@@ -440,28 +227,12 @@
 }
 
 .cs-date-sep {
-  font-size: 10px;
+  font-size: var(--font-small);
   color: var(--text-muted);
 }
 
 .cs-date-input {
-  width: 0;
   flex: 1;
-  min-width: 0;
-  padding: 4px 6px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 10.5px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.14s ease;
-  box-sizing: border-box;
-}
-
-.cs-date-input:focus {
-  border-color: var(--accent);
 }
 
 .cs-date-input::-webkit-calendar-picker-indicator {
@@ -476,79 +247,87 @@
 
 /* Sized to its text, not to the window: a full-width bar puts Clear an inch
    from the words it belongs to. */
+/* Joined tiles on the page, as the top bar above it: what is left, of what, and the way out. */
+
 .cs-filter-strip {
   display: flex;
-  align-items: center;
   align-self: flex-start;
-  gap: 6px;
-  width: max-content;
-  max-width: calc(100% - 24px);
-  margin: 6px 12px 0;
-  padding: 3px 4px 3px 8px;
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius-xs, 7px);
-  background: var(--surface);
-  box-shadow: var(--shadow-sm);
-  font-size: 10px;
-  color: var(--text-muted);
   flex-shrink: 0;
+  gap: var(--gap-joined);
+  max-width: calc(100% - 24px);
+  /* Level with the selection bar. */
+  margin: 10px 12px 2px;
+}
+
+.cs-filter-strip > .cs-filter-strip-tile {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 5px;
+  box-sizing: border-box;
+  height: var(--control-regular);
+  padding: 0 10px;
+  border-radius: var(--radius-tiny);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-edge);
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+
+.cs-filter-strip > .cs-filter-strip-tile:first-child {
+  border-top-left-radius: var(--radius-large);
+  border-bottom-left-radius: var(--radius-large);
+}
+
+.cs-filter-strip > .cs-filter-strip-tile:last-child {
+  border-top-right-radius: var(--radius-large);
+  border-bottom-right-radius: var(--radius-large);
+}
+
+.cs-filter-strip > .ui-btn.cs-filter-strip-tile:hover {
+  background: color-mix(in srgb, var(--text) 8%, var(--surface-raised));
+}
+
+.cs-filter-strip > .ui-btn.cs-filter-strip-tile:focus-visible {
+  box-shadow: var(--focus-ring);
 }
 
 .cs-filter-strip-icon {
-  color: var(--accent);
   flex-shrink: 0;
+  color: var(--accent);
 }
 
 .cs-filter-strip-count {
   color: var(--accent);
-  font-weight: 700;
+  font-weight: var(--weight-bold);
   font-variant-numeric: tabular-nums;
 }
 
-.cs-filter-strip-names {
-  color: var(--text-secondary);
-  font-weight: 600;
+/* The one that gives way in a narrow window. */
+.cs-filter-strip > .cs-filter-strip-names {
+  flex-shrink: 1;
+  min-width: 0;
+  color: var(--text);
+  font-weight: var(--weight-strong);
+}
+
+.cs-filter-strip-names > span {
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-/* Sits right after the names, not at the far edge, with a hairline to keep it
-   from reading as part of the sentence.
-
-   It has to reach the strip's own edges to read as the end of it. Left to sit
-   inside the strip's padding it kept a gap on three sides, and its hover fill
-   then drew as a rounded pill stopping short of the corner - which looks like
-   the button has been cropped rather than butted up against it. The negative
-   margins cancel the padding on the three outer sides, `stretch` takes the
-   full height, and the corner is the strip's radius less its hairline, so the
-   fill follows the strip's curve exactly. */
-.cs-filter-strip-clear {
-  flex-shrink: 0;
-  align-self: stretch;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  margin: -3px -4px -3px 0;
-  padding: 2px 7px;
-  border: 0;
-  border-left: 0.5px solid var(--border);
-  border-radius: 0 calc(var(--radius-xs, 7px) - 0.5px)
-    calc(var(--radius-xs, 7px) - 0.5px) 0;
-  background: transparent;
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 9.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition:
-    color 0.12s ease,
-    background 0.12s ease;
+/* The selection bar takes the right of the same line. Without room for both, the strip
+   goes under it, so that Clear is not covered. */
+body:has(.bulk-popup) .cs-filter-strip-names {
+  max-width: 110px;
 }
 
-.cs-filter-strip-clear:hover {
-  color: var(--danger);
-  background: var(--danger-dim);
+@media (max-width: 1200px) {
+  body:has(.bulk-popup) .cs-filter-strip {
+    margin-top: 44px;
+  }
 }
 
 /* No search results */
@@ -571,14 +350,14 @@
 
 .cs-no-results-title {
   margin: 0;
-  font-size: 14px;
-  font-weight: 600;
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .cs-no-results-subtitle {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   max-width: 280px;
   line-height: 1.5;

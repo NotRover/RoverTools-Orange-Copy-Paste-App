@@ -1,0 +1,131 @@
+/* The design gallery page. Only the frame around the samples: the samples
+   themselves are drawn by tokens.css and controls.css. */
+
+body {
+  margin: 0;
+}
+
+.gal {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(600px, 1fr));
+  font-family: var(--family-ui);
+  font-size: var(--font-large);
+}
+
+.gal *,
+.gal *::before,
+.gal *::after {
+  box-sizing: border-box;
+}
+
+.gal-theme {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 28px;
+  color: var(--text);
+  background: var(--bg);
+}
+
+.gal-theme h1 {
+  margin: 0;
+  font-size: var(--font-title);
+}
+
+.gal-part {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.gal-part h2 {
+  margin: 0;
+  font-size: var(--font-heading);
+}
+
+.gal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+  gap: 8px;
+}
+
+.gal-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.gal-line > .ui-field {
+  flex: 1;
+}
+
+.gal-row {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  align-items: center;
+  min-height: 26px;
+}
+
+.gal-name {
+  font-family: var(--family-mono);
+  font-size: var(--font-note);
+  color: var(--text-secondary);
+}
+
+.gal-name span {
+  margin-left: 6px;
+  color: var(--text-muted);
+}
+
+.gal-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gal-swatch i {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+
+.gal-shape {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+}
+
+.gal-shape i {
+  width: 56px;
+  height: 40px;
+  background: var(--surface);
+  border: 1px solid var(--border-light);
+}
+
+.gal-height {
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  background: var(--fill);
+  border-radius: var(--radius-regular);
+}
+
+.gal-motion {
+  padding: 4px 0;
+}
+
+.gal-motion i {
+  width: 16px;
+  height: 16px;
+  background: var(--accent);
+  border-radius: var(--radius-tiny);
+}
+
+.gal-motion:hover i {
+  transform: translateX(200px);
+}

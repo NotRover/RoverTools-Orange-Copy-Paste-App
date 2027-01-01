@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useMemo } from "react";
 import { listen } from "@tauri-apps/api/event";
 import { coalesce, type Group } from "../types";
+import { KEPT, useKept } from "../kept";
+import { readGroupList, readOwners, readRemote } from "../reads";
 
 /** Who an entry came from, resolved to something showable on a card. */
 export interface EntryOwner {
@@ -34,56 +35,16 @@ const REFRESH_ON = [
  * through - it may have arrived through several.
  */
 export function useEntryOwners(): Record<string, EntryOwner> {
-  const [owners, setOwners] = useState<Record<string, EntryOwner>>({});
-
-  const refresh = useCallback(() => {
-    Promise.all([
-      invoke<Record<string, string>>("sync_get_entry_owners"),
-      invoke<Group[]>("groups_list"),
-      invoke<string[]>("sync_get_remote_entries"),
-    ])
-      .then(([byEntry, groups, remoteKeys]) => {
-        // One directory across every group: the same person can be in more than
-        // one, and the first name found is as good as any.
-        const directory = new Map<string, EntryOwner>();
-        for (const group of groups) {
-          for (const m of group.members) {
-            if (!directory.has(m.user_id)) {
-              directory.set(m.user_id, {
-                user_id: m.user_id,
-                display_name: m.display_name?.trim() || "A member",
-                avatar_url: m.avatar_url,
-              });
-            }
-          }
-        }
-        const next: Record<string, EntryOwner> = {};
-        // Start from every entry known to have come from someone else, named or
-        // not. Which account wrote one can be missing where the fact that it is
-        // not ours is certain: a sender who has since left, or an entry whose
-        // recorded author was released as wrong. "Not yours, name unknown" is
-        // the honest answer there, and showing no chip would say the opposite.
-        for (const key of remoteKeys) {
-          next[key] = { user_id: "", display_name: "A member", avatar_url: null };
-        }
-        for (const [key, userId] of Object.entries(byEntry)) {
-          next[key] = directory.get(userId) ?? {
-            user_id: userId,
-            // Someone who has since left, or whose group is no longer listed.
-            // Still worth saying it was not you.
-            display_name: "A member",
-            avatar_url: null,
-          };
-        }
-        setOwners(next);
-      })
-      .catch(() => {
-        // Sync disabled or signed out: nothing arrived from anyone else.
-        setOwners({});
-      });
-  }, []);
+  const [byEntry] = useKept<Record<string, string>>(KEPT.owners, {});
+  const [remoteKeys] = useKept<Set<string>>(KEPT.remote, new Set());
+  const [groups] = useKept<Group[]>(KEPT.groups, []);
 
   useEffect(() => {
+    const refresh = () => {
+      void readOwners();
+      void readRemote();
+      void readGroupList();
+    };
     refresh();
     // One read per burst: a restore merges once per page and per blob.
     const refreshSoon = coalesce(refresh);
@@ -99,7 +60,41 @@ export function useEntryOwners(): Record<string, EntryOwner> {
       cancelled = true;
       unlisteners.forEach((fn) => fn());
     };
-  }, [refresh]);
+  }, []);
 
-  return owners;
+  return useMemo(() => {
+    // One directory across every group: the same person can be in more than
+    // one, and the first name found is as good as any.
+    const directory = new Map<string, EntryOwner>();
+    for (const group of groups) {
+      for (const m of group.members) {
+        if (!directory.has(m.user_id)) {
+          directory.set(m.user_id, {
+            user_id: m.user_id,
+            display_name: m.display_name?.trim() || "A member",
+            avatar_url: m.avatar_url,
+          });
+        }
+      }
+    }
+    const next: Record<string, EntryOwner> = {};
+    // Start from every entry known to have come from someone else, named or
+    // not. Which account wrote one can be missing where the fact that it is
+    // not ours is certain: a sender who has since left, or an entry whose
+    // recorded author was released as wrong. "Not yours, name unknown" is
+    // the honest answer there, and showing no chip would say the opposite.
+    for (const key of remoteKeys) {
+      next[key] = { user_id: "", display_name: "A member", avatar_url: null };
+    }
+    for (const [key, userId] of Object.entries(byEntry)) {
+      next[key] = directory.get(userId) ?? {
+        user_id: userId,
+        // Someone who has since left, or whose group is no longer listed.
+        // Still worth saying it was not you.
+        display_name: "A member",
+        avatar_url: null,
+      };
+    }
+    return next;
+  }, [byEntry, remoteKeys, groups]);
 }

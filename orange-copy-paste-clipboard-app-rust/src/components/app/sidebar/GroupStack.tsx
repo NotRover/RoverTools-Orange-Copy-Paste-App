@@ -1,21 +1,21 @@
 import React, { useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { IconPlus } from "@tabler/icons-react";
 import type { Group } from "../../../types";
 import { groupLook, hash } from "../../../looks";
+import NavIcon from "./NavIcon";
 
 /** How many group tiles the sidebar button piles up. */
 const SHOWN = 3;
 
 /** Where each tile of a pile of n sits, back to front, in px from the top
- *  left of the 38px button. The front tile is the first group, clear of the
+ *  left of the 42px button. The front tile is the first group, clear of the
  *  sync dot (bottom right); every tile clears the selected button's bar on
  *  the left edge, nudge and tilt included. */
 const SLOTS: Record<number, [number, number][]> = {
   1: [[8, 8]],
-  2: [[18, 4], [8, 15]],
-  3: [[7, 3], [20, 4], [10, 16]],
+  2: [[20, 5], [9, 17]],
+  3: [[7, 3], [22, 4], [11, 18]],
 };
 
 /** A tile's own small tilt and nudge, from its group's id, so the pile looks
@@ -62,7 +62,7 @@ const GroupStack: React.FC<{ signedIn: boolean; dotColor: string }> = ({ signedI
     return (
       <>
         <span className="nav-group-pile nav-group-pile--plus">
-          <IconPlus size={20} />
+          <NavIcon name="add" />
         </span>
         {dot}
       </>

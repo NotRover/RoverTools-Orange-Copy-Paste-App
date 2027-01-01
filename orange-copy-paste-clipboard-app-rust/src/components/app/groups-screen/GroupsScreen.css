@@ -1,10 +1,8 @@
 /* ── Groups Screen ── */
 
 .sp-screen {
-  /* Brighter CTA accent, matching the Settings/Account screens. */
-  --cta: #ff5535;
-  --cta-hover: #ff6b4d;
-
+  --note-color: #f43f5e;
+  position: relative;
   display: flex;
   flex-direction: row;
   flex: 1;
@@ -12,32 +10,56 @@
   overflow: hidden;
 }
 
-[data-theme="light"] .sp-screen {
-  --cta: var(--accent);
-  --cta-hover: var(--accent-hover);
-}
-
 /* ── Feed panel (middle, flex-1) ── */
 
 .sp-feed-panel {
   flex: 1;
-  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+
+.sp-feed-panel[hidden] { display: none; }
 
 /* ── Rules column (right) ── */
 
 .sp-rules {
   position: relative;
-  width: 272px;
-  flex-shrink: 0;
+  width: 300px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background: var(--sidebar-bg);
   border-left: 1px solid var(--border);
+}
+
+/* No room beside the feed: the column lies over it instead, and only while it
+   is open. */
+.sp-rules--folded {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 20;
+  max-width: calc(100% - 40px);
+  visibility: hidden;
+  transform: translateX(100%);
+  transition:
+    transform var(--speed-slow) var(--ease-move),
+    visibility 0s linear var(--speed-slow);
+}
+
+.sp-rules--open {
+  visibility: visible;
+  transform: none;
+  box-shadow: var(--shadow);
+  transition: transform var(--speed-slow) var(--ease-move);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sp-rules--folded {
+    transition: none;
+  }
 }
 
 /* ── Panel resizers ── */
@@ -74,7 +96,7 @@
   width: 1px;
   background: var(--border-light);
   opacity: 0;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--speed-fast) ease;
 }
 
 .sp-resizer--left::after {
@@ -102,144 +124,9 @@
   pointer-events: auto;
 }
 
-/* The settings block is the whole column now: no panel chrome of its own, and
-   it splits into a fixed header, a scrolling middle, and a pinned footer
-   instead of the old 52vh drawer. */
-.sp-rules .sp-settings {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  gap: 0;
-  padding: 0;
-  border-bottom: none;
-  background: transparent;
-  overflow: hidden;
-}
-
-.sp-rules-head {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  flex-shrink: 0;
-  padding: 12px;
-  border-bottom: 1px solid var(--border);
-}
-
-.sp-rules-avatar {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.4px;
-  color: #fff;
-}
-
-.sp-rules-avatar--ghost {
-  border: 1px dashed var(--border-light);
-  background: transparent;
-}
-
-.sp-rules-head-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.sp-rules-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sp-rules-sub {
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-.sp-rules-body {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 12px;
-  overflow: hidden auto;
-}
-
-.sp-rules-foot {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 6px;
-  flex-shrink: 0;
-  padding: 10px 12px;
-  border-top: 1px solid var(--border);
-}
-
-/* No group selected: same column shape, nothing to operate. */
-.sp-rules-ghost-row {
-  margin: 0;
-  padding: 9px 11px;
-  border: 1px dashed var(--border);
-  border-radius: 9px;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--text-muted);
-}
-
-/* A member row has no width to spare at 272px, so it wraps rather than
-   clipping the Remove button. */
-.sp-rules .sp-member-row {
-  flex-wrap: wrap;
-}
-
-/* Invite: two rows of equal width, each one field plus its actions. They must
-   not wrap - a full-width input that pushes Send onto its own line is what
-   made this read as four loose controls. */
-.sp-invite-box {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-
-.sp-invite-box .sp-invite-row {
-  flex-wrap: nowrap;
-}
-
-.sp-invite-box .sp-invite-code,
-.sp-invite-box .sp-inline-input {
-  flex: 1;
-  width: auto;
-  min-width: 0;
-}
-
-.sp-btn--icon {
-  flex-shrink: 0;
-  padding: 5px 7px;
-}
-
-/* Icon-only until the panel is dragged wide enough to spell the action out. */
-.sp-btn-label {
-  display: none;
-}
-
-.sp-rules--wide .sp-btn--icon {
-  padding: 5px 9px;
-}
-
-.sp-rules--wide .sp-btn-label {
-  display: inline;
+/* The copy a list row just made. */
+.ui-btn.sp-list-action--done {
+  color: var(--green);
 }
 
 /* ── Topbar filter tabs (left slot) ── */
@@ -247,114 +134,21 @@
 .sp-filter-tabs {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--gap-blocks);
 }
 
-/* ── Segmented feed filter control ── */
+/* The toolbar's narrow layout; the rest of it is in Topbar.css. */
 
-.sp-feed-segment {
-  position: relative;
-  display: flex;
-  align-items: center;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  padding: 2px;
-  gap: 0;
-  box-shadow: var(--shadow-sm, 0 1px 2px rgba(0, 0, 0, 0.06));
-}
-
-.sp-feed-segment-slider {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: calc(33.333% - 1.333px);
-  height: calc(100% - 4px);
-  border-radius: 6px;
-  /* Same token as .cs-layout-slider: the two segments sit in one toolbar, so
-     a second orange reads as a mistake rather than a distinction. */
-  background: var(--accent);
-  z-index: 0;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
-  transition: transform 0.22s cubic-bezier(0.4, 0, 0.2, 1);
-  pointer-events: none;
-}
-
-.sp-feed-seg-btn {
-  position: relative;
-  z-index: 1;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 4px 8px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color 0.18s ease;
-  user-select: none;
-}
-
-.sp-feed-seg-btn:hover {
-  color: var(--text);
-}
-
-.sp-feed-seg-btn--active {
-  color: #fff;
-}
-
-.sp-feed-seg-btn--active:hover {
-  color: #fff;
+@container toolbar (max-width: 500px) {
+  .sp-filter-tabs {
+    gap: 6px;
+  }
 }
 
 /* ── Card layout containers ── */
 
-/* Masonry tiles. Columns come from VirtualColumns, as on the clipboard screen. */
-.sp-feed-card-grid {
-  padding-top: 4px;
-}
-
 .sp-feed-card-list .vcols-slot {
   padding-bottom: 6px;
-}
-
-/* Clipboard entry cards: masonry break + flex column so footer pins to bottom */
-
-.sp-feed-card-grid .entry-card {
-  break-inside: avoid;
-  display: flex;
-  flex-direction: column;
-  margin-bottom: 10px;
-}
-
-.sp-feed-card-grid .card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .card-footer {
-  margin-top: auto;
-}
-
-/* Note cards: same masonry treatment */
-
-.sp-feed-card-grid .ns-card {
-  break-inside: avoid;
-  margin-bottom: 10px;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .ns-card-body {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-}
-
-.sp-feed-card-grid .ns-card-footer {
-  margin-top: auto;
 }
 
 /* ── List mode cards ── */
@@ -365,19 +159,19 @@
   gap: 8px;
   padding: 0 10px;
   height: 38px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
+  border-radius: var(--radius-large);
+  background: var(--card);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition:
-    border-color 0.12s ease,
-    background 0.12s ease;
+    border-color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
   overflow: hidden;
 }
 
 .sp-list-card:hover {
-  border-color: var(--border-light);
-  background: var(--surface-hover);
+  background-color: var(--card-hover);
+  box-shadow: var(--shadow);
 }
 
 .sp-list-card--note {
@@ -400,7 +194,7 @@
   gap: 8px;
   padding: 7px 10px;
   border: 1px dashed var(--border-light);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-large);
   background: transparent;
   color: var(--text-muted);
 }
@@ -416,7 +210,7 @@
   flex-shrink: 0;
   width: 20px;
   height: 20px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: var(--surface-hover);
 }
 
@@ -426,89 +220,46 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-style: italic;
 }
 
 .sp-removed-time {
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--font-small);
   font-variant-numeric: tabular-nums;
 }
 
-/* Who shared an item. The direction arrow next to this says in or out; this
-   says which member, which is the part a group with several people needs. */
-.sp-owner {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  max-width: 130px;
-  height: var(--chip-h);
-  padding: 0 7px 0 2px;
-  line-height: 1.4;
-  border: 1px solid var(--border);
-  /* Squircle rather than a pill, so the member chip reads the same here as on
-     the clipboard and notes cards. */
-  border-radius: var(--radius-xs);
-  background: var(--surface-hover);
-  font-size: 10px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-/* Frame and fallback in one, as on the clipboard card: the picture fills it
-   when it loads, the initials show through when it does not. */
-.sp-owner-avatar {
-  width: 14px;
-  height: 14px;
+/* Whether an item went out or came in, drawn like the other chips. */
+.sp-dir {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-  font-size: 8.5px;
-  font-weight: 700;
-  line-height: 1;
-}
-
-.sp-owner-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Your own items get the word without a picture: the avatar would be the same
-   on every row and carry nothing. */
-.sp-owner--self {
-  padding: 0 8px;
-  color: var(--text-muted);
-  background: transparent;
-}
-
-.sp-list-dir {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-xs);
-  border: 1px solid transparent;
-}
-
-.sp-list-dir--in {
-  background: var(--surface-hover);
-  border-color: var(--border-light);
+  gap: 4px;
+  min-width: 22px;
+  height: max(var(--chip-h), 20px);
+  padding: 0 5px;
+  border-radius: var(--radius-small);
+  background: var(--fill);
   color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
 }
 
-.sp-list-dir--out {
+.sp-dir--out {
   background: var(--accent-dim);
   color: var(--accent);
 }
+
+.sp-dir-word { display: none; }
+
+.vt-head-line .sp-dir {
+  padding-right: 7px;
+  font-size: var(--font-note);
+}
+
+.vt-head-line .sp-dir-word { display: inline; }
 
 .sp-list-type-wrap {
   flex-shrink: 0;
@@ -516,14 +267,21 @@
   align-items: center;
 }
 
+/* Only the first chip has the arrows. */
+.sp-list-source-badge ~ .sp-list-type-wrap .chip-opens-icon {
+  display: none;
+}
+
 .sp-list-note-badge {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  gap: 4px;
+  min-width: 22px;
   height: 22px;
-  border-radius: var(--radius-xs);
+  padding: 0 4px;
+  border-radius: var(--radius-regular);
   background: var(--accent-dim);
   color: var(--accent);
 }
@@ -537,8 +295,8 @@
 }
 
 .sp-list-title {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--font-regular);
+  font-weight: var(--weight-medium);
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -548,7 +306,7 @@
 .sp-list-text {
   flex: 1;
   min-width: 0;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   color: var(--text-secondary);
   white-space: nowrap;
   overflow: hidden;
@@ -556,7 +314,7 @@
 }
 
 .sp-list-preview {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   overflow: hidden;
@@ -564,62 +322,77 @@
 }
 
 .sp-list-time {
-  font-size: 10.5px;
+  font-size: var(--font-note);
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
 }
 
-.sp-list-action {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
+@container feed-list (min-width: 640px) {
+  .sp-dir { padding-right: 7px; }
+  .sp-dir-word { display: inline; }
 }
 
-.sp-list-action:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
+/* A narrow feed. The text comes first with the copy button beside it, and who
+   shared it, what it is and when go on a line below. */
+.sp-feed-card-list {
+  container: feed-list / inline-size;
 }
 
-.sp-list-action--done {
-  border-color: #22c55e;
-  color: #22c55e;
-  background: rgba(34, 197, 94, 0.08);
+@container feed-list (max-width: 399px) {
+  .sp-list-card {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 8px 10px;
+    gap: 6px;
+  }
+
+  .sp-list-card > * {
+    order: 2;
+  }
+
+  .sp-list-card > .card-check {
+    order: 0;
+  }
+
+  .sp-list-text,
+  .sp-list-note-content {
+    order: 0;
+    flex-basis: calc(100% - 32px);
+  }
+
+  /* No copy button on a note, so its text has the line to itself. */
+  .sp-list-card:not(.sp-selectable) .sp-list-note-content {
+    flex-basis: 100%;
+  }
+
+  .sp-list-card > .ui-btn {
+    order: 1;
+  }
+
+  .sp-list-time {
+    margin-left: auto;
+  }
+
+  /* A note has a badge of its own, so a row without one is a clipboard item. */
+  .sp-list-card > .sp-list-source-badge {
+    display: none;
+  }
+
+  /* The type is the first chip then. */
+  .sp-list-source-badge ~ .sp-list-type-wrap .chip-opens-icon {
+    display: inline;
+  }
+
+  /* A long name is cut short before it pushes the time off its line. */
+  .sp-list-card > .card-owner-chip:not(.card-owner-chip--mine) {
+    flex: 1 1 0;
+    min-width: 40px;
+    max-width: max-content;
+  }
 }
 
 /* ── Clear filters inline button ── */
-
-.sp-clear-filters-btn {
-  padding: 5px 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.sp-clear-filters-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
 
 /* The old feed header is gone: the group name, member count and rule flags it
    carried are all on the panel to the right, and what the filters left is the
@@ -642,13 +415,7 @@
   padding: 48px 24px;
 }
 
-/* ── Feed card overlays ── */
-
-.sp-feed-entry-card {
-  cursor: pointer;
-}
-
-/* ── Empty / no-selection states ── */
+/* ── A group with nothing in it ── */
 
 .sp-feed-empty {
   display: flex;
@@ -662,57 +429,26 @@
 }
 
 /* Icon-chip treatment for empty-state icons (matches acct/set card chips) */
-.sp-feed-empty > svg,
-.sp-no-selection-inner > svg {
+.sp-feed-empty > svg {
   box-sizing: content-box;
   padding: 13px;
-  border-radius: 16px;
+  border-radius: var(--radius-tile);
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   margin-bottom: 4px;
 }
 
 .sp-feed-empty-title {
-  font-size: 13px;
-  font-weight: 600;
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
   color: var(--text-secondary);
 }
 
 .sp-feed-empty-sub {
-  font-size: 12px;
+  font-size: var(--font-regular);
   color: var(--text-muted);
   max-width: 280px;
   line-height: 1.5;
-}
-
-.sp-no-selection {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 32px;
-}
-
-.sp-no-selection-inner {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  text-align: center;
-  color: var(--text-muted);
-  max-width: 300px;
-}
-
-.sp-no-selection-title {
-  font-size: 14px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.sp-no-selection-sub {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.6;
 }
 
 /* ── Group list (left) ── */
@@ -723,8 +459,7 @@
   order: -1;
   position: relative;
   /* Overridden by the dragged width; kept in step with LIST_PANE.def. */
-  width: 252px;
-  flex-shrink: 0;
+  width: 272px;
   background: var(--sidebar-bg);
   border-right: 1px solid var(--border);
   display: flex;
@@ -732,343 +467,29 @@
   overflow: hidden;
 }
 
-/* Scroll area */
+/* No group yet, so nothing beside it. */
+.sp-panel-right--only {
+  flex: 1;
+  width: auto;
+  background: none;
+  border-right: none;
+}
+
+.sp-panel-right--only > .sp-resizer { display: none; }
+
+/* What scrolls in either side column. */
 
 .sp-panel-scroll {
   flex: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden auto;
-  /* The cards line up with the Create and Join buttons directly under them, at
-     10px. Getting there is fiddlier than it looks, because three insets stack:
-     this element had 8px of margin and 10px of padding on top of a reserved
-     scrollbar gutter, which put the cards 30px in - twice the header above them
-     and three times the buttons below. The margin is gone, and the rest is the
-     gutter plus 2px.
-
-     `both-edges` stays, so a group list long enough to scroll does not shift
-     its cards sideways. That makes the gutter the floor on how tight this can
-     get, which is why the bar is thinner here than elsewhere: 8px of track
-     still leaves the same 4px thumb, since --sb-inset is what sets its width. */
+  /* 12px on each side: the room kept for the scrollbar, so that a list long
+     enough to scroll does not move its rows, and the padding. */
   --sb-size: 8px;
-  padding: 12px 2px;
+  --sb-inset: 1px;
+  padding: 12px 4px;
   scrollbar-gutter: stable both-edges;
-}
-
-/* ── Label sections ── */
-
-.sp-group-section {
-  margin-bottom: 8px;
-}
-
-.sp-group-section + .sp-group-section {
-  margin-top: 6px;
-}
-
-/* Empty / signed-out state — centered in the scroll area */
-
-.sp-panel-empty {
-  margin: auto;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  padding: 24px 20px;
-  text-align: center;
-}
-
-.sp-panel-empty-icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 46px;
-  height: 46px;
-  border-radius: 13px;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.sp-panel-empty-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text-secondary);
-}
-
-.sp-panel-empty-sub {
-  font-size: 11px;
-  color: var(--text-muted);
-  line-height: 1.5;
-}
-
-/* ── Label cards ── */
-
-/* Section header, shown only when the list actually splits. */
-.sp-activity {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 4px 5px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.sp-activity-n {
-  font-weight: 600;
-  letter-spacing: 0;
-}
-
-.sp-activity-rule {
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
-.sp-group-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 8px 10px;
-  /* A resting surface, so a row reads as a card sitting on the panel rather
-     than text floating on it. */
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  cursor: pointer;
-  transition:
-    background 0.12s ease,
-    border-color 0.12s ease;
-  text-align: left;
-  position: relative;
-  margin-bottom: 5px;
-  user-select: none;
-}
-
-.sp-group-card:hover {
-  background: var(--surface-hover);
-  border-color: var(--border-light);
-}
-
-.sp-group-card.active {
-  background: var(--accent-dim);
-  border-color: var(--accent-dim-strong);
-}
-
-/* In light theme the see-through tint took on the grey panel and read pink:
-   mix it over the card's own white instead, with a clearer border. */
-[data-theme="light"] .sp-group-card.active {
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 30%, var(--surface));
-}
-
-.sp-group-card.active::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 9px;
-  bottom: 9px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: var(--accent);
-}
-
-/* Member picture — a person, so a circle, against the squircle group avatars.
-   Falls back to initials in the same accent tint the Account screen uses. */
-
-.sp-member-pic {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  font-size: 8px;
-  font-weight: 650;
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-/* Card text body */
-
-.sp-group-card-body {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-}
-
-.sp-group-card-name {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--text);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.sp-group-card.active .sp-group-card-name {
-  color: var(--accent);
-}
-
-.sp-group-card-meta {
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  margin-top: 1px;
-}
-
-/* A group we have asked to join and are still waiting on. Not a membership, so
-   there is nothing to open: no hover, no cursor, no click. Dimmed rather than
-   hidden, because the wait is the information. */
-.sp-group-card--waiting {
-  cursor: default;
-  opacity: 0.62;
-  border-style: dashed;
-}
-
-.sp-group-card--waiting:hover {
-  background: var(--surface);
-  border-color: var(--border);
-}
-
-/* ── Bottom actions ── */
-
-.sp-panel-actions {
-  flex-shrink: 0;
-  padding: 8px 10px 10px;
-  border-top: 1px solid var(--border);
-}
-
-.sp-panel-btns {
-  display: flex;
-  gap: 5px;
-}
-
-.sp-action-btn {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
-}
-
-.sp-action-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
-}
-
-/* Signed out: the buttons stay visible so the screen still explains itself,
-   but they do not lead anywhere until there is an account behind them. */
-.sp-action-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.sp-action-btn--primary {
-  /* A deeper shade of the app's orange (--accent, #ff3e1c), so the white
-     label reads clearly and the button does not glare beside Join. */
-  border-color: transparent;
-  background: #d9300f;
-  color: #fff;
-}
-
-.sp-action-btn--primary:hover:not(:disabled) {
-  border-color: transparent;
-  background: #ec3614;
-  color: #fff;
-}
-
-/* ── Inline form ── */
-
-.sp-inline-form {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.sp-inline-input {
-  width: 100%;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text);
-  font-size: 12px;
-  font-family: inherit;
-  outline: none;
-  transition: border-color 0.14s ease;
-  box-sizing: border-box;
-}
-
-.sp-inline-input:focus {
-  border-color: var(--accent);
-}
-
-.sp-inline-input::placeholder {
-  color: var(--text-muted);
-}
-
-.sp-inline-form-actions {
-  display: flex;
-  gap: 4px;
-}
-
-.sp-inline-btn {
-  padding: 4px 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.sp-inline-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.sp-inline-btn--primary {
-  flex: 1;
-  background: var(--cta, var(--accent));
-  border-color: transparent;
-  color: #fff;
-}
-
-.sp-inline-btn--primary:hover {
-  background: var(--cta-hover, var(--accent-hover));
-  border-color: transparent;
-  color: #fff;
-}
-
-.sp-inline-btn--primary:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 /* ── Source type chips (shown in "all" mode) ── */
@@ -1081,7 +502,7 @@
 
 .sp-source-chip--note {
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--note-color);
 }
 
 /* List-mode source indicator for clipboard cards (icon-only pill) */
@@ -1091,10 +512,11 @@
   align-items: center;
   justify-content: center;
   height: var(--chip-h);
+  gap: 4px;
   padding: 0 5px;
-  border-radius: var(--radius-xs);
-  font-size: 10px;
-  font-weight: 600;
+  border-radius: var(--radius-small);
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
 }
 
 .sp-list-source-badge--clip {
@@ -1104,47 +526,17 @@
 
 .sp-list-source-badge--note {
   background: rgba(244, 63, 94, 0.12);
-  color: #f43f5e;
+  color: var(--note-color);
 }
 
 /* ── Minimal card copy button (tiles mode) ── */
-
-.sp-card-copy-btn {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-xs);
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    background 0.12s ease;
-}
-
-.sp-card-copy-btn:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-  background: var(--accent-dim);
-}
-
-/* ── Hide NoteCard's delete button inside sync feed ── */
-
-.sp-feed-card-grid .ns-card-delete,
-.sp-feed-card-list .ns-card-delete {
-  display: none;
-}
 
 /* ── Opened item ── */
 
 /* An opened item is not styled here. A shared clipboard entry wears the
    clipboard viewer's panel (`cv-*`, EntryViewer.css) and a shared note wears
-   the notes editor's (`ns-editor-*`, note-editor.css), so an item looks the
+   the notes editor's (`ns-editor-*`, note-editor.css), both in the tiles of
+   view-toolbar.css, so an item looks the
    same in a group as it does on the screen it came from. All this column has
    to do is give the panel its height.
 
@@ -1155,595 +547,8 @@
   min-height: 0;
 }
 
-/* ── Timeline rail (mirrors clipboard screen's timeline-* pattern) ── */
-
-.sp-timeline-wrap {
-  min-height: 100%;
-  padding: 4px 0 14px;
-}
-
-.sp-timeline-groups {
-  display: flex;
-  flex-direction: column;
-  margin-left: 15px;
-}
-
-.sp-timeline-group {
-  display: flex;
-  flex-direction: column;
-  position: relative;
-}
-
-.sp-timeline-group::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  width: 1px;
-  background: var(--accent);
-  opacity: 0.6;
-  pointer-events: none;
-  top: 0;
-  bottom: 0;
-}
-
-.sp-timeline-group:first-child::before {
-  top: 15px;
-}
-
-.sp-timeline-group--last::before {
-  bottom: 0;
-  height: auto;
-  background: linear-gradient(to bottom, var(--accent) 70%, transparent 100%);
-}
-
-.sp-timeline-group--only::before {
-  display: none;
-}
-
-.sp-timeline-end {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 18px 16px 20px;
-}
-
-.sp-timeline-end-text {
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--text-muted);
-  letter-spacing: 0.4px;
-  user-select: none;
-  opacity: 0.6;
-}
-
-.sp-timeline-day-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 16px 8px 0;
-  position: relative;
-  width: 100%;
-  background: none;
-  border: none;
-  font-family: inherit;
-  cursor: pointer;
-  text-align: left;
-}
-
-.sp-timeline-day-row:hover .sp-timeline-day-label {
-  opacity: 0.8;
-}
-
-.sp-timeline-day-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--bg);
-  border: 2px solid var(--accent);
-  box-shadow: 0 0 0 3px var(--accent-dim);
-  flex-shrink: 0;
-  margin-left: -5px;
-  position: relative;
-  z-index: 1;
-}
-
-.sp-timeline-day-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--accent);
-  letter-spacing: -0.2px;
-  user-select: none;
-  white-space: nowrap;
-}
-
-.sp-timeline-day-chevron {
-  flex-shrink: 0;
-  color: var(--accent);
-  opacity: 0.5;
-  margin-left: auto;
-  margin-right: 4px;
-  transition: transform 0.2s ease;
-}
-
-.sp-timeline-day-row--collapsed .sp-timeline-day-chevron {
-  transform: rotate(-90deg);
-}
-
-.sp-timeline-day-count {
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--accent);
-  background: var(--accent-dim);
-  border-radius: 5px;
-  padding: 1px 7px;
-  flex-shrink: 0;
-  opacity: 0.9;
-}
-
-.sp-timeline-day-row::after {
-  content: "";
-  flex: 1;
-  height: 0.5px;
-  background: var(--accent);
-  opacity: 0.25;
-  margin-left: 4px;
-}
-
-.sp-timeline-group-body {
-  display: grid;
-  grid-template-rows: 1fr;
-  transition: grid-template-rows 0.35s cubic-bezier(0.4, 0, 0.2, 1);
-  overflow: hidden;
-  overflow: clip;
-}
-
-.sp-timeline-group-body--collapsed {
-  grid-template-rows: 0fr;
-}
-
-.sp-timeline-group-body__inner {
-  min-height: 0;
-  overflow: hidden;
-  overflow: clip;
-  opacity: 1;
-  transform: translateY(0);
-  transition:
-    opacity 0.2s ease 0.25s,
-    transform 0.2s ease 0.25s;
-}
-
-.sp-timeline-group-body--collapsed .sp-timeline-group-body__inner {
-  opacity: 0;
-  transform: translateY(-6px);
-  visibility: hidden;
-  padding: 0 !important;
-  margin: 0 !important;
-  transition:
-    opacity 0.15s ease 0s,
-    transform 0.15s ease 0s,
-    visibility 0s linear 0.15s;
-}
-
-/* Left is the rail indent, right matches the clipboard and notes screens, so
-   the cards sit off the rules panel by the same amount they sit off the rail
-   instead of running into its border. */
-.sp-timeline-groups .sp-feed-card-grid,
-.sp-timeline-groups .sp-feed-card-list {
-  padding-left: 15px;
-  padding-right: 14px;
-}
-
-/* ── Group settings panel (in-context, under the feed header) ── */
-
-.sp-settings {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface-2, var(--surface));
-  max-height: 52vh;
-  overflow: hidden auto;
-}
-
-.sp-settings-error {
-  font-size: 11px;
-  color: var(--danger);
-}
-
-/* A group that cannot be written to yet. Amber, matching the "waiting for key"
-   badge on the member row, because it is the same fact from the other side. */
-.sp-waiting {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 9px 11px;
-  border: 1px solid rgba(245, 158, 11, 0.4);
-  border-radius: var(--radius-xs);
-  background: rgba(245, 158, 11, 0.06);
-}
-
-.sp-waiting-title {
-  font-size: 11.5px;
-  font-weight: 500;
-  color: #f59e0b;
-}
-
-.sp-waiting-desc {
-  font-size: 11px;
-  line-height: 1.45;
-  color: var(--text-muted);
-}
-
-.sp-settings-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.sp-settings-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 9.5px;
-  font-weight: 700;
-  letter-spacing: 0.6px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-}
-
-.sp-settings-count {
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--accent-dim);
-  color: var(--accent);
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  text-transform: none;
-}
-
-/* Toggle rows */
-
-.sp-toggle-row {
-  display: flex;
-  align-items: flex-start;
-  gap: 12px;
-  padding: 9px 11px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface);
-  cursor: pointer;
-}
-
-.sp-toggle-text {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex: 1;
-  min-width: 0;
-}
-
-.sp-toggle-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--text);
-}
-
-/* The rule roams to the user's other devices. Muted: a fact about the rule,
-   not something to act on. */
-.sp-synced {
-  display: inline-flex;
-  vertical-align: middle;
-  margin-left: 4px;
-  color: var(--text-muted);
-  line-height: 1;
-}
-
-.sp-toggle-desc {
-  font-size: 10.5px;
-  line-height: 1.4;
-  color: var(--text-muted);
-}
-
-.sp-switch {
-  appearance: none;
-  position: relative;
-  flex-shrink: 0;
-  width: 30px;
-  height: 17px;
-  margin-top: 1px;
-  border-radius: 99px;
-  border: 1px solid var(--border);
-  background: var(--bg);
-  cursor: pointer;
-  transition:
-    background 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.sp-switch::after {
-  content: "";
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 11px;
-  height: 11px;
-  border-radius: 50%;
-  background: var(--text-muted);
-  transition:
-    transform 0.15s ease,
-    background 0.15s ease;
-}
-
-.sp-switch:checked {
-  background: var(--cta, var(--accent));
-  border-color: transparent;
-}
-
-.sp-switch:checked::after {
-  transform: translateX(13px);
-  background: #fff;
-}
-
-/* Send filter body */
-
-/* The rule editor is a filter, so it is built from the filter card's parts
-   (`cs-card-section`, `cs-section-label`, `cs-seg`, `cs-chip`) and only needs
-   its own frame. Spacing comes from the dividers inside. */
-.sp-filter-body {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 10px;
-  border: 0.5px solid var(--border);
-  border-radius: var(--radius-sm, 10px);
-  background: var(--surface);
-}
-
-.sp-danger-note {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--text-muted);
-}
-
-.sp-filter-empty {
-  margin: 0;
-  font-size: 10.5px;
-  color: var(--text-muted);
-}
-
-/* Content, types and labels here are the filter card's own `cs-seg`,
-   `cs-type-grid` and `cs-chip`, so the picker looks the same in group rules
-   as it does on every other screen. */
-
-/* Members inside the settings panel */
-
-.sp-member-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.sp-member-row {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 6px 9px;
-  border-radius: 8px;
-  background: var(--surface);
-}
-
-/* A presence light, not a control: fixed width so the dots line up down the
-   list, and it keeps its own small gap from whatever precedes it. */
-.sp-member-dot {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 8px;
-}
-
-/* Removing someone is rare and destructive, so the button stays quiet: a size
-   below the buttons you are meant to press. Written with `.sp-btn` so it wins
-   over that rule, which comes later in the file. */
-.sp-btn.sp-member-remove,
-.sp-btn.sp-member-code {
-  padding: 3px 8px;
-  border-radius: 6px;
-  font-size: 10px;
-  font-weight: 550;
-  line-height: 14px;
-  flex-shrink: 0;
-}
-
-.sp-btn.sp-member-code--warn {
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #f59e0b;
-}
-
-/* The code under a member's row. */
-.sp-security {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  padding: 4px 9px 10px;
-}
-
-.sp-security-text {
-  margin: 0;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--text-secondary);
-}
-
-/* Four groups of five digits a line, so two people keep their place. */
-.sp-security-code {
-  max-width: 23ch;
-  font-size: 13px;
-  line-height: 1.7;
-  color: var(--text);
-  user-select: text;
-}
-
-.sp-member-name {
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text);
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sp-badge {
-  padding: 1px 6px;
-  border-radius: 5px;
-  border: 1px solid var(--border);
-  font-size: 8.5px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-
-/* Ownership as a mark, not a label: a small gold crown. On a light card a
-   thin gold line alone reads brown, so there it gets a pale gold fill. */
-.sp-owner-crown {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  color: #e0a526;
-}
-
-[data-theme="light"] .sp-owner-crown {
-  color: #d08f00;
-}
-
-[data-theme="light"] .sp-owner-crown svg {
-  fill: #ffd54f;
-}
-
-.sp-badge--warn {
-  border-color: rgba(245, 158, 11, 0.4);
-  color: #f59e0b;
-  text-transform: none;
-  letter-spacing: 0;
-}
-
-/* Waiting for the group key: a soft amber pill with a slow pulsing dot, so it
-   reads as "in progress" rather than as an error. */
-.sp-member-waiting {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  padding: 0 2px;
-  border: none;
-  font-size: 10px;
-  font-weight: 600;
-  line-height: 14px;
-  white-space: nowrap;
-  background: none;
-  color: #f5b041;
-}
-
-[data-theme="light"] .sp-member-waiting {
-  color: #e08e0b;
-}
-
-/* Small buttons shared by the settings panel and the invite strip */
-
-.sp-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  color: var(--text-secondary);
-  font-size: 10.5px;
-  font-weight: 600;
-  font-family: inherit;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.sp-btn:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.sp-btn:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.sp-btn--danger {
-  color: var(--danger);
-  border-color: color-mix(in srgb, var(--danger) 34%, transparent);
-}
-
-.sp-btn--danger:hover:not(:disabled) {
-  border-color: var(--danger);
-  color: var(--danger);
-  background: var(--danger-dim);
-}
-
-.sp-invite-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.sp-invite-code {
-  padding: 4px 9px;
-  border: 1px dashed var(--border);
-  border-radius: 7px;
-  background: var(--surface);
-  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11.5px;
-  letter-spacing: 1px;
-  color: var(--text);
-}
-
-/* Neutral until hovered: it does something, rather than sitting in the accent
-   like a live setting would. */
-/* Right rail: group flags */
-
-.sp-group-card-flags {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.sp-flag-dot {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-/* Create form: history checkbox */
-
-.sp-inline-check {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 10.5px;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
 /* ── Bulk selection ──
-   The checkbox itself is .entry-card-checkbox from BulkActionsBar.css, so a
+   The checkbox itself is .card-check from BulkActionsBar.css, so a
    selection looks the same here as on the clipboard screen. These rules are
    what the three feed card shapes need on top of it. */
 
@@ -1752,91 +557,60 @@
   cursor: pointer;
 }
 
-.sp-selected {
-  border-color: var(--accent);
-}
-
-.sp-selected .entry-card-checkbox {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.sp-selected .entry-card-checkbox svg {
-  opacity: 1;
+.sp-selectable.sp-selected {
+  background-image: linear-gradient(90deg, var(--selected-glow), transparent 60%);
 }
 
 /* A row has somewhere to put the box: it is the first thing on the line,
    rather than floating over the content the way it does on a card. */
-.sp-list-card .entry-card-checkbox {
+.sp-list-card .card-check {
   position: static;
-  flex-shrink: 0;
 }
 
-/* ── Comment chip ──
-   How many comments an entry has carried. Sits with the other chips rather
-   than floating over the card: it is a fact about the item, not an action. */
+/* ── Comments ──
+   A small button on a card, and one with words on an opened item. */
 
 .sp-cmt-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
   height: var(--chip-h);
   padding: 0 6px;
-  border: 1px solid var(--border-light);
-  border-radius: var(--radius-xs);
+  border: none;
+  border-radius: var(--radius-small);
+  background: var(--fill);
   color: var(--text-secondary);
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-/* Something arrived since this device last opened the thread. Coloured rather
-   than dotted: on a row of small chips a separate dot reads as another chip. */
-.sp-cmt-chip--new {
-  border-color: var(--accent);
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.sp-cmt-chip-n {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-/* The chip is the way into a thread, so it is a button. Cards select on
-   click, so it stops the event before the card sees it. */
-.sp-cmt-chip {
-  background: transparent;
   font-family: inherit;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition:
-    border-color 0.12s ease,
-    color 0.12s ease,
-    opacity 0.12s ease;
+  transition: background var(--speed-fast) ease, color var(--speed-fast) ease;
 }
 
 .sp-cmt-chip:hover {
-  border-color: var(--border-light);
+  background: var(--fill-hover);
   color: var(--text);
 }
 
-/* Nothing said yet. Quiet enough not to read as data on a row of chips that
-   are all counts, present enough to be found without opening the entry. */
-.sp-cmt-chip--empty {
-  border-color: transparent;
-  color: var(--text-muted);
-  opacity: 0.55;
+.sp-cmt-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
-.sp-cmt-chip--empty:hover {
-  opacity: 1;
-  border-color: var(--border-light);
-}
-
-/* Last, so an open thread reads as open even when it also has unread. */
-.sp-cmt-chip--open {
-  opacity: 1;
-  border-color: var(--accent);
+/* New since this device last opened the thread, or open now. */
+.sp-cmt-chip--new,
+.sp-cmt-chip--new:hover,
+.sp-cmt-chip[aria-expanded="true"],
+.sp-cmt-btn--new,
+.sp-cmt-btn--new:hover {
   background: var(--accent-dim);
   color: var(--accent);
+}
+
+.sp-cmt-btn--new svg { color: inherit; }
+
+@container view-panel (max-width: 400px) {
+  .sp-cmt-word { display: none; }
 }

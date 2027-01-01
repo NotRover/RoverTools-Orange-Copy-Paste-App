@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useClickOutside } from "../../../../hooks/useClickOutside";
 import type { ClipboardEntry } from "../../../../types";
-import { PinIcon } from "../../../entry-types/EntryTypePill";
 import {
   labelColor,
   labelColorKey,
@@ -9,15 +8,25 @@ import {
   labelIconKey,
   setLabelLook,
 } from "../../../../types";
-import { LabelIcon } from "../../../LabelIcon";
-import { LookPicker } from "../../groups-screen/GroupAvatar";
-import { TagIcon, SaveStarIcon, CloseIcon, KeyIcon } from "../../../icons";
 import { labelNameProblem, MAX_LABEL_LENGTH } from "../../../../labelNames";
+import { LOOK_COLORS, LOOK_ICONS } from "../../../../looks";
+import { DotMark, LabelIcon } from "../../../LabelIcon";
+import { ColorSwatches, IconChoice } from "../../groups-screen/GroupAvatar";
+import {
+  ChevronRightIcon,
+  CloseIcon,
+  KeyIcon,
+  PinIcon,
+  PlusIcon,
+  SaveStarIcon,
+  TagIcon,
+  TrashIcon,
+} from "../../../icons";
+import { Button, IconButton } from "../../../../design/Button";
+import { TextField } from "../../../../design/Fields";
+import { useCloseOnEscape } from "../../view-toolbar/ViewToolbar";
+import "../../../../design/panel.css";
 import "./LabelManagerCard.css";
-
-const TagIconEl = <TagIcon />;
-const SaveIconEl = <SaveStarIcon size={11} filled />;
-const KeyIconEl = <KeyIcon size={11} strokeWidth={2.4} />;
 
 interface LabelManagerCardProps {
   labels: string[];
@@ -28,6 +37,127 @@ interface LabelManagerCardProps {
   onClose: () => void;
 }
 
+/** The icon picked so far, on a tile in the color picked so far. */
+const LookPreview: React.FC<{ icon: string; hue: string }> = ({ icon, hue }) => {
+  const Icon = LOOK_ICONS.find((i) => i.key === icon)?.Icon;
+  return (
+    <span
+      className="group-avatar group-avatar--md"
+      style={{ "--group-hue": hue } as React.CSSProperties}
+      aria-hidden
+    >
+      {Icon ? <Icon /> : <DotMark />}
+    </span>
+  );
+};
+
+/** What a new label starts with: the tag, in a color no other label has yet. */
+function startLook(labels: string[]) {
+  const taken = labels.map(labelColorKey);
+  const free = LOOK_COLORS.filter((c) => !taken.includes(c.key));
+  const from = free.length > 0 ? free : LOOK_COLORS;
+  return { icon: "tag", color: from[Math.floor(Math.random() * from.length)].key };
+}
+
+/** Name, color and icon of a label on one page: a new one, or `label`. The look of
+ *  an existing label changes as it is picked; its name is saved with the button. */
+const LabelEditor: React.FC<{
+  label: string | null;
+  labels: string[];
+  onSave: (name: string, look: { icon: string; color: string }) => void;
+  onDelete: () => void;
+  onBack: () => void;
+}> = ({ label, labels, onSave, onDelete, onBack }) => {
+  const [name, setName] = useState(label ?? "");
+  const [error, setError] = useState("");
+  const [draft, setDraft] = useState(() => startLook(labels));
+  // An existing look is read from localStorage on render; a pick redraws it.
+  const [, redraw] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => input.current?.focus(), []);
+
+  const icon = label ? labelIconKey(label) : draft.icon;
+  const color = label ? labelColorKey(label) : draft.color;
+  const hue = label
+    ? labelColor(label).fg
+    : LOOK_COLORS.find((c) => c.key === draft.color)!.fill;
+
+  const pick = (change: { icon?: string; color?: string }) => {
+    if (label) {
+      setLabelLook(label, change);
+      redraw((n) => n + 1);
+    } else {
+      setDraft((d) => ({ ...d, ...change }));
+    }
+  };
+
+  const trimmed = name.trim();
+  const ready = !!trimmed && trimmed !== label;
+  return (
+    <form
+      className="gm-edit"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!ready) return;
+        const problem = labelNameProblem(trimmed, labels.filter((l) => l !== label));
+        if (problem) setError(problem);
+        else onSave(trimmed, draft);
+      }}
+    >
+      <div className="gm-head">
+        <IconButton label="Back to labels" size="regular" onClick={onBack}>
+          <ChevronRightIcon size="xlarge" className="gm-back" />
+        </IconButton>
+        <b className="ui-panel-title">{label ? "Edit label" : "New label"}</b>
+        {label && (
+          <Button kind="danger" size="small" onClick={onDelete}>
+            <TrashIcon />
+            Delete
+          </Button>
+        )}
+      </div>
+
+      <div className="gm-name">
+        <LookPreview icon={icon} hue={hue} />
+        <TextField
+          ref={input}
+          aria-label="Label name"
+          aria-invalid={!!error}
+          placeholder="Label name"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value);
+            setError("");
+          }}
+          maxLength={MAX_LABEL_LENGTH}
+        />
+      </div>
+      {error && <span className="gm-error">{error}</span>}
+
+      <ColorSwatches color={color} onPick={(key) => pick({ color: key })} />
+      <IconChoice icon={icon} hue={hue} dot onPick={(key) => pick({ icon: key })} />
+
+      <div className="gm-foot">
+        {label && labelHasLook(label) && (
+          <Button size="regular" onClick={() => pick({ icon: "", color: "" })}>
+            Default look
+          </Button>
+        )}
+        <Button type="submit" kind="primary" size="regular" disabled={!ready}>
+          {label ? "Save name" : "Create label"}
+        </Button>
+      </div>
+    </form>
+  );
+};
+
+/** Four lines of two, with New label as the last. */
+const ALL_SHOWN = 8;
+
+const items = (n: number) => `${n.toLocaleString("en-US")} ${n === 1 ? "item" : "items"}`;
+
+/** The labels: the ones a person made as tiles, then the app's own. A label
+ *  opens on a page of its own in the same card, and so does a new one. */
 const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
   labels,
   entries,
@@ -36,273 +166,154 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
   onRenameLabel,
   onClose,
 }) => {
-  const [inputValue, setInputValue] = useState("");
-  const [error, setError] = useState("");
-  const [selectedLabel, setSelectedLabel] = useState<string | null>(null);
-  // Looks are read from localStorage on render; a pick bumps this to redraw.
-  const [, setLookVersion] = useState(0);
-  const inputRef = useRef<HTMLInputElement>(null);
+  /** The label that is open, `null` for a new one. */
+  const [open, setOpen] = useState<string | null | undefined>(undefined);
+  /** The label that was just saved, to have it in view. */
+  const [saved, setSaved] = useState("");
   const cardRef = useRef<HTMLDivElement>(null);
-  const labelListRef = useRef<HTMLDivElement>(null);
-  const prevLabelCountRef = useRef(labels.length);
+  const listRef = useRef<HTMLDivElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
 
-  const isRenaming = selectedLabel !== null;
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const prevCount = prevLabelCountRef.current;
-    const nextCount = labels.length;
-    prevLabelCountRef.current = nextCount;
-
-    if (nextCount <= prevCount) return;
-
-    const listEl = labelListRef.current;
-    if (!listEl) return;
-
-    requestAnimationFrame(() => {
-      listEl.scrollTop = listEl.scrollHeight;
-    });
-  }, [labels]);
-
-  // Deselect if selected label was removed externally
-  useEffect(() => {
-    if (selectedLabel && !labels.includes(selectedLabel)) {
-      setSelectedLabel(null);
-      setInputValue("");
-      setError("");
-    }
-  }, [labels, selectedLabel]);
-
-  // Close on outside click (this card only mounts while open)
+  // This card only mounts while open.
   useClickOutside(cardRef, true, onClose);
 
-  const validate = (
-    trimmed: string,
-    excludeFromDuplicateCheck?: string,
-  ): string | null => {
-    if (!trimmed) return isRenaming ? "Name required" : null;
-    return labelNameProblem(
-      trimmed,
-      labels.filter((g) => g !== excludeFromDuplicateCheck),
-    );
-  };
+  // One that is deleted elsewhere meanwhile has no page any more.
+  const editing = open !== undefined && (open === null || labels.includes(open));
 
-  const handleSubmit = () => {
-    const trimmed = inputValue.trim();
-    if (!trimmed && !isRenaming) return;
+  // Enter starts a new label, both at first and after one is saved.
+  useEffect(() => {
+    if (!editing) newRef.current?.focus({ preventScroll: true });
+  }, [editing]);
 
-    if (isRenaming && selectedLabel) {
-      // Same name — no-op
-      if (trimmed === selectedLabel) return;
-      const err = validate(trimmed, selectedLabel);
-      if (err) {
-        setError(err);
-        return;
-      }
-      onRenameLabel(selectedLabel, trimmed);
-      setSelectedLabel(trimmed);
-      setInputValue(trimmed);
-      setError("");
-    } else {
-      const err = validate(trimmed);
-      if (err) {
-        setError(err);
-        return;
-      }
-      onAddLabel(trimmed);
-      setInputValue("");
-      setError("");
-    }
-  };
+  useEffect(() => {
+    if (!saved || editing) return;
+    listRef.current
+      ?.querySelector(`[data-label="${CSS.escape(saved)}"]`)
+      ?.scrollIntoView({ block: "nearest" });
+  }, [saved, editing, labels]);
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      handleSubmit();
-    }
-    if (e.key === "Escape") {
-      if (isRenaming) {
-        setSelectedLabel(null);
-        setInputValue("");
-        setError("");
-      } else {
-        onClose();
-      }
-    }
-  };
+  const withLabel = (name: string) => entries.filter((e) => e.labels.includes(name)).length;
+  const back = () => setOpen(undefined);
+  useCloseOnEscape(editing ? back : onClose, false);
 
-  const handleSelectLabel = (name: string) => {
-    if (selectedLabel === name) {
-      setSelectedLabel(null);
-      setInputValue("");
-      setError("");
-    } else {
-      setSelectedLabel(name);
-      setInputValue(name);
-      setError("");
-    }
-    requestAnimationFrame(() => inputRef.current?.focus());
-  };
-
-  const selectedGc = selectedLabel ? labelColor(selectedLabel) : null;
+  /** Too many to show at once: the list scrolls, and the new one stays under it. */
+  const many = labels.length >= ALL_SHOWN;
+  const newLabel = (
+    <button
+      ref={newRef}
+      type="button"
+      className="gm-tile gm-tile--new"
+      onClick={() => setOpen(null)}
+    >
+      <PlusIcon size="xlarge" />
+      <span>
+        <b>New label</b>
+        {labels.length === 0 && <small>Sort what you copy</small>}
+      </span>
+    </button>
+  );
 
   return (
-    <div className="gm-card" ref={cardRef}>
-      <div className="gm-header">
-        {TagIconEl}
-        <span className="gm-title">Manage Labels</span>
-        <span className="gm-count">{labels.length}</span>
-      </div>
+    <div
+      className="gm-card ui-float ui-float-tile ui-panel"
+      ref={cardRef}
+    >
+      {editing ? (
+        <LabelEditor
+          key={open ?? ""}
+          label={open ?? null}
+          labels={labels}
+          onBack={back}
+          onDelete={() => {
+            if (open) onDeleteLabel(open);
+            back();
+          }}
+          onSave={(name, look) => {
+            if (open) {
+              onRenameLabel(open, name);
+            } else {
+              setLabelLook(name, look);
+              onAddLabel(name);
+            }
+            setSaved(name);
+            back();
+          }}
+        />
+      ) : (
+        <>
+          <div className="ui-panel-head">
+            <TagIcon size="large" className="ui-panel-head-icon" />
+            <span className="ui-panel-title">Labels</span>
+            <IconButton
+              label="Close"
+              size="regular"
+              className="gm-close"
+              data-tooltip-pos="below"
+              onClick={onClose}
+            >
+              <CloseIcon size="large" />
+            </IconButton>
+          </div>
 
-      {/* Label list */}
-      <div
-        className="gm-label-list"
-        ref={labelListRef}
-        onClick={(e) => {
-          // Deselect when clicking the empty background of the list
-          if (
-            e.target === e.currentTarget ||
-            (e.target as HTMLElement).classList.contains("gm-chip-list")
-          ) {
-            setSelectedLabel(null);
-            setInputValue("");
-            setError("");
-          }
-        }}
-      >
-        {/* System label: Pinned */}
-        <div className="gm-label-row gm-label-row--system">
-          <span className="gm-label-icon gm-label-icon--pinned">{PinIcon}</span>
-          <span className="gm-row-name">Pinned</span>
-          <span className="gm-label-badge">System</span>
-          <span className="gm-row-count">
-            {entries.filter((e) => e.pinned).length}
-          </span>
-        </div>
-
-        {/* System label: Saved */}
-        <div className="gm-label-row gm-label-row--system">
-          <span className="gm-label-icon gm-label-icon--saved">
-            {SaveIconEl}
-          </span>
-          <span className="gm-row-name">Saved</span>
-          <span className="gm-label-badge">System</span>
-          <span className="gm-row-count">
-            {entries.filter((e) => e.labels.includes("Saved")).length}
-          </span>
-        </div>
-
-        {/* System label: Secret */}
-        <div className="gm-label-row gm-label-row--system">
-          <span className="gm-label-icon gm-label-icon--secret">
-            {KeyIconEl}
-          </span>
-          <span className="gm-row-name">Secret</span>
-          <span className="gm-label-badge">System</span>
-          <span className="gm-row-count">
-            {entries.filter((e) => e.labels.includes("Secret")).length}
-          </span>
-        </div>
-
-        {/* User labels as chips (sorted alphabetically) */}
-        {labels.length > 0 && (
-          <div className="gm-chip-list">
+          <h3 className="ui-panel-heading">
+            Your labels
+            {labels.length > 0 && <span className="ui-panel-count">{labels.length}</span>}
+          </h3>
+          <div ref={listRef} className="gm-list">
             {[...labels]
               .sort((a, b) => a.localeCompare(b))
-              .map((label) => {
-                const count = entries.filter((e) =>
-                  e.labels.includes(label),
-                ).length;
-                const gc = labelColor(label);
-                const isSelected = selectedLabel === label;
-                return (
-                  <button
-                    key={label}
-                    className={`gm-chip${isSelected ? " gm-chip--selected" : ""}`}
-                    style={{
-                      background: isSelected ? gc.bg : undefined,
-                      color: gc.fg,
-                    }}
-                    onClick={() => handleSelectLabel(label)}
-                  >
-                    <LabelIcon name={label} size={13} />
-                    <span className="gm-chip-name">{label}</span>
-                    <span className="gm-chip-count">{count}</span>
-                  </button>
-                );
-              })}
+              .map((label) => (
+                <button
+                  key={label}
+                  type="button"
+                  className="gm-tile"
+                  data-label={label}
+                  style={{ "--hue": labelColor(label).fg } as React.CSSProperties}
+                  aria-label={`Edit ${label}`}
+                  onClick={() => setOpen(label)}
+                >
+                  <LabelIcon name={label} size="xlarge" />
+                  <span>
+                    <b>{label}</b>
+                    <small>{items(withLabel(label))}</small>
+                  </span>
+                </button>
+              ))}
+            {!many && newLabel}
           </div>
-        )}
-      </div>
+          {many && newLabel}
 
-      {/* Detail panel for selected label (color picker + delete only) */}
-      {selectedLabel && selectedGc && (
-        <>
-          <div className="gm-divider" />
-          <div className="gm-detail-panel">
-            <div className="gm-detail-row">
-              <LabelIcon name={selectedLabel} size={16} />
-              <span className="gm-detail-label">{selectedLabel}</span>
-              <button
-                className="gm-detail-delete"
-                onClick={() => {
-                  onDeleteLabel(selectedLabel);
-                  setSelectedLabel(null);
-                  setInputValue("");
-                  setError("");
-                }}
-                title="Delete label"
-              >
-                <CloseIcon size={10} />
-              </button>
-            </div>
-
-            <div className="gm-look">
-              <LookPicker
-                icon={labelIconKey(selectedLabel)}
-                color={labelColorKey(selectedLabel)}
-                hue={selectedGc.fg}
-                dot
-                reset={labelHasLook(selectedLabel) ? "Back to the tag icon and default color" : undefined}
-                onPick={(change) => {
-                  setLabelLook(selectedLabel, change);
-                  setLookVersion((v) => v + 1);
-                }}
-              />
-            </div>
+          <h3 className="ui-panel-heading">Built in</h3>
+          <div className="ui-panel-tiles">
+            {[
+              {
+                name: "Pinned",
+                hue: "var(--accent)",
+                icon: <PinIcon size="regular" />,
+                count: entries.filter((e) => e.pinned).length,
+              },
+              {
+                name: "Saved",
+                hue: "var(--green)",
+                icon: <SaveStarIcon filled />,
+                count: withLabel("Saved"),
+              },
+              {
+                name: "Secret",
+                hue: "var(--secret)",
+                icon: <KeyIcon />,
+                count: withLabel("Secret"),
+              },
+            ].map(({ name, hue, icon, count }) => (
+              <div key={name} className="ui-panel-tile">
+                <span className="ui-panel-tile-icon" style={{ color: hue }}>{icon}</span>
+                <span className="ui-panel-tile-name">{name}</span>
+                <span className="ui-panel-tile-count">{count.toLocaleString("en-US")}</span>
+              </div>
+            ))}
           </div>
         </>
       )}
-
-      <div className="gm-divider" />
-
-      {/* Unified input: Add or Rename */}
-      <div className="gm-add-row">
-        <input
-          ref={inputRef}
-          type="text"
-          className={`gm-add-input${error ? " gm-add-input--error" : ""}`}
-          placeholder={isRenaming ? "Rename label..." : "New label name..."}
-          value={inputValue}
-          onChange={(e) => {
-            setInputValue(e.target.value);
-            if (error) setError("");
-          }}
-          onKeyDown={handleKeyDown}
-          maxLength={MAX_LABEL_LENGTH}
-        />
-        <button
-          className="gm-add-btn"
-          onClick={handleSubmit}
-          disabled={!inputValue.trim()}
-        >
-          {isRenaming ? "Save" : "Add"}
-        </button>
-      </div>
-      {error && <span className="gm-error">{error}</span>}
     </div>
   );
 };

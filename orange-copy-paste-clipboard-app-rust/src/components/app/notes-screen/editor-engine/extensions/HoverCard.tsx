@@ -7,6 +7,7 @@
 
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import "../../../../../design/floating.css";
 
 const OPEN_DELAY = 380;
 const CLOSE_DELAY = 120;
@@ -90,7 +91,7 @@ export const HoverCard: React.FC<{
   return createPortal(
     <div
       ref={ref}
-      className="ee-hovercard"
+      className="ee-hovercard ui-float ui-float-tile"
       style={{
         left: pos?.left ?? 0,
         top: pos?.top ?? 0,

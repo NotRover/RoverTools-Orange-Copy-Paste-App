@@ -10,6 +10,7 @@ export type {
 
 export {
   extractPlainText,
+  firstBlock,
   hasRenderableContent,
   noteToMarkdown,
 } from "./content-codec";

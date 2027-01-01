@@ -7,37 +7,48 @@
   --sbacct-ring: var(--text-muted);
 }
 
-/* The ring is the button: no square behind it, and not the other tabs' accent
-   bar either. With the Account screen open, a soft halo of the ring's own
-   colour says "you are here". */
-.nav-btn.sbacct-btn:hover,
-.nav-btn.sbacct-btn.active {
-  background: transparent;
-}
-
-.nav-btn.sbacct-btn.active::before {
+/* The ring is the button: no tile behind it. With the Account screen open the
+   circle becomes a square in an orange frame, the size and corners of the other
+   open buttons, and the sync colour moves to a dot in the corner. Leaving the
+   screen plays the same change back. */
+.nav-btn.sbacct-btn::before {
   content: none;
 }
 
-.sbacct-btn.active .sbacct-pic {
-  box-shadow: 0 0 0 7px color-mix(in srgb, var(--sbacct-ring) 22%, transparent);
+/* It grows and presses in as the tiles do. The colour is quick: halfway from
+   green to orange is a muddy olive. */
+.sbacct-btn .sbacct-pic {
+  transition:
+    transform 0.3s var(--ease-spring),
+    border-radius 0.3s var(--ease-spring),
+    outline-color var(--speed-fast) linear;
 }
 
-.sbacct-btn--connected { --sbacct-ring: #22c55e; }
-.sbacct-btn--syncing { --sbacct-ring: #3b82f6; }
-.sbacct-btn--offline { --sbacct-ring: #f59e0b; }
+.sbacct-btn:hover .sbacct-pic {
+  transform: scale(1.08);
+}
+
+.sbacct-btn:active .sbacct-pic {
+  transform: scale(0.88);
+  transition-duration: var(--speed-fast);
+}
+
+.sbacct-btn--connected { --sbacct-ring: var(--green); }
+.sbacct-btn--syncing { --sbacct-ring: var(--blue); }
+.sbacct-btn--offline { --sbacct-ring: var(--amber); }
 
 .sbacct-pic {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  /* Half the size, in pixels, so it can change evenly to a square's corners. */
+  border-radius: var(--radius-tile);
   overflow: hidden;
   flex-shrink: 0;
-  font-size: 9.5px;
-  font-weight: 650;
+  font-size: var(--font-note);
+  font-weight: var(--weight-bold);
   color: var(--accent);
   background: var(--accent-dim);
 }
@@ -58,94 +69,122 @@
 }
 
 @keyframes sbacct-ring-pulse {
-  50% { outline-color: color-mix(in srgb, #3b82f6 35%, transparent); }
+  50% { outline-color: color-mix(in srgb, var(--blue) 35%, transparent); }
+}
+
+/* Open. */
+.sbacct-btn.active .sbacct-pic {
+  border-radius: var(--radius-small);
+  outline-color: var(--accent);
+  animation: none;
+}
+
+.sbacct-btn.active:not(:active) .sbacct-pic {
+  transform: scale(1.1);
+}
+
+.sbacct-btn .nav-sync-dot {
+  right: 0;
+  bottom: 0;
+  background: var(--sbacct-ring);
+  transform: scale(0);
+  /* No spring on the way out: below zero the dot would show again. */
+  transition: transform var(--speed-fast) ease-out;
+}
+
+.sbacct-btn.active .nav-sync-dot {
+  transform: none;
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.sbacct-btn--syncing .nav-sync-dot {
+  animation: sidebar-sync-pulse 1.1s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .sbacct-btn--syncing .sbacct-pic { animation: none; }
+  .sbacct-btn .sbacct-pic,
+  .sbacct-btn .nav-sync-dot { transition: none; animation: none; }
+}
+
+/* ── The card ──
+   Its headings and tiles are in design/panel.css. */
+
+.sbacct-pop.ui-float-tile {
+  position: fixed;
+  z-index: 1000;
+  gap: 10px;
+  width: 296px;
+  padding: 12px;
+  transform-origin: bottom left;
+}
+
+.sbacct-pop section > .ui-panel-heading {
+  margin-bottom: 4px;
+}
+
+.sbacct-pop b {
+  font-weight: var(--weight-strong);
+}
+
+.ui-panel-tile.sbacct-who {
+  gap: 10px;
+  height: 54px;
+  padding: 0 8px 0 10px;
 }
 
 .sbacct-pic--lg {
-  width: 28px;
-  height: 28px;
-  font-size: 12px;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: var(--font-large);
 }
 
-/* ── Popover ── */
-
-.sbacct-pop {
-  position: fixed;
-  z-index: 1000;
-  width: 268px;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  box-shadow: var(--shadow);
-  transform-origin: bottom left;
-  animation: sbacct-pop-in 0.12s cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-@keyframes sbacct-pop-in {
-  from { opacity: 0; transform: scale(0.95) translateX(-4px); }
-  to { opacity: 1; transform: none; }
-}
-
-.sbacct-pop-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  min-width: 0;
-}
-
-.sbacct-pop-names {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-/* The name, with the last sync right after it. */
-.sbacct-pop-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sbacct-pop-name {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text);
+.sbacct-who b,
+.sbacct-who small {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sbacct-pop-email {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sbacct-who b {
+  font-size: var(--font-xlarge);
 }
 
-.sbacct-pop-section {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  font-size: 12px;
+.sbacct-who small {
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
+  font-weight: var(--weight-regular);
+}
+
+.sbacct-pop .ui-panel-tile > svg {
+  flex-shrink: 0;
   color: var(--text-secondary);
 }
 
-.sbacct-pop-heading {
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--text-muted);
+/* ── How syncing stands, in the color of the ring ── */
+
+.sbacct-sync--connected { --tile-hue: var(--green); }
+.sbacct-sync--syncing { --tile-hue: var(--blue); }
+.sbacct-sync--offline { --tile-hue: var(--amber); }
+
+.sbacct-sync > .ui-btn {
+  margin-right: -5px;
+}
+
+.sbacct-dev--offline > .ui-panel-tile-icon { opacity: 0.45; }
+
+.sbacct-note {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.sbacct-hint {
+  margin: 6px 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
 }
 
 /* Round trip: three rising bars, lit by how quick it is. */
@@ -153,14 +192,16 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 11.5px;
+  font-size: var(--font-regular);
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
-  --ping: #22c55e;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  flex-shrink: 0;
+  --ping: var(--green);
 }
 
-.sbacct-ping--fair { --ping: #f59e0b; }
-.sbacct-ping--slow { --ping: #ef4444; }
+.sbacct-ping--fair { --ping: var(--amber); }
+.sbacct-ping--slow { --ping: var(--red); }
 
 .sbacct-ping-bars {
   display: inline-flex;
@@ -171,7 +212,7 @@
 
 .sbacct-ping-bars i {
   width: 3px;
-  border-radius: 1px;
+  border-radius: var(--radius-tiny);
   background: var(--ping);
 }
 
@@ -181,162 +222,40 @@
 
 .sbacct-ping--fair .sbacct-ping-bars i:nth-child(3),
 .sbacct-ping--slow .sbacct-ping-bars i:nth-child(n + 2) {
-  background: var(--border-light);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
-/* Other devices: one row each, online first. */
-.sbacct-dev {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+/* ── How full the account is ── */
+
+.sbacct-usages {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 
-.sbacct-dev-dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-muted);
-  opacity: 0.5;
-}
-
-.sbacct-dev-dot--connected,
-.sbacct-dev-dot--syncing,
-.sbacct-dev-dot--offline {
-  opacity: 1;
-}
-
-.sbacct-dev-dot--connected { background: #22c55e; }
-.sbacct-dev-dot--syncing { background: #3b82f6; }
-.sbacct-dev-dot--offline { background: #f59e0b; }
-
-/* A line under the devices, indented to the names. */
-.sbacct-dev-sub {
-  margin: -2px 0 2px 13px;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-/* A fact about syncing: an icon, with a figure if it has one. */
-.sbacct-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  font-size: 11.5px;
-  color: var(--text-muted);
+.ui-panel-tile.sbacct-usage {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.sbacct-dev-dot.is-online {
-  background: #22c55e;
-  opacity: 1;
-}
-
-.sbacct-dev-name {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sbacct-dev-name--this {
-  font-weight: 600;
-}
-
-.sbacct-dev-seen {
-  flex-shrink: 0;
-  font-size: 11.5px;
-  color: var(--text-muted);
-}
-
-/* Usage: a label and figure over a thin bar. */
-.sbacct-usage {
-  display: grid;
-  grid-template-columns: 96px 1fr 30px;
-  align-items: center;
-  gap: 8px;
-}
-
-.sbacct-usage-row {
-  display: contents;
-}
-
-.sbacct-usage-row > span:first-child {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.sbacct-usage-num {
-  grid-column: 3;
-  grid-row: 1;
-  text-align: right;
-  font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
 }
 
 .sbacct-usage-track {
-  grid-column: 2;
-  grid-row: 1;
-  height: 4px;
-  border-radius: 2px;
+  flex: 0 0 100%;
+  height: 5px;
+  border-radius: var(--radius-tiny);
   overflow: hidden;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--fill-hover);
 }
 
-.sbacct-usage-fill {
+.sbacct-usage-track > span {
+  display: block;
   height: 100%;
-  border-radius: 2px;
+  border-radius: inherit;
   background: var(--accent);
   transition: width 0.3s ease;
 }
 
-.sbacct-usage-fill--high { background: #f59e0b; }
-
-.sbacct-pop-actions {
-  display: flex;
-  gap: 6px;
-}
-
-.sbacct-pop-btn {
-  flex: 1;
-  height: 28px;
-  padding: 0 10px;
-  font-family: inherit;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--text);
-  background: var(--surface-hover);
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.sbacct-pop-btn:hover {
-  border-color: var(--border-light);
-}
-
-.sbacct-pop-btn--primary {
-  color: #fff;
-  background: var(--accent);
-  border-color: var(--accent);
-}
-
-.sbacct-pop-btn--primary:hover {
-  filter: brightness(1.08);
-}
-
-.sbacct-pop-btn:disabled {
-  opacity: 0.7;
-  cursor: default;
-}
-
-.sbacct-pop-hint {
-  margin-top: -2px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
+.sbacct-usage--high b { color: var(--amber-text); }
+.sbacct-usage--high .sbacct-usage-track > span { background: var(--amber); }

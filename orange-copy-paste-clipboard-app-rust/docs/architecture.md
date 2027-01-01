@@ -8,7 +8,8 @@ what it does with what it receives.
 **Not here:** the wire contract itself. Routes, payloads, DDL, socket-event shapes and the
 crypto envelope live in `orange-copy-paste-clipboard-backend/docs/architecture.md`;
 who-may-do-what in the root `docs/permissions.md`; cross-component invariants in the root
-`docs/architecture.md`. Restating a payload here creates a second contract that nothing
+`docs/architecture.md`; what the app looks like, and the shared controls, in
+[`design.md`](design.md). Restating a payload here creates a second contract that nothing
 keeps true.
 
 **Names:** a **group** is `group` in code and a **label** is `label`; until app 0.7.1 they were `space` and `group`. See
@@ -32,7 +33,7 @@ flowchart TB
     subgraph views["Webview windows — React"]
         direction LR
         main["Main Window<br/>920x560"]:::view
-        copyp["Copy Popup<br/>340x260"]:::view
+        copyp["Copy Popup"]:::view
         pastep["Paste Popup"]:::view
     end
 
@@ -81,7 +82,7 @@ The app runs as a single Tauri process with five webview windows: main, splash, 
 | argon2                       | 0.5     | Argon2id key derivation for User Master Key (UMK) - **sync module only**           |
 | aes-gcm                      | 0.10    | AES-256-GCM content encryption/decryption - **sync module only**                   |
 | x25519-dalek                 | 2       | X25519 ECDH for multi-device key exchange and group key wrapping - **sync module only** |
-| keyring                      | 2       | OS credential store for the device private key and cached Supabase session - **sync module only** |
+| keyring-core                 | 1       | OS credential store for the device private key and cached Supabase session, with one crate per system: `windows-native-keyring-store`, `apple-native-keyring-store`, `zbus-secret-service-keyring-store` - **sync module only** |
 
 > **Auth is delegated to Supabase.** The backend runs on **Supabase Auth (GoTrue) +
 > Supabase Postgres**. The client runs sign-up, login, refresh, email verification and
@@ -109,7 +110,9 @@ src-tauri/
 │   ├── main.rs                 # Process entry point
 │   ├── lib.rs                  # App builder, setup, Tauri command registration
 │   ├── health.rs               # Panic hook, liveness watchdog, atomic writes for the files that remain
-│   ├── logging.rs              # The app log: every `log` record to logs/app.log under app data, rotated by size
+│   ├── logging.rs              # The app log: every `log` record to app.log in the log folder, rotated by size
+│   ├── folders.rs              # Where the data and log folders are, checking a new one, moving the data there
+│   ├── setup/                  # The window the Windows installer shows, and the install it runs (section 7.4)
 │   ├── updater.rs              # Signed self-update: check, download, install
 │   ├── clock.rs                # One clock for the whole product: every timestamp is read here
 │   ├── settings_file.rs        # settings.json reader (tolerates transient Windows sharing violations)
@@ -189,6 +192,7 @@ src-tauri/
 src/
 ├── types.ts                    # Shared types (ClipboardEntry, AppScreen, helpers)
 ├── labelNames.ts               # Rules for a label's name, used wherever one is added
+├── design/                     # Named colors and sizes, shared controls, gallery page (see `design.md`)
 ├── hooks/                      # Shared React hooks (see "Shared Hooks" below)
 ├── components/
 │   ├── app/
@@ -196,39 +200,46 @@ src/
 │   │   ├── App.tsx             # Root component, state management, event listeners
 │   │   ├── App.css
 │   │   ├── sidebar/            # Navigation sidebar
+│   │   ├── title-bar/          # Window title bar and its minimize, maximize and close buttons
 │   │   ├── clipboard-screen/   # Main history view (tiles/list, day groups; only nearby cards mounted)
 │   │   │   ├── bulk-actions/   # Multi-select actions bar
 │   │   │   ├── label-manager/  # Label CRUD card
 │   │   │   ├── search-filter/  # Search + filters panel
-│   │   │   └── entry-card/     # Entry cards (EntryCard, ChipBar, VideoPlayer)
+│   │   │   ├── entry-viewer/   # One entry opened (EntryViewer); entryView.tsx is shared with Groups
+│   │   │   └── entry-card/     # Entry cards (EntryCard, CardContent, ChipBar, VideoPlayer)
 │   │   ├── topbar/             # Sort/layout/filter/group controls (shared)
-│   │   ├── view-toolbar/       # Toolbar above a single opened item (entry/group item/note)
+│   │   ├── view-toolbar/       # Head, zoom and popover of an opened item (entry/group item/note)
 │   │   ├── notes-screen/       # Notes UI (editor-engine, list, filters, groups)
 │   │   ├── groups-screen/      # Groups: shared feed + group management/settings
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
 │   │   ├── settings-screen/    # User preferences + Cloud Sync controls
-│   │   ├── shortcuts-screen/   # Keyboard shortcut reference
+│   │   ├── guide-screen/       # Picture guide to the features, and the popup keys
 │   │   ├── card-menu/          # Right-click context menu (portal)
 │   │   ├── notifications/      # Notification centre popout (bell)
 │   │   ├── status-pill/        # Entry count summary bar
 │   │   ├── update-banner/      # In-app update prompt (check/download/install)
 │   │   ├── toast/              # In-app toasts (undo clear, sync notices); the close timer is armed once per mount
 │   │   └── tooltip/            # Tooltip portal
-│   ├── common/                 # Shared components (ConfirmDeleteDialog, VirtualColumns, SteadyScroll, scrollTracker, scrollPill)
+│   ├── common/                 # Shared components (ConfirmDeleteDialog, VirtualColumns, SteadyScroll, BackToTop, scrollTracker, scrollPill)
 │   ├── entry-types/            # EntryTypePill (shared type badge)
 │   ├── splash/                 # SplashScreen (startup)
 │   ├── copy-popup/
 │   │   ├── copy-popup.html     # Copy popup HTML entry
-│   │   ├── CopyPopup.tsx       # Copy confirmation popup (preview, pin, delete)
-│   │   └── copyPopup.css
+│   │   ├── CopyPopup.tsx       # Copy confirmation popup: its state, keys and window
+│   │   ├── CopyPopupView.tsx   # How it looks, in its four layouts
+│   │   ├── copyPopup.css
+│   │   └── copyPopupView.css
+│   ├── popup-parts/            # What both popups draw alike, and the page of their windows
 │   ├── notifications/
 │   │   ├── notification.html   # Copy/paste notification HTML entry
 │   │   ├── Notification.tsx    # Notification component ("Copied"/"Pasted")
 │   │   └── notification.css
 │   └── paste-popup/
 │       ├── paste-popup.html    # Paste popup HTML entry
-│       ├── PastePopup.tsx      # Quick paste popup (keyboard slots, tabs)
-│       └── pastePopup.css
+│       ├── PastePopup.tsx      # Quick paste popup: its state, keys and window
+│       ├── PastePopupView.tsx  # How it looks, in its four layouts
+│       ├── pastePopup.css
+│       └── pastePopupView.css
 ```
 
 ---
@@ -242,10 +253,15 @@ src/
 **`lib.rs`** - Orchestrates the entire startup sequence:
 
 1. **`kill_previous_instance()`** - Terminates a running copy so its global hotkeys are released. It runs only in a debug build or on the app's own restart (update or health recovery). A plain relaunch or a `--trigger`/deep-link launch is forwarded to the running instance by the single-instance plugin instead. On Windows it uses `tasklist`/`taskkill`; on macOS and Linux, `pgrep`/`kill -9`. It waits first: see [Shutdown and the rotation window](#shutdown-and-the-rotation-window).
+   Right after it, `folders::settle` finishes a move of the data folder and makes sure the folder is there (section 7.3).
 2. **`create_shared_history()`** - Creates `Arc<Mutex<ClipboardHistory>>`.
 3. **`AppState { .. }`** - `run()` builds `AppState` inline from the shared history and suppress flag.
 4. **`setup_runtime()`** - Called inside `tauri::Builder::setup`:
    - Configures the images directory (`{app_data}/images/`) for on-disk image storage
+   - On the first launch, writes the settings a new install starts with and turns on Run on
+     startup (`first_launch.rs`): Start minimized, Close to system tray and Install
+     automatically are on. They still count as off when unset, so an update changes nothing
+     for an app already in use. The window shows on that launch all the same
    - Opens `{app_data}/app.db` (`storage::Db::open`; when the file will not open, an
      in-memory database stands in for the session and the log says so), imports any
      pre-SQLite files once (section 7.2), then loads history, notes and notifications
@@ -486,8 +502,8 @@ ClipboardEntry {
 | `entry_reveal`             | `(id) -> Result<String, String>` | A secret's text (the plain part of HTML), for the window that asked to show it. The only path a secret's text takes to a webview |
 | `secret_search`            | `(query) -> Result<Vec<String>, String>` | Ids of secrets whose hidden text contains `query`, ignoring case; an empty query matches none. Ids only, never text: `useSecretMatches` feeds them to the clipboard filter and the paste popup |
 | `entry_set_label`          | `(id, label) -> Result<ClipboardEntry, String>` | Name an entry, or clear its name with an empty string (80 characters at most); a secret shows it as its title. Rewrites the row, emits `clipboard:entry-updated`, pushes the update |
-| `secret_formats_get`       | `() -> SecretFormatsView`      | Every built-in token format with whether it is on, and the user's own |
-| `secret_formats_set`       | `(custom, disabled) -> Result<SecretFormatsView, String>` | Validate and store the user's formats and the built-ins switched off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
+| `secret_formats_get`       | `() -> SecretFormatsView`      | Whether detection is off, every built-in token format with whether it is on, and the user's own |
+| `secret_formats_set`       | `(custom, disabled, off) -> Result<SecretFormatsView, String>` | Validate and store the user's formats, the built-ins switched off, and whether detection is off; applies at once, emits `clipboard:secret-formats-changed`, schedules a settings sync |
 | `purge_label_from_entries` | `(label) -> bool`              | Remove a label from all entries                                                                  |
 | `rename_label_in_entries`  | `(old_name, new_name) -> bool` | Rename a label across all entries                                                                |
 | `bulk_delete_entries`      | `(ids) -> u32`                 | Delete multiple entries, returns count removed                                                       |
@@ -612,8 +628,9 @@ entry's encrypted metadata and the server never learns which entries are secrets
 - **Token formats.** `BUILTIN_FORMATS` (prefixes the issuer fixes and documents: code
   hosts, AI providers, cloud and hosting, payments, messaging, work tools, JWT) plus the
   user's own, from the roaming `secret_formats`
-  setting (`FormatSettings { custom, disabled }`): a custom format adds a prefix or
-  renames a built-in, `disabled` switches built-ins off. The list in force lives in a
+  setting (`FormatSettings { off, custom, disabled }`): a custom format adds a prefix or
+  renames a built-in, `disabled` switches built-ins off, and `off` switches detection off,
+  so every secret goes out with an empty hint and no copy becomes one by its text. The list in force lives in a
   process-wide cache (`ACTIVE`), longest prefix first so the most specific wins, filled
   at startup and replaced by `secret_formats_set` or a settings sync. Either emits
   `clipboard:secret-formats-changed`, and the main window re-reads history so every
@@ -624,6 +641,11 @@ entry's encrypted metadata and the server never learns which entries are secrets
   marked private (`write_private_text`: arboard's `exclude_from_monitoring` on Windows,
   `org.nspasteboard.ConcealedType` on macOS, `x-kde-passwordManagerHint` on Linux), so
   OS clipboard history and other clipboard tools leave it out.
+- **Copied keys.** `ClipboardHistory::capture` tags a new copy Secret when `is_known_key`
+  says so: it would get a token hint, and something after the prefix is a digit, so a name
+  in code such as `npm_config_registry_url` is not taken for a key. Text the history
+  already holds in view is left that way, since the user may have taken the tag off.
+  Entries from before, and those that arrive by sync, are not looked at.
 - **Password-manager copies.** `apply_password_manager_hint` runs on every fresh
   capture, in the watcher after the top-of-history dedupe and in the copy shortcut.
   `clipboard_marked_private` checks the conventions: Windows
@@ -814,9 +836,12 @@ gone after it.
 - Rows render 15 at a time behind a "Show more" button; the count resets when
   the filter changes or the popout reopens.
 - Filter chips only appear once more than one category is present.
-- Unread rows are marked read on the *close* edge, not on click. The list does not
-  reflow under the cursor, and every route out (bell, click-outside, Escape, a
-  parent closing it) counts exactly once.
+- A row's icon comes from its kind, then from the prefix of its id (`reminder:storage`,
+  `group-comment:`, `security-code:`). An id prefix renamed in Rust falls back to the
+  kind's own icon, so change `glyphFor` with it.
+- Opening the popout, closing it or clicking a row marks nothing read. A row's **Mark read**
+  button does, as does **Mark all read**. Closing a notice also marks it, or it would show
+  again.
 - The outside-click handler ignores `[data-notif-bell]`. Otherwise the bell would
   close the popout and then reopen it with its own click.
 - A row carrying `group_id` in its `data` opens the Groups screen on click or
@@ -1557,6 +1582,7 @@ _Server and state queries:_
 | `clock_offset_ms` | This machine's measured clock error against the server |
 | `sync_get_deleted_markers` | Placeholders for items removed from a group |
 | `sync_get_entry_states` | Per-entry sync state for the card badges (`useEntrySyncStates()`) |
+| `sync_get_refusal_reasons` | Why each refused entry was refused, in the words the badge shows (`useRefusalHint()`) |
 | `sync_catch_up` | Cheap refresh after the window returns to the foreground |
 | `sync_get_connection` | Whether this build knows which deployment to talk to |
 
@@ -1603,6 +1629,7 @@ _Devices and addressed invites:_
 | `group_remove_member`     | `(group_id: String, member_user_id: String) -> Result<()>`         | Owner only; removal triggers the rekey path                                                                              |
 | `group_set_entry_shares`  | `(entry_id: String, entry_type: String, group_ids: Vec<String>) -> Result<()>` | The explicit share gesture: records a state per group, then pushes the entry with the CEK wrapped for exactly these groups |
 | `sync_get_entry_shares`   | `() -> HashMap<String, Vec<String>>`                              | Group ids per item, shared or waiting for a key, keyed `"clipboard:{id}"` / `"note:{id}"` - feeds the card indicators and share checklists             |
+| `sync_get_share_times` | `() -> HashMap<String, HashMap<String, u64>>` | When each item was shared into each group, same keys, then group id. Kept for items that were taken out. An item with no known time is absent |
 | `sync_get_remote_entries` | `() -> Vec<String>`                                               | Same keys, for items another member wrote (their CEK unwrapped through a group keyring, never `"personal"`) - the direction glyph on group rows |
 | `group_set_autocopy`      | `(group_id: String, enabled: bool) -> Result<()>`                 | Per-group, per-device: write incoming group entries to the clipboard                                                      |
 | `group_set_send_filter`   | `(group_id: String, filter: SendFilter) -> Result<()>`            | What of yours flows into that group automatically; stored in the synced settings blob                                    |
@@ -1822,9 +1849,12 @@ on that device.
   have to match.
 - From `settings.json` (`ROAMING_JSON_KEYS` in `sync/commands.rs`): `group_send_filters`,
   `secret_formats`. A send rule is about the group, not the device, so it applies to new
-  copies on every signed-in device; the Groups screen marks it with a cloud. The server
+  copies on every signed-in device; the Groups screen says so under the switch. The server
   never sees the plaintext label names it references. The token formats roam so a
   secret is labelled the same on every device.
+
+The send rules and the token formats have a cloud after their name on screen (`synced` on
+their row), so a new roaming key shown as a row needs one too.
 
 **Per device (never applied from the blob):**
 - `NO_LONGER_ROAMING`: `keep_history`, `autosave`, `theme`, and since 2026-12-16
@@ -1917,7 +1947,7 @@ Sync adds these keys to the existing `settings.json` store:
 | `sync_mode`         | string | `"realtime"`                        | `realtime` or `manual` - how personal cloud-sync entries move on this device; an old `passive` value reads as `realtime` |
 | `group_autocopy:{group_id}` | bool | false                       | Write entries arriving from that group to the clipboard, on this device only |
 | `group_send_filters` | object | `{}`                              | Per-group `SendFilter`; synced, unlike the two keys above                   |
-| `secret_formats`     | object | absent (built-ins only)           | `{ custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
+| `secret_formats`     | object | absent (built-ins only)           | `{ off, custom: [{prefix, name}], disabled: [prefix] }`, the token formats secrets are labelled by (section 4.3, `secret.rs`); synced |
 
 The four `DEFAULT_*` values are compiled in from `src-tauri/src/sync/config.rs`, the single
 source for which deployment a build ships against. A key present and non-empty in
@@ -2014,8 +2044,8 @@ Ctrl+C into Ctrl+Alt+C.
 
 Creates popup windows at startup (hidden, off-screen, frameless, transparent, always-on-top, skip-taskbar):
 
-- **copy-popup** (340x260) - Copy confirmation with preview.
-- **paste-popup** (360x540) - Quick paste list with keyboard shortcuts.
+- **copy-popup** (388 wide, as tall as what it shows) - Copy confirmation with preview.
+- **paste-popup** (sized by `paste_popup_size` in `popup_state.rs` for its layout and number of entries) - Quick paste list with keyboard shortcuts.
 - **notification** (320x104) - Brief "Copied"/"Pasted" toast at bottom-right of screen.
 
 **Hiding**: `hide_popup()` moves the window to `(-9999, -9999)` **before** calling `hide()`. **Why:** an invisible window left in place would intercept mouse clicks on the content underneath.
@@ -2084,15 +2114,19 @@ frontend drives popup sizing and reveal through these.
 | `close_copy_popup` | Hide the copy popup |
 | `close_paste_popup` | Hide the paste popup |
 | `resize_copy_popup` | Resize the copy popup, re-clamped to its monitor |
-| `resize_paste_popup` | Resize the paste popup, re-clamped to its monitor |
-| `clamp_popup` | Snap a dragged popup back onto its monitor |
+| `resize_paste_popup` | Size the paste popup for a layout, a number of entries and an open or closed preview, re-clamped to its monitor |
 | `close_notification` | Hide the copy/paste notification toast |
 | `close_splash` | Close the startup splash from its own webview |
 | `splash_set_updating` | Splash reports it is mid auto-update (holds the close timer) |
 | `ui_screen_changed` | Frontend reports the active screen |
 | `ui_group_changed` | Frontend reports the selected group |
 | `open_data_folder` | Open the app-data folder in the OS file manager |
-| `open_log_folder` | Open `{app_data}/logs` in the OS file manager |
+| `open_log_folder` | Open the log folder in the OS file manager |
+| `folders_get` | Both folders, and whether each is the standard one (`folders.rs`, section 7.3) |
+| `folders_choose_data` | Show the system's folder picker, or take the standard folder with `standard`, and check the choice. Returns the folder, its size to copy and whether it holds data already; `null` when the picker was closed |
+| `folders_move_data` | Copy the large folders, write the move down and restart. `folders:copied` (`{ done, total }` bytes) reports on the copy. Returns `false` when it was stopped |
+| `folders_stop_move` | Stop that copy and delete what it made |
+| `folders_set_logs` | Pick a log folder, or take the standard one, and move the log there at once |
 | `storage_set_encrypt_at_rest` | Turn encryption at rest on or off, rewriting every entry and note (section 7.1) |
 | `storage_encryption_active` | Whether rows written now are sealed; false with the setting on only when the key could not be read |
 | `log_from_webview` | One line from a window into the app log, under `webview:<label>` |
@@ -2105,7 +2139,7 @@ frontend drives popup sizing and reveal through these.
 the atomic replace the remaining files use (see section 4.1, Shutdown and the rotation
 window). `logging.rs` is where everything they report ends up.
 
-**The app log.** Every `log` record in the process goes to `{app_data}/logs/app.log`,
+**The app log.** Every `log` record in the process goes to `app.log` in the log folder,
 one line per record: UTC time to the millisecond, level, target, message. `init()`
 installs the logger first thing in `run()`; `attach_file` opens the file at the top of
 `setup`, once the app data directory is known, and a debug build prints every line to
@@ -2124,7 +2158,7 @@ before the panic hook below. It ends in tauri's own `Failed to setup app` panic,
 prints only to stderr, and a release build has none. `health::install_startup_report` covers that
 gap: installed in `run()` before the builder, it acts only on a main-thread panic
 before `health::startup_done` (the last line of `setup`). It opens the log itself,
-from `dirs::data_dir()` and the identifier, the way tauri resolves `{app_data}`, writes
+in the folder `folders.rs` names, writes
 `startup failed` with the message and location under `health`, and on Windows shows a
 dialog with the error, the WebView2 download link and the log's path. Every other panic
 passes through it.
@@ -2154,7 +2188,8 @@ NSIS download plugin it uses speaks plain sockets only, so it cannot fetch the h
 bootstrapper link. Instead `src-tauri/windows/installer-hooks.nsh` runs the installed
 app with `--ensure-webview2` after the files are copied (`ENSURE_FLAG`), which runs only
 `ensure` and exits 0 or 1; setup finishes either way. The hook skips updates and silent
-installs, and the app asks again at its first launch.
+installs, and the app asks again at its first launch. The app's own setup window installs
+silently, so it runs `ensure` itself when the files are in place (section 7.4).
 
 - **A panic latches the process as degraded** (`mark_degraded`, one-way). The UI shows
   a banner with a restart. User data keeps being written: every write is one row or a
@@ -2248,7 +2283,7 @@ summarizes the emitted events; the code is authoritative.
 | `group:presence-changed` | `sync/mod.rs` | A group member's presence changed |
 | `group:list-changed` | `sync/mod.rs` | The cached group list is different from before: the server answered, or it was dropped on sign-out. Screens re-read `groups_cached` |
 | `group:comment-added` / `group:comment-removed` | `sync/ws_listener.rs` | A comment on a shared entry changed |
-| `group:key-received` / `group:key-rejected` | `sync/mod.rs` | A group keyring arrived / failed its fingerprint check |
+| `group:key-received` / `group:key-rejected` | `sync/mod.rs` | A group keyring arrived / failed its fingerprint check. `is_owner` on the first keeps the "is ready" toast to groups the user joined |
 | `groups:join-code` / `sync:password-reset` | `lib.rs` | A deep link routed to a screen (section 4.6) |
 
 Backend WebSocket messages (such as `device:online`, `settings:updated`,
@@ -2266,10 +2301,10 @@ Vite is configured for a **multi-page build** (five separate HTML entry points -
 | Window       | Entry HTML                                       | Entry Component    | Dimensions         |
 | ------------ | ------------------------------------------------ | ------------------ | ------------------ |
 | main         | `src/components/app/index.html`                  | `App.tsx`          | 920x560, resizable |
-| copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | 340x260, frameless |
-| paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | 360x540, frameless |
+| copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | Section 5.6, frameless |
+| paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | Section 5.6, frameless |
 | notification | `src/components/notifications/notification.html` | `Notification.tsx` | 320x104, frameless |
-| splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 340x76, frameless  |
+| splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 320x122, frameless |
 
 Dev server runs on port 1420 (fixed for Tauri dev mode).
 
@@ -2288,7 +2323,7 @@ interface ClipboardEntry {
   name?: string; // e.g. "Image Mar 17, 2:45 PM"
 }
 
-type AppScreen = "clipboard" | "notes" | "groups" | "shortcuts" | "account" | "settings";
+type AppScreen = "clipboard" | "notes" | "groups" | "guide" | "account" | "settings";
 type AppTheme = "dark" | "light";
 ```
 
@@ -2310,6 +2345,25 @@ Reusable React hooks under `src/hooks/`, extracted to de-duplicate cross-screen 
 | `useMediaQuery` | Whether a CSS media query matches, kept current |
 | `useHotkeys` | The popup switches and shortcut labels, kept current by `hotkeys:changed`; defaults until Rust answers |
 | `useGroupPeople` | Who is in each group and who is online, for the faces in the card menu and the full view. Reads again on `group:presence-changed` and `group:list-changed` |
+
+#### Data ready before a screen opens
+
+One screen is mounted at a time, so data read into `useState` is gone when the screen
+closes. `src/kept.ts` holds the last answers in memory instead, one value per key, shared by
+every component that uses it.
+
+- **Drawing:** `useKept(key, fallback)` works like `useState` but starts from the last known
+  value. The same content again redraws nothing.
+- **Reading:** `src/reads.ts` names each read. `readInto` drops an answer that a later read
+  or a sign-out has overtaken. A call within the read's maximum age waits for the one
+  already running.
+- **Ahead of time:** `usePrefetch` (once, in `App.tsx`) reads this device's data 300 ms after
+  launch and the server's 1 second after the connection comes up. On return to the window it
+  repeats the server reads older than 60 seconds, or 5 minutes for the cloud item count.
+- **On hover:** the account button, a group's row and a comment button read what they open.
+- **Sign-out:** `sync:signed-out` drops every key except those starting with `local:`.
+
+Join requests from other people are not kept: another member may have answered them.
 
 #### Showing a command error
 
@@ -2361,7 +2415,7 @@ The main history view. Entries are grouped by day ("Today", "Yesterday", "Mar 6"
 
 - **Layout toggle**: Tiles (CSS grid, variable heights) or List (full-width rows). Persisted to `localStorage`.
 - **Sort**: Newest, Oldest, A->Z, Z->A, Type. Persisted to `localStorage`.
-- **Filters** (`search-filter/SearchFilter.tsx`): persisted to `localStorage` (`sc-f-*`). The `Cloud` section and the `Mine` and `From others` chips are hidden while no account is signed in, which includes a session that is still restoring (`sync_get_user` returns nothing until it lands). Their saved choices then leave the list, the funnel badge and the filter strip alone, so they cannot narrow the history out of sight. They are kept, and apply again after sign-in.
+- **Filters** (`search-filter/SearchFilter.tsx`): persisted to `localStorage` (`sc-f-*`). The search text is not, on this screen, Notes or Groups, so it is empty again after a change of screen. The `Cloud` section and the `Mine` and `From others` chips are hidden while no account is signed in, which includes a session that is still restoring (`sync_get_user` returns nothing until it lands). Their saved choices then leave the list, the funnel badge and the filter strip alone, so they cannot narrow the history out of sight. They are kept, and apply again after sign-in.
 - **Day groups**: Collapsible with animated transitions.
 - **Toolbar**: Sort dropdown + layout toggle + clear-all button.
 - **Empty state**: Placeholder naming the copy shortcut as the user set it (`useHotkeys`).
@@ -2405,8 +2459,6 @@ list still mounts every card.
   cards glide to a dragged scrollbar. The visible thumb is drawn by the app and eases into
   place. The webview's own is transparent on these lists and still takes the clicks. The
   rail shows while the bar is hovered or dragged. Other scrollbars get theirs from `App.css`.
-- **Leaving at the top** (`useCardCorners.ts`, also used by Notes): a card that scrolls out
-  keeps rounded corners where it is cut, just below the top bar.
 
 `reuseEntries()` keeps the entry objects already held when a re-read of the history finds
 them unchanged, so a window refocus does not redraw the list.
@@ -2415,18 +2467,22 @@ them unchanged, so a window refocus does not redraw the list.
 
 Renders a single `ClipboardEntry` with type-specific previews:
 
-| Type                | Preview                                                                               |
-| ------------------- | ------------------------------------------------------------------------------------- |
-| Text                | Truncated content (160 chars)                                                         |
-| Image               | `<img>` via `thumbSrc()` (a thumbnail for file-backed, data-URL for inline)           |
-| File (single image) | Image preview loaded async via `get_image_file_preview`                               |
-| File (single video) | `<video>` with controls                                                               |
-| File (single other) | Filename only                                                                         |
-| File (multiple)     | Thumbnail strip (up to 3 images) + "+N" badge, expandable file list                   |
+| Type | Preview |
+| --- | --- |
+| Text | The first 160 characters. Code, as guessed by `looksLikeCode()`, keeps its columns in the code font |
+| Link | The site, then the full address, up to 12 lines |
+| Image | `<img>` via `thumbSrc()` (a thumbnail for file-backed, data-URL for inline) |
+| File (single image) | Image preview loaded async via `get_image_file_preview` |
+| File (single video) | `<video>` with controls |
+| File (single other) | One row with its icon and name |
+| File (multiple) | A strip of up to 3 images with a "+N" badge, then up to 3 rows and how many more. Only images: one line of names in place of the rows |
+
+`CardContent.tsx` draws text, links and files for the clipboard, the Groups feed and the stand-in.
 
 **Interactions:**
 
 - Click -> copy to clipboard, 1.5s "Copied!" feedback.
+- The bin in the corner, shown under the pointer and hidden in select mode -> delete, with the same confirm and undo as the menu.
 - Right-click -> context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete) via `CardMenu`.
 - Relative timestamps update every 15 seconds.
 - **"In clipboard" indicator**: Every entry currently in the OS clipboard gets an accent glow from its left edge and an "In clipboard" chip; a bulk copy marks the whole batch. In select mode the glow is dropped so only selected cards are orange. `AppState` tracks the ids (`active_clipboard_ids`) and pushes them to the frontend with the `clipboard:active-ids` event. `copy_entry`, `copy_entries`, `paste_entry`, the clipboard watcher and the copy shortcut handler update it.
@@ -2438,39 +2494,40 @@ Renders a single `ClipboardEntry` with type-specific previews:
 
 - Filled cloud - synced (a server id is mapped for this entry and it is up to date)
 - Outline cloud - pending (in the outbox, not yet acknowledged)
-- Red crossed cloud - refused (the server will not take the last change). The menu offers "Upload to cloud", which tries again
+- Red crossed cloud - refused (the server will not take the last change). Its tooltip gives the reason, from `Refusal::message` in `outbox.rs`. The menu offers "Upload to cloud", which tries again
 - No icon - local-only (sync disabled, badges off, or entry predates sync enrollment)
 
 #### Settings Screen (`SettingsScreen.tsx`)
 
-Every section is on the screen at once, in one scroll. The list beside the content
-(`SettingsNav.tsx`, with a search box above it) is a table of contents: one entry per
-section, picking one scrolls to it, and a scroll-spy lights the entry for the section
-under the top of the view. A row whose setting is not at
-its default carries a yellow asterisk (`ChangedMark.tsx`, with `data-changed` on the row),
-and the list marks every entry whose section holds one; the defaults are written on the
-rows themselves, nowhere else. Nothing on this screen roams (Settings Sync, section 4.6).
-The content column is centered at
-up to 620px, as on the Account screen, with the 180px list in the right gutter; below a
-760px window the list becomes a row of chips above the content; sections always stack in one column. The chosen page is kept in `localStorage.sc-settings-page`. A query shows every section at once and marks each
-`.set-row` whose text does not contain it with `data-hidden`; the stylesheet hides marked
-rows and any section or heading left without a visible one, so rows keep their state
-(an open select, a running update) instead of being unmounted. The Developer page is
-listed only while `developer_mode` is on.
+Two panes: `SettingsNav.tsx` on the left lists six sections under a search box and stays
+put, and the right side shows the page of the one that is picked. General is open first.
+`SettingRows.tsx` holds the parts only this screen has: `Section` and `ShortcutRow`. Blocks,
+rows, buttons and fields are the shared controls in `src/design/` ([`design.md`](design.md)). In a `ToggleRow` the whole row is the switch, and the `SubToggle`s under it fold
+away while it is off. A row whose setting is not at its default carries a yellow asterisk
+(`ChangedMark`), and the list marks every section that holds one; the defaults are in
+`DEFAULTS`. Nothing on this screen roams except the token formats (Settings Sync, section 4.6).
+
+Every page stays mounted and only the picked one is shown, so a query can look through all
+of them: it marks each `.ui-row` that does not match with `data-hidden`, and the stylesheet
+hides those rows and any block or section left without one. A row matches by its text, its
+block's heading, and the block's `words`. The developer tools (`DeveloperTools.tsx`) sit
+under Updates, below their switch, while `developer_mode` is on.
 
 Among its settings (the screen is the full list):
 
-- **`Number-key paste slots`**: how many entries the paste popup numbers (3-10, default 3). Per device, in `localStorage.sc-paste-slots`.
 - **`Keep history across restarts`**: on by default, per device. Off keeps only pinned, Saved, and cloud or group entries across a restart (History keeping, section 4.2). Setting `keep_history` in `settings.json`.
 - **`Auto-save copied entries`**: on by default, per device. Tags each new capture Saved. Setting `autosave`.
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
-- **`Close to system tray`**: hide to the system tray on close instead of quitting. Setting `close_to_tray`.
-- **`Start minimized`**: launch hidden in the tray. Setting `start_minimized`.
-- **`In-app popup`**: master toggle (`notification`) plus checkboxes for the copy and paste notifications (`notif_copy`, `notif_paste`).
+- **`Detect secrets and keys automatically`**: on by default, synced. Keeps a copied key as a secret and names it by how it starts. Its list folds away while it is off. Setting `secret_formats` (section 4.3, `secret.rs`).
+- **`Close to system tray`**: hide to the system tray on close instead of quitting. On in a new install, off when unset. Setting `close_to_tray`.
+- **`Start minimized`**: launch hidden in the tray, except on the very first launch. On in a new install, off when unset. Setting `start_minimized`.
+- **`In-app popup`**: master switch (`notification`) plus one each for the copy and paste notifications (`notif_copy`, `notif_paste`).
 - **`Copy popup`** / **`Quick paste popup`** and their shortcut rows: the popup switches and the press-to-record shortcuts (`ShortcutRecorder.tsx`), all written through the `hotkeys_*` commands (section 4.7, `hotkeys.rs`).
-- **`Show sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
-- **`Encrypt history and notes on this PC`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
+- **`Layout`**, one for each popup: `tiles`, `preview`, `cards`, or for the copy popup also `compact`, per device. A saved choice that is no longer offered counts as the default. Settings `copy_popup_layout` (default `tiles`) and `paste_popup_layout` (default `cards`). The popup under the choice is the real one with made-up entries (`PopupLayoutRow.tsx`, section 5.6).
+- **`Keyboard controls`**: on by default, per device, for both popups. Off, keys only search and close, and the numbers on the entries are gone (section 5.6). Setting `popup_keys`.
+- **`Sync badges on cards`**: toggle for the per-entry cloud icon on cards. Setting `show_sync_badges`.
+- **`Encrypt history and notes`**: off by default, per device. Seals the text columns of `app.db` under a key in the OS keychain (section 7.1). Setting `encrypt_at_rest`, written by `storage_set_encrypt_at_rest` rather than `set_setting`, since the rows have to be rewritten with it.
 
 > Cloud-sync auth (login/logout), the connected-devices list and presence, sync status and the realtime/manual mode control live on the **Account screen** (`AccountScreen.tsx`), not here.
 
@@ -2487,26 +2544,54 @@ Among its settings (the screen is the full list):
 
 A dedicated sidebar screen (`screen === "groups"`) and the single home for sharing.
 
-- The left pane is the feed of the selected group. It uses the same preview components
+- The middle pane is the feed of the selected group. It uses the same preview components
   as the clipboard screen, with its own search, sort and tiles/list layout.
+- The feed is in the order items were shared into that group, and its days and date filter
+  follow the same time. An edit does not move an item; sharing it again does. Without a known
+  share time it uses when the item was copied, or when the note was edited.
 - Feed membership is server truth only:
   `entryShares["clipboard:{id}"].includes(group.id)`.
-- The right rail lists the user's groups with create and join forms, the
-  received-invite strip (accept/decline), and sent invites with revoke.
+- The left pane (`GroupList.tsx`) lists the user's groups, first those where another
+  member is online. Above them are a search over group and member names, and quick filters.
+  Three rows stay at the end, one open at a time: **Invites**, with the invites and join
+  requests to answer, which is gone when there are none; **Create a group**
+  (`NewGroup.tsx`); and **Join a group**. While a group is being made the list above folds
+  away and the column does not scroll, only the icons in the form do. The new group starts
+  without earlier items for new members, and its row then offers its code, its link and an
+  invite by email (`InviteRows.tsx`, shared with the right column) until it is closed.
+- The screen opens on the group opened last on this device, or on the one before it when
+  that is gone (`openedGroups` in `reads.ts`). A list that cannot be read yet does not
+  make it forget. Until a group was opened, the middle offers the groups to open
+  (`GroupsStart.tsx`), without the search bar and the right column. Without any group the
+  left pane is the whole screen: a line of text and the same rows.
+- Both side panes can be dragged wider and give way when the window is narrow, so that the
+  feed keeps `FEED_MIN`. Without room for all three, the right pane folds behind a top bar
+  button and opens over the feed. A narrow feed shows one column of cards, and its rows take
+  two lines.
 
-The selected group's header opens **Group settings**:
+The right pane (`GroupPanel.tsx`) holds the people and settings of the selected group. Its
+header (`GroupHead.tsx`) counts by type the items of the group that are on this device,
+whatever the feed is filtered to. Below it:
 
-- **Incoming** - auto-copy switch (`group_set_autocopy`).
-- **Outgoing** - auto-share master switch plus Content (clipboard / notes / both), Kinds,
-  and Labels selectors that build the `SendFilter` (`group_set_send_filter`). Off by
-  default, so nothing flows without an explicit choice; the header badge shows how many
-  rules are active.
-- **Members** - owner badge, `waiting for key` for members the owner has not wrapped a key
-  for yet, online dot, remove (owner only, which triggers the rekey). With signed sharing on,
-  a **Security code** button opens `MemberSecurity.tsx` under the row. It reads **Verified**
-  after a comparison and **Code changed** when there is something to confirm.
-- **Invite** - invite code with copy code / copy link, and invite by email.
-- **Leave** or **Delete** (armed two-click).
+- **People** - the owner's crown, `Waiting for the key` for members nobody has wrapped a key
+  for yet, and a dot while online. A person's menu has **Remove from group** (owner only, which
+  triggers the rekey). With signed sharing on it also has **Security code**, which opens
+  `MemberSecurity.tsx` under the row. The row reads **Verified** after a comparison and
+  **Security code changed** when there is something to confirm. More than six people get a
+  search.
+- **Invite** - the invite code with copy code and copy link, invite by email, and the invites
+  sent for this group that nobody answered yet, each with a button to withdraw it.
+- **Items** - **Copy new items in** (`group_set_autocopy`) and **Share new items out**, whose
+  rules (`ShareRules.tsx`: content, Types and Labels) build the `SendFilter` (`group_set_send_filter`). Both are
+  off by default, so nothing flows without an explicit choice. **Show removed items** is
+  for this device's view of the feed.
+- **New members** (owner only) - whether they can read earlier items, and whether any member
+  may let people in.
+- **This group** - **Delete** for the owner and **Leave** for anyone else. Both ask first and
+  can be undone for a moment.
+
+A button in its header opens the icon and color picker (owner only). The choice is a draft
+until **Save** sends it with `group_set_appearance`; **Cancel** and Escape drop it.
 
 It owns the live subscriptions `group:presence-changed` and `group:list-changed` (both
 re-read `groups_cached`, no network), `group:membership-changed`, `group:updated`, `group:key-received`, and the
@@ -2520,34 +2605,47 @@ you own.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
 
-#### Shortcuts Screen (`ShortcutsScreen.tsx`)
+#### Guide Screen (`GuideScreen.tsx`)
 
-Read-only reference page showing all keyboard shortcuts (the two popup shortcuts as the user set them, via `useHotkeys`), organized by section: Global Shortcuts, Paste Popup, Copy Popup, Clipboard Cards, Pin & Save, Labels, System Labels, Search & Filter.
+What the app can do, opened from the question mark in the sidebar, or from the Clipboard screen while it is empty. Two panes, as in Settings: the topics on the left (`SectionList` in `SettingsNav.tsx`), and the steps of the open one on the right, each with a picture, then a list of the smaller features (`more`). Everything it says is in `guide-screen/topics.tsx`. The popup shortcuts are drawn as the user set them (`useHotkeys`), and so are the keys of each popup (`popup_keys`) and what a click on a card does (`useCardClickAction`).
+
+The pictures are screenshots of the app with made-up data, `public/guide/<picture>-dark.webp` and `-light.webp`, 1280x680. They do not follow the app, so retake the ones that show a part you change.
 
 ### 5.6 Popups
 
+Each popup is split in two. `CopyPopup.tsx` and `PastePopup.tsx` hold the state, the keys and the window. `CopyPopupView.tsx` and `PastePopupView.tsx` only draw what they are given, in the layout picked, so Settings shows the same components as a preview. What both draw alike is in `popup-parts/`. The layout, and whether the keyboard controls are on, come with the event that opens a popup, read from `settings.json` in `hotkeys.rs`, so the first frame is already the right one.
+
 #### Copy Popup (`CopyPopup.tsx`)
 
-Shown after the copy shortcut (default Ctrl+Shift+C) near the cursor, unless the copy popup is off in Settings. Displays:
+Shown after the copy shortcut (default Ctrl+Shift+C) near the cursor, unless the copy popup is off in Settings. It shows:
 
-- Type badge (Image / Text / N Files).
-- Content preview (text truncated to 200 chars, image thumbnail, file names).
-- Pin and Delete action buttons.
-- Auto-dismisses on blur (`tauri://blur`), Esc key, or close button.
+- What was copied: its type and length, its text up to 200 characters, a picture or video, or a mask for a secret.
+- The labels and groups it is in.
+- Pin, Labels, Secret (text only), Share and Delete. Labels and Share open a list of chips in place of the preview, or under the bar in `compact`.
 
-Listens to `clipboard:copied` event from Rust.
+It listens to `clipboard:copied`. It measures itself once it has drawn, and a picture once it has loaded, then asks for that height in `present_copy_popup`, so it never changes size in view. A later change, such as an open list, goes through `resize_copy_popup`. It closes on blur (`tauri://blur`), Esc or its close button.
 
 #### Paste Popup (`PastePopup.tsx`)
 
-Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the paste popup is off in Settings. Displays:
+Shown on the paste shortcut (default Ctrl+Shift+V) near the cursor, unless the paste popup is off in Settings. It lists the recent or the pinned entries.
 
-- **Tabs**: Recent / Pinned.
-- **Numbered slots** (1-9, 0): Press number key to instantly paste that entry.
-- Arrow key navigation + Enter to paste selected.
-- Expandable file entries for multi-file items.
-- Dynamic resize via `invoke("resize_paste_popup", { width, height })`.
+Keys depend on where the keyboard is. The popup opens on the list, not in the search box:
 
-Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
+| Key | On the list | In the search box |
+| --- | --- | --- |
+| 1 to 9, then 0 | Pastes one of the first ten entries; with Alt, also removes it from Recent | Typed |
+| A letter | Goes to the search box and starts a search | Typed |
+| Space | Opens or closes the preview in `tiles` | Typed |
+| Up, Down | Moves the selection, by a row of three in `cards` | The same, and goes back to the list |
+| Left, Right | Moves the selection in `cards` | Moves the text cursor |
+| Enter | Pastes the selected entry; with Alt, also removes it from Recent | The same |
+| Tab | Switches between recent and pinned | The same |
+
+With `Keyboard controls` off in Settings, every letter and digit goes to the search box, Esc closes, and no other key in this table does anything. The same switch turns off the letter keys of the copy popup.
+
+Pointing at an entry selects it at once in `tiles` and `cards`, which put its buttons on the entry itself, and after a short rest in `preview`, where the way to the buttons leads over other entries.
+
+It listens to `paste-popup:entries`. Rust sizes the window before it shows, with `paste_popup_size`, for up to ten entries; more of them scroll. Searching does not change the size. The first entries are drawn before the popup shows and the rest right after, and an entry is drawn again only when it changes, as there can be 200. It closes on blur or Esc.
 
 ### 5.7 UI Components
 
@@ -2555,10 +2653,10 @@ Listens to `paste-popup:entries` event from Rust. Auto-dismisses on blur or Esc.
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Sidebar`           | Navigation (6 screens: clipboard, notes, groups, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state as the dot on the Groups button. The Groups button (`GroupStack`) piles the first three groups' tiles from `groups_cached`, each tilted and nudged by a hash of its id, re-read on `group:list-changed`, and shows a plus with none. Hover shows a card from `sync_get_status`, `sync_list_devices` (every device's `rtt_ms`, this one's included, timed by the server) and `sync_get_quota` (the last two reused for 60 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
 | `OfflineBar`        | Amber strip under the title bar, only while signed in and `sync:status-changed` says disconnected for more than 4 s. Shows `pending_count`; Retry calls `sync_reconnect` (restarts the socket, skipping the backoff); dismissed until the state changes. |
-| `StatusPill`        | "N text - M img - K files - X total" summary bar.                                                                                                                                         |
+| `StatusPill`        | How many items are in the list, after the filters and the search: by type, pinned, saved and in all. Drawn by `ClipboardScreen` with the list, so it is gone while an entry is open. |
 | `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). Share to group and Labels each open a side menu beside their row, on the left when the right has no room. A press or a scroll outside it closes it, and so does Escape. |
 | `SidePicker`        | What both side menus hold: a search box over a list with each active row highlighted. The box keeps the focus; Up, Down and Enter pick a row. For labels, a typed name that does not exist yet can be added, under the rules in `labelNames.ts`. |
-| `ToastNotification` | Timed notification with progress bar + optional action (Undo).                                                                                                                            |
+| `ToastNotification` | One timed message with an optional action, usually Undo. The action drains with the time that is left. |
 | `Notification`      | Small bottom-right toast showing "Copied" or "Pasted" with dynamic icon. Separate webview window.                                                                                         |
 | `TooltipPortal`     | CSS-driven tooltips via `data-tooltip` attributes.                                                                                                                                        |
 | `WindowControls`    | Frameless window buttons (minimize, maximize/restore, close).                                                                                                                             |
@@ -2768,11 +2866,10 @@ image or received-files folder is deleted once the write dropping its row has la
 | Note attachments   | `{app_data}/note-attachments/{images,files}/` | Raw bytes of images/files pasted, dropped, or attached in a note | On attach (`save_note_image`/`save_note_file`) | Via asset protocol |
 | Settings           | `{app_data}/settings.json`             | JSON object `{ key: value }`                                     | On `set_setting`         | On startup         |
 | Window geometry    | `{app_data}/window-state.json`         | `{ x, y, width, height, maximized }`                             | On every move/resize     | On startup         |
-| App log            | `{app_data}/logs/app.log` (+ `.1`, `.2`) | One line per record: UTC time, level, target, message (section 4.8) | On every record         | Never              |
+| App log            | `{app_data}/logs/app.log` (+ `.1`, `.2`), or the folder chosen in Settings | One line per record: UTC time, level, target, message (section 4.8) | On every record         | Never              |
 | Theme preference   | `localStorage.sc-theme`                | `"dark"` or `"light"`                                            | On toggle                | On mount           |
 | Layout preference  | `localStorage.sc-layout`               | `"tiles"` or `"list"`                                            | On change                | On mount           |
 | Sort preference    | `localStorage.sc-sort`                 | `"newest"` / `"oldest"` / `"a-z"` / `"z-a"` / `"type"`           | On change                | On mount           |
-| Paste slot count   | `localStorage.sc-paste-slots`          | `"3"` - `"10"`                                                   | On change                | On popup show      |
 | Label names        | `localStorage.sc-labels`               | JSON string array                                                | On label edits           | On mount           |
 | Label colors       | `localStorage.sc-label-colors`         | JSON object (`label -> LOOK_COLORS key`, or a palette index from before) | On color change | On render |
 | Label icons        | `localStorage.sc-label-icons`          | JSON object (`label -> LOOK_ICONS key` or `dot`); unset shows `tag` | On icon change           | On render          |
@@ -2810,7 +2907,7 @@ is left alone. After that, `{app_data}` holds exactly:
 | `thumbs/` | Card-sized copies of those images. Safe to delete; made again on demand |
 | `received-files/` | Files extracted from synced file entries |
 | `note-attachments/` | Images and files attached to notes |
-| `logs/` | `app.log` and up to two rotated copies (section 4.8) |
+| `logs/` | `app.log` and up to two rotated copies (section 4.8), unless the user chose another log folder |
 | `settings.json` | App preferences |
 | `window-state.json` | Main window geometry |
 
@@ -2819,9 +2916,60 @@ the server has not had yet, and the id map holds the markers that keep items del
 while signed out off this device; without them those items come back. Losing the sync
 state causes a full re-pull from the server on the next startup.
 
-### 7.3 `{app_data}` location and the identifier-rename migration
+### 7.3 Where `{app_data}` is
 
-Tauri resolves `{app_data}` from the bundle `identifier` in `tauri.conf.json`: on Windows `%APPDATA%\<identifier>\`, on macOS `~/Library/Application Support/<identifier>/`, on Linux `~/.local/share/<identifier>/`. The identifier is `io.github.notrover.orange-copy-paste`.
+`{app_data}` is the data folder in use. It is the standard folder unless the user chose another one in Settings. Tauri resolves the standard folder from the bundle `identifier` in `tauri.conf.json`: on Windows `%APPDATA%\<identifier>\`, on macOS `~/Library/Application Support/<identifier>/`, on Linux `~/.local/share/<identifier>/`. The identifier is `io.github.notrover.orange-copy-paste`.
+
+**Ask `folders::data_dir`, never tauri.** `folders.rs` knows both folders from the first
+lines of `run()`. Tauri's `app_data_dir()` is always the standard folder, so a file saved
+there is lost to a user who moved their data. The webview may load files only from the
+standard folder (`assetProtocol` in `tauri.conf.json`), so `allow_media` adds the three
+media folders of another one at startup.
+
+**`folders.json`** stays in the standard folder, and is there only while something in it
+differs from the standard:
+
+| Key | What |
+| --- | --- |
+| `data` | The data folder, when it is not the standard one |
+| `logs` | The log folder, when it is not `{app_data}/logs` |
+| `next` | A move the next start finishes: `{ data, take }`. `take` uses the data that is there |
+| `leftovers` | Old copies still to delete |
+
+If the file is there and cannot be read, the app shows the startup error and does not
+open. Opening would show an empty app beside the user's data.
+
+**Moving the data.** The database is open while the app runs, so a move has two steps:
+
+1. `folders_move_data` copies `images`, `thumbs`, `received-files` and
+   `note-attachments`, writes `next`, and restarts.
+2. `folders::settle` runs at that start, once no other copy of the app runs and before
+   anything is opened. It copies what is missing or has changed, deletes what is no longer
+   in the old folder, runs `PRAGMA quick_check` on the copied database, and only then
+   writes `data`.
+
+Until `data` is written the old folder is in use and unchanged. A move that fails deletes
+its half-made copy and is not tried again. Either way a notification says how it went, and
+the window opens even with Start minimized on. Once the database has opened from the new
+folder, `clear_leftovers` flushes each new file to the drive and deletes the old copy. It
+deletes only names the app makes (`ours`), so a user's own file in the folder stays.
+
+Rows name the folder their image or received file was saved in. Loading the history
+rewrites those paths to the folder in use (`externalize_images`).
+
+**Which folders are allowed.** A picked folder that is empty, or already holds the app's
+data, is used itself. In any other, the app makes `Orange Copy Paste`. `vet_data` refuses:
+
+- a folder inside the data or log folder in use, or inside the installation folder
+- a folder the app cannot write to, or a drive without the space
+- on Windows, a network folder, where SQLite's write-ahead log is not safe
+
+**A folder that is not there**, such as on a drive that is not connected: the app waits
+10 seconds, then asks whether to try again. On No it offers the standard folder, which
+clears `data`, or closes. A missing log folder falls back to `{app_data}/logs` for that
+run.
+
+#### The identifier-rename migration
 
 **Temporary migration.** The identifier was `com.spect.orange-copy-paste` up to v0.3.7;
 v0.3.8 renamed it.
@@ -2860,6 +3008,42 @@ rename alone would point a renamed build at an empty folder and an empty profile
 the user's history, notes, settings and on-screen preferences would look wiped. The
 old files would be orphaned, not gone.
 
+### 7.4 The Windows installer's window
+
+The installer is tauri's NSIS one, with the app's own window in front of its pages. There
+is no second program: the app draws that window too (`src-tauri/src/setup/`).
+
+1. Before the first page, `ShowSetupWindow` in `windows/installer-hooks.nsh` unpacks the
+   app to the installer's temporary folder and runs it with `--setup-window <installer>`.
+2. The window asks for the three folders. The checks are the ones Settings uses
+   (`folders::before_install`). On a PC that has the app or its data already, those folders
+   are shown but not asked for. Settings moves them.
+3. On Install, the window runs the same installer again with `/S /D=<folder>`. That closes
+   the app if it is open, copies the files, and makes the shortcuts and registry entries.
+   The button fills as the program file grows.
+4. The window writes `folders.json`, checks for WebView2, and offers the desktop shortcut
+   and Run on startup.
+5. It exits with 0, and the first installer quits without showing a page.
+
+**If the window cannot be used**, it exits with another code and the standard NSIS pages
+show instead. That happens when Direct2D fails, when a screen reader runs and in high
+contrast mode, because a window drawn by hand has no controls to read aloud or recolor.
+
+**In-app updates never open it.** The updater passes `/P`, which the hook lets through, and
+NSIS updates in place as before. The same goes for a silent install (`/S`).
+
+**Run on startup.** The app turns it on at its first launch. When the user turned it off in
+the window, `no-run-on-startup` in the data folder tells that launch not to
+(`first_launch::runs_on_startup`), and is deleted there.
+
+**Uninstalling.** "Delete the application data" deletes the standard folder. For the folders
+a user chose, the uninstaller first runs the app with `--remove-data`, which deletes only
+what the app made.
+
+**Why Direct2D and not a page:** the app's pages need WebView2, which may be missing while
+it installs. **Why a second, silent run:** it is the install that updates already rely on, so
+there is one path to keep working.
+
 ---
 
 ## 8. Tauri Configuration & Permissions
@@ -2886,9 +3070,9 @@ On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so
 | Window       | Size    | Properties                                                                                              |
 | ------------ | ------- | ------------------------------------------------------------------------------------------------------- |
 | main         | 920x560 | Resizable (min 640x440), frameless, initially hidden (shown by window-state restore), dark bg `#0e0e0e` |
-| splash       | 340x76  | Frameless, transparent, no shadow, always-on-top, skip taskbar, not focusable, initially hidden (`tauri.conf.json`) |
-| copy-popup   | 340x260 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
-| paste-popup  | 360x540 | Same as copy-popup                                                                                      |
+| splash       | 320x122 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not focusable, initially hidden (`tauri.conf.json`) |
+| copy-popup   | Section 5.6 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
+| paste-popup  | Section 5.6 | Same as copy-popup                                                                                      |
 | notification | 320x104 | Same as copy-popup, plus `ignore_cursor_events`, positioned at bottom-right of screen                   |
 
 ### 8.2 Permissions (capabilities/default.json)

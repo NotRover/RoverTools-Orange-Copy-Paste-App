@@ -457,8 +457,9 @@ static STARTUP_DONE: AtomicBool = AtomicBool::new(false);
 /// main-thread panic before [`startup_done`]; every other panic passes through
 /// to the hook it replaced.
 ///
-/// `app_data` is resolved by hand from the identifier, the same way tauri's
-/// `app_data_dir` does, because there is no `AppHandle` yet.
+/// The log folder comes from [`crate::folders`]. When that is what failed, it is
+/// resolved by hand from the identifier, the way tauri's `app_data_dir` does,
+/// because there is no `AppHandle` yet.
 pub fn install_startup_report(identifier: &str) {
     let app_data = dirs::data_dir().map(|d| d.join(identifier));
     let default_hook = std::panic::take_hook();
@@ -478,9 +479,10 @@ pub fn install_startup_report(identifier: &str) {
             .location()
             .map(|l| format!("{}:{}", l.file(), l.line()))
             .unwrap_or_else(|| "unknown".into());
-        let log_path = app_data.as_ref().map(|dir| {
-            crate::logging::attach_file(dir);
-            crate::logging::dir(dir).join(crate::logging::LOG_FILE)
+        let standard = || app_data.as_ref().map(|dir| dir.join(crate::logging::LOG_DIR));
+        let log_path = crate::folders::logs_dir().or_else(standard).map(|dir| {
+            crate::logging::attach_file(&dir);
+            dir.join(crate::logging::LOG_FILE)
         });
         note(
             "startup failed",
@@ -545,6 +547,10 @@ pub fn health_trouble() -> Option<Trouble> {
 /// bad state precisely so this would be safe.
 #[tauri::command]
 pub async fn health_restart_app(app: tauri::AppHandle) {
+    restart(app).await;
+}
+
+pub(crate) async fn restart(app: tauri::AppHandle) {
     // A restart carries its own exit code and the runtime ignores an objection
     // to it, so the sync and rotation drains run here, before the restart is
     // asked for.

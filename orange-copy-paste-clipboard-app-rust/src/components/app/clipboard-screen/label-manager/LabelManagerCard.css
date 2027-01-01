@@ -1,385 +1,217 @@
-/* ── Label Manager Card ──────────────────────────────────────────────── */
+/* ── Labels card ─────────────────────────────────────────────────────── */
+/* Its surface is in design/floating.css. Its head, headings and rows are in
+   design/panel.css. */
 
 .gm-card {
   position: absolute;
-  top: 0;
-  right: calc(100% + 6px);
-  width: 250px;
-  display: flex;
-  flex-direction: column;
-  padding: 10px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: var(--shadow, 0 4px 12px rgba(0, 0, 0, 0.15));
+  top: calc(100% + 6px);
+  right: 0;
+  width: 312px;
   z-index: 100;
-  animation: gm-slide-in 0.12s ease-out;
-  overflow-x: hidden;
+  /* A small window is shorter than the card. Then the list or the icons scroll, and it
+     ends above the item count in the corner. */
+  max-height: calc(100vh - 88px);
 }
 
-@keyframes gm-slide-in {
-  from {
-    opacity: 0;
-    transform: translateX(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
+.gm-card.ui-float-tile {
+  padding: 8px 12px 12px;
 }
 
-/* Header */
-
-.gm-header {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  padding: 0 2px 6px;
-  color: var(--text-muted);
+.gm-card > * {
+  flex-shrink: 0;
 }
 
-.gm-title {
-  font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-}
-
-.gm-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 14px;
-  height: 14px;
-  padding: 2px 4px;
-  font-size: 9px;
-  font-weight: 700;
-  border-radius: 99px;
-  background: var(--bg);
-  color: var(--text-secondary);
-  line-height: 1;
+.gm-close {
   margin-left: auto;
 }
 
-/* Label list */
+.gm-card > .ui-panel-heading {
+  margin-bottom: 4px;
+}
 
-.gm-label-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  max-height: 200px;
+/* ── The labels a person made, in their own colors ── */
+
+.gm-card > .gm-list {
+  display: grid;
+  flex-shrink: 1;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  min-height: 48px;
+  /* Half of the fifth line shows, so it is clear that there are more. */
+  max-height: 236px;
+  border-radius: var(--radius-xlarge);
   overflow: hidden auto;
 }
 
-/* Label row (system only) */
+.gm-list ~ .ui-panel-heading {
+  margin-top: 8px;
+}
 
-.gm-label-row {
+.gm-tile {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  height: 48px;
+  padding: 0 11px;
+  border: none;
+  outline: none;
+  border-radius: var(--radius-xlarge);
+  background: color-mix(in srgb, var(--hue) 16%, transparent);
+  color: var(--text);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--speed-fast) ease;
+}
+
+.gm-tile:hover {
+  background: color-mix(in srgb, var(--hue) 26%, transparent);
+}
+
+.gm-tile:focus-visible {
+  box-shadow: inset var(--focus-ring);
+}
+
+.gm-tile > span {
+  min-width: 0;
+}
+
+.gm-tile b,
+.gm-tile small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gm-tile b {
+  font-size: var(--font-large);
+  font-weight: var(--weight-strong);
+}
+
+.gm-tile small {
+  color: var(--text-secondary);
+  font-size: var(--font-note);
+  font-variant-numeric: tabular-nums;
+}
+
+.gm-tile--new {
+  background: var(--fill);
+}
+
+.gm-tile--new:hover {
+  background: var(--fill-hover);
+}
+
+.gm-tile--new > svg {
+  color: var(--text-secondary);
+}
+
+/* The only one there is, or under a list that scrolls. */
+.gm-tile--new:only-child {
+  grid-column: 1 / -1;
+}
+
+.gm-list + .gm-tile--new {
+  justify-content: center;
+  height: var(--control-large);
+  margin-top: 6px;
+}
+
+/* ── One label, or a new one ── */
+
+.gm-card > .gm-edit {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 1;
+  gap: 10px;
+  min-height: 0;
+}
+
+.gm-edit > * {
+  flex-shrink: 0;
+}
+
+.gm-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gm-head b {
+  flex: 1;
+}
+
+.gm-back {
+  transform: rotate(180deg);
+}
+
+.gm-name {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 5px 8px;
-  border-radius: 6px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  width: 100%;
-  min-width: 0;
-  user-select: none;
 }
 
-.gm-label-row--system {
-  opacity: 0.75;
-  cursor: default;
-}
-
-/* Row name (system pinned) */
-
-.gm-row-name {
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.15px;
+.gm-name > :last-child {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-  color: var(--text-secondary);
 }
 
-/* Chip list (flex-wrap grid matching CardMenu) */
-
-.gm-chip-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 5px 0 3px;
-  justify-content: flex-start;
-}
-
-/* Chip pill */
-
-.gm-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 7px 3px 5px;
-  border: 1.5px solid transparent;
-  border-radius: var(--radius-xs);
-  background: var(--surface-hover);
-  font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.2px;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  user-select: none;
-  transition:
-    filter 0.1s ease,
-    border-color 0.12s ease;
-}
-
-.gm-chip:hover {
-  filter: brightness(1.08);
-}
-/* 
-.gm-chip--selected {
-  border-color: currentColor;
-} */
-
-/* Chip name */
-
-.gm-chip-name {
-  max-width: 80px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1;
-}
-
-/* Color picker */
-
-.gm-label-icon--pinned {
-  display: inline-flex;
-  align-items: center;
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.gm-label-icon--secret {
-  display: inline-flex;
-  align-items: center;
-  color: #d99a1e;
-  flex-shrink: 0;
-}
-
-[data-theme="light"] .gm-label-icon--secret {
-  color: #a86f05;
-}
-
-.gm-label-icon--saved {
-  display: inline-flex;
-  align-items: center;
-  color: #22c55e;
-  flex-shrink: 0;
-}
-
-.gm-label-badge {
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.3px;
-  text-transform: uppercase;
-  color: var(--text-secondary);
-  background: var(--bg);
-  border-radius: var(--radius-xs);
-  padding: 1px 5px;
-  flex-shrink: 0;
-}
-
-.gm-row-count {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--text-muted);
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-.gm-chip-count {
-  font-size: 9px;
-  font-weight: 700;
-  color: var(--text-muted);
-  opacity: 0.65;
-  margin-left: 1px;
-}
-
-/* ── Detail panel (selected label editing) ───────────────────────── */
-
-.gm-detail-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 2px 0;
-}
-
-.gm-detail-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.gm-detail-label {
-  flex: 1;
-  min-width: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.gm-detail-delete {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border: none;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease;
-}
-
-.gm-detail-delete:hover {
-  background: var(--danger-dim);
+.gm-error {
+  margin-top: -4px;
   color: var(--danger);
+  font-size: var(--font-note);
+  font-weight: var(--weight-medium);
 }
 
-.gm-look .group-look {
-  padding: 2px 2px 0;
-  border-bottom: none;
+/* Two lines of twelve. */
+.gm-edit .group-look-colors {
+  grid-template-columns: repeat(12, 18px);
+  gap: 7px 0;
 }
 
-/* About 150 icons would make the card taller than the window, so they sit
-   close together and scroll here: up and down only. overflow-y alone turns
-   sideways scrolling on too, which the scrollbar's width and the tooltips
-   then use. */
-.gm-look .group-look-icons {
-  /* Fixed-size cells spread to both edges, so rows end flush on the right. */
-  grid-template-columns: repeat(auto-fill, 28px);
-  justify-content: space-between;
-  gap: 2px 0;
-  max-height: 176px;
-  overflow-x: hidden;
-  overflow-y: auto;
+.gm-edit .group-look-swatch {
+  width: 18px;
+  height: 18px;
+  font-size: var(--font-regular);
+}
+
+/* It lies on a card, so a shade off it. */
+.gm-edit .ui-search {
+  background: var(--fill);
+}
+
+/* The icons are what gives way in a low window, and what scrolls. */
+.gm-edit > .group-look-found {
+  flex: 0 1 236px;
+  gap: 6px;
+  min-height: 90px;
+}
+
+.gm-edit .group-look-found > :first-child:not(:last-child) {
+  flex-shrink: 0;
+}
+
+.gm-edit .group-look-icons {
+  flex: 1;
+  grid-template-columns: repeat(auto-fill, minmax(32px, 1fr));
+  gap: 2px;
+  align-content: start;
+  overflow: hidden auto;
   scrollbar-gutter: stable;
 }
 
-.gm-look .group-look-icon {
-  width: 28px;
-  height: 28px;
-  border-radius: 7px;
-  font-size: 17px;
+.gm-edit .group-look-icon {
+  height: 32px;
+  font-size: var(--font-heading);
 }
 
-.gm-look .group-look-colors {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, 22px);
-  justify-content: space-between;
-  /* At least 7px apart: fewer fit per row, and the rows still reach both edges. */
-  gap: 9px 7px;
-}
-
-/* Divider */
-
-.gm-divider {
-  height: 1px;
-  background: var(--border);
-  margin: 6px 0;
-}
-
-/* Add label row */
-
-.gm-add-row {
+.gm-foot {
   display: flex;
-  gap: 4px;
+  gap: 6px;
 }
 
-.gm-add-input {
+.gm-foot > [type="submit"] {
   flex: 1;
-  min-width: 0;
-  padding: 5px 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface-hover);
-  color: var(--text);
-  font-size: 11.5px;
-  font-family: inherit;
-  outline: none;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.gm-add-input::placeholder {
-  color: var(--text-muted);
-}
-
-.gm-add-input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-dim);
-}
-
-.gm-add-input--error {
-  border-color: var(--danger);
-}
-
-.gm-add-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  height: 28px;
-  padding: 0 8px;
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 600;
-  font-family: inherit;
-  letter-spacing: 0.3px;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    background 0.12s ease,
-    color 0.12s ease,
-    border-color 0.12s ease;
-}
-
-.gm-add-btn:hover:not(:disabled) {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-
-.gm-add-btn:disabled {
-  opacity: 0.4;
-  cursor: default;
-}
-
-/* Error text */
-
-.gm-error {
-  font-size: 10px;
-  font-weight: 500;
-  color: var(--danger);
-  padding: 2px 4px 0;
 }

@@ -1,28 +1,41 @@
 import React from "react";
 import { UserAvatar } from "../../../UserAvatar";
+import { CardChip } from "../../../entry-types/EntryTypePill";
 import type { EntryOwner } from "../../../../hooks/useEntryOwners";
+import { personHue } from "../../../../looks";
+import "../../groups-screen/memberFaces.css";
 import "./OwnerChip.css";
 
 /**
- * Who sent an entry that came from someone else.
+ * Who an item in a group came from, with their picture in their own color.
  *
- * Shown only on entries that arrived through a group. Your own items carry no
- * chip at all: everything on these screens is yours by default, so a badge on
- * every row would say nothing and a badge on some rows says exactly the thing
- * that was missing - this one is not yours.
+ * On the clipboard and notes screens only an item from someone else has it:
+ * everything there is yours by default. In a group every item has it, and `mine`
+ * says "You".
  */
-const OwnerChip: React.FC<{ owner: EntryOwner }> = ({ owner }) => {
-  const name = owner.display_name?.trim() || "A member";
+const OwnerChip: React.FC<{
+  /** Null for a member who has left. */
+  owner: EntryOwner | null;
+  mine?: boolean;
+  /** See `CardChip`. */
+  opens?: boolean;
+}> = ({ owner, mine, opens }) => {
+  const known = owner?.display_name?.trim() ?? "";
+  const name = mine ? "You" : known || "A member";
   return (
-    <span className="card-owner-chip" data-tooltip={`Shared by ${name}`}>
-      <UserAvatar
-        className="card-owner-avatar"
-        url={owner.avatar_url}
-        label={owner.display_name?.trim() || ""}
-        glyphSize={9}
-      />
+    <CardChip
+      className={`card-owner-chip${mine ? " card-owner-chip--mine" : ""}`}
+      opens={opens}
+      tooltip={mine ? "You shared this" : `Shared by ${name}`}
+    >
+      <span
+        className="mf-face"
+        style={{ "--group-hue": personHue(owner?.user_id ?? "") } as React.CSSProperties}
+      >
+        <UserAvatar className="mf-pic" url={owner?.avatar_url} label={known} glyphSize="small" />
+      </span>
       <span className="card-owner-name">{name}</span>
-    </span>
+    </CardChip>
   );
 };
 

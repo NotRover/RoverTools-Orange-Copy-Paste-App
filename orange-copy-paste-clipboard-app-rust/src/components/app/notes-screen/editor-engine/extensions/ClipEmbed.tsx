@@ -34,7 +34,7 @@ export const ClipChip: React.FC<{
       onMouseEnter={onMouseEnter}
       onMouseLeave={onMouseLeave}
     >
-      <KindIcon kind={kind} size={11} />
+      <KindIcon kind={kind} size="small" />
       <span className="ee-chip-label">{entryTitle(entry, 48)}</span>
     </span>
   );
@@ -59,7 +59,7 @@ const ClipEmbedView: React.FC<NodeViewProps> = ({ node }) => {
           <AttachmentCard
             kind={entryKind(entry)}
             title={entryTitle(entry)}
-            meta={entryMeta(entry)}
+            {...entryMeta(entry)}
             actions={[copyAction(() => copy(entry.id), copied === entry.id)]}
           >
             <EntryBody entry={entry} />

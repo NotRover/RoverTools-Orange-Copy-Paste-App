@@ -1,20 +1,51 @@
 import React from "react";
-import { IconSearch, IconX } from "@tabler/icons-react";
+import { SearchField } from "../../../design/Fields";
+import type { IconSize } from "../../../materialIcon";
 
 export interface SettingsSection {
   /** The section element's id. */
   id: string;
   label: string;
-  /** Tabler icon or one of the app's own; both take `size`. */
-  Icon: React.ComponentType<{ size?: number }>;
+  Icon: React.ComponentType<{ size?: IconSize }>;
 }
 
+/** The names of the pages, one of them open. Settings and the guide have one. */
+export const SectionList: React.FC<{
+  sections: SettingsSection[];
+  /** None, while a search shows several. */
+  active?: string;
+  marked?: string[];
+  onSelect: (id: string) => void;
+}> = ({ sections, active, marked = [], onSelect }) => (
+  <div className="set-nav-list">
+    {sections.map(({ id, label, Icon }) => (
+      <button
+        key={id}
+        type="button"
+        className={`set-nav-item${active === id ? " active" : ""}`}
+        onClick={() => onSelect(id)}
+        aria-current={active === id ? "page" : undefined}
+      >
+        <Icon size="xlarge" />
+        {label}
+        {marked.includes(id) && (
+          <span
+            className="set-nav-mark"
+            data-tooltip="Holds a setting changed from the default"
+            data-tooltip-pos="right"
+          >
+            *
+          </span>
+        )}
+      </button>
+    ))}
+  </div>
+);
+
 /**
- * The table of contents and search box beside the Settings content. One
- * entry per section; the one under the top of the view is lit, and picking
- * one scrolls to it. Typing a query filters the content to the rows that
- * match, and the list dims until the query is cleared. An entry whose
- * section holds a changed setting carries a small mark.
+ * The left side of Settings: a search box, and one entry per section. Picking
+ * one shows its page. While a search is on, no entry is lit; picking one ends
+ * the search. An entry whose section holds a changed setting has a small mark.
  */
 const SettingsNav: React.FC<{
   sections: SettingsSection[];
@@ -28,56 +59,21 @@ const SettingsNav: React.FC<{
   const searching = query.trim().length > 0;
   return (
     <nav className="set-nav" aria-label="Settings sections">
-      <label className="set-nav-search">
-        <IconSearch size={13} />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Escape") onQuery("");
-          }}
-          placeholder="Search settings"
-          spellCheck={false}
-          aria-label="Search settings"
-        />
-        {searching && (
-          <button
-            type="button"
-            className="set-nav-clear"
-            onClick={() => onQuery("")}
-            aria-label="Clear search"
-          >
-            <IconX size={12} />
-          </button>
-        )}
-      </label>
-      <div className={`set-nav-list${searching ? " set-nav-list--dim" : ""}`}>
-        {sections.map(({ id, label, Icon }) => (
-          <button
-            key={id}
-            type="button"
-            className={`set-nav-item${!searching && active === id ? " active" : ""}`}
-            onClick={() => {
-              onQuery("");
-              onSelect(id);
-            }}
-            aria-current={!searching && active === id ? "location" : undefined}
-          >
-            <Icon size={14} />
-            {label}
-            {marked.includes(id) && (
-              <span
-                className="set-nav-mark"
-                data-tooltip="Holds a setting changed from the default"
-                data-tooltip-pos="right"
-              >
-                *
-              </span>
-            )}
-          </button>
-        ))}
-      </div>
+      <SearchField
+        size="xlarge"
+        placeholder="Search settings"
+        value={query}
+        onChange={onQuery}
+      />
+      <SectionList
+        sections={sections}
+        active={searching ? undefined : active}
+        marked={marked}
+        onSelect={(id) => {
+          onQuery("");
+          onSelect(id);
+        }}
+      />
     </nav>
   );
 };

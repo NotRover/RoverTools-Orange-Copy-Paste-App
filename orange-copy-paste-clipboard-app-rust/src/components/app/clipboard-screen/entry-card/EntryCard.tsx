@@ -12,12 +12,14 @@ import {
   truncateText,
   deriveDisplayKind,
   htmlFragment,
-  imageDisplayName,
+  imageTitle,
   thumbSrc,
 } from "../../../../types";
-import { ImageIcon, FileIcon } from "../../../entry-types/EntryTypePill";
 import CardMenu from "../../card-menu/CardMenu";
-import { CheckIcon } from "../../../icons";
+import { CardTrashIcon } from "../../../cardIcons";
+import { IconButton } from "../../../../design/Button";
+import { CheckMark } from "../../../../design/Fields";
+import { FileRows, TextContent } from "./CardContent";
 import ChipBar from "./ChipBar";
 import { SecretContent, SecretTitle } from "../../../entry-types/SecretContent";
 import { sanitizeHtml } from "../sanitize-html";
@@ -295,6 +297,14 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
   const visibleImageThumbs = imageFiles.slice(0, 3);
 
   const displayKind = deriveDisplayKind(entry);
+  const isPresentFile =
+    entry.type === "file" && !isMulti && !!firstFile && !missingFiles.has(firstFile);
+  const isImageFileCard = isPresentFile && isImageFile(firstFile);
+  // The picture says what it is, so the names get one line in the chin under it.
+  const filesAreShown =
+    isImageFileCard ||
+    (isPresentFile && isVideoFile(firstFile)) ||
+    (isMulti && files.every((f) => isImageFile(f) && !missingFiles.has(f)));
   const cardClasses = [
     "entry-card",
     copied && "entry-card--copied",
@@ -321,17 +331,13 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
       }}
     >
       {/* Selection checkbox overlay */}
-      {isSelecting && (
-        <div className="entry-card-checkbox">
-          <CheckIcon size={10} strokeWidth={3} />
-        </div>
-      )}
+      {isSelecting && <CheckMark className="card-check" checked={!!isSelected} />}
       {/*  Media preview (image/video)  */}
       {entry.type === "image" && (
         <div className="card-media">
           <img
             src={thumbSrc(entry, convertFileSrc)}
-            alt="Copied image"
+            alt={imageTitle(entry)}
             className="card-media-img"
             decoding="async"
             style={imageStyle(imageSize)}
@@ -372,11 +378,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
           </div>
         )}
       {/* Single image file */}
-      {entry.type === "file" &&
-        !isMulti &&
-        firstFile &&
-        isImageFile(firstFile) &&
-        !missingFiles.has(firstFile) && (
+      {isImageFileCard && (
           <div className="card-media">
             {/* Undefined while the small copy is being made: loading the
                 original in the meantime would undo the point of it. */}
@@ -392,11 +394,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
           </div>
         )}
       {/* Single video file */}
-      {entry.type === "file" &&
-        !isMulti &&
-        firstFile &&
-        isVideoFile(firstFile) &&
-        !missingFiles.has(firstFile) && (
+      {isPresentFile && isVideoFile(firstFile) && (
           <div className="card-media">
             <VideoPlayer src={firstFileUrl} className="card-media-img" />
           </div>
@@ -404,11 +402,6 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
 
       {/*  Card body  */}
       <div className="card-body">
-        {entry.type === "image" && (
-          <p className="card-text card-text--image-name">
-            {imageDisplayName(entry)}
-          </p>
-        )}
         {entry.secret && (
           <>
             <SecretTitle
@@ -426,9 +419,7 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
           </>
         )}
         {entry.type === "text" && !entry.secret && (
-          <p className="card-text">
-            {previewFor(entry.content, searchQuery)}
-          </p>
+          <TextContent text={entry.content} shown={previewFor(entry.content, searchQuery)} />
         )}
         {entry.type === "html" && !entry.secret && (
           <div
@@ -437,71 +428,12 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
             dangerouslySetInnerHTML={{ __html: sanitizedHtml }}
           />
         )}
-        {entry.type === "file" && !isMulti && (
-          <p
-            className={`card-text card-text--file${firstFile && missingFiles.has(firstFile) ? " card-text--missing" : ""}`}
-          >
-            <span
-              {...(firstFile && missingFiles.has(firstFile)
-                ? {
-                    "data-tooltip": "File no longer exists on disk",
-                    "data-tooltip-pos": "above",
-                  }
-                : {})}
-            >
-              {firstFile ? fileNameFromPath(firstFile) : "[File]"}
-            </span>
-            {firstFile && missingFiles.has(firstFile) && (
-              <span
-                className="card-missing-hint"
-                data-tooltip="File no longer exists on disk"
-              >
-                missing
-              </span>
-            )}
-          </p>
+        {filesAreShown ? (
+          <p className="card-text card-text--file-names">{files.map(fileNameFromPath).join(", ")}</p>
+        ) : (
+          entry.type === "file" && <FileRows paths={files} missing={missingFiles} />
         )}
-        {entry.type === "file" && isMulti && (
-          <div className="card-file-preview">
-            {files.slice(0, 3).map((f) => {
-              const name = fileNameFromPath(f);
-              const isImg = isImageFile(f);
-              return (
-                <span
-                  key={f}
-                  className={`card-file-preview-item${missingFiles.has(f) ? " card-file-preview-item--missing" : ""}`}
-                >
-                  {isImg ? ImageIcon : FileIcon}
-                  <span
-                    className="card-file-preview-name"
-                    {...(missingFiles.has(f)
-                      ? {
-                          "data-tooltip": "File no longer exists on disk",
-                          "data-tooltip-pos": "above",
-                        }
-                      : {})}
-                  >
-                    {name}
-                  </span>
-                  {missingFiles.has(f) && (
-                    <span
-                      className="card-missing-hint"
-                      data-tooltip="File missing"
-                    >
-                      missing
-                    </span>
-                  )}
-                </span>
-              );
-            })}
-            {files.length > 3 && (
-              <span className="card-file-preview-more">
-                +{files.length - 3} more
-              </span>
-            )}
-          </div>
-        )}
-        {/* Footer: type chip + pinned chip + timestamp */}
+        {/* Footer: chips, states and age */}
         <ChipBar
           entry={entry}
           syncState={syncState}
@@ -521,6 +453,22 @@ const EntryCardImpl: React.FC<EntryCardProps> = ({
           owner={owner}
         />
       </div>
+
+      {!isSelecting && (
+        <IconButton
+          kind="danger"
+          label="Delete"
+          className="card-delete"
+          onClick={(e) => {
+            e.stopPropagation();
+            onDelete(entry.id);
+          }}
+          onDoubleClick={(e) => e.stopPropagation()}
+          data-tooltip-pos="left"
+        >
+          <CardTrashIcon />
+        </IconButton>
+      )}
 
       {/* Right-click context menu */}
       <CardMenu
