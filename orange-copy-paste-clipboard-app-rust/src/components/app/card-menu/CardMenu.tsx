@@ -18,13 +18,9 @@ import {
   EditIcon,
   ShareIcon,
 } from "../../icons";
-import { MemberFaces } from "../groups-screen/MemberFaces";
-import { GroupAvatar } from "../groups-screen/GroupAvatar";
 import { useGroupPeople } from "../../../hooks/useGroupPeople";
-import { labelNameProblem } from "../../../labelNames";
-import { SidePicker } from "./SidePicker";
+import { CLOUD_PROBLEM, GroupPicker, LabelPicker, shareProblem } from "./ItemPickers";
 import "./CardMenu.css";
-import { LabelIcon } from "../../LabelIcon";
 
 interface CardMenuProps {
   open: boolean;
@@ -206,12 +202,8 @@ const CardMenu: React.FC<CardMenuProps> = ({
   // The row stays on the menu when sharing is unavailable: hiding it made the
   // feature look absent rather than switched off, so it shows the reason.
   const showShare = !!onToggleGroup;
-  const shareBlocked = !signedIn
-    ? "Sign in on the Account screen to share"
-    : groups.length === 0
-      ? "Create a group on the Groups screen first"
-      : null;
-  const cloudBlocked = signedIn ? null : "Sign in on the Account screen to sync";
+  const shareBlocked = shareProblem(signedIn, groups);
+  const cloudBlocked = signedIn ? null : CLOUD_PROBLEM;
 
   return createPortal(
     <div
@@ -325,42 +317,11 @@ const CardMenu: React.FC<CardMenuProps> = ({
               ref={flyoutRef}
               className="card-menu-side"
             >
-              <SidePicker
-                label="Groups"
-                placeholder="Find a group"
-                rows={groups.map((group) => ({
-                  key: group.id,
-                  name: group.name,
-                  active: itemGroupIds.includes(group.id),
-                  mark: (
-                    <GroupAvatar
-                      id={group.id}
-                      icon={group.icon}
-                      color={group.color}
-                      size="sm"
-                    />
-                  ),
-                  extra: (
-                    <>
-                      {/* A group whose key has not arrived can still be picked:
-                          the choice is held and sent when the key lands. */}
-                      {!group.has_key && (
-                        <span className="card-menu-pick-wait">waiting</span>
-                      )}
-                      {people && (
-                        <MemberFaces
-                          members={people.members.get(group.id) ?? []}
-                          selfUserId={people.me}
-                          memberCount={group.member_count}
-                        />
-                      )}
-                    </>
-                  ),
-                  tooltip: group.has_key
-                    ? undefined
-                    : "Waiting for this group's key. Your choice is kept and sent when it arrives.",
-                  onPick: () => onToggleGroup?.(group.id),
-                }))}
+              <GroupPicker
+                groups={groups}
+                picked={itemGroupIds}
+                people={people}
+                onToggle={(id) => onToggleGroup?.(id)}
               />
             </div>
           )}
@@ -384,27 +345,11 @@ const CardMenu: React.FC<CardMenuProps> = ({
             </button>
             {flyoutOpen === "labels" && (
               <div ref={flyoutRef} className="card-menu-side">
-                <SidePicker
-                  label="Labels"
-                  placeholder={onAddLabel ? "Find or add a label" : "Find a label"}
-                  rows={availableLabels.map((label) => ({
-                    key: label,
-                    name: label,
-                    active: entryLabels.includes(label),
-                    mark: (
-                      <LabelIcon name={label} />
-                    ),
-                    onPick: () => onToggleLabel(label),
-                  }))}
-                  emptyText="No labels yet. Type a name to add one."
-                  onAdd={
-                    onAddLabel &&
-                    ((name) => {
-                      onAddLabel(name);
-                      onToggleLabel(name);
-                    })
-                  }
-                  addProblem={(name) => labelNameProblem(name, availableLabels)}
+                <LabelPicker
+                  available={availableLabels}
+                  picked={entryLabels}
+                  onToggle={onToggleLabel}
+                  onAdd={onAddLabel}
                 />
               </div>
             )}

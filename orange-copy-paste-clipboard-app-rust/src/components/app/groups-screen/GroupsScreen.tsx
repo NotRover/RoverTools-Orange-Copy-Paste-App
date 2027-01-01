@@ -33,12 +33,11 @@ import {
   fileNameFromPath,
   isImageFile,
   deriveDisplayKind,
-  fileCount,
   labelColor,
 } from "../../../types";
-import { UserAvatar } from "../../UserAvatar";
+import OwnerChip from "../clipboard-screen/entry-card/OwnerChip";
 import {
-  EntryTypePill,
+  CardChip,
   TYPE_LABELS,
   TypeIcon,
   type ItemType,
@@ -46,6 +45,7 @@ import {
 import type { TypeCount } from "./GroupHead";
 import Topbar, { SortDropdown, LayoutSegment } from "../topbar/Topbar";
 import {
+  ChatIcon,
   CheckIcon,
   MultiSelectIcon,
   RowsIcon,
@@ -137,7 +137,6 @@ import { GroupPanel } from "./GroupPanel";
 import { GroupsStart, StartHead } from "./GroupsStart";
 import {
   SecretContent,
-  SecretPill,
   secretTitle,
 } from "../../entry-types/SecretContent";
 import {
@@ -152,21 +151,21 @@ import "../clipboard-screen/entry-card/EntryCard.css";
 // An opened item wears the shared reading bar, and an opened note wears the
 // notes editor's chrome on top of it, so a shared note reads like a note.
 import {
+  ItemHead,
   ToolbarCopyButton,
-  ToolbarFacts,
   ToolbarMoreButton,
-  ViewToolbar,
   useCloseOnEscape,
   useToolbarMenu,
 } from "../view-toolbar/ViewToolbar";
 import {
   EntryBody,
+  EntryType,
   EntryViewControls,
-  absoluteTime,
+  entryFacts,
   useCopyFlash,
   useEntryView,
   useEntryViewKeys,
-} from "./expanded-entry";
+} from "../clipboard-screen/entry-viewer/entryView";
 import "../notes-screen/note-editor/note-editor.css";
 import { Button, IconButton, JoinedButtons } from "../../../design/Button";
 import { CheckMark } from "../../../design/Fields";
@@ -328,7 +327,9 @@ const FeedCardMenu: React.FC<{
           <span>Open</span>
         </button>
       )}
-      {(onRemove || onDeleteForMe) && <div className="card-menu-separator" />}
+      {(onCopy || onOpen) && (onRemove || onDeleteForMe) && (
+        <div className="card-menu-separator" />
+      )}
       {onRemove && (
         <button
           className="card-menu-item card-menu-item--danger-soft"
@@ -531,7 +532,7 @@ const FeedFilterDropdown: React.FC<{
 /**
  * One shared clipboard item, read whole.
  *
- * Wears the same bar and the same body as the clipboard screen's viewer, so an
+ * Has the same tiles as the clipboard screen's viewer, so an
  * item does not change shape when it travels into a group. What it does not
  * carry is anything that would act on the entry itself: a group item may belong
  * to another member, and the only thing anyone can do to it here is take it out
@@ -575,49 +576,38 @@ const DetailPanel: React.FC<{
   });
 
   return (
-    <div className="cv-panel">
-      <ViewToolbar
+    <div className="cv-panel vt-panel">
+      <ItemHead
         onBack={onClose}
-        actions={
+        type={<EntryType entry={entry} />}
+        chips={
           <>
-            <EntryViewControls view={view} />
-            {(view.hasAlt || view.zoomKind) && (
-              <span className="vt-sep" aria-hidden="true" />
-            )}
-            <ToolbarCopyButton copied={copied} onClick={handleCopy} />
-            <ToolbarMoreButton menu={menu} />
+            <DirectionBadge incoming={incoming} />
+            <OwnerChip owner={owner} mine={!incoming} />
           </>
         }
-      >
-        <ToolbarFacts
-          facts={[...view.facts, `${absoluteTime(entry.timestamp)} (${relTime})`]}
-        />
-      </ViewToolbar>
+        facts={entryFacts(entry, relTime)}
+        actions={
+          <>
+            <ToolbarCopyButton copied={copied} onClick={handleCopy} />
+            <CommentButton mark={comments} clientId={entry.id} entryType="clipboard" />
+            <EntryViewControls entry={entry} view={view} />
+            {(onRemove || onDeleteForMe) && <ToolbarMoreButton menu={menu} />}
+          </>
+        }
+      />
 
-      {/* Everything the card's chip row has to drop for want of room. Same
-          chips, same colours - nothing is hidden here. */}
-      <div className="cv-meta">
-        <EntryTypePill kind={deriveDisplayKind(entry)} count={fileCount(entry)} />
-        <DirectionBadge incoming={incoming} />
-        <OwnerBadge owner={owner} incoming={incoming} />
-        <CommentChip
-          mark={comments}
-          clientId={entry.id}
-          entryType="clipboard"
-        />
-      </div>
-
-      <div className={`cv-scroll${view.isMedia ? " cv-scroll--media" : ""}`}>
+      <div className="vt-page">
         <EntryBody entry={entry} view={view} />
       </div>
 
       {/* The feed's own right-click menu, anchored under the button rather than
-          at a cursor. Open is dropped: the item is already open. */}
+          at a cursor. Open and Copy are dropped: the item is open, and Copy is beside
+          it. */}
       <FeedCardMenu
         pos={menu.pos}
         onClose={menu.close}
         copied={copied}
-        onCopy={handleCopy}
         onRemove={onRemove}
         onDeleteForMe={onDeleteForMe}
         alignRight
@@ -630,51 +620,17 @@ const DetailPanel: React.FC<{
 
 /** Which way an item travelled, using the same arrows as the Incoming and
  *  Outgoing blocks in group settings, so a row points back at the rule that
- *  put it there. Rows only: a card already shows a preview and its chips. */
+ *  put it there. An opened item and a wide row have the word too. */
 const DirectionBadge: React.FC<{ incoming: boolean }> = ({ incoming }) => (
   <span
-    className={`sp-list-dir sp-list-dir--${incoming ? "in" : "out"}`}
+    className={`sp-dir sp-dir--${incoming ? "in" : "out"}`}
     data-tooltip={incoming ? "Shared by a member" : "Shared from this account"}
     data-tooltip-pos="right"
   >
-    {incoming ? (
-      <CardIncomingIcon />
-    ) : (
-      <CardOutgoingIcon />
-    )}
+    {incoming ? <CardIncomingIcon size="regular" /> : <CardOutgoingIcon size="regular" />}
+    <span className="sp-dir-word">{incoming ? "Received" : "Shared"}</span>
   </span>
 );
-
-/** Who put the item in the group.
- *
- * The direction arrow said an item came from "a member" without saying which
- * one, so in a group with several people there was no way to tell whose item
- * you were looking at. This names them.
- */
-const OwnerBadge: React.FC<{
-  owner: GroupMember | null;
-  incoming: boolean;
-}> = ({ owner, incoming }) => {
-  if (!incoming) {
-    return (
-      <span className="sp-owner sp-owner--self" data-tooltip="You shared this">
-        You
-      </span>
-    );
-  }
-  const name = owner?.display_name?.trim() || "A member";
-  return (
-    <span className="sp-owner" data-tooltip={`Shared by ${name}`}>
-      <UserAvatar
-        className="sp-owner-avatar"
-        url={owner?.avatar_url}
-        label={owner?.display_name?.trim() || ""}
-        glyphSize="small"
-      />
-      <span className="sp-owner-name">{name}</span>
-    </span>
-  );
-};
 
 /** What a removal says in one group. An item can leave several, each by a
  *  different person. Null when it did not leave this one. */
@@ -759,7 +715,7 @@ const RemovedRow: React.FC<{
         <CardRemovedIcon />
       </span>
       <DirectionBadge incoming={incoming} />
-      <OwnerBadge owner={owner} incoming={incoming} />
+      <OwnerChip owner={owner} mine={!incoming} />
       <span
         className={`sp-list-source-badge sp-list-source-badge--${isNote ? "note" : "clip"}`}
       >
@@ -779,47 +735,76 @@ const RemovedRow: React.FC<{
 
 // ── Clipboard feed card ───────────────────────────────────────────────
 
-/* How many comments an entry has carried, and whether any of them are new to
-   this device. Only drawn once there is one: an empty chip on every card would
-   be noise, and the thread is one click away either way. */
-const CommentChip: React.FC<{
+/** What the chip on a card and the button on an opened item share: how many
+ *  comments there are, whether any are new to this device, and opening them. */
+function useCommentButton(
+  mark: CommentMark | undefined,
+  clientId: string,
+  entryType: "clipboard" | "note",
+) {
+  const pop = useCommentPopover();
+  const count = mark?.count ?? 0;
+  const words = `${count} comment${count === 1 ? "" : "s"}`;
+  return {
+    count,
+    unread: !!mark?.unread,
+    props: {
+      "aria-haspopup": "dialog",
+      "aria-expanded": pop?.openId === `${entryType}:${clientId}`,
+      "aria-label": count === 0 ? "Add a comment" : mark?.unread ? `${words}, some new` : words,
+      "data-tooltip": count === 0 ? "Add a comment" : mark?.unread ? "New comments" : words,
+      onPointerEnter: () => pop?.prefetch(clientId, entryType),
+      // A card opens or selects on click, and reading a thread is neither.
+      onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+        e.stopPropagation();
+        // The thread opens where the tooltip is.
+        document.dispatchEvent(new Event("tooltip:hide"));
+        pop?.toggle(clientId, entryType, e.currentTarget);
+      },
+    },
+  } as const;
+}
+
+type CommentProps = {
   mark?: CommentMark;
   clientId: string;
   entryType: "clipboard" | "note";
-}> = ({ mark, clientId, entryType }) => {
-  const pop = useCommentPopover();
-  const count = mark?.count ?? 0;
-  const open = pop?.openId === `${entryType}:${clientId}`;
+};
+
+/** On a card: small, with a number once there is a comment. */
+const CommentChip: React.FC<CommentProps> = ({ mark, clientId, entryType }) => {
+  const { count, unread, props } = useCommentButton(mark, clientId, entryType);
   return (
     <button
-      className={[
-        "sp-cmt-chip",
-        count === 0 ? "sp-cmt-chip--empty" : "",
-        mark?.unread ? "sp-cmt-chip--new" : "",
-        open ? "sp-cmt-chip--open" : "",
-      ]
-        .filter(Boolean)
-        .join(" ")}
-      // The chip is inside a card that selects on click, and reading a thread
-      // is not selecting the thing it is about.
-      onPointerEnter={() => pop?.prefetch(clientId, entryType)}
-      onClick={(e) => {
-        e.stopPropagation();
-        pop?.toggle(clientId, entryType, e.currentTarget);
-      }}
-      data-tooltip={
-        count === 0
-          ? "Add a comment"
-          : mark?.unread
-            ? "New comments"
-            : `${count} comment${count === 1 ? "" : "s"}`
-      }
+      type="button"
+      className={`sp-cmt-chip${unread ? " sp-cmt-chip--new" : ""}`}
       data-tooltip-pos="top"
-      aria-label={count === 0 ? "Add a comment" : `${count} comments`}
+      {...props}
     >
-      {mark?.unread ? <CardNewCommentIcon /> : <CardCommentIcon />}
-      {count > 0 && <span className="sp-cmt-chip-n">{count}</span>}
+      {unread ? <CardNewCommentIcon /> : <CardCommentIcon />}
+      {count > 0 && count}
     </button>
+  );
+};
+
+/** On an opened item: one of its buttons, in words. */
+const CommentButton: React.FC<CommentProps> = ({ mark, clientId, entryType }) => {
+  const { count, unread, props } = useCommentButton(mark, clientId, entryType);
+  return (
+    <Button
+      size="regular"
+      className={`sp-cmt-btn${unread ? " sp-cmt-btn--new" : ""}`}
+      data-tooltip-pos="below"
+      {...props}
+    >
+      <ChatIcon />
+      <span>
+        {count > 0 && count}
+        <span className="sp-cmt-word">
+          {count === 0 ? "Comment" : count === 1 ? " comment" : " comments"}
+        </span>
+      </span>
+    </Button>
   );
 };
 
@@ -901,7 +886,6 @@ const ClipFeedCard: React.FC<{
     setMenuPos({ x: e.clientX, y: e.clientY });
   };
 
-  const dk = deriveDisplayKind(entry);
 
   // ── List mode ──────────────────────────────────────────────────────
   if (layout === "list") {
@@ -924,18 +908,17 @@ const ClipFeedCard: React.FC<{
           {selecting && <CheckMark className="card-check" checked={!!selected} />}
           <DirectionBadge incoming={incoming} />
           {showSourceBadge && (
-            <span className="sp-list-source-badge sp-list-source-badge--clip">
+            <CardChip
+              className="sp-list-source-badge sp-list-source-badge--clip"
+              opens={!selecting}
+            >
               <ClipboardIcon size="small" />
-            </span>
+            </CardChip>
           )}
           <span className="sp-list-type-wrap">
-            {entry.secret ? (
-              <SecretPill />
-            ) : (
-              <EntryTypePill kind={dk} count={fileCount(entry)} />
-            )}
+            <EntryType entry={entry} opens={!selecting} />
           </span>
-          <OwnerBadge owner={owner} incoming={incoming} />
+          <OwnerChip owner={owner} mine={!incoming} />
           <span className="sp-list-text">{truncateText(text, 100)}</span>
           <CommentChip
             mark={comments}
@@ -1038,17 +1021,13 @@ const ClipFeedCard: React.FC<{
           <div className="card-footer">
             <div className="card-chips">
               {showSourceBadge && (
-                <span className="card-type-chip sp-source-chip--clip">
+                <CardChip className="card-type-chip sp-source-chip--clip" opens={!selecting}>
                   <ClipboardIcon size="small" />
                   <span className="card-type-label">Clipboard</span>
-                </span>
+                </CardChip>
               )}
-              {entry.secret ? (
-              <SecretPill />
-            ) : (
-              <EntryTypePill kind={dk} count={fileCount(entry)} />
-            )}
-              <OwnerBadge owner={owner} incoming={incoming} />
+              <EntryType entry={entry} opens={!selecting && !showSourceBadge} />
+              <OwnerChip owner={owner} mine={!incoming} />
               <CommentChip
                 mark={comments}
                 clientId={entry.id}
@@ -1153,10 +1132,10 @@ const NoteFeedCard: React.FC<{
         >
           {selecting && <CheckMark className="card-check" checked={!!selected} />}
           <DirectionBadge incoming={incoming} />
-          <span className="sp-list-note-badge">
+          <CardChip className="sp-list-note-badge" opens={!selecting}>
             <TypeIcon type="notes" size="regular" />
-          </span>
-          <OwnerBadge owner={owner} incoming={incoming} />
+          </CardChip>
+          <OwnerChip owner={owner} mine={!incoming} />
           <div className="sp-list-note-content">
             <span className="sp-list-title">
               {note.title || "(Untitled note)"}
@@ -1208,12 +1187,16 @@ const NoteFeedCard: React.FC<{
           <div className="ns-card-footer">
             <div className="ns-card-chips">
               {showSourceBadge && (
-                <span className="card-type-chip sp-source-chip--note">
+                <CardChip className="card-type-chip sp-source-chip--note" opens={!selecting}>
                   <TypeIcon type="notes" />
                   <span className="card-type-label">Note</span>
-                </span>
+                </CardChip>
               )}
-              <OwnerBadge owner={owner} incoming={incoming} />
+              <OwnerChip
+                owner={owner}
+                mine={!incoming}
+                opens={!selecting && !showSourceBadge}
+              />
               <CommentChip mark={comments} clientId={note.id} entryType="note" />
               {note.labels.map((g) => {
                 const c = labelColor(g);
@@ -1290,59 +1273,28 @@ const ReadOnlyNotePanel: React.FC<{
 
   return (
     <div className="ns-editor-shell">
-      <div className="ns-editor">
-        <ViewToolbar
+      <div className="ns-editor vt-panel">
+        <ItemHead
           onBack={onClose}
+          // Read-only, but still a field: a title you can select and copy is worth
+          // more here than one you cannot touch.
+          name={
+            <input
+              className="vt-title"
+              aria-label="Title"
+              value={deriveNoteTitle(note.title, note.content)}
+              readOnly
+            />
+          }
+          labels={note.labels}
+          facts={[`Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`]}
           actions={
             <>
-              <CommentChip
-                mark={comments}
-                clientId={note.id}
-                entryType="note"
-              />
-              {onRemove && (
-                <>
-                  <span className="vt-sep" aria-hidden="true" />
-                  <ToolbarMoreButton menu={menu} />
-                </>
-              )}
+              <CommentButton mark={comments} clientId={note.id} entryType="note" />
+              {(onRemove || onDeleteForMe) && <ToolbarMoreButton menu={menu} />}
             </>
           }
-        >
-          <ToolbarFacts facts={[`Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`]} />
-        </ViewToolbar>
-
-        {/* Read-only, but still a field: a title you can select and copy is
-            worth more here than one you cannot touch. */}
-        <div className="ns-title-row">
-          <input
-            className="ns-title-input"
-            value={deriveNoteTitle(note.title, note.content)}
-            readOnly
-          />
-          {note.labels.length > 0 && (
-            <div className="ns-title-labels">
-              {note.labels.slice(0, 3).map((g) => {
-                const c = labelColor(g);
-                return (
-                  <span
-                    key={g}
-                    className="ns-editor-label-chip"
-                    style={{ background: c.bg, color: c.fg }}
-                  >
-                    <LabelIcon name={g} size="small" />
-                    <span className="ns-chip-label">{g}</span>
-                  </span>
-                );
-              })}
-              {note.labels.length > 3 && (
-                <span className="ns-title-labels-more">
-                  +{note.labels.length - 3}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
+        />
 
         <div className="ns-readonly-bar">
           <LockIcon />
@@ -1355,8 +1307,10 @@ const ReadOnlyNotePanel: React.FC<{
           </span>
         </div>
 
-        <div className="ns-editor-content">
-          <NotionPreview content={note.content} entries={entries} />
+        <div className="vt-page">
+          <div className="ns-editor-content">
+            <NotionPreview content={note.content} entries={entries} />
+          </div>
         </div>
 
         <FeedCardMenu
@@ -1669,26 +1623,26 @@ const GroupsScreen: React.FC<GroupsScreenProps> = ({
 
   // Resolve an item to the member who shared it. A member who has since left
   // the group is no longer in the list, so this can return null for an item
-  // that is genuinely incoming - the badge falls back to "A member".
+  // that is genuinely incoming - the chip falls back to "A member". An item with
+  // no owner on record is this account's.
   const ownerFor = useCallback(
     (key: string): GroupMember | null => {
       const userId = entryOwners[key];
-      if (!userId || !selected) return null;
-      return selected.members.find((m) => m.user_id === userId) ?? null;
+      if (!selected) return null;
+      return selected.members.find((m) => m.user_id === (userId ?? selfUserId)) ?? null;
     },
-    [entryOwners, selected],
+    [entryOwners, selected, selfUserId],
   );
 
   /* Removing an item drops its id_map row, so `ownerFor` has nothing left to
      look up. The marker keeps the author's id for exactly this reason. */
   const removedOwnerFor = useCallback(
     (marker: DeletedMarker): GroupMember | null => {
-      if (!marker.owner_id || !selected) return null;
-      return (
-        selected.members.find((m) => m.user_id === marker.owner_id) ?? null
-      );
+      if (!selected) return null;
+      const userId = marker.owner_id ?? selfUserId;
+      return selected.members.find((m) => m.user_id === userId) ?? null;
     },
-    [selected],
+    [selected, selfUserId],
   );
 
   /* Who took it out. Null for a record written before the actor was kept, and

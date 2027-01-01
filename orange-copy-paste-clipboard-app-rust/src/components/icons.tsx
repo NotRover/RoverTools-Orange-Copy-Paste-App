@@ -113,6 +113,7 @@ import viewSidebarOutlineData from "@iconify-icons/material-symbols/view-sidebar
 import viewSidebarData from "@iconify-icons/material-symbols/view-sidebar-rounded";
 import vitalSignsData from "@iconify-icons/material-symbols/vital-signs-rounded";
 import warningData from "@iconify-icons/material-symbols/warning-rounded";
+import wrapTextData from "@iconify-icons/material-symbols/wrap-text-rounded";
 import zoomInData from "@iconify-icons/material-symbols/zoom-in-rounded";
 import zoomOutData from "@iconify-icons/material-symbols/zoom-out-rounded";
 
@@ -260,6 +261,7 @@ export const BoldIcon = materialIcon(formatBoldData);
 export const ItalicIcon = materialIcon(formatItalicData, "regular", true);
 export const UnderlineIcon = materialIcon(formatUnderlinedData);
 export const StrikethroughIcon = materialIcon(formatStrikethroughData);
+export const WrapTextIcon = materialIcon(wrapTextData);
 export const CodeBlockIcon = materialIcon(codeBlocksData);
 export const Heading1Icon = materialIcon(formatH1Data);
 export const Heading2Icon = materialIcon(formatH2Data);

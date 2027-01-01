@@ -23,7 +23,6 @@ import {
   InfoIcon,
   CardStackIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   CodeIcon,
   CopyIcon,
   DownloadIcon,
@@ -80,15 +79,14 @@ import {
 } from "../editor-engine";
 import {
   TEXT_ZOOM_STEPS,
-  ToolbarFacts,
+  ItemHead,
   ToolbarZoom,
   stepZoom,
   useZoomKeys,
 } from "../../view-toolbar/ViewToolbar";
 import { LabelIcon } from "../../../LabelIcon";
-import { SidePicker } from "../../card-menu/SidePicker";
-import { labelNameProblem } from "../../../../labelNames";
-import ToolbarPopover from "./ToolbarPopover";
+import { LabelPicker } from "../../card-menu/ItemPickers";
+import ToolbarPopover, { MenuItem } from "../../view-toolbar/ToolbarPopover";
 import { Button, IconButton, JoinedButtons } from "../../../../design/Button";
 import { Segmented, TextField } from "../../../../design/Fields";
 import "./note-editor.css";
@@ -291,29 +289,6 @@ const EmbedPreview: React.FC<{
 };
 
 /** One of the note's labels. It only reports: the Labels button changes them. */
-const NoteLabel: React.FC<{ name: string }> = ({ name }) => {
-  const c = labelColor(name);
-  return (
-    <span className="ns-editor-label-chip" style={{ background: c.bg, color: c.fg }}>
-      <LabelIcon name={name} size="small" />
-      <span className="ns-chip-label">{name}</span>
-    </span>
-  );
-};
-
-const MenuItem: React.FC<{
-  active?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}> = ({ active, onClick, children }) => (
-  <button
-    className={`ns-popover-item${active ? " ns-popover-item--active" : ""}`}
-    onClick={onClick}
-  >
-    {children}
-  </button>
-);
-
 // ── Component ─────────────────────────────────────────────────────────────
 
 const NoteEditor: React.FC<NoteEditorProps> = ({
@@ -841,76 +816,30 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
 
   return (
     <div className="ns-editor-shell">
-      <div className="ns-editor" onWheel={scrollFromSides}>
+      <div className="ns-editor vt-panel" onWheel={scrollFromSides}>
         {/* Joined tiles: the note's name with what can be done with it, the
             tools, and the page. */}
-        <div className="ns-head">
-          <IconButton
-            kind="fill"
-            size="regular"
-            label="Close"
-            onClick={handleClose}
-            data-tooltip-pos="below"
-          >
-            <ChevronRightIcon className="vt-back-chevron" />
-          </IconButton>
-
-          <div className="ns-head-name">
+        <ItemHead
+          onBack={handleClose}
+          backLabel="Close"
+          name={
             <input
               ref={titleRef}
-              className="ns-title-input"
+              className="vt-title"
               placeholder="Note title"
               defaultValue={initialTitle}
               key={note.id}
               readOnly={readOnly}
               onChange={scheduleSave}
             />
-            <div className="ns-head-line">
-              {note.labels.length > 0 && (
-                <div className="ns-title-labels">
-                  {note.labels.slice(0, 3).map((name) => (
-                    <NoteLabel key={name} name={name} />
-                  ))}
-                  {note.labels.length > 3 && (
-                    <ToolbarPopover
-                      open={openMenu === "more-labels"}
-                      onClose={closeMenu}
-                      panelClassName="ns-popover--menu ns-more-labels"
-                      trigger={
-                        <button
-                          type="button"
-                          className="ns-title-labels-more"
-                          aria-label={`${note.labels.length - 3} more labels`}
-                          aria-haspopup="true"
-                          aria-expanded={openMenu === "more-labels"}
-                          data-tooltip={
-                            openMenu === "more-labels" ? undefined : "More labels"
-                          }
-                          data-tooltip-pos="below"
-                          onClick={() => toggleMenu("more-labels")}
-                        >
-                          +{note.labels.length - 3}
-                        </button>
-                      }
-                    >
-                      {note.labels.slice(3).map((name) => (
-                        <NoteLabel key={name} name={name} />
-                      ))}
-                    </ToolbarPopover>
-                  )}
-                </div>
-              )}
-              <ToolbarFacts
-                facts={[
-                  `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
-                  `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
-                  `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
-                ]}
-              />
-            </div>
-          </div>
-
-          <div className="ns-head-actions">
+          }
+          labels={note.labels}
+          facts={[
+            `${stats.words} ${stats.words === 1 ? "word" : "words"}`,
+            `${stats.chars} ${stats.chars === 1 ? "character" : "characters"}`,
+            `Updated ${timeAgoFor(note.updated_at, `note:${note.id}`)}`,
+          ]}
+          actions={<>
             {/* What you do with the note, how you look at it, and Delete on
                 its own at the end. */}
             <JoinedButtons>
@@ -918,7 +847,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 open={openMenu === "labels"}
                 onClose={closeMenu}
                 align="left"
-                panelClassName="ns-popover--menu ns-label-picker"
+                panelClassName="vt-popover--menu vt-picker"
                 trigger={
                   <Button
                     size="regular"
@@ -930,26 +859,15 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     data-tooltip-pos="below"
                   >
                     <TagIcon />
-                    <span className="ns-word ns-word--wide">Labels</span>
+                    <span className="vt-word vt-word--wide">Labels</span>
                   </Button>
                 }
               >
-                <SidePicker
-                  label="Labels"
-                  placeholder="Find or add a label"
-                  rows={availableLabels.map((name) => ({
-                    key: name,
-                    name,
-                    active: note.labels.includes(name),
-                    mark: <LabelIcon name={name} />,
-                    onPick: () => toggleLabel(name),
-                  }))}
-                  emptyText="No labels yet. Type a name to add one."
-                  onAdd={(name) => {
-                    onAddLabel(name);
-                    toggleLabel(name);
-                  }}
-                  addProblem={(name) => labelNameProblem(name, availableLabels)}
+                <LabelPicker
+                  available={availableLabels}
+                  picked={note.labels}
+                  onToggle={toggleLabel}
+                  onAdd={onAddLabel}
                 />
               </ToolbarPopover>
 
@@ -962,7 +880,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                 data-tooltip-pos="below"
               >
                 <PinIcon size="regular" filled={note.pinned} />
-                <span className="ns-word ns-word--wide">Pin</span>
+                <span className="vt-word vt-word--wide">Pin</span>
               </Button>
 
               {/* Relative wrapper so the toast hangs under the button. */}
@@ -971,7 +889,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   open={openMenu === "export"}
                   onClose={closeMenu}
                   align="left"
-                  panelClassName="ns-popover--menu ns-export-menu"
+                  panelClassName="vt-popover--menu ns-export-menu"
                   trigger={
                     <Button
                       size="regular"
@@ -983,7 +901,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                       data-tooltip-pos="below"
                     >
                       <ExportIcon />
-                      <span className="ns-word">Export</span>
+                      <span className="vt-word">Export</span>
                     </Button>
                   }
                 >
@@ -991,7 +909,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                     <DownloadIcon />
                     Save as .md
                   </MenuItem>
-                  <div className="ns-popover-sep" />
+                  <div className="vt-popover-sep" />
                   <MenuItem onClick={handleCopyMarkdown}>
                     <CopyIcon />
                     Copy as Markdown
@@ -1040,10 +958,10 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               data-tooltip-pos="below"
             >
               <TrashIcon />
-              <span className="ns-word ns-word--wide">Delete</span>
+              <span className="vt-word vt-word--wide">Delete</span>
             </Button>
-          </div>
-        </div>
+          </>}
+        />
 
         {readOnly && (
           <div className="ns-readonly-bar">
@@ -1108,7 +1026,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "color"}
               onClose={closeMenu}
-              panelClassName="ns-popover--panel ns-color-picker"
+              panelClassName="vt-popover--panel ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.textColor ? " ns-fmt-btn--active" : ""}`}
@@ -1130,7 +1048,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "highlight"}
               onClose={closeMenu}
-              panelClassName="ns-popover--panel ns-color-picker"
+              panelClassName="vt-popover--panel ns-color-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${active.highlight ? " ns-fmt-btn--active" : ""}`}
@@ -1157,7 +1075,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "heading"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
+              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${isHeading ? " ns-fmt-btn--active" : ""}`}
@@ -1177,7 +1095,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
                   onClick={() => applyHeadingLevel(level)}
                 >
                   <Icon size="regular" />
-                  <span className={`ns-heading-size-text ns-heading-size-text--h${level}`}>
+                  <span className={`vt-heading-size-text vt-heading-size-text--h${level}`}>
                     {label}
                   </span>
                 </MenuItem>
@@ -1196,7 +1114,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "callout"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
+              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${bk === "callout" ? " ns-fmt-btn--active" : ""}`}
@@ -1259,7 +1177,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "lists"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
+              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${listActive ? " ns-fmt-btn--active" : ""}`}
@@ -1285,7 +1203,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             <ToolbarPopover
               open={openMenu === "align"}
               onClose={closeMenu}
-              panelClassName="ns-popover--menu"
+              panelClassName="vt-popover--menu"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${active.align && active.align !== "left" ? " ns-fmt-btn--active" : ""}`}
@@ -1317,7 +1235,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               open={openMenu === "link"}
               onClose={closeMenu}
               align="right"
-              panelClassName="ns-popover--panel ns-link-picker"
+              panelClassName="vt-popover--panel ns-link-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn${openMenu === "link" ? " ns-fmt-btn--active" : ""}`}
@@ -1381,7 +1299,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
               open={openMenu === "embed"}
               onClose={closeMenu}
               align="right"
-              panelClassName="ns-popover--panel ns-embed-picker"
+              panelClassName="vt-popover--panel ns-embed-picker"
               trigger={
                 <button
                   className={`ns-fmt-btn ns-fmt-btn--dropdown${openMenu === "embed" ? " ns-fmt-btn--active" : ""}`}
@@ -1604,7 +1522,7 @@ const NoteEditor: React.FC<NoteEditorProps> = ({
             click targets with them. The scrollbar is on this element too, so
             zoom scaled that as well; dividing the two sizes App.css exposes by
             the same factor cancels it. */}
-        <div className="ns-page">
+        <div className="vt-page">
           <div
             className="ns-editor-content"
             style={

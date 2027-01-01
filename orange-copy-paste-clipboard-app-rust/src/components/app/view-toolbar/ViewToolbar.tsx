@@ -1,15 +1,11 @@
 /**
- * The bar above an item opened for reading.
+ * The top of an item opened for reading: a clipboard entry, an item shared into a
+ * group, or a note.
  *
- * Two screens open one item at a time to read it - a clipboard entry, and an item
- * shared into a group - and both answer the same three questions on the same row:
- * how do I get back, what am I looking at, and what can I do with it. That row is
- * here rather than twice over, so a change to one of those answers reaches both.
- * The note editor lays out its own, from the same facts and zoom.
- *
- * What it deliberately does not decide is which actions belong on a given
- * screen. A note can be deleted and a group item cannot; the panels pass the
- * buttons they are entitled to.
+ * All of them answer the same three questions in the same place: how do I get back,
+ * what am I looking at, and what can I do with it. Which actions belong on a given
+ * screen is not decided here: a note can be deleted and a group item cannot, so each
+ * passes the buttons it is entitled to.
  */
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
@@ -22,35 +18,107 @@ import {
   ZoomOutIcon,
 } from "../../icons";
 import { Button, IconButton } from "../../../design/Button";
+import { labelColor } from "../../../types";
+import { LabelIcon } from "../../LabelIcon";
+import ToolbarPopover from "./ToolbarPopover";
 import "./view-toolbar.css";
 import { MOD } from "../../../platform";
 
-/** The words on a button that also has an icon. They go when the bar is narrow. */
-export const ToolbarLabel: React.FC<{ children: string }> = ({ children }) => (
-  <span className="vt-label">{children}</span>
-);
-
-/** The bar itself: the way out, then the middle, then the actions. */
-export const ViewToolbar: React.FC<{
+/** The first tile: the way out, two lines about the item, and the actions in joined
+ *  groups. */
+export const ItemHead: React.FC<{
   onBack: () => void;
   /** "Back" on a screen that replaced a list, "Close" on a docked panel. */
   backLabel?: string;
-  /** Whatever names the item: counts and a timestamp, or a title field. */
-  children?: React.ReactNode;
+  /** A note's title. Anything else is named by its type, as the first chip. */
+  name?: React.ReactNode;
+  /** The chip with the item's type. */
+  type?: React.ReactNode;
+  labels?: string[];
+  /** Chips after the labels: where the item is, and who it came from. */
+  chips?: React.ReactNode;
+  facts: string[];
+  /** More buttons than a note has, so their words go sooner. */
+  many?: boolean;
   actions?: React.ReactNode;
-}> = ({ onBack, backLabel = "Back", children, actions }) => (
-  <div className="vt-bar">
-    <Button size="regular" onClick={onBack}>
-      <ChevronRightIcon className="vt-back-chevron" />
-      <ToolbarLabel>{backLabel}</ToolbarLabel>
-    </Button>
-    {children}
-    {actions && <div className="vt-actions">{actions}</div>}
+}> = ({ onBack, backLabel = "Back", name, type, labels = [], chips, facts, many, actions }) => (
+  <div className={`vt-head${many ? " vt-head--many" : ""}`}>
+    <IconButton
+      kind="fill"
+      size="large"
+      className="vt-back"
+      label={backLabel}
+      onClick={onBack}
+      data-tooltip-pos="below"
+    >
+      <ChevronRightIcon size="xlarge" className="vt-back-chevron" />
+    </IconButton>
+    <div className="vt-head-name">
+      {name}
+      <div className="vt-head-line">
+        {type}
+        {labels.length > 0 && <HeadLabels labels={labels} />}
+        {chips}
+        {name && <ToolbarFacts facts={facts} />}
+      </div>
+      {/* Without a name the chips are the first line and the facts the second. */}
+      {!name && <ToolbarFacts facts={facts} />}
+    </div>
+    {actions && <div className="vt-head-actions">{actions}</div>}
   </div>
 );
 
+const HeadLabel: React.FC<{ name: string }> = ({ name }) => {
+  const c = labelColor(name);
+  return (
+    <span className="vt-label-chip" style={{ background: c.bg, color: c.fg }}>
+      <LabelIcon name={name} size="small" />
+      <span className="vt-label-name">{name}</span>
+    </span>
+  );
+};
+
+/** Three labels, and a "+N" that opens the rest in a list of its own. */
+const HeadLabels: React.FC<{ labels: string[] }> = ({ labels }) => {
+  const [open, setOpen] = useState(false);
+  const close = useCallback(() => setOpen(false), []);
+  const rest = labels.slice(3);
+  return (
+    <div className="vt-labels">
+      {labels.slice(0, 3).map((name) => (
+        <HeadLabel key={name} name={name} />
+      ))}
+      {rest.length > 0 && (
+        <ToolbarPopover
+          open={open}
+          onClose={close}
+          panelClassName="vt-popover--menu vt-more-labels"
+          trigger={
+            <button
+              type="button"
+              className="vt-labels-more"
+              aria-label={`${rest.length} more labels`}
+              aria-haspopup="true"
+              aria-expanded={open}
+              data-tooltip={open ? undefined : "More labels"}
+              data-tooltip-pos="below"
+              onClick={() => setOpen((v) => !v)}
+            >
+              +{rest.length}
+            </button>
+          }
+        >
+          {rest.map((name) => (
+            <HeadLabel key={name} name={name} />
+          ))}
+        </ToolbarPopover>
+      )}
+    </div>
+  );
+};
+
 /** Counts and times, dot-separated. */
-export const ToolbarFacts: React.FC<{ facts: string[] }> = ({ facts }) => (
+const ToolbarFacts: React.FC<{ facts: string[] }> = ({ facts }) => (
   <div className="vt-facts">
     {facts.map((f) => (
       <span key={f} className="vt-fact">
@@ -60,21 +128,19 @@ export const ToolbarFacts: React.FC<{ facts: string[] }> = ({ facts }) => (
   </div>
 );
 
-/** The filled action on the row, with its own "Copied" flash. */
+/** The one button in orange, with its own "Copied" flash. */
 export const ToolbarCopyButton: React.FC<{
   copied: boolean;
   onClick: () => void;
 }> = ({ copied, onClick }) => (
-  <Button size="regular" kind={copied ? "done" : "primary"} onClick={onClick}>
-    {copied ? (
-      <>
-        <CheckIcon /> <ToolbarLabel>Copied</ToolbarLabel>
-      </>
-    ) : (
-      <>
-        <CopyIcon /> <ToolbarLabel>Copy</ToolbarLabel>
-      </>
-    )}
+  <Button
+    size="regular"
+    kind={copied ? "done" : "primary"}
+    className="vt-copy"
+    onClick={onClick}
+  >
+    {copied ? <CheckIcon /> : <CopyIcon />}
+    {copied ? "Copied" : "Copy"}
   </Button>
 );
 
@@ -222,7 +288,7 @@ export function useCloseOnEscape(onClose: () => void, blocked: boolean) {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || ref.current.blocked) return;
+      if (e.key !== "Escape" || e.defaultPrevented || ref.current.blocked) return;
       e.preventDefault();
       ref.current.onClose();
     };

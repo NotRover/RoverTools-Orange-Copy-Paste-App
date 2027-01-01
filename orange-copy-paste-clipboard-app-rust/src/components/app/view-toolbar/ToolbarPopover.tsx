@@ -5,8 +5,9 @@
 // it is the open one.
 
 import React, { useEffect, useLayoutEffect, useRef } from "react";
+import "./view-toolbar.css";
 
-/** Kept free between a panel and the editor's edge. */
+/** Kept free between a panel and the edge of the open item. */
 const EDGE = 8;
 /** With less room than this below the button, the panel moves up instead. */
 const MIN_HEIGHT = 240;
@@ -19,7 +20,7 @@ interface ToolbarPopoverProps {
   trigger: React.ReactNode;
   /** Which edge of the trigger the panel lines up with. */
   align?: "left" | "right";
-  /** `ns-popover--menu` for a column of rows, `ns-popover--panel` for a card
+  /** `vt-popover--menu` for a column of rows, `vt-popover--panel` for a card
    *  with its own layout. Extra classes size the specific panel. */
   panelClassName?: string;
   children: React.ReactNode;
@@ -35,17 +36,17 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
 }) => {
   const wrapRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
-  // The editor clips what hangs outside it, and beside the notes list it can be
-  // narrower than a panel. So the panel is capped to the editor's size, then
+  // The open item clips what hangs outside it, and beside a list it can be
+  // narrower than a panel. So the panel is capped to its size, then
   // moved until it is inside.
   useLayoutEffect(() => {
     const el = panelRef.current;
-    const editor = wrapRef.current?.closest(".ns-editor");
-    if (!open || !el || !editor) return;
+    const panel = wrapRef.current?.closest(".vt-panel");
+    if (!open || !el || !panel) return;
     const place = () => {
       // Back to its own size and place first, so each pass measures the same.
       el.style.margin = "0";
-      const room = editor.getBoundingClientRect();
+      const room = panel.getBoundingClientRect();
       const right = room.right - EDGE;
       const bottom = room.bottom - EDGE;
       el.style.maxWidth = `${room.width - 2 * EDGE}px`;
@@ -59,7 +60,7 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
     };
     place();
     const watch = new ResizeObserver(place);
-    watch.observe(editor);
+    watch.observe(panel);
     return () => watch.disconnect();
   }, [open, align]);
 
@@ -70,7 +71,10 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
         onClose();
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // Used up: the open item closes on Escape too.
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("mousedown", onMouseDown);
     document.addEventListener("keydown", onKeyDown);
@@ -81,12 +85,12 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
   }, [open, onClose]);
 
   return (
-    <div ref={wrapRef} className="ns-popover-wrap">
+    <div ref={wrapRef} className="vt-popover-wrap">
       {trigger}
       {open && (
         <div
           ref={panelRef}
-          className={`ns-popover ns-popover--${align}${
+          className={`vt-popover vt-popover--${align}${
             panelClassName ? " " + panelClassName : ""
           }`}
         >
@@ -96,5 +100,16 @@ const ToolbarPopover: React.FC<ToolbarPopoverProps> = ({
     </div>
   );
 };
+
+/** One row of a `vt-popover--menu`. */
+export const MenuItem: React.FC<
+  React.ComponentProps<"button"> & { active?: boolean }
+> = ({ active, ...rest }) => (
+  <button
+    type="button"
+    className={`vt-popover-item${active ? " vt-popover-item--active" : ""}`}
+    {...rest}
+  />
+);
 
 export default ToolbarPopover;

@@ -1,7 +1,7 @@
 import React from "react";
 import type { IconProps } from "../../materialIcon";
 import type { DisplayKind } from "../../types";
-import { CardPinIcon, CardStarIcon } from "../cardIcons";
+import { CardExpandIcon, CardPinIcon, CardStarIcon } from "../cardIcons";
 import {
   CodeIcon,
   DocumentIcon,
@@ -88,21 +88,47 @@ interface EntryTypePillProps {
   /** Files in the entry. When >1 the pill becomes a bundle chip: a stacked
    *  glyph and "N <plural>" instead of the single-kind icon and label. */
   count?: number;
+  opens?: boolean;
 }
+
+/** A chip on a card. `opens` is for the first one on a card that opens on a click: it
+ *  then has the arrows that say so, and passes its click on to the card. */
+export const CardChip: React.FC<{
+  className: string;
+  opens?: boolean;
+  tooltip?: string;
+  children: React.ReactNode;
+}> = ({ className, opens, tooltip, children }) =>
+  opens ? (
+    <button
+      type="button"
+      className={`${className} chip-opens`}
+      data-tooltip={tooltip ?? "View"}
+    >
+      {children}
+      <CardExpandIcon className="chip-opens-icon" />
+    </button>
+  ) : (
+    <span className={className} data-tooltip={tooltip}>
+      {children}
+    </span>
+  );
 
 export const EntryTypePill: React.FC<EntryTypePillProps> = ({
   kind,
   count,
+  opens,
 }) => {
   const bundle = count != null && count > 1;
   return (
-    <span
+    <CardChip
       className={`type-pill type-pill--${kind}${bundle ? " type-pill--bundle" : ""}`}
+      opens={opens}
     >
       <TypeIcon type={bundle ? "files" : kind} />
       <span className="type-pill-label">
         {bundle ? `${count} ${BUNDLE_LABELS[kind]}` : TYPE_LABELS[kind]}
       </span>
-    </span>
+    </CardChip>
   );
 };

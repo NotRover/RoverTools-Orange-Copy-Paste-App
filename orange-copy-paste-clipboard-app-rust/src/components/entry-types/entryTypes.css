@@ -20,6 +20,31 @@
   line-height: 1;
 }
 
+/* A button that keeps the look of the chip it is. */
+:where(.chip-opens) {
+  border: none;
+  background: none;
+  font-family: inherit;
+}
+
+.chip-opens {
+  cursor: pointer;
+  transition: opacity var(--speed-fast) ease;
+}
+
+.chip-opens:hover { opacity: 0.75; }
+
+.chip-opens:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.chip-opens-icon {
+  margin-left: 1px;
+  flex-shrink: 0;
+  opacity: 0.55;
+}
+
 /* A multi-file bundle chip carries a count, so it reads as a set rather than a
    single item. A hairline ring in the kind's own hue sets it apart from the
    plain single-item pill without introducing a new colour. */

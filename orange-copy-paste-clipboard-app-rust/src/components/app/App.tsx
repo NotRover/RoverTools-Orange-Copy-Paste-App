@@ -20,7 +20,6 @@ import type {
   AppNotification,
 } from "../../types";
 import {
-  classifyFileEntry,
   coalesce,
   LABEL_COLORS_STORAGE_KEY,
   LABEL_ICONS_STORAGE_KEY,
@@ -31,7 +30,6 @@ import {
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
 import OfflineBar from "./offline-bar/OfflineBar";
-import StatusPill from "./status-pill/StatusPill";
 import GroupsScreen from "./groups-screen/GroupsScreen";
 import AccountScreen from "./account-screen/AccountScreen";
 import type { ItemRef } from "./account-screen/NotSynced";
@@ -1368,22 +1366,6 @@ const App: React.FC = () => {
     );
   }, [entries]);
 
-  const { textCount, imageCount, fileCount, htmlCount } = entries.reduce(
-    (acc, e) => {
-      if (e.type === "text") acc.textCount++;
-      else if (e.type === "html") acc.htmlCount++;
-      else if (
-        e.type === "image" ||
-        (e.type === "file" && classifyFileEntry(e.content) === "image")
-      )
-        acc.imageCount++;
-      else if (e.type === "file" && classifyFileEntry(e.content) === "file")
-        acc.fileCount++;
-      return acc;
-    },
-    { textCount: 0, imageCount: 0, fileCount: 0, htmlCount: 0 },
-  );
-
   // ── Notes handlers ─────────────────────────────────────────────────
 
   const handleCreateNote = useCallback(async () => {
@@ -1746,18 +1728,6 @@ const App: React.FC = () => {
             activeClipboardIds={activeClipboardIds}
           />
         )}
-
-        <div className="bottom-pill-row">
-          {screen === "clipboard" && entries.length > 0 && (
-            <StatusPill
-              textCount={textCount}
-              imageCount={imageCount}
-              fileCount={fileCount}
-              htmlCount={htmlCount}
-              total={entries.length}
-            />
-          )}
-        </div>
 
         {/* The only toast in the app. Everything that used to render its own
             - deletes, undo, pin limits, sync skips, whatever a screen raises -

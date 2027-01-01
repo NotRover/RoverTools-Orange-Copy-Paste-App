@@ -191,10 +191,9 @@ class Zoomer {
 export const ZoomImage: React.FC<{
   src: string;
   alt: string;
-  caption: string;
   zoom: number | null;
   onZoom: (zoom: number | null) => void;
-}> = ({ src, alt, caption, zoom, onZoom }) => {
+}> = ({ src, alt, zoom, onZoom }) => {
   const boxRef = useRef<HTMLDivElement>(null);
   const imgRef = useRef<HTMLImageElement>(null);
   const smallRef = useRef<HTMLImageElement>(null);
@@ -245,7 +244,6 @@ export const ZoomImage: React.FC<{
           onLoad={() => zoomer?.move(false)}
         />
       </div>
-      <p className="cv-media-caption">{caption}</p>
     </div>
   );
 };

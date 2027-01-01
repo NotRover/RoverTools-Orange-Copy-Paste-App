@@ -1,13 +1,7 @@
-/* Full view of one clipboard entry. Sits where the grid was, so the measure
-   below is the only thing keeping long text readable on a wide window. */
+/* One clipboard entry, opened. Its tiles and its head are in view-toolbar.css. */
 
 .cv-panel {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  overflow: hidden;
-  background: var(--bg);
   animation: cvIn var(--speed-regular) ease-out;
 }
 
@@ -28,56 +22,44 @@
   }
 }
 
-/* ── Metadata strip ─────────────────────────────────────────────── */
+/* ── Where it is ────────────────────────────────────────────────── */
 
-/* A second, quieter row under the toolbar wearing the card's own chip classes,
-   so an entry looks the same here as it does in the grid. The card hides chips
-   it cannot fit; nothing is hidden here, which is half the reason to open an
-   entry in the first place. */
-.cv-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  padding: 9px 16px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+/* In the head, as tall as the labels: its type before them, then the clipboard, the groups,
+   the member it came from and the cloud. The same chips a card has. */
+.vt-head-line .type-pill,
+.vt-head-line .card-type-chip,
+.vt-head-line .card-owner-chip {
+  font-size: var(--font-note);
 }
 
-/* Squircle: a slightly fuller corner than a plain radius, which reads as
-   deliberate at this size. Ignored where it is unsupported, and the radius
-   underneath is what the cards already use, so the fallback is the card. */
-.cv-meta .card-type-chip,
-.cv-meta .card-owner-chip,
-.cv-meta .type-pill {
-  corner-shape: squircle;
-  border-radius: var(--radius-large);
+.vt-head-line .card-type-chip .card-type-label {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-/* Nothing truncates here - the strip wraps instead. On a card the group label
-   is clipped at 74px because the row cannot grow; this row can. */
-.cv-meta .card-type-chip--label .card-type-label {
-  max-width: none;
+/* Only the icon, as on a card, while the buttons beside the name need the room. */
+@container view-panel (min-width: 790.1px) and (max-width: 1090px) {
+  .cv-chip--state { padding: 0 6px; }
+  .cv-chip--state .card-type-label { display: none; }
 }
 
-/* Sharing and sync are icon-only on a card, for want of room. Given a label,
-   they need chip colours the card never had to define. */
 /* Faces cut to fit inside a chip. */
-.cv-meta .card-type-chip .mf-pile {
+.vt-head-line .card-type-chip .mf-pile {
   margin-right: -3px;
 }
 
-.cv-meta .mf-face {
+.vt-head-line .mf-face {
   width: 14px;
   height: 14px;
 }
 
-.cv-meta .mf-pic {
+.vt-head-line .mf-pic {
   /* design-ok: two letters in a 14px circle */
   font-size: 6.5px;
 }
 
-.cv-meta .mf-online {
+.vt-head-line .mf-online {
   width: 5px;
   height: 5px;
 }
@@ -110,11 +92,8 @@
   flex: 1;
   min-height: 0;
   overflow: hidden auto;
-  padding: 22px 24px 40px;
-  /* Matches the grid viewports: gutter reserved on both edges so the content
-     does not shift sideways when a scrollbar appears. */
-  scrollbar-gutter: stable both-edges;
-  margin: 0 8px;
+  padding: 16px 20px 20px;
+  scrollbar-gutter: stable;
 }
 
 /* ── Scrollbars ─────────────────────────────────────────────────── */
@@ -144,14 +123,14 @@
 /* ── Text ───────────────────────────────────────────────────────── */
 
 .cv-text {
-  margin: 0 auto;
+  margin: 0;
   /* Copied text is usually code, a path, or a token, so it is set in mono and
      given a wide measure. Prose is the exception here, not the rule. */
   max-width: 108ch;
   font-family: var(--family-mono);
   font-size: var(--font-large);
   line-height: 1.75;
-  color: var(--text-secondary);
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-word;
   /* Selectable: reading is most of the point, quoting part of it is the rest. */
@@ -171,14 +150,20 @@
 /* ── Rendered rich text ─────────────────────────────────────────── */
 
 .cv-html {
-  margin: 0 auto;
   max-width: 78ch;
   font-size: var(--font-xlarge);
   line-height: 1.75;
-  color: var(--text-secondary);
+  color: var(--text);
   word-break: break-word;
   user-select: text;
 }
+
+/* Space between blocks, which the reset of the app takes away. */
+.cv-html :is(p, ul, ol, table, pre, h1, h2, h3, h4) + :is(p, ul, ol, table, pre, h1, h2, h3, h4) {
+  margin-top: 10px;
+}
+
+.cv-html :is(ul, ol) { padding-left: 24px; }
 
 .cv-html img {
   max-width: 100%;
@@ -219,7 +204,7 @@
 }
 
 .cv-html pre {
-  background: var(--surface);
+  background: var(--fill);
   border: 1px solid var(--border);
   border-radius: var(--radius-regular);
   padding: 10px 12px;
@@ -238,8 +223,7 @@
 /* An image body is given the whole panel: chrome comes off, and the picture is
    the thing the screen exists for. */
 .cv-scroll--media {
-  margin: 0;
-  padding: 0 0 10px;
+  padding: 8px;
   scrollbar-gutter: auto;
   display: flex;
   /* A picture is moved by the mouse and not by scrolling (ZoomImage.tsx). */
@@ -248,7 +232,6 @@
 
 .cv-scroll--media .cv-media {
   flex: 1;
-  padding: 10px 10px 0;
   justify-content: center;
   min-height: 0;
   min-width: 0;
@@ -271,24 +254,14 @@
   background: var(--surface);
 }
 
-.cv-media-caption {
-  font-size: var(--font-note);
-  color: var(--text-muted);
-  text-align: center;
-  word-break: break-all;
-}
-
 /* The multi-file body (grid/list) lives in FileEntryList / fileEntryList.css. */
 
 /* A secret: its name above the mask, with the same eye as the card. */
-.cv-secret {
-  padding: 18px 20px;
-  max-width: 720px;
-}
+.cv-secret { max-width: 720px; }
 
 .cv-secret-title {
   margin: 0 0 10px;
-  font-size: var(--font-large);
-  font-weight: var(--weight-medium);
+  font-size: var(--font-xlarge);
+  font-weight: var(--weight-strong);
   color: var(--text);
 }

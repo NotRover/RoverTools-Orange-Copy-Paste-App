@@ -202,9 +202,10 @@ src/
 │   │   │   ├── bulk-actions/   # Multi-select actions bar
 │   │   │   ├── label-manager/  # Label CRUD card
 │   │   │   ├── search-filter/  # Search + filters panel
+│   │   │   ├── entry-viewer/   # One entry opened (EntryViewer); entryView.tsx is shared with Groups
 │   │   │   └── entry-card/     # Entry cards (EntryCard, ChipBar, VideoPlayer)
 │   │   ├── topbar/             # Sort/layout/filter/group controls (shared)
-│   │   ├── view-toolbar/       # Toolbar above a single opened item (entry/group item/note)
+│   │   ├── view-toolbar/       # Head, zoom and popover of an opened item (entry/group item/note)
 │   │   ├── notes-screen/       # Notes UI (editor-engine, list, filters, groups)
 │   │   ├── groups-screen/      # Groups: shared feed + group management/settings
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
@@ -2632,7 +2633,7 @@ It listens to `paste-popup:entries`. Rust sizes the window before it shows, with
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Sidebar`           | Navigation (6 screens: clipboard, notes, groups, shortcuts, account, settings) + notifications bell + theme toggle. Icon-based, fixed position. The account button is `AccountStatus`: the user's avatar ringed in the `SyncIndicator` colour, the same state as the dot on the Groups button. The Groups button (`GroupStack`) piles the first three groups' tiles from `groups_cached`, each tilted and nudged by a hash of its id, re-read on `group:list-changed`, and shows a plus with none. Hover shows a card from `sync_get_status`, `sync_list_devices` (every device's `rtt_ms`, this one's included, timed by the server) and `sync_get_quota` (the last two reused for 60 s), with Retry while offline; a click goes to the Account screen, as does the plain icon shown signed out. |
 | `OfflineBar`        | Amber strip under the title bar, only while signed in and `sync:status-changed` says disconnected for more than 4 s. Shows `pending_count`; Retry calls `sync_reconnect` (restarts the socket, skipping the backoff); dismissed until the state changes. |
-| `StatusPill`        | "N text - M img - K files - X total" summary bar.                                                                                                                                         |
+| `StatusPill`        | How many items the history holds: by type, pinned, saved and in all. Drawn by `ClipboardScreen` with the list, so it is gone while an entry is open. |
 | `CardMenu`          | Right-click context menu (Copy, Pin/Unpin, Save, Share to group, Labels, Expand/Collapse, Delete). Portal to body. Uses direct DOM positioning in `useLayoutEffect` to avoid first-render flash at (0,0). Share to group and Labels each open a side menu beside their row, on the left when the right has no room. A press or a scroll outside it closes it, and so does Escape. |
 | `SidePicker`        | What both side menus hold: a search box over a list with each active row highlighted. The box keeps the focus; Up, Down and Enter pick a row. For labels, a typed name that does not exist yet can be added, under the rules in `labelNames.ts`. |
 | `ToastNotification` | Timed notification with progress bar + optional action (Undo).                                                                                                                            |

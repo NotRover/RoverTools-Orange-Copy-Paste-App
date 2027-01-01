@@ -113,8 +113,8 @@ export const CardShareIcon = cardIcon(
   2.5,
   true,
 );
-export const CardIncomingIcon = cardIcon(<path d="M17 7l-10 10M16 17l-9 0l0 -9" />);
-export const CardOutgoingIcon = cardIcon(<path d="M17 7l-10 10M8 7l9 0l0 9" />);
+export const CardIncomingIcon = cardIcon(<path d="M19 5l-14 14M17 19l-12 0l0 -12" />);
+export const CardOutgoingIcon = cardIcon(<path d="M19 5l-14 14M7 5l12 0l0 12" />);
 export const CardRemovedIcon = cardIcon(
   <path d="M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M5.7 5.7l12.6 12.6" />,
 );

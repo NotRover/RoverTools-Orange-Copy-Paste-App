@@ -113,7 +113,8 @@
   --yellow: #eab308;
 
   /* ── Text ───────────────────────────────────────────────────── */
-  --family-ui: "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+  --family-ui:
+    "Segoe UI", -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
   /* Code, tokens, and the text of an entry. */
   --family-mono: "Cascadia Code", "Fira Code", "Consolas", monospace;
 

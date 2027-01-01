@@ -1,12 +1,7 @@
 /**
- * Reading one clipboard entry that was shared into a group.
- *
- * The Groups feed opens an item the same way the clipboard screen opens an
- * entry, so this wears the clipboard viewer's body styles (the `cv-*` classes
- * in EntryViewer.css) and the shared toolbar's control styles. It is a separate
- * module rather than a call into EntryViewer because that viewer is wired to
- * actions this screen has no business offering - pin, delete, labels, cloud -
- * and a group item is read-only.
+ * One clipboard entry, opened for reading: its name, its content, and how it is being
+ * looked at. The clipboard screen and the Groups screen both open an entry with these,
+ * so it looks the same in a group as at home. What can be done with it is up to each.
  */
 
 import React, {
@@ -17,8 +12,10 @@ import React, {
   useState,
 } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import type { ClipboardEntry } from "../../../types";
+import type { ClipboardEntry } from "../../../../types";
 import {
+  deriveDisplayKind,
+  fileCount,
   fileNameFromPath,
   filePaths,
   htmlFragment,
@@ -26,33 +23,32 @@ import {
   isImageFile,
   isVideoFile,
   resolveImageSrc,
-} from "../../../types";
-import { sanitizeHtml } from "../clipboard-screen/sanitize-html";
-import { FileEntryList } from "../../entry-types/FileEntryList";
-import VideoPlayer from "../clipboard-screen/entry-card/VideoPlayer";
+} from "../../../../types";
+import { sanitizeHtml } from "../sanitize-html";
+import { FileEntryList } from "../../../entry-types/FileEntryList";
+import VideoPlayer from "../entry-card/VideoPlayer";
 import {
   TEXT_ZOOM_STEPS,
   ToolbarZoom,
   stepZoom,
-} from "../view-toolbar/ViewToolbar";
-import { ZoomImage } from "../../common/ZoomImage";
+} from "../../view-toolbar/ViewToolbar";
+import { ZoomImage } from "../../../common/ZoomImage";
 import {
   useMissingFiles,
-} from "../../../hooks/useFileMeta";
-// The bodies wear the clipboard viewer's classes, so an entry looks the same
-// here as it does there. Importing its stylesheet is what keeps that true
-// rather than approximately true.
-import "../clipboard-screen/entry-viewer/EntryViewer.css";
-import { SecretContent, secretTitle } from "../../entry-types/SecretContent";
-import { Button } from "../../../design/Button";
+} from "../../../../hooks/useFileMeta";
+import { EntryTypePill } from "../../../entry-types/EntryTypePill";
+import { CodeIcon, WrapTextIcon } from "../../../icons";
+import "./EntryViewer.css";
+import { SecretContent, SecretPill, secretTitle } from "../../../entry-types/SecretContent";
+import { Button, JoinedButtons } from "../../../../design/Button";
 
 /** Zoom stops for a picture: a multiple of the file's own pixels, so this range
  *  goes far past anything you would read text at. The text stops are the shared
  *  bar's, since every reading screen holds text to the same sizes. */
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.5, 2, 3, 4];
 
-/** What the toolbar says about the entry, to the right of the type pill. */
-function entryFacts(entry: ClipboardEntry): string[] {
+/** How much is in it. */
+function entryCounts(entry: ClipboardEntry): string[] {
   // A secret's size is part of what stays hidden.
   if (entry.secret) return [];
   if (entry.type === "text" || entry.type === "html") {
@@ -63,25 +59,47 @@ function entryFacts(entry: ClipboardEntry): string[] {
       `${chars.toLocaleString()} ${chars === 1 ? "character" : "characters"}`,
     ];
   }
-  if (entry.type === "file") {
-    const n = filePaths(entry.content).length;
-    return [`${n} ${n === 1 ? "file" : "files"}`];
-  }
   return [];
 }
 
-/** The exact moment, spelled out. The toolbar already carries the relative
- *  time; this is the one that answers "which of these two did I copy first". */
-export function absoluteTime(ts: number): string {
+/** What a picture or a video is called. Other files have their names on the page. */
+function mediaName(entry: ClipboardEntry): string | undefined {
+  if (entry.type === "image") return entry.name?.trim();
+  const paths = entry.type === "file" ? filePaths(entry.content) : [];
+  return paths.length === 1 && (isImageFile(paths[0]) || isVideoFile(paths[0]))
+    ? fileNameFromPath(paths[0])
+    : undefined;
+}
+
+/** The chip with its type, and with how many there are for a list of files. */
+export const EntryType: React.FC<{ entry: ClipboardEntry; opens?: boolean }> = ({
+  entry,
+  opens,
+}) =>
+  entry.secret ? (
+    <SecretPill opens={opens} />
+  ) : (
+    <EntryTypePill kind={deriveDisplayKind(entry)} count={fileCount(entry)} opens={opens} />
+  );
+
+/** The exact moment. How long ago stands beside it; this is the one that answers
+ *  "which of these two did I copy first". The year only when it is not this one. */
+function absoluteTime(ts: number): string {
   const d = new Date(ts);
   return d.toLocaleString(undefined, {
     day: "numeric",
     month: "short",
-    year: "numeric",
+    ...(d.getFullYear() !== new Date().getFullYear() && { year: "numeric" }),
     hour: "numeric",
     minute: "2-digit",
   });
 }
+
+/** The second line of the head. The last ones go when there is no room. */
+export const entryFacts = (entry: ClipboardEntry, relTime: string): string[] =>
+  [mediaName(entry), absoluteTime(entry.timestamp), relTime, ...entryCounts(entry)].filter(
+    (fact): fact is string => !!fact,
+  );
 
 // -- Bodies, one per kind ----------------------------------------------
 
@@ -143,7 +161,6 @@ const FileBody: React.FC<{
         <ZoomImage
           src={convertFileSrc(single)}
           alt={fileNameFromPath(single)}
-          caption={fileNameFromPath(single)}
           zoom={zoom}
           onZoom={onZoom}
         />
@@ -152,7 +169,6 @@ const FileBody: React.FC<{
     return (
       <div className="cv-media">
         <VideoPlayer src={convertFileSrc(single)} className="cv-media-img" />
-        <p className="cv-media-caption">{fileNameFromPath(single)}</p>
       </div>
     );
   }
@@ -167,13 +183,10 @@ export interface EntryView {
    *  panel rather than the measure the text bodies are held to. */
   isMedia: boolean;
   paths: string[];
-  facts: string[];
   /** Whether this kind of entry has a second way of being shown at all. */
   hasAlt: boolean;
   alt: boolean;
   toggleAlt: () => void;
-  altLabel: string;
-  altTooltip: string;
   /** Which zoom, if any, the toolbar control drives. A list of file rows has
    *  nothing to zoom. */
   zoomKind: "image" | "text" | null;
@@ -181,7 +194,12 @@ export interface EntryView {
   atDefault: boolean;
   zoomIn: () => void;
   zoomOut: () => void;
+  /** Ctrl+0: to fit for a picture, 100% for text. */
   zoomReset: () => void;
+  /** The level between the two. For a picture it switches between fit and its own
+   *  pixels. */
+  zoomToggle: () => void;
+  toggleTooltip: string;
   imageZoom: number | null;
   setImageZoom: (zoom: number | null) => void;
   textZoom: number;
@@ -198,6 +216,9 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
   // zoom is a reading size and starts at 100%.
   const [imageZoom, setImageZoom] = useState<number | null>(null);
   const [textZoom, setTextZoom] = useState(1);
+  // Whether the picture's zoom was reached step by step. It decides only what the
+  // level reads: 1x is "Original" from the switch and "100%" from a step.
+  const [stepped, setStepped] = useState(false);
 
   const paths = entry.type === "file" ? filePaths(entry.content) : [];
   const isMedia =
@@ -206,23 +227,10 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
       paths.length === 1 &&
       (isImageFile(paths[0]) || isVideoFile(paths[0])));
 
-  const hasAlt = entry.type === "html" || entry.type === "text";
-  const altLabel =
-    entry.type === "html"
-      ? alt
-        ? "Rendered"
-        : "Source"
-      : alt
-        ? "Wrap"
-        : "No wrap";
-  const altTooltip =
-    entry.type === "html"
-      ? "Switch between the rendered page and its markup"
-      : "Switch line wrapping";
-
+  const isText = !entry.secret && (entry.type === "html" || entry.type === "text");
   const zoomKind: "image" | "text" | null = isMedia
     ? "image"
-    : entry.type === "text" || entry.type === "html"
+    : isText
       ? "text"
       : null;
 
@@ -230,23 +238,25 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
     zoomKind === "image"
       ? imageZoom === null
         ? "Fit"
-        : `${Math.round(imageZoom * 100)}%`
+        : !stepped && imageZoom === 1
+          ? "Original"
+          : `${Math.round(imageZoom * 100)}%`
       : `${Math.round(textZoom * 100)}%`;
 
-  const stepImage = (dir: 1 | -1) =>
+  // Leaving fit lands on a whole stop: in at 100%, out at 50%.
+  const stepImage = (dir: 1 | -1) => {
+    setStepped(true);
     setImageZoom((z) =>
       z === null ? (dir === 1 ? 1 : 0.5) : stepZoom(ZOOM_STEPS, z, dir),
     );
+  };
 
   return {
     isMedia,
     paths,
-    facts: entryFacts(entry),
-    hasAlt,
+    hasAlt: isText,
     alt,
     toggleAlt: () => setAlt((v) => !v),
-    altLabel,
-    altTooltip,
     zoomKind,
     zoomLabel,
     atDefault: zoomKind === "image" ? imageZoom === null : textZoom === 1,
@@ -260,57 +270,74 @@ export function useEntryView(entry: ClipboardEntry): EntryView {
         : setTextZoom((z) => stepZoom(TEXT_ZOOM_STEPS, z, -1)),
     zoomReset: () =>
       zoomKind === "image" ? setImageZoom(null) : setTextZoom(1),
+    zoomToggle: () => {
+      if (zoomKind === "image") {
+        setStepped(false);
+        setImageZoom((z) => (z === null ? 1 : null));
+      } else {
+        setTextZoom(1);
+      }
+    },
+    toggleTooltip:
+      zoomKind !== "image"
+        ? "Reset to 100%"
+        : imageZoom === null
+          ? "Show at original size"
+          : "Fit to window",
     imageZoom,
-    setImageZoom,
+    setImageZoom: (zoom) => {
+      setStepped(true);
+      setImageZoom(zoom);
+    },
     textZoom,
   };
 }
 
-/** The view switches, for the left of a panel's action bar: how you are
- *  looking at the entry, before the thing you came to do. */
-export const EntryViewControls: React.FC<{ view: EntryView }> = ({ view }) => (
-  <>
-    {view.hasAlt && (
-      <Button
-        kind="quiet"
-        size="regular"
-        onClick={view.toggleAlt}
-        aria-pressed={view.alt}
-        data-tooltip={view.altTooltip}
-        data-tooltip-pos="below"
-      >
-        {view.altLabel}
-      </Button>
-    )}
-
-    {view.hasAlt && view.zoomKind && (
-      <span className="vt-sep" aria-hidden="true" />
-    )}
-
-    {view.zoomKind && (
+/** How you are looking at the entry, as one joined group. */
+export const EntryViewControls: React.FC<{ entry: ClipboardEntry; view: EntryView }> = ({
+  entry,
+  view,
+}) => {
+  if (!view.zoomKind) return null;
+  const html = entry.type === "html";
+  return (
+    <JoinedButtons label="View">
+      {view.hasAlt && (
+        <Button
+          size="regular"
+          onClick={view.toggleAlt}
+          aria-pressed={view.alt}
+          aria-label={html ? "Source" : "No wrap"}
+          data-tooltip={html ? "Show its HTML" : "Keep long lines on one line"}
+          data-tooltip-pos="below"
+        >
+          {html ? <CodeIcon /> : <WrapTextIcon />}
+          <span className="vt-word vt-word--wide">{html ? "Source" : "No wrap"}</span>
+        </Button>
+      )}
       <ToolbarZoom
         label={view.zoomLabel}
         atDefault={view.atDefault}
-        resetTooltip={
-          view.zoomKind === "image" ? "Reset to fit" : "Reset to 100%"
-        }
+        resetTooltip={view.toggleTooltip}
         onIn={view.zoomIn}
         onOut={view.zoomOut}
-        onReset={view.zoomReset}
+        onReset={view.zoomToggle}
       />
-    )}
-  </>
-);
+    </JoinedButtons>
+  );
+};
 
-/** The entry itself, at the chosen view and size. */
+/** The page: the entry itself, at the chosen view and size. */
 export const EntryBody: React.FC<{
   entry: ClipboardEntry;
   view: EntryView;
-}> = ({ entry, view }) => (
-  <>
+  /** The name of a secret, where it can be changed. */
+  secretName?: React.ReactNode;
+}> = ({ entry, view, secretName }) => (
+  <div className={`cv-scroll${view.isMedia ? " cv-scroll--media" : ""}`}>
     {entry.secret && (
       <div className="cv-secret">
-        <p className="cv-secret-title">{secretTitle(entry)}</p>
+        {secretName ?? <p className="cv-secret-title">{secretTitle(entry)}</p>}
         <SecretContent entry={entry} variant="full" />
       </div>
     )}
@@ -328,7 +355,6 @@ export const EntryBody: React.FC<{
       <ZoomImage
         src={resolveImageSrc(entry.content, convertFileSrc)}
         alt={imageDisplayName(entry)}
-        caption={imageDisplayName(entry)}
         zoom={view.imageZoom}
         onZoom={view.setImageZoom}
       />
@@ -340,7 +366,7 @@ export const EntryBody: React.FC<{
         onZoom={view.setImageZoom}
       />
     )}
-  </>
+  </div>
 );
 
 /**
@@ -360,7 +386,7 @@ export function useEntryViewKeys(opts: {
   view: EntryView;
   onClose: () => void;
   onCopy: () => void;
-  blocked: boolean;
+  blocked?: boolean;
 }) {
   // Read through a ref so neither the menu nor a zoom step tears down and
   // rebuilds the listener.
@@ -372,6 +398,8 @@ export function useEntryViewKeys(opts: {
       const { view, onClose, onCopy, blocked } = ref.current;
       if (blocked) return;
       if (e.key === "Escape") {
+        // A list over the panel has used it up (ToolbarPopover.tsx).
+        if (e.defaultPrevented) return;
         e.preventDefault();
         onClose();
         return;

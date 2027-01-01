@@ -213,20 +213,6 @@ textarea {
   color: var(--on-color);
 }
 
-/* ── Bottom corner (StatusPill) ── */
-
-.bottom-pill-row {
-  position: absolute;
-  bottom: 10px;
-  /* In line with the cards, clear of the scrollbar rail. */
-  right: 34px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  pointer-events: none;
-}
-
 /*  Main frame  */
 
 .main-frame {

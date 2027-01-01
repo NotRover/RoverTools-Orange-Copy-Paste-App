@@ -6,228 +6,10 @@
   display: flex;
 }
 
-/* Joined tiles, as on the Settings and Account screens: the name, the tools and
-   the page, a hair apart, with the outer corners rounder than the inner ones. */
-.ns-editor {
-  /* What is in it goes by its width, not the window's: beside the list it can be
-     a third of the window. */
-  container: note-editor / inline-size;
-  width: 100%;
-  height: 100%;
-  flex-shrink: 0;
-  display: flex;
-  flex-direction: column;
-  gap: var(--gap-joined);
-  min-height: 0;
-  padding: 10px 12px 12px;
-  background: var(--bg);
-  overflow: hidden;
-}
-
 /* Full screen is a column in the middle: lines stay a length that reads well, and
    the tools stay close to the text. */
 .ns-main--fullscreen .ns-editor {
   padding-inline: max(12px, calc(50% - 460px));
-}
-
-/* ── Name ────────────────────────────────────────────────────────── */
-
-/* Its menu hangs over the tools, so it has to be above them, and they above the
-   page. */
-.ns-head {
-  position: relative;
-  z-index: 3;
-  flex-shrink: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 9px 12px;
-  background: var(--surface);
-  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-tiny) var(--radius-tiny);
-}
-
-.ns-head-name {
-  flex: 1 1 0;
-  min-width: 0;
-}
-
-/* The labels, then the counts: the last counts go when there is no room. */
-.ns-head-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 22px;
-  margin-top: 2px;
-}
-
-.ns-head .vt-facts {
-  color: var(--text-secondary);
-}
-
-.ns-head .vt-fact { color: inherit; }
-
-.ns-head-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--gap-blocks);
-  margin-left: auto;
-}
-
-/* The zoom is three parts of its group: only the group's ends are rounded. */
-.ns-head-actions .vt-zoom { gap: var(--gap-joined); }
-.ns-head-actions .vt-zoom > :not(:first-child) { --joined-start: var(--radius-tiny); }
-.ns-head-actions .vt-zoom > :not(:last-child) { --joined-end: var(--radius-tiny); }
-
-.ns-head-actions .ui-joined .ui-btn {
-  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
-}
-
-.ns-head-actions > .ui-btn--danger { border-radius: var(--radius-large); }
-
-.ns-head-actions .vt-zoom > .ui-btn { background: var(--fill); }
-.ns-head-actions .vt-zoom > .ui-btn:hover { background: var(--fill-hover); }
-
-.ns-popover.ns-label-picker { width: 212px; }
-
-.ns-popover.ns-more-labels {
-  flex-flow: row wrap;
-  gap: 4px;
-  width: max-content;
-  min-width: 0;
-  max-width: 240px;
-  padding: 7px;
-}
-
-.ns-title-input {
-  display: block;
-  width: calc(100% + 8px);
-  border: 1px solid transparent;
-  background: transparent;
-  border-radius: var(--radius-regular);
-  corner-shape: squircle;
-  color: var(--text);
-  font-size: var(--font-title);
-  font-weight: var(--weight-bold);
-  font-family: inherit;
-  outline: none;
-  line-height: 1.25;
-  letter-spacing: -0.02em;
-  padding: 1px 8px;
-  text-overflow: ellipsis;
-  margin-left: -8px;
-  transition:
-    border-color var(--speed-regular) ease,
-    background var(--speed-regular) ease,
-    box-shadow var(--speed-regular) ease;
-}
-
-/* Nothing at rest, a field once you are in it: on a dark panel a permanently
-   boxed title reads as one more control rather than the note's name. */
-.ns-title-input:hover:not(:read-only) {
-  background: var(--tint);
-}
-
-.ns-title-input:focus {
-  background: var(--tint);
-  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
-  box-shadow: var(--focus-ring-soft);
-}
-
-.ns-title-input::placeholder {
-  color: var(--text-muted);
-  font-weight: var(--weight-medium);
-}
-
-/* They only report. Labels are changed in the list off the Labels button. */
-.ns-title-labels {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-}
-
-.ns-editor-label-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-width: 0;
-  padding: 3px 8px;
-  line-height: 16px;
-  border-radius: var(--radius-small);
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  border: none;
-  white-space: nowrap;
-  user-select: none;
-}
-
-.ns-editor-label-chip .ns-chip-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  line-height: inherit;
-}
-
-.ns-title-labels-more {
-  flex-shrink: 0;
-  padding: 3px 8px;
-  line-height: 16px;
-  border: none;
-  border-radius: var(--radius-small);
-  background: var(--fill);
-  color: var(--text-secondary);
-  font-family: inherit;
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  cursor: pointer;
-  transition:
-    color var(--speed-fast) ease,
-    background var(--speed-fast) ease;
-}
-
-.ns-title-labels-more:hover {
-  color: var(--text);
-  background: var(--fill-hover);
-}
-
-.ns-title-labels-more[aria-expanded="true"] {
-  color: var(--accent);
-  background: var(--accent-dim);
-}
-
-.ns-title-labels-more:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-
-/* The words on the buttons go when the name needs the room, Export's last. */
-@container note-editor (max-width: 760px) {
-  .ns-word--wide { display: none; }
-
-  .ui-btn:has(> .ns-word--wide) {
-    width: var(--control-regular);
-    padding: 0;
-  }
-}
-
-@container note-editor (max-width: 470px) {
-  .ns-word { display: none; }
-
-  .ui-btn:has(> .ns-word) {
-    width: var(--control-regular);
-    padding: 0;
-  }
-}
-
-/* Too narrow for one line: the buttons go under the name, Delete at the far end. */
-@container note-editor (max-width: 600px) {
-  .ns-head-name { flex-basis: calc(100% - 40px); }
-  .ns-head-actions { flex: 1 1 100%; }
-  .ns-head-actions > .ui-btn--danger { margin-left: auto; }
-}
-
-@container note-editor (max-width: 400px) {
-  .ns-head .vt-zoom-level { display: none; }
 }
 
 /* ── Read-only notice ────────────────────────────────────────────── */
@@ -412,7 +194,7 @@
 }
 
 /* All of them stay on one row a while longer without the small arrows. */
-@container note-editor (max-width: 680px) {
+@container view-panel (max-width: 680px) {
   .ns-fmt-btn-caret { display: none; }
 
   .ns-fmt-btn--dropdown {
@@ -422,7 +204,7 @@
 }
 
 /* Then two rows of three, in line with each other. */
-@container note-editor (max-width: 600px) {
+@container view-panel (max-width: 600px) {
   .ns-format-bar {
     display: grid;
     grid-template-columns: 5fr 2fr 7fr;
@@ -430,117 +212,23 @@
 }
 
 /* Then as many rows as it takes. */
-@container note-editor (max-width: 445px) {
+@container view-panel (max-width: 445px) {
   .ns-format-bar { display: flex; }
 }
 
-/* ── Popover ─────────────────────────────────────────────────────── */
-
-/* One anchored panel for everything the toolbar opens. `--menu` is a column
-   of rows; `--panel` is a card that lays itself out. The specific pickers
-   below only set width and internals. */
-
-@keyframes nsDropIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.ns-popover-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.ns-popover {
-  position: absolute;
-  top: calc(100% + 6px);
-  z-index: 350;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden auto;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  box-shadow: var(--shadow);
-  animation: nsDropIn var(--speed-regular) ease-out;
-}
-
-.ns-popover--left {
-  left: 0;
-}
-
-.ns-popover--right {
-  right: 0;
-}
-
-.ns-popover--menu {
-  min-width: 150px;
-  padding: 4px;
-  border-radius: var(--radius-regular);
-  gap: var(--gap-joined);
-}
-
-.ns-popover--panel {
-  border-radius: var(--radius-xlarge);
-}
-
-.ns-popover-item {
-  width: 100%;
-  border: none;
-  background: transparent;
-  color: var(--text-secondary);
-  border-radius: var(--radius-small);
-  padding: 5px 8px;
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  font-family: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition:
-    background var(--speed-fast) ease,
-    color var(--speed-fast) ease;
-}
-
-.ns-popover-item > svg {
-  flex-shrink: 0;
-}
-
-.ns-popover-item:hover {
-  background: var(--accent-dim);
-  color: var(--text);
-}
-
-.ns-popover-item--active {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-
-.ns-popover-sep {
-  height: 1px;
-  background: var(--border);
-  margin: 2px 4px;
-}
-
 /* Heading rows preview their size. */
-.ns-heading-size-text {
+.vt-heading-size-text {
   line-height: 1.1;
 }
-.ns-heading-size-text--h1 {
+.vt-heading-size-text--h1 {
   font-size: var(--font-xlarge);
   font-weight: var(--weight-bold);
 }
-.ns-heading-size-text--h2 {
+.vt-heading-size-text--h2 {
   font-size: var(--font-large);
   font-weight: var(--weight-bold);
 }
-.ns-heading-size-text--h3 {
+.vt-heading-size-text--h3 {
   font-size: var(--font-regular);
   font-weight: var(--weight-strong);
 }
@@ -909,13 +597,13 @@
   border-radius: var(--radius-large);
 }
 
-.ns-export-menu .ns-popover-item {
+.ns-export-menu .vt-popover-item {
   padding: 7px 11px;
   border-radius: var(--radius-regular);
   font-size: var(--font-regular);
 }
 
-.ns-export-menu .ns-popover-item svg {
+.ns-export-menu .vt-popover-item svg {
   opacity: 0.8;
 }
 
@@ -939,23 +627,13 @@
   white-space: nowrap;
   box-shadow: var(--shadow);
   pointer-events: none;
-  animation: nsDropIn var(--speed-regular) ease-out;
+  animation: vtDropIn var(--speed-regular) ease-out;
   z-index: 250;
 }
 
 /* ── Editor content area ─────────────────────────────────────────── */
 
 /* The tile holds its corners still while what is in it is zoomed. */
-.ns-page {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--surface);
-  border-radius: var(--radius-tiny) var(--radius-tiny) var(--radius-tile) var(--radius-tile);
-}
-
 .ns-editor-content {
   flex: 1;
   min-height: 0;

@@ -1,32 +1,277 @@
-/* The bar above an item opened for reading.
+/* An item opened for reading: a clipboard entry, an item shared into a group, or a
+ * note. Joined tiles, as on the Settings and Account screens: the name with what can be
+ * done with the item, then the page, a hair apart, with the outer corners rounder than
+ * the inner ones. What is on the page is each screen's own business and is styled next
+ * to it.
  *
- * Two screens show one thing at a time and put the way out, what the thing is,
- * and what you can do with it on the same row: a clipboard entry, and an item
- * shared into a group. This is that row, in one place, so the two cannot drift
- * apart. The bodies underneath are each screen's own business and are styled next
- * to them. The note editor uses its facts and zoom in a layout of its own.
- *
- * The buttons are the shared ones. "Copy" is the one filled with orange, and a
- * view switch or a menu button is tinted while it is on.
+ * The buttons are the shared ones. Copy is the one filled with orange, and a view
+ * switch or a menu button is tinted while it is on.
  */
 
-/* The bar goes by its own width, not the window's: beside a list it can be a
-   third of the window. As it narrows the facts go one by one, then the words
-   on the buttons, then the zoom level. Whatever still does not fit wraps. */
-.vt-bar {
-  container: view-bar / inline-size;
-  /* Some webviews make a container its own layer. Its menus hang below it, so
-     it has to be above what follows. */
+.vt-panel {
+  /* What is in it goes by its width, not the window's: beside a list it can be a
+     third of the window. */
+  container: view-panel / inline-size;
+  width: 100%;
+  height: 100%;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-joined);
+  min-height: 0;
+  padding: 10px 12px 12px;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.vt-page {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: var(--radius-tiny) var(--radius-tiny) var(--radius-tile) var(--radius-tile);
+}
+
+/* ── Name ────────────────────────────────────────────────────────── */
+
+/* Its menu hangs over the tools, so it has to be above them, and they above the
+   page. */
+.vt-head {
   position: relative;
-  z-index: 2;
+  z-index: 3;
+  flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--border);
-  flex-shrink: 0;
+  padding: 9px 12px;
+  background: var(--surface);
+  border-radius: var(--radius-tile) var(--radius-tile) var(--radius-tiny) var(--radius-tiny);
 }
+
+.vt-head-name {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+/* The labels, then the counts: the last counts go when there is no room. */
+.vt-head-line {
+  --chip-h: 22px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+}
+
+.vt-title + .vt-head-line { margin-top: 2px; }
+
+.vt-head-line > :not(:first-child).vt-facts { margin-left: 4px; }
+
+/* A line of its own, under the chips. */
+.vt-head-name > .vt-facts {
+  margin: 6px 0 1px 2px;
+  flex: none;
+}
+
+/* A long name leaves room for the date. */
+.vt-head-name > .vt-facts > .vt-fact {
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vt-head-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--gap-blocks);
+  margin-left: auto;
+}
+
+/* The zoom is three parts of its group: only the group's ends are rounded. */
+.vt-head-actions .vt-zoom { gap: var(--gap-joined); }
+.vt-head-actions .vt-zoom > :not(:first-child) { --joined-start: var(--radius-tiny); }
+.vt-head-actions .vt-zoom > :not(:last-child) { --joined-end: var(--radius-tiny); }
+
+.vt-head-actions .ui-joined .ui-btn {
+  border-radius: var(--joined-start) var(--joined-end) var(--joined-end) var(--joined-start);
+}
+
+.vt-head-actions > .ui-btn--danger { border-radius: var(--radius-large); }
+
+.vt-head-actions .vt-zoom > .ui-btn { background: var(--fill); }
+.vt-head-actions .vt-zoom > .ui-btn:hover { background: var(--fill-hover); }
+
+.vt-popover.vt-picker { width: 212px; }
+
+/* Off, with a tooltip that says why. Its group stays one block. */
+.vt-head .ui-joined .ui-btn[aria-disabled="true"] {
+  background: var(--fill);
+}
+
+.vt-popover.vt-more-labels {
+  flex-flow: row wrap;
+  gap: 4px;
+  width: max-content;
+  min-width: 0;
+  max-width: 240px;
+  padding: 7px;
+}
+
+.vt-title {
+  display: block;
+  width: calc(100% + 8px);
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--radius-regular);
+  corner-shape: squircle;
+  color: var(--text);
+  font-size: var(--font-title);
+  font-weight: var(--weight-bold);
+  font-family: inherit;
+  outline: none;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  padding: 1px 8px;
+  text-overflow: ellipsis;
+  margin-left: -8px;
+  transition:
+    border-color var(--speed-regular) ease,
+    background var(--speed-regular) ease,
+    box-shadow var(--speed-regular) ease;
+}
+
+/* Nothing at rest, a field once you are in it: on a dark panel a permanently
+   boxed title reads as one more control rather than the note's name. */
+.vt-title:hover:not(:read-only) {
+  background: var(--tint);
+}
+
+.vt-title:focus {
+  background: var(--tint);
+  border-color: color-mix(in srgb, var(--accent) 55%, var(--border));
+  box-shadow: var(--focus-ring-soft);
+}
+
+.vt-title::placeholder {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+
+/* They only report. Labels are changed in the list off the Labels button. */
+.vt-labels {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+.vt-label-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding: 3px 8px;
+  line-height: 16px;
+  border-radius: var(--radius-small);
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  border: none;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.vt-label-chip .vt-label-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: inherit;
+}
+
+.vt-labels-more {
+  flex-shrink: 0;
+  padding: 3px 8px;
+  line-height: 16px;
+  border: none;
+  border-radius: var(--radius-small);
+  background: var(--fill);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+  transition:
+    color var(--speed-fast) ease,
+    background var(--speed-fast) ease;
+}
+
+.vt-labels-more:hover {
+  color: var(--text);
+  background: var(--fill-hover);
+}
+
+.vt-labels-more[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.vt-labels-more:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* The words on the buttons go when the name needs the room, Export's last. */
+@container view-panel (max-width: 760px) {
+  .vt-word--wide { display: none; }
+
+  .ui-btn:has(> .vt-word--wide) {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+@container view-panel (max-width: 470px) {
+  .vt-word { display: none; }
+
+  .ui-btn:has(> .vt-word) {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+/* Too narrow for one line: the buttons go under the name, Delete at the far end. */
+@container view-panel (max-width: 600px) {
+  /* One or two buttons stay beside the name. */
+  .vt-head:has(.ui-joined) .vt-head-name { flex-basis: calc(100% - var(--control-large) - 12px); }
+  .vt-head:has(.ui-joined) .vt-head-actions { flex: 1 1 100%; }
+  .vt-head-actions > .ui-btn--danger { margin-left: auto; }
+}
+
+@container view-panel (max-width: 400px) {
+  .vt-head .vt-zoom-level { display: none; }
+}
+
+/* A screen with more buttons gives up their words, and then the line, sooner. */
+@container view-panel (max-width: 1090px) {
+  .vt-head--many .vt-word--wide { display: none; }
+
+  .vt-head--many .ui-btn:has(> .vt-word--wide) {
+    width: var(--control-regular);
+    padding: 0;
+  }
+}
+
+@container view-panel (max-width: 790px) {
+  .vt-head--many .vt-head-name { flex-basis: calc(100% - var(--control-large) - 12px); }
+  .vt-head--many .vt-head-actions { flex: 1 1 100%; }
+  .vt-head--many .vt-head-actions > .ui-btn--danger { margin-left: auto; }
+}
+
+/* As wide as "Copied", so that nothing beside it moves. */
+.vt-copy { min-width: 84px; }
+
+/* ── Counts and times ───────────────────────────────────────────── */
 
 /* A fact that does not fit wraps below the one line that shows, so it goes as
    a whole instead of being cut mid-word. */
@@ -53,7 +298,7 @@
 /* Counts and the timestamp. Tabular figures so a count that ticks while the
    panel is open does not shuffle the row. */
 .vt-fact {
-  color: var(--text-muted);
+  color: var(--text-secondary);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
@@ -69,24 +314,7 @@
   vertical-align: middle;
 }
 
-.vt-actions {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
-/* Labeling, not decoration: it separates how you are looking at the item from
-   what you can do with it. The margin has to beat the row's gap, or the rule
-   reads as one more item in the run rather than a break in it. */
-.vt-sep {
-  width: 1px;
-  height: 18px;
-  margin: 0 4px;
-  background: var(--border-light);
-  flex-shrink: 0;
-}
+.vt-back { border-radius: var(--radius-large); }
 
 .vt-back-chevron {
   transform: rotate(180deg);
@@ -116,28 +344,104 @@
   color: var(--accent);
 }
 
-/* ── Narrow ─────────────────────────────────────────────────────── */
+/* ── Popover ─────────────────────────────────────────────────────── */
 
-@container view-bar (max-width: 440px) {
-  /* Still read out. */
-  .vt-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+/* One anchored panel for everything the toolbar opens. `--menu` is a column
+   of rows; `--panel` is a card that lays itself out. The specific pickers
+   below only set width and internals. */
+
+@keyframes vtDropIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
   }
-
-  .ui-btn:has(> .vt-label) {
-    width: var(--control-regular);
-    padding: 0;
+  to {
+    opacity: 1;
+    transform: translateY(0);
   }
 }
 
-@container view-bar (max-width: 290px) {
-  .vt-facts,
-  .vt-sep,
-  .vt-zoom-level {
-    display: none;
-  }
+.vt-popover-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.vt-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  z-index: 350;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden auto;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  animation: vtDropIn var(--speed-regular) ease-out;
+}
+
+.vt-popover--left {
+  left: 0;
+}
+
+.vt-popover--right {
+  right: 0;
+}
+
+.vt-popover--menu {
+  min-width: 150px;
+  padding: 4px;
+  border-radius: var(--radius-regular);
+  gap: var(--gap-joined);
+}
+
+.vt-popover--panel {
+  border-radius: var(--radius-xlarge);
+}
+
+.vt-popover-item {
+  width: 100%;
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: var(--radius-small);
+  padding: 5px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-note);
+  font-weight: var(--weight-strong);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background var(--speed-fast) ease,
+    color var(--speed-fast) ease;
+}
+
+.vt-popover-item > svg {
+  flex-shrink: 0;
+}
+
+.vt-popover-item:hover {
+  background: var(--accent-dim);
+  color: var(--text);
+}
+
+.vt-popover-item[aria-disabled="true"],
+.vt-popover-item[aria-disabled="true"]:hover {
+  color: var(--text-secondary);
+  background: transparent;
+  opacity: 0.45;
+  cursor: default;
+}
+
+.vt-popover-item--active {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.vt-popover-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 2px 4px;
 }

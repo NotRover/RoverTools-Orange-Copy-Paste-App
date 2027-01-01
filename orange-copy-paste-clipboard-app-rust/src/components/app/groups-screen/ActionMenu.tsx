@@ -29,7 +29,10 @@ export const ActionMenu: React.FC<{
       if (ref.current && !ref.current.contains(e.target as Node)) onClose();
     };
     const onEsc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      // Used up: an open item under the menu closes on Escape too.
+      e.preventDefault();
+      onClose();
     };
     document.addEventListener("mousedown", onDown, true);
     document.addEventListener("keydown", onEsc);

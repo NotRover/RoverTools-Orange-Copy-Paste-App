@@ -273,79 +273,36 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Who shared an item. The direction arrow next to this says in or out; this
-   says which member, which is the part a group with several people needs. */
-.sp-owner {
+/* Whether an item went out or came in, drawn like the other chips. */
+.sp-dir {
   flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  max-width: 130px;
-  height: var(--chip-h);
-  padding: 0 7px 0 2px;
-  line-height: 1.4;
-  border: 1px solid var(--border);
-  /* Squircle rather than a pill, so the member chip reads the same here as on
-     the clipboard and notes cards. */
+  justify-content: center;
+  gap: 4px;
+  min-width: 22px;
+  height: max(var(--chip-h), 20px);
+  padding: 0 5px;
   border-radius: var(--radius-small);
-  background: var(--surface-hover);
+  background: var(--fill);
+  color: var(--text-secondary);
   font-size: var(--font-small);
   font-weight: var(--weight-strong);
-  color: var(--text-secondary);
 }
 
-/* Frame and fallback in one, as on the clipboard card: the picture fills it
-   when it loads, the initials show through when it does not. */
-.sp-owner-avatar {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: var(--radius-small);
-  background: var(--accent-dim-strong);
-  color: var(--accent);
-  font-size: var(--font-tiny);
-  font-weight: var(--weight-bold);
-  line-height: 1;
-}
-
-.sp-owner-name {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* Your own items get the word without a picture: the avatar would be the same
-   on every row and carry nothing. */
-.sp-owner--self {
-  padding: 0 8px;
-  color: var(--text-muted);
-  background: transparent;
-}
-
-.sp-list-dir {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: var(--radius-regular);
-  border: 1px solid transparent;
-}
-
-.sp-list-dir--in {
-  background: var(--surface-hover);
-  border-color: var(--border-light);
-  color: var(--text-secondary);
-}
-
-.sp-list-dir--out {
+.sp-dir--out {
   background: var(--accent-dim);
   color: var(--accent);
 }
+
+.sp-dir-word { display: none; }
+
+.vt-head-line .sp-dir {
+  padding-right: 7px;
+  font-size: var(--font-note);
+}
+
+.vt-head-line .sp-dir-word { display: inline; }
 
 .sp-list-type-wrap {
   flex-shrink: 0;
@@ -353,13 +310,20 @@
   align-items: center;
 }
 
+/* Only the first chip has the arrows. */
+.sp-list-source-badge ~ .sp-list-type-wrap .chip-opens-icon {
+  display: none;
+}
+
 .sp-list-note-badge {
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
+  gap: 4px;
+  min-width: 22px;
   height: 22px;
+  padding: 0 4px;
   border-radius: var(--radius-regular);
   background: var(--accent-dim);
   color: var(--accent);
@@ -405,6 +369,11 @@
   color: var(--text-muted);
   white-space: nowrap;
   flex-shrink: 0;
+}
+
+@container feed-list (min-width: 640px) {
+  .sp-dir { padding-right: 7px; }
+  .sp-dir-word { display: inline; }
 }
 
 /* A narrow feed. The text comes first with the copy button beside it, and who
@@ -453,8 +422,13 @@
     display: none;
   }
 
+  /* The type is the first chip then. */
+  .sp-list-source-badge ~ .sp-list-type-wrap .chip-opens-icon {
+    display: inline;
+  }
+
   /* A long name is cut short before it pushes the time off its line. */
-  .sp-list-card > .sp-owner:not(.sp-owner--self) {
+  .sp-list-card > .card-owner-chip:not(.card-owner-chip--mine) {
     flex: 1 1 0;
     min-width: 40px;
     max-width: max-content;
@@ -586,6 +560,7 @@
   align-items: center;
   justify-content: center;
   height: var(--chip-h);
+  gap: 4px;
   padding: 0 5px;
   border-radius: var(--radius-small);
   font-size: var(--font-small);
@@ -615,7 +590,8 @@
 
 /* An opened item is not styled here. A shared clipboard entry wears the
    clipboard viewer's panel (`cv-*`, EntryViewer.css) and a shared note wears
-   the notes editor's (`ns-editor-*`, note-editor.css), so an item looks the
+   the notes editor's (`ns-editor-*`, note-editor.css), both in the tiles of
+   view-toolbar.css, so an item looks the
    same in a group as it does on the screen it came from. All this column has
    to do is give the panel its height.
 
@@ -825,71 +801,50 @@
   position: static;
 }
 
-/* ── Comment chip ──
-   How many comments an entry has carried. Sits with the other chips rather
-   than floating over the card: it is a fact about the item, not an action. */
+/* ── Comments ──
+   A small button on a card, and one with words on an opened item. */
 
 .sp-cmt-chip {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   flex-shrink: 0;
   height: var(--chip-h);
   padding: 0 6px;
-  border: 1px solid var(--border-light);
+  border: none;
   border-radius: var(--radius-small);
+  background: var(--fill);
   color: var(--text-secondary);
-  font-size: var(--font-small);
-  line-height: 1.5;
-}
-
-/* Something arrived since this device last opened the thread. Coloured rather
-   than dotted: on a row of small chips a separate dot reads as another chip. */
-.sp-cmt-chip--new {
-  border-color: var(--accent);
-  background: var(--accent-dim);
-  color: var(--accent);
-}
-
-.sp-cmt-chip-n {
-  font-weight: var(--weight-bold);
-  font-variant-numeric: tabular-nums;
-}
-
-/* The chip is the way into a thread, so it is a button. Cards select on
-   click, so it stops the event before the card sees it. */
-.sp-cmt-chip {
-  background: transparent;
   font-family: inherit;
+  font-size: var(--font-small);
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
-  transition:
-    border-color var(--speed-fast) ease,
-    color var(--speed-fast) ease,
-    opacity var(--speed-fast) ease;
+  transition: background var(--speed-fast) ease, color var(--speed-fast) ease;
 }
 
 .sp-cmt-chip:hover {
-  border-color: var(--border-light);
+  background: var(--fill-hover);
   color: var(--text);
 }
 
-/* Nothing said yet. Quiet enough not to read as data on a row of chips that
-   are all counts, present enough to be found without opening the entry. */
-.sp-cmt-chip--empty {
-  border-color: transparent;
-  color: var(--text-muted);
-  opacity: 0.55;
+.sp-cmt-chip:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 
-.sp-cmt-chip--empty:hover {
-  opacity: 1;
-  border-color: var(--border-light);
-}
-
-/* Last, so an open thread reads as open even when it also has unread. */
-.sp-cmt-chip--open {
-  opacity: 1;
-  border-color: var(--accent);
+/* New since this device last opened the thread, or open now. */
+.sp-cmt-chip--new,
+.sp-cmt-chip--new:hover,
+.sp-cmt-chip[aria-expanded="true"],
+.sp-cmt-btn--new,
+.sp-cmt-btn--new:hover {
   background: var(--accent-dim);
   color: var(--accent);
+}
+
+.sp-cmt-btn--new svg { color: inherit; }
+
+@container view-panel (max-width: 400px) {
+  .sp-cmt-word { display: none; }
 }
