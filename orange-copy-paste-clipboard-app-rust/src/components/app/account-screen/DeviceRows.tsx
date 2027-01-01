@@ -2,26 +2,7 @@ import React from "react";
 import { whenText, type SyncDevice } from "../../../types";
 import { Button } from "../../../design/Button";
 import { IconTile, OpenRow } from "../../../design/Rows";
-import {
-  AndroidIcon,
-  AppleIcon,
-  DesktopIcon,
-  LinuxIcon,
-  WindowsIcon,
-} from "../../icons";
-
-/** The system's logo and name, from the reported platform string (Rust's
- *  `std::env::consts::OS`: "windows", "macos", "ios", "android", "linux").
- *  Anything unrecognised shows a plain monitor. */
-function system(platform: string) {
-  const p = platform.toLowerCase();
-  if (p.includes("windows") || p.includes("win32")) return { Icon: WindowsIcon, name: "Windows" };
-  if (p.includes("ios")) return { Icon: AppleIcon, name: "iOS" };
-  if (p.includes("mac") || p.includes("darwin")) return { Icon: AppleIcon, name: "macOS" };
-  if (p.includes("android")) return { Icon: AndroidIcon, name: "Android" };
-  if (p.includes("linux")) return { Icon: LinuxIcon, name: "Linux" };
-  return { Icon: DesktopIcon, name: platform };
-}
+import { deviceSystem } from "../../deviceSystem";
 
 /** One row per signed-in device. A click opens its version and removal. */
 export const DeviceRows: React.FC<{
@@ -35,7 +16,7 @@ export const DeviceRows: React.FC<{
     {devices.map((d) => {
       const online = isOnline(d);
       const seen = ago(d.last_seen_at);
-      const { Icon, name } = system(d.platform);
+      const { Icon, name } = deviceSystem(d.platform);
       const facts = [
         d.is_current
           ? "This device"

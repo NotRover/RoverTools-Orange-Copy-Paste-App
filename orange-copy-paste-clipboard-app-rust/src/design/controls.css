@@ -712,17 +712,19 @@
   transition: background var(--speed-regular) ease;
 }
 
-/* The knob grows as it slides over, and shrinks on the way back. */
+/* The knob grows as it slides over, and shrinks on the way back. Its box and the gap
+   round it are in fours, so they are whole pixels at 125, 150 and 175 % too. With a
+   part of a pixel the knob is drawn off the middle. */
 .ui-switch::after {
   content: "";
   position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
+  top: 4px;
+  left: 4px;
+  width: 16px;
+  height: 16px;
   border-radius: 50%;
   background: var(--text-secondary);
-  transform: scale(0.75);
+  transform: scale(0.85);
   transition:
     transform var(--speed-slow) var(--ease-spring),
     background var(--speed-regular) ease;
@@ -734,7 +736,7 @@
 
 .ui-press[aria-checked="true"] .ui-switch::after {
   background: #fff;
-  transform: translateX(20px);
+  transform: translateX(20px) scale(1.125);
 }
 
 .ui-fold {
@@ -860,17 +862,17 @@
 }
 
 .ui-group--small .ui-switch {
-  width: 34px;
+  width: 36px;
   height: 20px;
 }
 
 .ui-group--small .ui-switch::after {
-  width: 14px;
-  height: 14px;
+  width: 12px;
+  height: 12px;
 }
 
 .ui-group--small .ui-press[aria-checked="true"] .ui-switch::after {
-  transform: translateX(14px);
+  transform: translateX(16px) scale(1.125);
 }
 
 /* ── Info button and its card ─────────────────────────────────── */

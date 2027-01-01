@@ -25,7 +25,7 @@ import {
 import { Button, IconButton } from "../../../../design/Button";
 import { TextField } from "../../../../design/Fields";
 import { useCloseOnEscape } from "../../view-toolbar/ViewToolbar";
-import "../search-filter/SearchFilter.css";
+import "../../../../design/panel.css";
 import "./LabelManagerCard.css";
 
 interface LabelManagerCardProps {
@@ -108,7 +108,7 @@ const LabelEditor: React.FC<{
         <IconButton label="Back to labels" size="regular" onClick={onBack}>
           <ChevronRightIcon size="xlarge" className="gm-back" />
         </IconButton>
-        <b className="cs-card-title">{label ? "Edit label" : "New label"}</b>
+        <b className="ui-panel-title">{label ? "Edit label" : "New label"}</b>
         {label && (
           <Button kind="danger" size="small" onClick={onDelete}>
             <TrashIcon />
@@ -241,9 +241,9 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
         />
       ) : (
         <>
-          <div className="cs-card-head">
-            <TagIcon size="large" className="cs-card-head-icon" />
-            <span className="cs-card-title">Labels</span>
+          <div className="ui-panel-head">
+            <TagIcon size="large" className="ui-panel-head-icon" />
+            <span className="ui-panel-title">Labels</span>
             <IconButton
               label="Close"
               size="regular"
@@ -255,9 +255,9 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
             </IconButton>
           </div>
 
-          <h3 className="cs-card-heading">
+          <h3 className="ui-panel-heading">
             Your labels
-            {labels.length > 0 && <span className="cs-count">{labels.length}</span>}
+            {labels.length > 0 && <span className="ui-panel-count">{labels.length}</span>}
           </h3>
           <div ref={listRef} className="gm-list">
             {[...labels]
@@ -283,8 +283,8 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
           </div>
           {many && newLabel}
 
-          <h3 className="cs-card-heading">Built in</h3>
-          <div className="cs-tiles gm-own">
+          <h3 className="ui-panel-heading">Built in</h3>
+          <div className="ui-panel-tiles">
             {[
               {
                 name: "Pinned",
@@ -305,10 +305,10 @@ const LabelManagerCard: React.FC<LabelManagerCardProps> = ({
                 count: withLabel("Secret"),
               },
             ].map(({ name, hue, icon, count }) => (
-              <div key={name} className="cs-tile">
-                <span className="cs-tile-icon" style={{ color: hue }}>{icon}</span>
-                <span className="cs-tile-name">{name}</span>
-                <span className="cs-tile-count">{count.toLocaleString("en-US")}</span>
+              <div key={name} className="ui-panel-tile">
+                <span className="ui-panel-tile-icon" style={{ color: hue }}>{icon}</span>
+                <span className="ui-panel-tile-name">{name}</span>
+                <span className="ui-panel-tile-count">{count.toLocaleString("en-US")}</span>
               </div>
             ))}
           </div>

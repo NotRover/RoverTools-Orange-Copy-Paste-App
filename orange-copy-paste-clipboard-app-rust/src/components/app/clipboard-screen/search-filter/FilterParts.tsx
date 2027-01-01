@@ -16,6 +16,7 @@ import {
 import { Button, IconButton } from "../../../../design/Button";
 import { Checkbox, Segmented, TextField } from "../../../../design/Fields";
 import "../../../../design/floating.css";
+import "../../../../design/panel.css";
 import "./SearchFilter.css";
 import { LabelIcon } from "../../../LabelIcon";
 import { GroupAvatar } from "../../groups-screen/GroupAvatar";
@@ -103,9 +104,9 @@ export const FilterSection: React.FC<{
   children: React.ReactNode;
 }> = ({ name, count = 0, children }) => (
   <section className="cs-card-section">
-    <h3 className="cs-card-heading">
+    <h3 className="ui-panel-heading">
       {name}
-      {count > 0 && <span className="cs-count">{count}</span>}
+      {count > 0 && <span className="ui-panel-count">{count}</span>}
     </h3>
     {children}
   </section>
@@ -126,20 +127,20 @@ export const QuickTile: React.FC<{
 }> = ({ label, on, onToggle, count, icon, hue }) => (
   <button
     type="button"
-    className={`cs-tile${on ? " cs-tile--on" : ""}${count === 0 && !on ? " cs-tile--dead" : ""}`}
+    className={`ui-panel-tile${on ? " ui-panel-tile--on" : ""}${count === 0 && !on ? " ui-panel-tile--dead" : ""}`}
     style={hue ? ({ "--tile-hue": hue } as React.CSSProperties) : undefined}
     aria-pressed={on}
     onClick={onToggle}
   >
-    <span className="cs-tile-icon">{icon}</span>
-    <span className="cs-tile-name">{label}</span>
-    {count !== undefined && <span className="cs-tile-count">{count}</span>}
+    <span className="ui-panel-tile-icon">{icon}</span>
+    <span className="ui-panel-tile-name">{label}</span>
+    {count !== undefined && <span className="ui-panel-tile-count">{count}</span>}
   </button>
 );
 
 /** The Quick section. Its tiles fill their lines, whatever number of them there is. */
 export const QuickTiles: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="cs-tiles cs-tiles--quick">{children}</div>
+  <div className="ui-panel-tiles ui-panel-tiles--quick">{children}</div>
 );
 
 /** One of several that can be ticked. */
@@ -151,11 +152,11 @@ const TickTile: React.FC<{
   icon: React.ReactNode;
 }> = ({ label, on, onToggle, count, icon }) => (
   <label
-    className={`cs-tile${on ? " cs-tile--on" : ""}${count === 0 && !on ? " cs-tile--dead" : ""}`}
+    className={`ui-panel-tile${on ? " ui-panel-tile--on" : ""}${count === 0 && !on ? " ui-panel-tile--dead" : ""}`}
   >
     {icon}
-    <span className="cs-tile-name">{label}</span>
-    {count !== undefined && <span className="cs-tile-count">{count}</span>}
+    <span className="ui-panel-tile-name">{label}</span>
+    {count !== undefined && <span className="ui-panel-tile-count">{count}</span>}
     <Checkbox checked={on} onChange={onToggle} />
   </label>
 );
@@ -238,7 +239,7 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
       const { left } = el.getBoundingClientRect();
       el.style.marginLeft = `${Math.min(0, right - left - el.offsetWidth)}px`;
       // A name that is cut off is whole in its tooltip.
-      for (const name of el.querySelectorAll<HTMLElement>(".cs-tile-name")) {
+      for (const name of el.querySelectorAll<HTMLElement>(".ui-panel-tile-name")) {
         if (name.scrollWidth > name.clientWidth) name.dataset.tooltip = name.textContent ?? "";
         else delete name.dataset.tooltip;
       }
@@ -259,9 +260,9 @@ export const FilterCardShell: React.FC<FilterCardShellProps> = ({
       secondary ? " cs-filter-card--wide" : ""
     }`}
   >
-    <div className="cs-card-head">
-      <FilterIcon size="large" className="cs-card-head-icon" />
-      <span className="cs-card-title">Filters</span>
+    <div className="ui-panel-head">
+      <FilterIcon size="large" className="ui-panel-head-icon" />
+      <span className="ui-panel-title">Filters</span>
       <span className="cs-card-result">
         {activeCount > 0 && (
           <>
@@ -297,7 +298,7 @@ interface TypeGridProps {
 }
 
 export const TypeGrid: React.FC<TypeGridProps> = ({ kinds, selected, onToggle, counts }) => (
-  <div className="cs-tiles cs-tiles--types">
+  <div className="ui-panel-tiles ui-panel-tiles--types">
     {kinds.map((k) => (
       <TickTile
         key={k}
@@ -404,7 +405,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
       name="Cloud and sharing"
       count={(cloudFilter === "any" ? 0 : 1) + (shareFilter === "any" ? 0 : 1)}
     >
-      <div className="cs-tiles cs-tiles--pairs">
+      <div className="ui-panel-tiles ui-panel-tiles--pairs">
         <QuickTile
           label="In cloud"
           on={cloudFilter === "in"}
@@ -443,7 +444,7 @@ export const CloudSection: React.FC<CloudSectionProps> = ({
 
     {groups.length > 0 && (
       <FilterSection name="Groups" count={selectedGroupIds.size}>
-        <div className="cs-tiles cs-tiles--groups">
+        <div className="ui-panel-tiles ui-panel-tiles--groups">
           {groups.map((g) => (
             <QuickTile
               key={g.id}

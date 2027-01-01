@@ -106,73 +106,85 @@
   .sbacct-btn .nav-sync-dot { transition: none; animation: none; }
 }
 
-.sbacct-pic--lg {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  font-size: var(--font-regular);
-}
-
-/* ── Popover ── */
+/* ── The card ──
+   Its headings and tiles are in design/panel.css. */
 
 .sbacct-pop.ui-float-tile {
   position: fixed;
   z-index: 1000;
-  gap: 11px;
-  width: 276px;
+  gap: 10px;
+  width: 296px;
   padding: 12px;
   transform-origin: bottom left;
 }
 
-.sbacct-pop-who {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.sbacct-pop section > .ui-panel-heading {
+  margin-bottom: 4px;
 }
 
-.sbacct-pop-names {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-/* The name, with the last sync right after it. */
-.sbacct-pop-name-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.sbacct-pop-name {
-  font-size: var(--font-large);
+.sbacct-pop b {
   font-weight: var(--weight-strong);
-  color: var(--text);
+}
+
+.ui-panel-tile.sbacct-who {
+  gap: 10px;
+  height: 54px;
+  padding: 0 8px 0 10px;
+}
+
+.sbacct-pic--lg {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  font-size: var(--font-large);
+}
+
+.sbacct-who b,
+.sbacct-who small {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.sbacct-pop-email {
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.sbacct-who b {
+  font-size: var(--font-xlarge);
 }
 
-.sbacct-pop-section {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+.sbacct-who small {
+  color: var(--text-secondary);
   font-size: var(--font-regular);
+  font-weight: var(--weight-regular);
+}
+
+.sbacct-pop .ui-panel-tile > svg {
+  flex-shrink: 0;
   color: var(--text-secondary);
 }
 
-.sbacct-pop-heading {
-  font-size: var(--font-note);
-  font-weight: var(--weight-strong);
-  color: var(--text-muted);
+/* ── How syncing stands, in the color of the ring ── */
+
+.sbacct-sync--connected { --tile-hue: var(--green); }
+.sbacct-sync--syncing { --tile-hue: var(--blue); }
+.sbacct-sync--offline { --tile-hue: var(--amber); }
+
+.sbacct-sync > .ui-btn {
+  margin-right: -5px;
+}
+
+.sbacct-dev--offline > .ui-panel-tile-icon { opacity: 0.45; }
+
+.sbacct-note {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  font-variant-numeric: tabular-nums;
+}
+
+.sbacct-hint {
+  margin: 6px 4px 0;
+  color: var(--text-secondary);
+  font-size: var(--font-regular);
 }
 
 /* Round trip: three rising bars, lit by how quick it is. */
@@ -182,7 +194,9 @@
   gap: 5px;
   font-size: var(--font-regular);
   font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
+  color: var(--text-secondary);
+  font-weight: var(--weight-regular);
+  flex-shrink: 0;
   --ping: var(--green);
 }
 
@@ -208,125 +222,40 @@
 
 .sbacct-ping--fair .sbacct-ping-bars i:nth-child(3),
 .sbacct-ping--slow .sbacct-ping-bars i:nth-child(n + 2) {
-  background: var(--border-light);
+  background: color-mix(in srgb, var(--text) 22%, transparent);
 }
 
-/* Other devices: one row each, online first. */
-.sbacct-dev {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
+/* ── How full the account is ── */
+
+.sbacct-usages {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
 }
 
-.sbacct-dev-dot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background: var(--text-muted);
-  opacity: 0.5;
-}
-
-.sbacct-dev-dot--connected,
-.sbacct-dev-dot--syncing,
-.sbacct-dev-dot--offline {
-  opacity: 1;
-}
-
-.sbacct-dev-dot--connected { background: var(--green); }
-.sbacct-dev-dot--syncing { background: var(--blue); }
-.sbacct-dev-dot--offline { background: var(--amber); }
-
-/* A line under the devices, indented to the names. */
-.sbacct-dev-sub {
-  margin: -2px 0 2px 13px;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-/* A fact about syncing: an icon, with a figure if it has one. */
-.sbacct-fact {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  flex-shrink: 0;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
+.ui-panel-tile.sbacct-usage {
+  flex-wrap: wrap;
+  align-content: center;
+  gap: 6px;
+  height: 46px;
+  padding: 0 11px;
   font-variant-numeric: tabular-nums;
-}
-
-.sbacct-dev-dot.is-online {
-  background: var(--green);
-  opacity: 1;
-}
-
-.sbacct-dev-name {
-  flex: 1;
-  min-width: 0;
-  color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.sbacct-dev-name--this {
-  font-weight: var(--weight-strong);
-}
-
-.sbacct-dev-seen {
-  flex-shrink: 0;
-  font-size: var(--font-regular);
-  color: var(--text-muted);
-}
-
-/* Usage: a label and figure over a thin bar. */
-.sbacct-usage {
-  display: grid;
-  grid-template-columns: 96px 1fr 30px;
-  align-items: center;
-  gap: 8px;
-}
-
-.sbacct-usage-row {
-  display: contents;
-}
-
-.sbacct-usage-row > span:first-child {
-  grid-column: 1;
-  grid-row: 1;
-}
-
-.sbacct-usage-num {
-  grid-column: 3;
-  grid-row: 1;
-  text-align: right;
-  font-size: var(--font-regular);
-  font-variant-numeric: tabular-nums;
-  color: var(--text-muted);
 }
 
 .sbacct-usage-track {
-  grid-column: 2;
-  grid-row: 1;
-  height: 4px;
+  flex: 0 0 100%;
+  height: 5px;
   border-radius: var(--radius-tiny);
   overflow: hidden;
-  background: color-mix(in srgb, var(--text) 10%, transparent);
+  background: var(--fill-hover);
 }
 
-.sbacct-usage-fill {
+.sbacct-usage-track > span {
+  display: block;
   height: 100%;
-  border-radius: var(--radius-tiny);
+  border-radius: inherit;
   background: var(--accent);
   transition: width 0.3s ease;
 }
 
-.sbacct-usage-fill--high { background: var(--amber); }
-
-.sbacct-pop-foot {
-  display: flex;
-  flex-direction: column;
-  font-size: var(--font-note);
-  color: var(--text-muted);
-}
+.sbacct-usage--high b { color: var(--amber-text); }
+.sbacct-usage--high .sbacct-usage-track > span { background: var(--amber); }

@@ -1,14 +1,22 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
-import { CloudUploadIcon, HistoryIcon } from "../../icons";
+import {
+  ChevronRightIcon,
+  CloudDoneIcon,
+  CloudIcon,
+  CloudOffIcon,
+  CloudUploadIcon,
+} from "../../icons";
 import { ageText, formatBytes, timeAgo, usagePercent, whenText } from "../../../types";
 import type { SyncDevice, SyncIndicator, SyncStatusInfo, SyncUsage, SyncUser } from "../../../types";
 import { UserAvatar } from "../../UserAvatar";
+import { deviceSystem } from "../../deviceSystem";
 import { KEPT, useKept } from "../../../kept";
 import { prefetchAccount, readStatus, readUser } from "../../../reads";
 import NavIcon from "./NavIcon";
 import { Button } from "../../../design/Button";
+import "../../../design/panel.css";
 import "./accountStatus.css";
 
 /* The account at the foot of the sidebar: the ring round the avatar is the
@@ -19,7 +27,7 @@ import "./accountStatus.css";
 const OPEN_DELAY_MS = 250;
 /** Grace to move from the avatar onto the card (for Retry). */
 const CLOSE_DELAY_MS = 200;
-/** Other devices listed by name before "and N more". */
+/** Rows for the other devices. With more devices the last one says how many. */
 const MAX_DEVICES = 3;
 
 /** The round trip, judged. Thresholds are for a feel of the link, not a
@@ -49,20 +57,37 @@ function PingBadge({ ms, title }: { ms: number; title: string }) {
   );
 }
 
-function UsageBar({ label, used, limit, text }: { label: string; used: number; limit: number; text: string }) {
+function UsageTile({ label, used, limit, text }: { label: string; used: number; limit: number; text: string }) {
   const pct = Math.min(100, (used / limit) * 100);
   return (
-    <div className="sbacct-usage" data-tooltip={text}>
-      <div className="sbacct-usage-row">
-        <span>{label}</span>
-        <span className="sbacct-usage-num">{usagePercent(used, limit)}</span>
-      </div>
-      <div className="sbacct-usage-track">
-        <div
-          className={`sbacct-usage-fill sbacct-usage-fill--${usageTone(used, limit)}`}
-          style={{ width: `${Math.max(pct, used > 0 ? 2 : 0)}%` }}
-        />
-      </div>
+    <div className={`ui-panel-tile sbacct-usage sbacct-usage--${usageTone(used, limit)}`} data-tooltip={text}>
+      <span className="ui-panel-tile-name">{label}</span>
+      <b>{usagePercent(used, limit)}</b>
+      <span className="sbacct-usage-track" aria-hidden>
+        <span style={{ width: `${Math.max(pct, used > 0 ? 2 : 0)}%` }} />
+      </span>
+    </div>
+  );
+}
+
+/** A device: its system's logo, faded while it is offline, its name, and how it is doing. */
+function DeviceTile({ name, platform, online, current = false, children }: {
+  name: string;
+  platform: string;
+  online: boolean;
+  current?: boolean;
+  children?: React.ReactNode;
+}) {
+  const { Icon } = deviceSystem(platform);
+  return (
+    <div className={`ui-panel-tile${online ? "" : " sbacct-dev--offline"}`}>
+      <span className="ui-panel-tile-icon" role="img" aria-label={online ? "Online" : "Offline"}>
+        <Icon size="large" />
+      </span>
+      <span className="ui-panel-tile-name" data-tooltip={current ? `${name} (this device)` : undefined}>
+        {current ? <b>{name}</b> : name}
+      </span>
+      {children}
     </div>
   );
 }
@@ -76,21 +101,6 @@ const STATE_LABEL: Record<Exclude<SyncIndicator, "signedOut">, string> = {
 /** `last_synced_at` is this machine's clock, so its age is measured against this
  *  machine's clock, not the server-corrected one. */
 const since = (ms: number) => ageText(ms, Date.now());
-
-/** One fact about syncing: an icon, a figure if it has one, and the words
- *  in its tooltip. */
-function Fact({ icon: Icon, words, children }: {
-  icon: typeof CloudUploadIcon;
-  words: string;
-  children?: React.ReactNode;
-}) {
-  return (
-    <span className="sbacct-fact" role="img" aria-label={words} data-tooltip={words}>
-      <Icon size="regular" />
-      {children}
-    </span>
-  );
-}
 
 interface Props {
   signedIn: boolean;
@@ -181,15 +191,33 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
   const others = (devices ?? [])
     .filter((d) => !d.is_current)
     .sort((a, b) => Number(b.online) - Number(a.online) || b.last_seen_at - a.last_seen_at);
-  const shownDevices = others.slice(0, MAX_DEVICES);
+  const shownDevices =
+    others.length > MAX_DEVICES ? others.slice(0, MAX_DEVICES - 1) : others;
   const thisDevice = devices?.find((d) => d.is_current);
   const thisName = thisDevice?.device_name || "This device";
   // The server's figure, as for the other devices. A request timed from here
   // also counts the server's own work, so it read about twice as slow.
   const ping = syncState === "offline" ? null : thisDevice?.rtt_ms;
   const lastSynced = status?.last_synced_at;
-  const syncedWords = lastSynced ? whenText("Synced", lastSynced) : "Not synced yet";
   const waiting = status?.pending_count ?? 0;
+
+  const openAccount = () => {
+    if (timer.current) clearTimeout(timer.current);
+    setOpen(false);
+    onOpenAccount();
+  };
+
+  // How syncing stands, in one line.
+  const sync: { Icon: typeof CloudIcon; words: string; at?: number } =
+    syncState === "offline"
+      ? { Icon: CloudOffIcon, words: label }
+      : syncState === "syncing"
+        ? { Icon: CloudIcon, words: label }
+        : waiting > 0
+          ? { Icon: CloudUploadIcon, words: `${waiting} change${waiting === 1 ? "" : "s"} waiting to upload` }
+          : lastSynced
+            ? { Icon: CloudDoneIcon, words: "Synced", at: lastSynced }
+            : { Icon: CloudIcon, words: "Not synced yet" };
 
   const retry = () => {
     setRetrying(true);
@@ -203,11 +231,7 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
       <button
         ref={buttonRef}
         className={`nav-btn sbacct-btn sbacct-btn--${syncState}${active ? " active" : ""}`}
-        onClick={() => {
-          if (timer.current) clearTimeout(timer.current);
-          setOpen(false);
-          onOpenAccount();
-        }}
+        onClick={openAccount}
         onMouseEnter={hoverIn}
         onMouseLeave={hoverOut}
         onFocus={hoverIn}
@@ -235,111 +259,115 @@ export const AccountStatus: React.FC<Props> = ({ signedIn, syncState, active, on
             role="status"
             aria-label="Account and connection"
           >
-            <div className="sbacct-pop-who">
-              <UserAvatar
-                className="sbacct-pic sbacct-pic--lg"
-                url={user?.avatar_url}
-                label={user?.display_name || user?.email || ""}
-                glyphSize="large"
-              />
-              <div className="sbacct-pop-names">
-                <div className="sbacct-pop-name-row">
-                  <span className="sbacct-pop-name">{name}</span>
-                  <Fact icon={HistoryIcon} words={syncedWords}>
-                    {lastSynced ? since(lastSynced) : "-"}
-                  </Fact>
-                </div>
-                {user?.email && user.email !== name && (
-                  <span className="sbacct-pop-email">{user.email}</span>
+            <div className="ui-panel-tiles">
+              <button
+                type="button"
+                className="ui-panel-tile sbacct-who"
+                aria-label="Open Account and sync"
+                onClick={openAccount}
+              >
+                <UserAvatar
+                  className="sbacct-pic sbacct-pic--lg"
+                  url={user?.avatar_url}
+                  label={user?.display_name || user?.email || ""}
+                  glyphSize="large"
+                />
+                <span className="ui-panel-tile-name">
+                  <b>{name}</b>
+                  {user?.email && user.email !== name && <small>{user.email}</small>}
+                </span>
+                <ChevronRightIcon size="large" />
+              </button>
+              <div className={`ui-panel-tile sbacct-sync sbacct-sync--${syncState}`}>
+                <span className="ui-panel-tile-icon">
+                  <sync.Icon size="large" />
+                </span>
+                <span className="ui-panel-tile-name">{sync.words}</span>
+                {syncState === "offline" ? (
+                  <Button kind="primary" size="small" onClick={retry} disabled={retrying}>
+                    {retrying ? "Retrying..." : "Retry"}
+                  </Button>
+                ) : (
+                  sync.at && (
+                    <span className="sbacct-note" data-tooltip={whenText("Synced", sync.at)}>
+                      {since(sync.at)}
+                    </span>
+                  )
                 )}
               </div>
             </div>
 
-            {/* One list: this device first, then the others, online first. This
-                one's dot is the connection. */}
-            <div className="sbacct-pop-section">
-              <span className="sbacct-pop-heading">Devices</span>
-              <div className="sbacct-dev">
-                <span
-                  className={`sbacct-dev-dot sbacct-dev-dot--${syncState}`}
-                  role="img"
-                  aria-label={retrying ? "Reconnecting" : label}
-                  data-tooltip={retrying ? "Reconnecting" : label}
-                />
-                <span className="sbacct-dev-name sbacct-dev-name--this" data-tooltip={`${thisName} (this device)`}>
-                  {thisName}
-                </span>
-                {waiting > 0 && (
-                  <Fact icon={CloudUploadIcon} words={`${waiting} change${waiting === 1 ? "" : "s"} waiting to upload`}>
-                    {waiting}
-                  </Fact>
-                )}
-                {/* A problem is spelled out, in place of the signal. */}
-                {syncState === "offline" && (
-                  <span className="sbacct-dev-seen">{retrying ? "Reconnecting..." : label}</span>
-                )}
-                {ping != null && (
-                  <PingBadge ms={ping} title="This device's round trip to the sync server, last measured by the server" />
+            {/* This device first, then the others, online first. */}
+            <section>
+              <h3 className="ui-panel-heading">
+                Devices
+                {devices && <span className="ui-panel-count">{others.length + 1}</span>}
+              </h3>
+              <div className="ui-panel-tiles">
+                <DeviceTile
+                  name={thisName}
+                  platform={thisDevice?.platform ?? ""}
+                  online={syncState !== "offline"}
+                  current
+                >
+                  {ping != null ? (
+                    <PingBadge ms={ping} title="This device's round trip to the sync server, last measured by the server" />
+                  ) : (
+                    syncState === "offline" && <span className="sbacct-note">Offline</span>
+                  )}
+                </DeviceTile>
+                {shownDevices.map((d) => (
+                  <DeviceTile key={d.id} name={d.device_name} platform={d.platform} online={d.online}>
+                    {d.online && d.rtt_ms != null ? (
+                      <PingBadge
+                        ms={d.rtt_ms}
+                        title={`${d.device_name}'s round trip to the sync server, last measured by the server`}
+                      />
+                    ) : (
+                      <span
+                        className="sbacct-note"
+                        data-tooltip={d.online ? undefined : whenText("Seen", d.last_seen_at)}
+                      >
+                        {d.online ? "Online" : `Seen ${timeAgo(d.last_seen_at)}`}
+                      </span>
+                    )}
+                  </DeviceTile>
+                ))}
+                {others.length > shownDevices.length && (
+                  <button type="button" className="ui-panel-tile" onClick={openAccount}>
+                    <span className="ui-panel-tile-name">{others.length - shownDevices.length} more</span>
+                    <ChevronRightIcon />
+                  </button>
                 )}
               </div>
               {devices && others.length === 0 && (
-                <span className="sbacct-dev-sub">Sign in on another device to sync with it.</span>
+                <p className="sbacct-hint">Sign in on another device to sync with it.</p>
               )}
-              {shownDevices.map((d) => (
-                <div className="sbacct-dev" key={d.id}>
-                  <span className={`sbacct-dev-dot${d.online ? " is-online" : ""}`} />
-                  <span className="sbacct-dev-name">{d.device_name}</span>
-                  {d.online && d.rtt_ms != null ? (
-                    <PingBadge
-                      ms={d.rtt_ms}
-                      title={`${d.device_name}'s round trip to the sync server, last measured by the server`}
-                    />
-                  ) : (
-                    <span
-                      className="sbacct-dev-seen"
-                      data-tooltip={d.online ? undefined : whenText("Seen", d.last_seen_at)}
-                    >
-                      {d.online ? "Online" : `Seen ${timeAgo(d.last_seen_at)}`}
-                    </span>
-                  )}
-                </div>
-              ))}
-              {others.length > MAX_DEVICES && (
-                <span className="sbacct-dev-sub">and {others.length - MAX_DEVICES} more</span>
-              )}
-            </div>
+            </section>
 
             {quota && (quota.quota_bytes > 0 || quota.entry_limit > 0) && (
-              <div className="sbacct-pop-section">
-                <span className="sbacct-pop-heading">Cloud usage</span>
-                {quota.entry_limit > 0 && (
-                  <UsageBar
-                    label="Items"
-                    used={quota.entry_count}
-                    limit={quota.entry_limit}
-                    text={`${quota.entry_count.toLocaleString("en-US")} of ${quota.entry_limit.toLocaleString("en-US")}`}
-                  />
-                )}
-                {quota.quota_bytes > 0 && (
-                  <UsageBar
-                    label="Images and files"
-                    used={quota.used_bytes}
-                    limit={quota.quota_bytes}
-                    text={`${formatBytes(quota.used_bytes)} of ${formatBytes(quota.quota_bytes)}`}
-                  />
-                )}
-              </div>
+              <section>
+                <h3 className="ui-panel-heading">Cloud usage</h3>
+                <div className="ui-panel-tiles sbacct-usages">
+                  {quota.entry_limit > 0 && (
+                    <UsageTile
+                      label="Items"
+                      used={quota.entry_count}
+                      limit={quota.entry_limit}
+                      text={`${quota.entry_count.toLocaleString("en-US")} of ${quota.entry_limit.toLocaleString("en-US")}`}
+                    />
+                  )}
+                  {quota.quota_bytes > 0 && (
+                    <UsageTile
+                      label="Storage"
+                      used={quota.used_bytes}
+                      limit={quota.quota_bytes}
+                      text={`Images and files: ${formatBytes(quota.used_bytes)} of ${formatBytes(quota.quota_bytes)}`}
+                    />
+                  )}
+                </div>
+              </section>
             )}
-
-            <div className="sbacct-pop-foot">
-              {syncState === "offline" ? (
-                <Button kind="primary" size="regular" onClick={retry} disabled={retrying}>
-                  {retrying ? "Retrying..." : "Retry now"}
-                </Button>
-              ) : (
-                "Click to open Account and sync"
-              )}
-            </div>
           </div>,
           document.body,
         )}

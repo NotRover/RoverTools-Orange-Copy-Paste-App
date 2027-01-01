@@ -1,5 +1,4 @@
-/* Filter card (overlay dropdown). Headings over blocks of joined tiles, as on the
-   Account and Settings screens. */
+/* Filter card (overlay dropdown). Its head, headings and tiles are in design/panel.css. */
 
 .cs-filter-card {
   /* One height for everything in it that is pressed, so the two columns stay level. */
@@ -19,27 +18,6 @@
    past the window. Wider beats taller: every option stays on screen. */
 .cs-filter-card--wide {
   width: 760px;
-}
-
-/* Card header: title, how many are left, Clear. Fixed, so the card does not
-   change height the moment a filter goes on and Clear never moves. */
-.cs-card-head {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 4px;
-  padding-left: 4px;
-}
-
-.cs-card-head-icon {
-  color: var(--accent);
-  flex-shrink: 0;
-}
-
-.cs-card-title {
-  font-size: var(--font-heading);
-  font-weight: var(--weight-bold);
-  color: var(--text);
 }
 
 .cs-card-result {
@@ -100,66 +78,43 @@
   min-width: 0;
 }
 
-.cs-card-heading {
-  margin: 0 0 0 4px;
-  font-size: var(--font-large);
-  font-weight: var(--weight-strong);
-  line-height: 18px;
-  color: var(--accent);
-}
+/* ── How each section lays its tiles out ── */
 
-.cs-count {
-  margin-left: 6px;
-  font-weight: var(--weight-medium);
-  color: var(--text-secondary);
-}
-
-/* ── Blocks of joined tiles ── */
-
-/* The block cuts the corners, so they are right for any number of tiles. */
-.cs-tiles {
-  display: grid;
-  flex-shrink: 0;
-  gap: var(--gap-joined);
-  border-radius: var(--radius-xlarge);
-  overflow: hidden;
-}
-
-.cs-tiles--types,
-.cs-tiles--pairs {
+.ui-panel-tiles--types,
+.ui-panel-tiles--pairs {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 /* Level with the types beside it. Past that it scrolls by itself. */
-.cs-tiles--groups {
+.ui-panel-tiles--groups {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   max-height: calc(var(--row) * 4 + var(--gap-joined) * 3);
   overflow: hidden auto;
 }
 
-.cs-tiles--groups > :last-child:nth-child(odd) {
+.ui-panel-tiles--groups > :last-child:nth-child(odd) {
   grid-column: 1 / -1;
 }
 
 /* Five are three and two. Three are one and two beside another column, where they
    are as high as the two lines of Cloud and sharing, and one line without. */
-.cs-tiles--quick {
+.ui-panel-tiles--quick {
   grid-template-columns: repeat(6, minmax(0, 1fr));
 }
 
-.cs-tiles--quick > * {
+.ui-panel-tiles--quick > * {
   grid-column: span 2;
 }
 
-.cs-tiles--quick > :nth-child(n + 4),
-.cs-tiles--quick > :first-child:nth-last-child(2),
-.cs-tiles--quick > :first-child:nth-last-child(2) + *,
-.cs-filter-card--wide .cs-tiles--quick > :nth-last-child(-n + 2) {
+.ui-panel-tiles--quick > :nth-child(n + 4),
+.ui-panel-tiles--quick > :first-child:nth-last-child(2),
+.ui-panel-tiles--quick > :first-child:nth-last-child(2) + *,
+.cs-filter-card--wide .ui-panel-tiles--quick > :nth-last-child(-n + 2) {
   grid-column: span 3;
 }
 
-.cs-tiles--quick > :only-child,
-.cs-filter-card--wide .cs-tiles--quick > :first-child:nth-last-child(3) {
+.ui-panel-tiles--quick > :only-child,
+.cs-filter-card--wide .ui-panel-tiles--quick > :first-child:nth-last-child(3) {
   grid-column: span 6;
 }
 
@@ -167,77 +122,9 @@
   height: var(--row);
 }
 
-.cs-tile {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  min-width: 0;
-  height: var(--row);
-  padding: 0 9px;
-  border: none;
-  outline: none;
-  border-radius: var(--radius-tiny);
-  background: var(--fill);
-  color: var(--text);
-  font-family: inherit;
-  font-size: var(--font-regular);
-  font-weight: var(--weight-medium);
-  text-align: left;
-  cursor: pointer;
-  user-select: none;
-  transition: background var(--speed-fast) ease;
-}
-
-.cs-tile:hover {
-  background: var(--fill-hover);
-}
-
-.cs-tile:focus-visible,
-.cs-tile:has(:focus-visible) {
-  box-shadow: inset var(--focus-ring);
-}
-
-.cs-tile .group-avatar {
-  width: 22px;
-  height: 22px;
-}
-
-.cs-tile-icon {
-  display: flex;
-  flex-shrink: 0;
-  color: var(--tile-hue, var(--text-secondary));
-}
-
-.cs-tile-name {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-/* How many entries this option would leave you with: every other filter
-   applied, this option's own dimension excluded. */
-.cs-tile-count {
-  color: var(--text-secondary);
-  font-size: var(--font-note);
-  font-variant-numeric: tabular-nums;
-}
-
-.cs-tile--on,
-.cs-tile--on:hover {
-  background: color-mix(in srgb, var(--tile-hue, var(--accent)) 20%, transparent);
-  font-weight: var(--weight-strong);
-}
-
-.cs-tile--on .cs-tile-icon {
-  color: var(--tile-hue, var(--accent));
-}
-
 /* Nothing to find down this branch. Dimmed rather than hidden, because one that
    went would move all the ones after it on each click. */
-.cs-tile--dead > * {
+.ui-panel-tile--dead > * {
   opacity: 0.38;
 }
 
@@ -245,7 +132,7 @@
 @container filters (max-width: 660px) {
   .cs-card-cols { --row: 28px; gap: 8px 12px; }
   .cs-card-col { row-gap: 8px; }
-  .cs-tile { gap: 5px; padding: 0 6px; }
+  .cs-card-body .ui-panel-tile { gap: 5px; padding: 0 6px; }
   .cs-filter-card .ui-seg-option { padding: 0 4px; }
 }
 
