@@ -37,6 +37,7 @@ interface NotificationsPopoutProps {
   /** Take the user to the group this notification is about. With an id, open
    *  that specific group; without one, just show the Groups screen. */
   onOpenGroups: (groupId?: string) => void;
+  onOpenReminders: () => void;
   /** Show a message from the server in full. */
   onOpenNotice: (notice: AppNotification) => void;
   /** Answering an invite needs an account. Signed out, say so instead of
@@ -118,6 +119,7 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
   onClose,
   onRefresh,
   onOpenGroups,
+  onOpenReminders,
   onOpenNotice,
   signedIn,
 }) => {
@@ -388,7 +390,9 @@ const NotificationsPopout: React.FC<NotificationsPopoutProps> = ({
                   }
                 : !actionable && n.data.group_id
                   ? () => onOpenGroups(n.data.group_id)
-                  : undefined;
+                  : n.data.reminder_id
+                    ? onOpenReminders
+                    : undefined;
               return (
                 <div
                   key={n.id}

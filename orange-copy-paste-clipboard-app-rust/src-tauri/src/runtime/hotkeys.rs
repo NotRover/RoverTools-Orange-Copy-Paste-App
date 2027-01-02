@@ -594,6 +594,9 @@ fn handle_copy_shortcut(
             // With the copy popup off the capture still happens, silently.
             if copy_popup_enabled(&app) {
                 show_copy_popup(&app, &entry);
+            // One popup for one copy: the copy popup is the one asked for here.
+            } else if let Some(url) = crate::reminders::link_to_offer(&app, &entry) {
+                crate::reminders::offer(&app, url);
             }
         }
     });

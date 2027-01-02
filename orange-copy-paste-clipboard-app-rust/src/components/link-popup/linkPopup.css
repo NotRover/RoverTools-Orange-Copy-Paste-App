@@ -1,0 +1,42 @@
+/* Reminder popup. Its surface is `.pop`, as in the copy and paste popups. */
+
+.lp {
+  height: auto;
+  padding: 14px;
+  gap: 12px;
+}
+
+.lp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.lp-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-link {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-error {
+  font-size: var(--font-regular);
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.lp-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lp-actions > .ui-btn {
+  flex: 1 1 auto;
+}

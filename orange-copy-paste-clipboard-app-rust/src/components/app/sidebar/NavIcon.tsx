@@ -2,6 +2,7 @@ import React from "react";
 import type { IconProps } from "../../../materialIcon";
 import {
   AccountIcon,
+  AlarmIcon,
   BellIcon,
   ClipboardIcon,
   GearIcon,
@@ -16,6 +17,7 @@ import {
 const NAV_ICONS = {
   clipboard: ClipboardIcon,
   notes: NotesIcon,
+  reminders: AlarmIcon,
   guide: QuestionMarkIcon,
   light: SunIcon,
   dark: MoonIcon,

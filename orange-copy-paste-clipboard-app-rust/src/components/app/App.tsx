@@ -39,6 +39,7 @@ import GuideScreen from "./guide-screen/GuideScreen";
 import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
+import RemindersScreen from "./reminders-screen/RemindersScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
 import NoticeBar from "./notices/NoticeBar";
 import NoticeDialog from "./notices/NoticeDialog";
@@ -62,7 +63,9 @@ import {
 import TooltipPortal from "./tooltip/TooltipPortal";
 import UpdateBanner from "./update-banner/UpdateBanner";
 import { useHealthWarning } from "../../hooks/useHealthWarning";
+import { useReminders } from "../../hooks/useReminders";
 import { useUpdater } from "../../hooks/useUpdater";
+import { isDue } from "../../reminders";
 import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
@@ -85,6 +88,7 @@ import "./App.css";
 const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
+  reminders: "Reminders",
   groups: "Groups",
   guide: "Guide",
   account: "Account",
@@ -342,6 +346,8 @@ const App: React.FC = () => {
 
   // Notes state
   const [notes, setNotes] = useState<Note[]>([]);
+
+  const reminders = useReminders();
 
   const systemPrefersDark = () =>
     window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -1489,6 +1495,7 @@ const App: React.FC = () => {
         theme={theme}
         syncState={syncState}
         signedIn={signedIn}
+        dueReminders={reminders.filter(isDue).length}
         unreadNotifications={notifications.filter((n) => !n.read).length}
         notificationsOpen={notifOpen}
         onToggleNotifications={(rect) => {
@@ -1533,6 +1540,10 @@ const App: React.FC = () => {
           }
           setScreen("groups");
           localStorage.setItem("sc-last-screen", "groups");
+        }}
+        onOpenReminders={() => {
+          setNotifOpen(false);
+          setScreen("reminders");
         }}
         signedIn={signedIn}
       />
@@ -1620,6 +1631,8 @@ const App: React.FC = () => {
             />
           ) : screen === "guide" ? (
             <GuideScreen theme={theme} onNavigate={openScreen} />
+          ) : screen === "reminders" ? (
+            <RemindersScreen reminders={reminders} />
           ) : screen === "groups" ? (
             <GroupsScreen
               entries={entries}

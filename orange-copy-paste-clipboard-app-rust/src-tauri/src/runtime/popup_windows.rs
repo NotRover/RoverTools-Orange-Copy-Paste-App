@@ -2,7 +2,7 @@ use tauri::Manager;
 
 use crate::state::{COPY_POPUP_H, COPY_POPUP_W, PASTE_POPUP_H, PASTE_POPUP_W};
 #[cfg(not(target_os = "linux"))]
-use crate::state::{NOTIF_H, NOTIF_W};
+use crate::state::{LINK_POPUP_H, LINK_POPUP_W, NOTIF_H, NOTIF_W};
 
 const OFFSCREEN_POS: f64 = -9999.0;
 
@@ -110,6 +110,26 @@ pub(crate) fn clamp_popup_into_monitor(app: &tauri::AppHandle, label: &str) {
     }
 }
 
+/// Size the reminder popup, put it in the middle of the monitor `anchor` is on
+/// and show it, all without taking focus: it turns up while the user is
+/// typing somewhere else. It can still be clicked into. Placed by the height it
+/// usually has, so its top edge stays put when a row opens inside it.
+pub(crate) fn show_in_center(win: &tauri::WebviewWindow, anchor: (i32, i32), w: f64, h: f64) {
+    let _ = win.set_size(tauri::LogicalSize::new(w, h));
+    let (x, y) = crate::runtime::platform::center_position(anchor, w.ceil() as i32, crate::state::LINK_POPUP_H as i32);
+    #[cfg(windows)]
+    if let Ok(hwnd) = win.hwnd() {
+        crate::runtime::platform::show_without_focus(hwnd.0 as isize, x, y);
+    }
+    #[cfg(not(windows))]
+    {
+        #[cfg(target_os = "macos")]
+        crate::runtime::platform::macos::unhide_quietly(win.app_handle());
+        let _ = win.set_position(crate::runtime::platform::position_at(x, y));
+        let _ = win.show();
+    }
+}
+
 pub(crate) fn hide_popup(app: &tauri::AppHandle, label: &str) {
     if let Some(win) = app.get_webview_window(label) {
         // Move offscreen FIRST so the window cannot intercept clicks during
@@ -143,7 +163,7 @@ pub(crate) fn hide_popup(app: &tauri::AppHandle, label: &str) {
 /// click-through and never focused, so it does not count.
 #[cfg(target_os = "macos")]
 fn any_app_window_visible(app: &tauri::AppHandle) -> bool {
-    ["main", "copy-popup", "paste-popup"].iter().any(|label| {
+    ["main", "copy-popup", "paste-popup", "link-popup"].iter().any(|label| {
         app.get_webview_window(label)
             .is_some_and(|w| w.is_visible().unwrap_or(false))
     })
@@ -154,6 +174,7 @@ pub(crate) fn hide_all_popups(app: &tauri::AppHandle) {
     hide_popup(app, "paste-popup");
     // NOTE: notification is NOT hidden here — it auto-dismisses on its
     // own timer and should remain visible even when the main window gains focus.
+    // Nor is the reminder popup: it may be asking about a reminder that is due.
 }
 
 /// Create the copy-popup and paste-popup windows eagerly but hidden.
@@ -187,6 +208,13 @@ pub(crate) fn setup_popup_windows(app: &mut tauri::App) -> Result<(), Box<dyn st
             url: "src/components/notifications/notification.html",
             width: NOTIF_W,
             height: NOTIF_H,
+            focused: false,
+        },
+        PopupWindowSpec {
+            label: "link-popup",
+            url: "src/components/link-popup/link-popup.html",
+            width: LINK_POPUP_W,
+            height: LINK_POPUP_H,
             focused: false,
         },
     ];
