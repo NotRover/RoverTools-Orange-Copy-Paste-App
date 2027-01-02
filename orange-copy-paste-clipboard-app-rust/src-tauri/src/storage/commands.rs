@@ -8,7 +8,6 @@ use tauri::{Emitter, Manager, State};
 use super::cipher::Cipher;
 use crate::clipboard::history::ClipboardHistory;
 use crate::notes::NoteStore;
-use crate::reminders::ReminderStore;
 use crate::state::app_state::AppState;
 use crate::sync::crypto;
 
@@ -17,8 +16,7 @@ pub const SETTING_KEY: &str = "encrypt_at_rest";
 /// Emitted with the new state once every row has been rewritten.
 pub const CHANGED_EVENT: &str = "storage:encryption-changed";
 
-/// Turn encryption at rest on or off, rewriting every entry, note and
-/// reminder. Off the
+/// Turn encryption at rest on or off, rewriting every entry and note. Off the
 /// main thread: the rewrite holds each store's lock for as long as its rows
 /// take, and a keychain write may retry for a couple of seconds.
 #[tauri::command]
@@ -29,10 +27,7 @@ pub async fn storage_set_encrypt_at_rest(
 ) -> Result<(), String> {
     let history = Arc::clone(&state.history);
     let notes = Arc::clone(&state.notes);
-    let reminders = Arc::clone(&state.reminders);
-    tauri::async_runtime::spawn_blocking(move || {
-        set_encrypt_at_rest(&app, &history, &notes, &reminders, enabled)
-    })
+    tauri::async_runtime::spawn_blocking(move || set_encrypt_at_rest(&app, &history, &notes, enabled))
         .await
         .map_err(|e| format!("encryption task: {e}"))?
 }
@@ -48,7 +43,6 @@ fn set_encrypt_at_rest(
     app: &tauri::AppHandle,
     history: &Mutex<ClipboardHistory>,
     notes: &Mutex<NoteStore>,
-    reminders: &Mutex<ReminderStore>,
     enabled: bool,
 ) -> Result<(), String> {
     if enabled {
@@ -62,7 +56,7 @@ fn set_encrypt_at_rest(
                 cipher
             }
         };
-        rewrite(history, notes, reminders, Some(Arc::new(cipher)))?;
+        rewrite(history, notes, Some(Arc::new(cipher)))?;
         write_setting(app, true)?;
         // The pages that held the plaintext: VACUUM rebuilds the file from
         // the live rows, and the checkpoint truncates the WAL that carried them.
@@ -73,7 +67,7 @@ fn set_encrypt_at_rest(
         }
         log::info!(target: "storage", "encryption at rest on");
     } else {
-        rewrite(history, notes, reminders, None)?;
+        rewrite(history, notes, None)?;
         write_setting(app, false)?;
         crypto::delete_db_key();
         log::info!(target: "storage", "encryption at rest off");
@@ -88,7 +82,6 @@ fn set_encrypt_at_rest(
 fn rewrite(
     history: &Mutex<ClipboardHistory>,
     notes: &Mutex<NoteStore>,
-    reminders: &Mutex<ReminderStore>,
     cipher: Option<Arc<Cipher>>,
 ) -> Result<(), String> {
     let mut hist = history.lock();
@@ -98,15 +91,9 @@ fn rewrite(
     }
     drop(hist);
     let mut notes = notes.lock();
-    notes.set_cipher(cipher.clone());
+    notes.set_cipher(cipher);
     if !notes.persist_all() {
         return Err("notes could not be rewritten; see the log".into());
-    }
-    drop(notes);
-    let mut reminders = reminders.lock();
-    reminders.set_cipher(cipher);
-    if !reminders.persist_all() {
-        return Err("reminders could not be rewritten; see the log".into());
     }
     Ok(())
 }
@@ -125,12 +112,8 @@ fn write_setting(app: &tauri::AppHandle, enabled: bool) -> Result<(), String> {
 /// A launch that found a key with the setting off (`cipher::at_startup`):
 /// a turn-off that did not finish. Called once the stores have loaded under
 /// that key.
-pub fn finish_turning_off(
-    history: &Mutex<ClipboardHistory>,
-    notes: &Mutex<NoteStore>,
-    reminders: &Mutex<ReminderStore>,
-) {
-    match rewrite(history, notes, reminders, None) {
+pub fn finish_turning_off(history: &Mutex<ClipboardHistory>, notes: &Mutex<NoteStore>) {
+    match rewrite(history, notes, None) {
         Ok(()) => {
             crypto::delete_db_key();
             log::info!(target: "storage", "encryption at rest off (finished at startup)");
@@ -144,9 +127,9 @@ mod tests {
     use super::*;
     use crate::storage::Db;
 
-    /// The rewrite converts every store's rows on disk and back.
+    /// The rewrite converts both stores' rows on disk and back.
     #[test]
-    fn a_rewrite_seals_every_store_and_a_second_one_opens_them() {
+    fn a_rewrite_seals_both_stores_and_a_second_one_opens_them() {
         let db = Db::open_in_memory();
         let history = Mutex::new(ClipboardHistory::new());
         history.lock().attach_db(Arc::clone(&db));
@@ -155,11 +138,6 @@ mod tests {
         notes.lock().attach_db(Arc::clone(&db));
         let note = notes.lock().create();
         notes.lock().update(&note.id, "t".into(), "body".into());
-
-        let reminders = Mutex::new(ReminderStore::new());
-        reminders.lock().attach_db(Arc::clone(&db));
-        let reminder = reminders.lock().add("https://youtu.be/1".into(), "note".into(), 2, 1);
-        let reminder_sealed = || crate::reminders::store::is_sealed(&db, &reminder.id);
 
         let sealed = |db: &Db| -> (i64, i64) {
             db.read("count", |c| {
@@ -172,14 +150,12 @@ mod tests {
         };
         assert_eq!(sealed(&db), (0, 0));
 
-        rewrite(&history, &notes, &reminders, Some(Arc::new(Cipher::generate()))).unwrap();
+        rewrite(&history, &notes, Some(Arc::new(Cipher::generate()))).unwrap();
         assert_eq!(sealed(&db), (1, 1));
-        assert_eq!(reminder_sealed(), Some(true));
         assert!(history.lock().all()[0].encrypted && notes.lock().all()[0].encrypted);
 
-        rewrite(&history, &notes, &reminders, None).unwrap();
+        rewrite(&history, &notes, None).unwrap();
         assert_eq!(sealed(&db), (0, 0));
-        assert_eq!(reminder_sealed(), Some(false));
         let plain: String = db
             .read("raw", |c| c.query_row("SELECT content FROM entries", [], |r| r.get(0)))
             .unwrap();

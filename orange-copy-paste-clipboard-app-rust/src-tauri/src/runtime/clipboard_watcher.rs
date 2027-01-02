@@ -90,20 +90,11 @@ fn capture_clipboard_change(
     // the copy by every fsync in between. It only needs the kind, which is
     // known here. The lock is not held across it: the window calls below hop
     // to the main thread, which may itself be waiting on the history.
-    //
-    // A link that gets the reminder popup has its confirmation there, so it gets
-    // no toast as well.
-    let link = crate::reminders::link_to_offer(app, &entry);
-    if link.is_none() {
-        crate::runtime::notifications::notify_if_enabled(app, &entry);
-    }
+    crate::runtime::notifications::notify_if_enabled(app, &entry);
 
     let move_repeats = app.state::<AppState>().move_repeats.load(Ordering::Relaxed);
     let (entry, captured) = history.lock().capture(entry, move_repeats);
     after_capture(app, history, &entry, captured);
-    if let Some(url) = link {
-        crate::reminders::offer(app, url);
-    }
     true
 }
 

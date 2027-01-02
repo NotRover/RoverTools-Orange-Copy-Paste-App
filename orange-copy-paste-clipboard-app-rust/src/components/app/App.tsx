@@ -27,7 +27,6 @@ import {
   renameLabelLook,
   scheduleSettingsSync,
   NAVIGATE_EVENT,
-  WALKTHROUGH_SETTING,
 } from "../../types";
 import Sidebar from "./sidebar/Sidebar";
 import TitleBar from "./title-bar/TitleBar";
@@ -37,11 +36,9 @@ import AccountScreen from "./account-screen/AccountScreen";
 import type { ItemRef } from "./account-screen/NotSynced";
 import SettingsScreen from "./settings-screen/SettingsScreen";
 import GuideScreen from "./guide-screen/GuideScreen";
-import Walkthrough from "./walkthrough/Walkthrough";
 import { reuseEntries } from "./reuseEntries";
 import ClipboardScreen from "./clipboard-screen/ClipboardScreen";
 import NotesScreen from "./notes-screen/NotesScreen";
-import RemindersScreen from "./reminders-screen/RemindersScreen";
 import NotificationsPopout from "./notifications/NotificationsPopout";
 import NoticeBar from "./notices/NoticeBar";
 import NoticeDialog from "./notices/NoticeDialog";
@@ -65,9 +62,7 @@ import {
 import TooltipPortal from "./tooltip/TooltipPortal";
 import UpdateBanner from "./update-banner/UpdateBanner";
 import { useHealthWarning } from "../../hooks/useHealthWarning";
-import { useReminders } from "../../hooks/useReminders";
 import { useUpdater } from "../../hooks/useUpdater";
-import { isDue } from "../../reminders";
 import {
   NETWORK_REFOCUS_MS,
   useWindowRefocus,
@@ -90,7 +85,6 @@ import "./App.css";
 const SCREEN_TITLES: Record<AppScreen, string> = {
   clipboard: "Clipboard",
   notes: "Notes",
-  reminders: "Reminders",
   groups: "Groups",
   guide: "Guide",
   account: "Account",
@@ -348,22 +342,6 @@ const App: React.FC = () => {
 
   // Notes state
   const [notes, setNotes] = useState<Note[]>([]);
-
-  const reminders = useReminders();
-
-  // The walkthrough video: by itself on a new install, or from the Guide.
-  const [walkthroughOpen, setWalkthroughOpen] = useState(false);
-  useEffect(() => {
-    invoke<boolean | null>("get_setting", { key: WALKTHROUGH_SETTING })
-      .then((pending) => {
-        if (pending === true) setWalkthroughOpen(true);
-      })
-      .catch(() => {});
-  }, []);
-  const closeWalkthrough = useCallback(() => {
-    setWalkthroughOpen(false);
-    invoke("set_setting", { key: WALKTHROUGH_SETTING, value: false }).catch(() => {});
-  }, []);
 
   const systemPrefersDark = () =>
     window.matchMedia("(prefers-color-scheme: dark)").matches;
@@ -1506,21 +1484,11 @@ const App: React.FC = () => {
   return (
     <div className="app" data-theme={theme}>
       <TooltipPortal />
-      {walkthroughOpen && (
-        <Walkthrough
-          onClose={closeWalkthrough}
-          onOpenGuide={() => {
-            closeWalkthrough();
-            setScreen("guide");
-          }}
-        />
-      )}
       <Sidebar
         screen={screen}
         theme={theme}
         syncState={syncState}
         signedIn={signedIn}
-        dueReminders={reminders.filter(isDue).length}
         unreadNotifications={notifications.filter((n) => !n.read).length}
         notificationsOpen={notifOpen}
         onToggleNotifications={(rect) => {
@@ -1565,10 +1533,6 @@ const App: React.FC = () => {
           }
           setScreen("groups");
           localStorage.setItem("sc-last-screen", "groups");
-        }}
-        onOpenReminders={() => {
-          setNotifOpen(false);
-          setScreen("reminders");
         }}
         signedIn={signedIn}
       />
@@ -1655,13 +1619,7 @@ const App: React.FC = () => {
               onNavigate={openScreen}
             />
           ) : screen === "guide" ? (
-            <GuideScreen
-              theme={theme}
-              onNavigate={openScreen}
-              onWatch={() => setWalkthroughOpen(true)}
-            />
-          ) : screen === "reminders" ? (
-            <RemindersScreen reminders={reminders} />
+            <GuideScreen theme={theme} onNavigate={openScreen} />
           ) : screen === "groups" ? (
             <GroupsScreen
               entries={entries}

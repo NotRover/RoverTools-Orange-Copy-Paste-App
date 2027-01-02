@@ -7,7 +7,6 @@ use std::sync::Arc;
 use crate::clipboard::history::ClipboardHistory;
 use crate::notes::NoteStore;
 use crate::notifications::NotificationStore;
-use crate::reminders::{LinkPopup, ReminderStore};
 use crate::sync::SyncClient;
 
 /// What the user is currently looking at, reported by the frontend on
@@ -75,13 +74,6 @@ pub struct AppState {
     pub notes: Arc<Mutex<NoteStore>>,
     /// Notification centre feed - invites, group activity, reminders.
     pub notifications: Arc<Mutex<NotificationStore>>,
-    /// Links to come back to. Take this lock before `link_popup`.
-    pub reminders: Arc<Mutex<ReminderStore>>,
-    /// When `true` (the default), copying a link to a post or a video offers a
-    /// reminder for it.
-    pub link_reminders: Arc<AtomicBool>,
-    /// What the reminder popup is showing, and what waits for it.
-    pub link_popup: Arc<Mutex<LinkPopup>>,
     /// Cloud sync client.  `None` when sync is disabled or the user is not
     /// logged in.  Wrapped in a Mutex so it can be initialized lazily during
     /// `setup_runtime` or when the user enables sync via `sync_set_enabled`.
