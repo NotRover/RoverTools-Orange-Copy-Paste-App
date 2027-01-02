@@ -2657,7 +2657,7 @@ toggle, server URL, devices, storage and the cloud sync mode.
 
 #### Walkthrough (`Walkthrough.tsx`)
 
-A dialog with a silent, captioned video of the app and a list of its parts. It opens by itself while the setting `walkthrough_pending` is on. `first_launch.rs` turns that on for a new install, and closing the dialog turns it off, so a walkthrough cut short by a quit comes back at the next launch and an update never shows it. **Watch the video** in the Guide opens it at any time. The video is `public/walkthrough/walkthrough.mp4`, recorded from the app with made-up content. The start of each part is in `chapters.ts`, which has to change with the video.
+A dialog with a silent, captioned video of the app and a list of its parts. It opens by itself while the setting `walkthrough_pending` is on. `first_launch.rs` turns that on for a new install, and closing the dialog turns it off, so a walkthrough cut short by a quit comes back at the next launch and an update never shows it. **Watch the video** in the Guide opens it at any time. The video is `public/walkthrough/walkthrough.mp4`, recorded from the app with made-up content. The start of each part is in `chapters.ts`, which has to change with the video. The dialog reads the whole file into a `blob:` address before it plays, because a packaged app serves its files without byte ranges and a video cannot jump without them.
 
 #### Guide Screen (`GuideScreen.tsx`)
 

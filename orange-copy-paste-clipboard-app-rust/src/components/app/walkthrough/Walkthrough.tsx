@@ -17,9 +17,29 @@ const Walkthrough: React.FC<{
   onOpenGuide: () => void;
 }> = ({ onClose, onOpenGuide }) => {
   const video = useRef<HTMLVideoElement>(null);
+  const [src, setSrc] = useState<string>();
   const [time, setTime] = useState(0);
   const [started, setStarted] = useState(false);
   const [ended, setEnded] = useState(false);
+
+  // Read whole first: a packaged app serves its own files without byte ranges,
+  // and without them a video cannot jump to a part.
+  useEffect(() => {
+    let url: string | undefined;
+    let cancelled = false;
+    fetch("/walkthrough/walkthrough.mp4")
+      .then((r) => r.blob())
+      .then((file) => {
+        if (cancelled) return;
+        url = URL.createObjectURL(file);
+        setSrc(url);
+      })
+      .catch(console.error);
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, []);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -32,7 +52,7 @@ const Walkthrough: React.FC<{
 
   const playFrom = (at: number) => {
     const v = video.current;
-    if (!v) return;
+    if (!v || !src) return;
     v.currentTime = at;
     setTime(at);
     void v.play().catch(() => {});
@@ -54,7 +74,7 @@ const Walkthrough: React.FC<{
           <video
             ref={video}
             className="walk-video"
-            src="/walkthrough/walkthrough.mp4"
+            src={src}
             poster="/walkthrough/poster.webp"
             preload="metadata"
             controls={started}
