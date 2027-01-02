@@ -24,7 +24,11 @@ pub(crate) const TRACES: &[&str] = &[
 
 /// The switches that are on in a new install and off when unset. Run on startup
 /// is on too, but the system keeps that one, not `settings.json`.
-const SWITCHED_ON: &[&str] = &["start_minimized", "close_to_tray", "auto_install_updates"];
+///
+/// `walkthrough_pending` is no switch: the app shows its video while it is on, and
+/// turns it off when the user closes that.
+const SWITCHED_ON: &[&str] =
+    &["start_minimized", "close_to_tray", "auto_install_updates", "walkthrough_pending"];
 
 /// Left in the data folder by the setup window when the user turned Run on startup
 /// off there, before the app's first launch would have turned it on.

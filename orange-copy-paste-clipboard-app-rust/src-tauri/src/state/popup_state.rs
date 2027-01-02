@@ -72,7 +72,7 @@ pub(crate) const NOTIF_W: f64 = 320.0;
 pub(crate) const NOTIF_H: f64 = 104.0;
 
 /// The reminder popup. Its height follows what it draws. This is the height it
-/// usually has, which also says where its top edge goes (`show_in_center`).
+/// usually has.
 pub(crate) const LINK_POPUP_W: f64 = 392.0;
 pub(crate) const LINK_POPUP_H: f64 = 300.0;
 

@@ -81,15 +81,16 @@ pub fn popup_position(popup_w: i32, popup_h: i32) -> (i32, i32) {
     (px, py)
 }
 
-/// Position for a window in the middle of the work area of the monitor that
-/// `(cx, cy)` is on. The point is given, so a window drawn again stays on the
-/// monitor it opened on.
-pub fn center_position((cx, cy): (i32, i32), popup_w: i32, popup_h: i32) -> (i32, i32) {
-    let (left, top, right, bottom) = work_area_for_point(cx, cy);
+/// Position for a window at the bottom center of the work area of the monitor
+/// that `(cx, cy)` is on. The point is given, so a window drawn again stays on
+/// the monitor it opened on.
+pub fn bottom_center_position((cx, cy): (i32, i32), popup_w: i32, popup_h: i32) -> (i32, i32) {
+    let (left, _top, right, bottom) = work_area_for_point(cx, cy);
     let scale = scale_factor_for_point(cx, cy);
     let phys_w = (popup_w as f64 * scale).round() as i32;
     let phys_h = (popup_h as f64 * scale).round() as i32;
-    (left + (right - left - phys_w) / 2, top + (bottom - top - phys_h) / 2)
+    let margin = (12.0 * scale).round() as i32;
+    (left + (right - left - phys_w) / 2, bottom - phys_h - margin)
 }
 
 /// Position for a notification toast: bottom-right corner of the work area

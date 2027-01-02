@@ -59,6 +59,8 @@ export interface Note {
 export type AppScreen = "clipboard" | "notes" | "reminders" | "groups" | "guide" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
+/** On in a new install until the walkthrough video is closed (`first_launch.rs`). */
+export const WALKTHROUGH_SETTING = "walkthrough_pending";
 export type AppTheme = "dark" | "light";
 
 /** A link to come back to (`reminders/store.rs`). Times are this PC's clock. */

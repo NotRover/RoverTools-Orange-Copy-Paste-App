@@ -1,6 +1,6 @@
 //! Reminders - links to come back to at a chosen time, each with a note.
 //!
-//! Copying a link offers one (`offer`), in a popup in the middle of the screen
+//! Copying a link offers one (`offer`), in a popup at the bottom center of the screen
 //! that never takes the keyboard. When its time comes
 //! (`start_sweep`) the same popup brings it back. Both are the `link-popup`
 //! window, which shows one thing at a time: see [`LinkPopup`].

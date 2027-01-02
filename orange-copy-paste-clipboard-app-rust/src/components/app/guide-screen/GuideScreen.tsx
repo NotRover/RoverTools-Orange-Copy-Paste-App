@@ -4,7 +4,7 @@ import { Button } from "../../../design/Button";
 import { Block, RowInfo } from "../../../design/Rows";
 import { useCardClickAction } from "../../../hooks/useCardClickAction";
 import { useHotkeys } from "../../../hooks/useHotkeys";
-import { ChevronRightIcon } from "../../icons";
+import { ChevronRightIcon, PlayIcon } from "../../icons";
 import { SectionList } from "../settings-screen/SettingsNav";
 import { useSwitch } from "../settings-screen/settingReads";
 // The two panes and the page heading are those of Settings.
@@ -16,7 +16,9 @@ import "./GuideScreen.css";
 const GuideScreen: React.FC<{
   theme: AppTheme;
   onNavigate: (screen: AppScreen) => void;
-}> = ({ theme, onNavigate }) => {
+  /** Play the walkthrough video. */
+  onWatch: () => void;
+}> = ({ theme, onNavigate, onWatch }) => {
   const [popupKeys] = useSwitch("popup_keys");
   const all = topics(useHotkeys(), popupKeys, useCardClickAction());
   const [openId, setOpenId] = useState(all[0].id);
@@ -35,6 +37,10 @@ const GuideScreen: React.FC<{
       <div className="settings-layout guide-layout">
         <nav className="set-nav" aria-label="Guide">
           <SectionList sections={all} active={openId} onSelect={open} />
+          <Button onClick={onWatch}>
+            <PlayIcon />
+            Watch the video
+          </Button>
         </nav>
 
         <article key={id} className="set-section guide-topic">

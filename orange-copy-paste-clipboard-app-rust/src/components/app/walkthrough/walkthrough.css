@@ -1,0 +1,69 @@
+/* The walkthrough video. A dialog on the overlay of ConfirmDeleteDialog.css. */
+
+.walk.ui-float-tile {
+  gap: 14px;
+  width: 100%;
+  max-width: 1060px;
+  max-height: 100%;
+  padding: 18px 20px;
+  overflow-y: auto;
+}
+
+.walk-title {
+  margin: 0 0 3px;
+  font-size: var(--font-heading);
+  font-weight: var(--weight-bold);
+  color: var(--text);
+}
+
+.walk header > p {
+  margin: 0;
+}
+
+.walk-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 190px;
+  gap: 14px;
+  align-items: start;
+}
+
+/* As wide as leaves the heading and the buttons in view in a low window. */
+.walk-video {
+  display: block;
+  width: 100%;
+  max-width: calc((100vh - 200px) * 16 / 9);
+  aspect-ratio: 16 / 9;
+  margin: 0 auto;
+  background: var(--bg);
+  border-radius: var(--radius-xlarge);
+  outline: none;
+}
+
+.walk-parts {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Readable on the accent of the part that plays. */
+.walk-parts .ui-menu-item--chosen .ui-menu-end {
+  color: inherit;
+}
+
+.walk-foot {
+  display: flex;
+  gap: 8px;
+}
+
+.walk-gap {
+  flex: 1;
+}
+
+@media (max-width: 760px) {
+  .walk-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .walk-parts {
+    display: none;
+  }
+}

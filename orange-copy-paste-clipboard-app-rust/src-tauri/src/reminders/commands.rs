@@ -119,7 +119,7 @@ pub fn link_popup_content(state: State<'_, AppState>) -> Option<PopupContent> {
     state.link_popup.lock().current().cloned()
 }
 
-/// Size the popup to what it drew, put it in the middle of the screen and show it. Called
+/// Size the popup to what it drew, put it at the bottom center of the screen and show it. Called
 /// again whenever its height changes.
 #[tauri::command]
 pub fn present_link_popup(height: f64, app: tauri::AppHandle, state: State<'_, AppState>) {
@@ -132,7 +132,7 @@ pub fn present_link_popup(height: f64, app: tauri::AppHandle, state: State<'_, A
         popup.anchor
     };
     if let Some(win) = app.get_webview_window("link-popup") {
-        crate::runtime::popup_windows::show_in_center(&win, anchor, LINK_POPUP_W, height);
+        crate::runtime::popup_windows::show_at_bottom_center(&win, anchor, LINK_POPUP_W, height);
     }
 }
 

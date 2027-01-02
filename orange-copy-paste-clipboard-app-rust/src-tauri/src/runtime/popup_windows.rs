@@ -110,13 +110,13 @@ pub(crate) fn clamp_popup_into_monitor(app: &tauri::AppHandle, label: &str) {
     }
 }
 
-/// Size the reminder popup, put it in the middle of the monitor `anchor` is on
-/// and show it, all without taking focus: it turns up while the user is
-/// typing somewhere else. It can still be clicked into. Placed by the height it
-/// usually has, so its top edge stays put when a row opens inside it.
-pub(crate) fn show_in_center(win: &tauri::WebviewWindow, anchor: (i32, i32), w: f64, h: f64) {
+/// Size the reminder popup, put it at the bottom center of the monitor `anchor`
+/// is on and show it, all without taking focus: it turns up while the user is
+/// typing somewhere else. It can still be clicked into. Its bottom edge stays
+/// put, so it grows upwards when a row opens inside it.
+pub(crate) fn show_at_bottom_center(win: &tauri::WebviewWindow, anchor: (i32, i32), w: f64, h: f64) {
     let _ = win.set_size(tauri::LogicalSize::new(w, h));
-    let (x, y) = crate::runtime::platform::center_position(anchor, w.ceil() as i32, crate::state::LINK_POPUP_H as i32);
+    let (x, y) = crate::runtime::platform::bottom_center_position(anchor, w.ceil() as i32, h.ceil() as i32);
     #[cfg(windows)]
     if let Ok(hwnd) = win.hwnd() {
         crate::runtime::platform::show_without_focus(hwnd.0 as isize, x, y);

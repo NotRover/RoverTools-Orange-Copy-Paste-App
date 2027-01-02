@@ -1,8 +1,9 @@
 import React from "react";
-import { ALT, MOD } from "../../../platform";
+import { ALT, isLinux, MOD } from "../../../platform";
 import type { CardClickAction } from "../../../hooks/useCardClickAction";
 import type { AppScreen, HotkeysConfig } from "../../../types";
 import {
+  AlarmIcon,
   BoltIcon,
   ClipboardIcon,
   ClipboardPasteIcon,
@@ -192,6 +193,57 @@ export const topics = (
     more: [
         { name: "Change the layout", text: "In Settings, under Popups, choose how the copy popup looks." },
         { name: "Turn the popup off", text: "In Settings, under Popups, turn off Copy popup. The shortcut still saves what you copy." },
+    ],
+  },
+  {
+    id: "reminders",
+    label: "Reminders",
+    Icon: AlarmIcon,
+    title: "Come back to a link",
+    lead: "Copy a link, and the app can remind you to open it later.",
+    facts: isLinux
+      ? [
+          "Use it for a video to watch, a post to answer or a recipe to try.",
+          "Each reminder can have a note.",
+          "Reminders stay on this device.",
+        ]
+      : [
+          "It works for any link, such as Instagram, TikTok, Facebook or YouTube.",
+          "The popup closes by itself after a few seconds if you do not use it.",
+          "Reminders stay on this device.",
+        ],
+    screen: { id: "reminders", name: "Reminders" },
+    steps: isLinux
+      ? [
+          {
+            picture: "remind-3",
+            title: "Add a reminder",
+            text: "On the Reminders screen, click Add reminder and paste a link. Choose a time. A desktop notification comes when it is due.",
+          },
+        ]
+      : [
+          {
+            picture: "remind-1",
+            title: "Copy a link",
+            text: "A popup opens at the bottom center of the screen. Add a note if you want, choose a time and click Set reminder.",
+          },
+          {
+            picture: "remind-2",
+            title: "Open it when it is time",
+            text: "The popup comes back with your note. Click Open link, Remind me later or Done.",
+          },
+          {
+            picture: "remind-3",
+            title: "See all your reminders",
+            text: "The Reminders screen shows what is due, upcoming and done.",
+          },
+        ],
+    more: [
+        { name: "Add a reminder yourself", text: "On the Reminders screen, click Add reminder and paste a link." },
+        { name: "Change the note or the time", text: "Click Edit on a reminder." },
+        ...(isLinux
+          ? []
+          : [{ name: "Turn the popup off", text: "In Settings, under Popups, turn off Reminder popup for links. Reminders you already set still arrive." }]),
     ],
   },
   {

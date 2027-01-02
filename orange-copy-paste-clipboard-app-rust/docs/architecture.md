@@ -220,6 +220,7 @@ src/
 │   │   ├── account-screen/     # Sync auth, cloud sync mode, devices/presence, storage
 │   │   ├── settings-screen/    # User preferences + Cloud Sync controls
 │   │   ├── guide-screen/       # Picture guide to the features, and the popup keys
+│   │   ├── walkthrough/        # The video a new install opens with
 │   │   ├── card-menu/          # Right-click context menu (portal)
 │   │   ├── notifications/      # Notification centre popout (bell)
 │   │   ├── status-pill/        # Entry count summary bar
@@ -909,12 +910,12 @@ A reminder is a link, a note and a time (`reminders/`). It lives on this device 
 never goes through sync. Times are the machine's own clock (`clock::local_ms`), not the
 shared one: "tomorrow at 9" means 9 on the clock the user sees.
 
-**The offer.** `links::offered` accepts a text copy that is nothing but one web address, on
-a site in its list (Instagram, Facebook, TikTok, YouTube and similar), and not the site's
-front page. `link_to_offer` also refuses secrets, a link that already has a reminder
-waiting, and everything while the setting `link_reminders` is off. Both capture paths ask
-it: the watcher and the copy shortcut. The watcher leaves out the "Copied" toast for such
-a copy, because the popup confirms it from the same corner.
+**The offer.** `links::offered` accepts a text copy that is nothing but one web address of a
+site. `localhost`, names without a dot and addresses made of numbers are left out.
+`link_to_offer` also refuses secrets, a link that already has a reminder waiting, and
+everything while the setting `link_reminders` is off. Both capture paths ask it: the watcher,
+which then leaves out the "Copied" toast, and the copy shortcut when the copy popup is off.
+With that popup on, a copy by shortcut opens only the copy popup.
 
 **Coming due.** `start_sweep` looks every 5 seconds. `ReminderStore::take_due` marks what it
 returns with `fired_at`, so a reminder is told once, including one whose time passed while
@@ -925,10 +926,10 @@ table is not sealed. Finished ones are deleted 30 days later, at launch.
 **The popup** (`link-popup`) shows one thing at a time, held in `LinkPopup`. An offer goes in
 front of a due reminder, which comes back after it; a due reminder waits for an offer to
 close, because the user may be typing a note into it. `present_link_popup` sizes and shows
-the window without taking focus (`show_in_corner`). An offer closes after 10 seconds unless
+the window without taking focus (`show_at_bottom_center`). An offer closes after 6 seconds, which a thin bar counts down, unless
 the user points at it or uses it. A due reminder stays until it is answered or closed.
 
-Linux has no popup in the corner (section 8.1), so there is no offer there, and a due
+Linux has no popup that opens by itself (section 8.1), so there is no offer there, and a due
 reminder is a desktop notification.
 
 | Command | Purpose |
@@ -2090,7 +2091,7 @@ Creates popup windows at startup (hidden, off-screen, frameless, transparent, al
 - **copy-popup** (388 wide, as tall as what it shows) - Copy confirmation with preview.
 - **paste-popup** (sized by `paste_popup_size` in `popup_state.rs` for its layout and number of entries) - Quick paste list with keyboard shortcuts.
 - **notification** (320x104) - Brief "Copied"/"Pasted" toast at bottom-right of screen.
-- **link-popup** (340 wide, height follows its content) - Offers a reminder for a copied link and shows due ones, at bottom-right of screen (section 4.5.1). Not on Linux.
+- **link-popup** (392 wide, height follows its content) - Offers a reminder for a copied link and shows due ones, at the bottom center of the screen (section 4.5.1). Not on Linux.
 
 **Hiding**: `hide_popup()` moves the window to `(-9999, -9999)` **before** calling `hide()`. **Why:** an invisible window left in place would intercept mouse clicks on the content underneath.
 
@@ -2350,6 +2351,7 @@ Vite is configured for a **multi-page build** (six separate HTML entry points ->
 | copy-popup   | `src/components/copy-popup/copy-popup.html`      | `CopyPopup.tsx`    | Section 5.6, frameless |
 | paste-popup  | `src/components/paste-popup/paste-popup.html`    | `PastePopup.tsx`   | Section 5.6, frameless |
 | notification | `src/components/notifications/notification.html` | `Notification.tsx` | 320x104, frameless |
+| link-popup   | `src/components/link-popup/link-popup.html`      | `LinkPopup.tsx`    | 392 wide, frameless |
 | splash       | `src/components/splash/splash.html`              | `SplashScreen.tsx` | 320x122, frameless |
 
 Dev server runs on port 1420 (fixed for Tauri dev mode).
@@ -2567,6 +2569,7 @@ Among its settings (the screen is the full list):
 - **`Move repeat copies to the top`**: on by default, per device. A copy of content already in history moves that entry to the top instead of adding another. Setting `move_repeats`. Images match only within a session, since their hash is not persisted.
 - **`Keep password manager copies`**: on by default, per device. A copy a password manager marked private is kept as a secret; off, it is not kept (section 4.3, `secret.rs`). Setting `keep_password_manager_copies`, read by Rust on each marked capture.
 - **`Detect secrets and keys automatically`**: on by default, synced. Keeps a copied key as a secret and names it by how it starts. Its list folds away while it is off. Setting `secret_formats` (section 4.3, `secret.rs`).
+- **`Reminder popup for links`**: on by default, per device. Offers a reminder when a link is copied (section 4.5.1). Setting `link_reminders`.
 - **`Close to system tray`**: hide to the system tray on close instead of quitting. On in a new install, off when unset. Setting `close_to_tray`.
 - **`Start minimized`**: launch hidden in the tray, except on the very first launch. On in a new install, off when unset. Setting `start_minimized`.
 - **`In-app popup`**: master switch (`notification`) plus one each for the copy and paste notifications (`notif_copy`, `notif_paste`).
@@ -2651,6 +2654,10 @@ in a per-person tint, a green dot while online, "+N" past three) and a crown on 
 you own.
 Account-level sync management stays on the Account screen: login/logout, the enable
 toggle, server URL, devices, storage and the cloud sync mode.
+
+#### Walkthrough (`Walkthrough.tsx`)
+
+A dialog with a silent, captioned video of the app and a list of its parts. It opens by itself while the setting `walkthrough_pending` is on. `first_launch.rs` turns that on for a new install, and closing the dialog turns it off, so a walkthrough cut short by a quit comes back at the next launch and an update never shows it. **Watch the video** in the Guide opens it at any time. The video is `public/walkthrough/walkthrough.mp4`, recorded from the app with made-up content. The start of each part is in `chapters.ts`, which has to change with the video.
 
 #### Guide Screen (`GuideScreen.tsx`)
 
@@ -3126,7 +3133,7 @@ On Linux, `tauri.linux.conf.json` replaces the window list with `main` alone, so
 | copy-popup   | Section 5.6 | Frameless, transparent, no shadow, always-on-top, skip taskbar, not resizable                           |
 | paste-popup  | Section 5.6 | Same as copy-popup                                                                                      |
 | notification | 320x104 | Same as copy-popup, plus `ignore_cursor_events`, positioned at bottom-right of screen                   |
-| link-popup   | 340x260 | Same as copy-popup; shown without taking focus, at bottom-right of screen, resized to its content       |
+| link-popup   | 392x300 | Same as copy-popup; shown without taking focus, at the bottom center of the screen, resized to its content       |
 
 ### 8.2 Permissions (capabilities/default.json)
 

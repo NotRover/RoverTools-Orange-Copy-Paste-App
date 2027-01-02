@@ -23,7 +23,7 @@ type Content =
   | { mode: "due"; reminder: Reminder };
 
 /** How long an offer nobody touches stays up, and how long "saved" shows. */
-const OFFER_MS = 10_000;
+const OFFER_MS = 6_000;
 const SAVED_MS = 1_800;
 /** The padding of the page, above and below the popup. */
 const FRAME = 12;
@@ -188,13 +188,14 @@ const LinkPopup: React.FC = () => {
   }, [shown]);
 
   const offer = shown?.content.mode === "offer";
+  const leaving = offer && !hovered && !touched && savedAt === null;
   useEffect(() => {
     if (!shown) return;
-    const ms = savedAt !== null ? SAVED_MS : offer && !hovered && !touched ? OFFER_MS : null;
+    const ms = savedAt !== null ? SAVED_MS : leaving ? OFFER_MS : null;
     if (ms === null) return;
     const timer = setTimeout(close, ms);
     return () => clearTimeout(timer);
-  }, [shown, offer, hovered, touched, savedAt]);
+  }, [shown, leaving, savedAt]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -251,6 +252,7 @@ const LinkPopup: React.FC = () => {
       ) : (
         <Due reminder={content.reminder} onSaved={setSavedAt} />
       )}
+      {leaving && <span className="lp-time" style={{ animationDuration: `${OFFER_MS}ms` }} aria-hidden="true" />}
     </div>
   );
 };

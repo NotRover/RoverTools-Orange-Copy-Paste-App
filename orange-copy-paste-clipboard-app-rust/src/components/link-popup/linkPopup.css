@@ -4,6 +4,8 @@
   height: auto;
   padding: 14px;
   gap: 12px;
+  /* The corners cut off the time bar. */
+  overflow: hidden;
 }
 
 .lp-head {
@@ -39,4 +41,23 @@
 
 .lp-actions > .ui-btn {
   flex: 1 1 auto;
+}
+
+/* The time left before an offer nobody touches closes. Its length comes from
+   `OFFER_MS`. */
+.lp-time {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: lp-time linear forwards;
+}
+
+@keyframes lp-time {
+  to {
+    transform: scaleX(0);
+  }
 }
