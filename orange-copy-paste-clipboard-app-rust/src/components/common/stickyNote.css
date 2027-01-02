@@ -1,0 +1,39 @@
+/* A reminder's note, typed or shown, in the popup and on the Reminders screen. */
+
+.sticky {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 9px 11px;
+  font-family: inherit;
+  font-size: var(--font-large);
+  line-height: 1.45;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: color-mix(in srgb, var(--yellow) 16%, transparent);
+  border: none;
+  border-radius: var(--radius-regular);
+  outline: none;
+}
+
+p.sticky {
+  max-height: 132px;
+  overflow-y: auto;
+  user-select: text;
+}
+
+textarea.sticky {
+  height: 62px;
+  resize: none;
+  user-select: text;
+}
+
+textarea.sticky::placeholder {
+  color: var(--text-secondary);
+}
+
+textarea.sticky:focus {
+  box-shadow: var(--field-active);
+}

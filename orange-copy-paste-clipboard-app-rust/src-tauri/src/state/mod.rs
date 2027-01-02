@@ -10,7 +10,7 @@ pub use app_state::AppState;
 
 pub(crate) use popup_state::{
     paste_popup_size, CopyPopupPayload, NotificationPayload, PastePopupPayload, COPY_POPUP_H,
-    COPY_POPUP_W, NOTIF_H, NOTIF_W, PASTE_HISTORY_CAP, PASTE_POPUP_H, PASTE_POPUP_W,
+    COPY_POPUP_W, LINK_POPUP_H, LINK_POPUP_W, NOTIF_H, NOTIF_W, PASTE_HISTORY_CAP, PASTE_POPUP_H, PASTE_POPUP_W,
     PasteLayout,
     PopupLayout,
 };

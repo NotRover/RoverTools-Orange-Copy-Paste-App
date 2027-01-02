@@ -10,6 +10,8 @@ interface SidebarProps {
   theme: AppTheme;
   syncState: SyncIndicator;
   signedIn: boolean;
+  /** Reminders that came due and have not been answered. */
+  dueReminders?: number;
   /** Unread rows in the notification centre. */
   unreadNotifications?: number;
   /** Whether the notification popout is open, for the pressed state. */
@@ -25,6 +27,7 @@ const Sidebar: React.FC<SidebarProps> = ({
   theme,
   syncState,
   signedIn,
+  dueReminders = 0,
   unreadNotifications = 0,
   notificationsOpen = false,
   onNavigate,
@@ -89,6 +92,19 @@ const Sidebar: React.FC<SidebarProps> = ({
         data-tooltip-pos="right"
       >
         <NavIcon name="notes" />
+      </button>
+      <button
+        className={`nav-btn nav-btn--reminders ${screen === "reminders" ? "active" : ""}`}
+        onClick={() => onNavigate("reminders")}
+        aria-label={dueReminders > 0 ? `Reminders, ${dueReminders} due` : "Reminders"}
+        aria-current={screen === "reminders" ? "page" : undefined}
+        data-tooltip="Reminders"
+        data-tooltip-pos="right"
+      >
+        <NavIcon name="reminders" />
+        {dueReminders > 0 && (
+          <span className="nav-badge">{dueReminders > 9 ? "9+" : dueReminders}</span>
+        )}
       </button>
       <button
         className={`nav-btn nav-btn--groups ${groupsActive ? "active" : ""} ${syncState === "syncing" ? "nav-btn--syncing" : ""}`}

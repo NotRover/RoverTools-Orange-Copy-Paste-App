@@ -26,6 +26,7 @@ const SWITCHES: Record<string, boolean> = {
   keep_password_manager_copies: true,
   paste_keep_open_after_copy: true,
   popup_keys: true,
+  link_reminders: true,
   show_splash: true,
   show_sync_badges: true,
   developer_mode: false,

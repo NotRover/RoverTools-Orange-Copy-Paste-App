@@ -1,0 +1,63 @@
+/* Reminder popup. Its surface is `.pop`, as in the copy and paste popups. */
+
+.lp {
+  height: auto;
+  padding: 14px;
+  gap: 12px;
+  /* The corners cut off the time bar. */
+  overflow: hidden;
+}
+
+.lp-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.lp-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.lp-link {
+  margin-top: 2px;
+  overflow: hidden;
+  font-size: var(--font-regular);
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lp-error {
+  font-size: var(--font-regular);
+  line-height: 1.4;
+  color: var(--danger);
+}
+
+.lp-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.lp-actions > .ui-btn {
+  flex: 1 1 auto;
+}
+
+/* The time left before an offer nobody touches closes. Its length comes from
+   `OFFER_MS`. */
+.lp-time {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  background: var(--accent);
+  transform-origin: left;
+  animation: lp-time linear forwards;
+}
+
+@keyframes lp-time {
+  to {
+    transform: scaleX(0);
+  }
+}

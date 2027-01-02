@@ -26,6 +26,10 @@
 
 ### New
 
+- A new install opens with a short walkthrough video that shows how the app works, with a list of its parts to jump to. Watch it again at any time with **Watch the video** in the Guide.
+- Copy a link, such as an Instagram, TikTok, Facebook or YouTube video, and a popup at the bottom center of the screen offers to remind you about it. Leave it alone and it closes after a few seconds. Pick a time and add a note about what it is. When the time comes, the popup brings the link back so you can open it, put it off or mark it done. To turn the popup off, go to Settings, under **Popups**.
+- A new **Reminders** screen lists the links you want to come back to, with their notes. You can add any link there yourself, and change or delete a reminder.
+
 ### Improved
 
 ### Fixed
