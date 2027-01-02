@@ -7,7 +7,7 @@
 use rusqlite::Connection;
 
 /// The version this build writes.
-pub const CURRENT: u32 = 7;
+pub const CURRENT: u32 = 6;
 
 const V1: &str = "
 CREATE TABLE entries (
@@ -103,20 +103,6 @@ CREATE TABLE sync_vault (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 ALTER TABLE sync_outbox ADD COLUMN sealed TEXT;
 ";
 
-/// Links to come back to (`reminders/store.rs`). Times are this machine's own.
-const V7: &str = "
-CREATE TABLE reminders (
-    id         TEXT PRIMARY KEY,
-    url        TEXT NOT NULL,
-    note       TEXT NOT NULL,
-    due_at     INTEGER NOT NULL,
-    created_at INTEGER NOT NULL,
-    fired_at   INTEGER,
-    done_at    INTEGER,
-    enc        INTEGER NOT NULL DEFAULT 0
-);
-";
-
 fn step_v3(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(V3)?;
     crate::sync::outbox::migrate_queue(conn)?;
@@ -144,7 +130,6 @@ pub(crate) fn migrate_to(conn: &Connection, target: u32) -> rusqlite::Result<()>
             3 => conn.execute_batch(V4)?,
             4 => conn.execute_batch(V5)?,
             5 => super::renames::database(conn)?,
-            6 => conn.execute_batch(V7)?,
             _ => unreachable!("every version below CURRENT has a step"),
         }
         version += 1;
@@ -199,18 +184,6 @@ mod tests {
             conn.query_row("SELECT key, sealed FROM sync_outbox", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
         assert_eq!(row, ("note:a".into(), None));
         conn.execute("INSERT INTO sync_vault (key, value) VALUES ('meta', '{}')", []).unwrap();
-    }
-
-    #[test]
-    fn a_version_six_file_gains_reminders_and_keeps_its_rows() {
-        let conn = Connection::open_in_memory().unwrap();
-        migrate_to(&conn, 6).unwrap();
-        conn.execute("INSERT INTO kv (key, value) VALUES ('a', '1')", []).unwrap();
-        migrate(&conn).unwrap();
-        let n = |table: &str| -> i64 {
-            conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
-        };
-        assert_eq!((n("kv"), n("reminders")), (1, 0));
     }
 
     #[test]

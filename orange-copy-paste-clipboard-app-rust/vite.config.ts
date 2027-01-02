@@ -52,11 +52,6 @@ export default defineConfig(async () => ({
           import.meta.dirname,
           "src/components/notifications/notification.html",
         ),
-        // Offers a reminder for a copied link, and brings due ones back
-        "link-popup": path.resolve(
-          import.meta.dirname,
-          "src/components/link-popup/link-popup.html",
-        ),
         // Startup splash screen
         splash: path.resolve(import.meta.dirname, "src/components/splash/splash.html"),
       },

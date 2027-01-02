@@ -246,9 +246,6 @@ fn dev(rt: &tokio::runtime::Runtime, server: &str, auth: &Arc<SupabaseAuth>, nam
         active_clipboard_ids: Default::default(),
         notes: Default::default(),
         notifications: Default::default(),
-        reminders: Default::default(),
-        link_reminders: on(false),
-        link_popup: Default::default(),
         sync_client: Mutex::new(None),
         ui_view: Arc::new(Mutex::new(UiView::default())),
     });

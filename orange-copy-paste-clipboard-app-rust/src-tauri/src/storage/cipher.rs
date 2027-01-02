@@ -1,5 +1,5 @@
-//! Encryption at rest: the text columns of `entries`, `notes` and `reminders`
-//! under one AES-256-GCM key that lives in the OS keychain, never in the file.
+//! Encryption at rest: the text columns of `entries` and `notes` under one
+//! AES-256-GCM key that lives in the OS keychain, never in the file.
 //!
 //! Done in the app rather than by a page cipher (SQLCipher, SQLite3 Multiple
 //! Ciphers) on purpose. A page cipher needs OpenSSL built on every platform,
@@ -7,8 +7,8 @@
 //! way the engine stays a dependency swap, each row carries an `enc` flag the
 //! UI can show, and the cost is one AEAD call per column read or written.
 //!
-//! What it covers: `entries.content`, `entries.name`, `notes.title`,
-//! `notes.content`, `reminders.url` and `reminders.note`. What it does not: the columns the list is ordered and
+//! What it covers: `entries.content`, `entries.name`, `notes.title` and
+//! `notes.content`. What it does not: the columns the list is ordered and
 //! grouped by (timestamps, kind, pinned, labels), the sync bookkeeping, and
 //! the files on disk (`images/`, `received-files/`, `note-attachments/`). The
 //! threat is a copied `app.db`, not a copied folder.

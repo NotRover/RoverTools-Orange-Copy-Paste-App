@@ -56,26 +56,10 @@ export interface Note {
   labels: string[];
 }
 
-export type AppScreen = "clipboard" | "notes" | "reminders" | "groups" | "guide" | "account" | "settings";
+export type AppScreen = "clipboard" | "notes" | "groups" | "guide" | "account" | "settings";
 /** Window event a screen dispatches to open another; `detail` is the `AppScreen`. */
 export const NAVIGATE_EVENT = "app:navigate";
-/** On in a new install until the walkthrough video is closed (`first_launch.rs`). */
-export const WALKTHROUGH_SETTING = "walkthrough_pending";
 export type AppTheme = "dark" | "light";
-
-/** A link to come back to (`reminders/store.rs`). Times are this PC's clock. */
-export interface Reminder {
-  id: string;
-  url: string;
-  /** What to call the site, for example "Instagram". */
-  site: string;
-  note: string;
-  dueAt: number;
-  createdAt: number;
-  /** When the user was told it is due. */
-  firedAt: number | null;
-  doneAt: number | null;
-}
 
 /** Sync connection state surfaced by the sidebar status indicator. */
 export type SyncIndicator = "signedOut" | "connected" | "syncing" | "offline";

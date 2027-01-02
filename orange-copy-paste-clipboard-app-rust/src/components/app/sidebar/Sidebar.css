@@ -77,7 +77,6 @@
 
 .nav-btn--clipboard { --nav-hue: var(--accent); }
 .nav-btn--notes { --nav-hue: #ec407a; }
-.nav-btn--reminders { --nav-hue: var(--amber); }
 
 /* On the light ground the hues are darkened, so they still read. */
 [data-theme="light"] .nav-btn {
@@ -154,7 +153,7 @@
 .nav-btn.active .nav-icon--notes { animation: nav-tilt 0.36s ease-out; }
 .nav-btn.active .nav-icon--guide { animation: nav-tap 0.3s ease-out; }
 .nav-btn.active .nav-icon--settings { animation: nav-turn 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
-.nav-btn.active :is(.nav-icon--bell, .nav-icon--reminders) {
+.nav-btn.active .nav-icon--bell {
   animation: nav-ring 0.5s ease-out;
   transform-origin: 50% 10%;
 }

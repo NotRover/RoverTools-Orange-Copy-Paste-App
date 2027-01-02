@@ -90,7 +90,6 @@ const DEFAULTS = {
   clickToView: false,
   autosave: true,
   moveRepeats: true,
-  linkReminders: true,
   keepPasswordManagerCopies: true,
   pasteKeepOpenAfterCopy: true,
   popupKeys: true,
@@ -122,7 +121,6 @@ const SettingsScreen: React.FC = () => {
   const [notifPaste, setNotifPaste] = useSwitch("notif_paste");
   const [autosave, setAutosave] = useSwitch("autosave");
   const [moveRepeats, setMoveRepeats] = useSwitch("move_repeats");
-  const [linkReminders, setLinkReminders] = useSwitch("link_reminders");
   const [keepPasswordManagerCopies, setKeepPasswordManagerCopies] = useSwitch("keep_password_manager_copies");
   const [formatsChanged, setFormatsChanged] = useState(false);
   const [foldersChanged, setFoldersChanged] = useState(false);
@@ -318,20 +316,20 @@ const SettingsScreen: React.FC = () => {
     confirmSyncDelete, confirmGroupRemove, confirmCloudRemove,
     osNotifications, notificationEnabled, notifCopy, notifPaste,
     sound, soundCopy, soundPaste, copyPopup, pastePopup, copyLayout, pasteLayout,
-    keepHistory, clickToView, autosave, moveRepeats, linkReminders, keepPasswordManagerCopies,
+    keepHistory, clickToView, autosave, moveRepeats, keepPasswordManagerCopies,
     pasteKeepOpenAfterCopy, popupKeys, encryptAtRest, autoCheckUpdates, autoInstallUpdates, betaChannel, developerMode,
   };
   // Settings Linux does not show cannot mark a section as changed there: a
   // value roamed in from another device would light a dot nothing explains.
   const hiddenHere: (keyof typeof DEFAULTS)[] = isLinux
-    ? ["showSplash", "notificationEnabled", "notifCopy", "notifPaste", "autoInstallUpdates", "linkReminders"]
+    ? ["showSplash", "notificationEnabled", "notifCopy", "notifPaste", "autoInstallUpdates"]
     : [];
   const differs = (...keys: (keyof typeof DEFAULTS)[]) =>
     keys.some((k) => !hiddenHere.includes(k) && current[k] !== DEFAULTS[k]);
   const changedSections = [
     differs("closeToTray", "runOnStartup", "startMinimized", "showSplash") && "set-general",
     differs("keepHistory", "autosave", "moveRepeats", "clickToView", "showSyncBadges") && "set-clipboard",
-    (differs("copyPopup", "pastePopup", "copyLayout", "pasteLayout", "pasteKeepOpenAfterCopy", "popupKeys", "linkReminders")
+    (differs("copyPopup", "pastePopup", "copyLayout", "pasteLayout", "pasteKeepOpenAfterCopy", "popupKeys")
       || !hotkeys.copy.isDefault || !hotkeys.paste.isDefault) && "set-popups",
     differs(
       "osNotifications", "notificationEnabled", "notifCopy", "notifPaste",
@@ -528,17 +526,6 @@ const SettingsScreen: React.FC = () => {
                 onToggle={() => toggleBoolSetting(popupKeys, setPopupKeys, "popup_keys")}
               />
             </Block>
-            {!isLinux && (
-              <Block title="Reminders" words="link schedule later">
-                <ToggleRow
-                  label="Reminder popup for links"
-                  desc="Asks when to remind you about a link you copy. Off, reminders you set still arrive."
-                  active={linkReminders}
-                  defaultActive={DEFAULTS.linkReminders}
-                  onToggle={() => toggleBoolSetting(linkReminders, setLinkReminders, "link_reminders")}
-                />
-              </Block>
-            )}
           </Section>
 
           <Section {...page("set-alerts")}>
